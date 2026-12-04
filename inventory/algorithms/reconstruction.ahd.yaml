@@ -1,0 +1,35 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.ahd
+method_id: demosaicing.ahd
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: adaptive_homogeneity_directed
+sources:
+  - source_id: hirakawa_parks_2005
+    role: mathematical_basis
+    doi: '10.1109/TIP.2004.838691'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+parameters:
+  - name: auxiliary_matrix
+    type: matrix_3x3_or_null
+    default: null
+    unit: linear_srgb_to_xyz
+validation:
+  requirement_ids: [REC-002, REC-020, REC-T01, REC-T02]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+limitations:
+  - 'Usa matriz auxiliar Lab explícita únicamente para decisión de homogeneidad.'

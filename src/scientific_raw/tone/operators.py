@@ -1,0 +1,149 @@
+"""Authorized tonal operators (H07, CAL-007, NUM-005)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+from scientific_raw.core.buffers import ImageBuffer, MaskSet
+from scientific_raw.core.domains import Domain, Layout
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.registry.contracts import (
+    ExecutionPlan,
+    OperatorDescriptor,
+    OperatorResult,
+    ValidationReport,
+    validate_operator_contract,
+)
+
+
+class ExposureGainOperator:
+    """Apply scalar exposure gain k to XYZ_D50 only under explicit authorization."""
+
+    descriptor = OperatorDescriptor(
+        operator_id="tone.exposure_gain",
+        version="1.0.0",
+        category="tone",
+        input_domains=(Domain.XYZ_D50,),
+        output_domain=Domain.XYZ_D50,
+        supported_layouts=(Layout.XYZ,),
+        allowed_params=("gain", "authorized"),
+        linear_operator=True,
+        deterministic=True,
+        internal_clipping=False,
+        modifies_samples=True,
+        resamples=False,
+        correction_id="exposure_gain_residual",
+        apply_once=True,
+        inventory_ref="inventory/operators/tone.exposure_gain.yaml",
+    )
+
+    def describe(self) -> OperatorDescriptor:
+        return self.descriptor
+
+    def validate(
+        self,
+        buffer: ImageBuffer,
+        params: dict[str, Any],
+        context: ProcessingContext,
+    ) -> ValidationReport:
+        report = validate_operator_contract(self.descriptor, buffer, params, context)
+        if not report.valid:
+            return report
+
+        explicitly_authorized = bool(params.get("authorized", False))
+        ctx_authorized = (
+            context.calibration is not None
+            and "exposure_gain_residual" in context.calibration.authorized_corrections
+        )
+        if not (explicitly_authorized and (ctx_authorized or context.mode == "experimental")):
+            return ValidationReport(
+                valid=False,
+                errors=(
+                    ScientificRawError(
+                        ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                        (
+                            "exposure_gain_residual requires explicit authorization "
+                            "(not applied by default, CAL-007)"
+                        ),
+                    ),
+                ),
+            )
+
+        if "gain" not in params:
+            return ValidationReport(
+                valid=False,
+                errors=(
+                    ScientificRawError(
+                        ErrorCode.INVALID_PARAMETER,
+                        "Parameter 'gain' is required",
+                    ),
+                ),
+            )
+        gain = float(params["gain"])
+        if not np.isfinite(gain) or gain <= 0.0:
+            return ValidationReport(
+                valid=False,
+                errors=(
+                    ScientificRawError(
+                        ErrorCode.INVALID_NUMERICAL_DOMAIN,
+                        f"Exposure gain must be finite and > 0, got {gain}",
+                    ),
+                ),
+            )
+        return report
+
+    def plan(
+        self,
+        buffer: ImageBuffer,
+        params: dict[str, Any],
+        context: ProcessingContext,
+    ) -> ExecutionPlan:
+        self.validate(buffer, params, context).raise_if_invalid()
+        return ExecutionPlan(
+            operator_id=self.descriptor.operator_id,
+            version=self.descriptor.version,
+            resolved_params={"gain": float(params["gain"]), "authorized": True},
+            input_domain=buffer.descriptor.domain,
+            output_domain=self.descriptor.output_domain,
+            target_dtype=buffer.descriptor.dtype,
+            estimated_memory_bytes=int(buffer.data.nbytes),
+        )
+
+    def execute(
+        self,
+        buffer: ImageBuffer,
+        params: dict[str, Any],
+        context: ProcessingContext,
+    ) -> OperatorResult:
+        plan = self.plan(buffer, params, context)
+        gain = float(plan.resolved_params["gain"])
+        out_data = (np.asarray(buffer.data, dtype=np.float64) * gain).astype(buffer.data.dtype)
+
+        masks = (
+            MaskSet(
+                saturated=buffer.masks.saturated,
+                negative=(out_data < 0.0).any(axis=-1),
+                invalid=buffer.masks.invalid,
+                near_saturated=buffer.masks.near_saturated,
+            )
+            if buffer.masks is not None
+            else MaskSet(negative=(out_data < 0.0).any(axis=-1))
+        )
+        out_buf = ImageBuffer(
+            data=out_data,
+            descriptor=buffer.descriptor,
+            masks=masks,
+            applied_operations=(
+                *buffer.applied_operations,
+                f"{self.descriptor.operator_id}@{self.descriptor.version}",
+            ),
+            warnings=buffer.warnings,
+        )
+        return OperatorResult(
+            buffer=out_buf,
+            diagnostics={"gain": gain},
+            applied_correction_id=self.descriptor.correction_id,
+        )

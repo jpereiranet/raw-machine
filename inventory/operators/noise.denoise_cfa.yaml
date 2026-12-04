@@ -1,0 +1,27 @@
+schema_version: '0.1.0'
+operator_id: noise.denoise_cfa
+method_id: noise.cfa_same_phase_bilateral
+implementation_version: '1.0.0'
+status: numerically_verified
+category: noise
+family: cfa_noise_reduction
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: NORMALIZED_LINEAR_CFA
+  layouts: [BAYER]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: cfa_denoising
+validation:
+  requirement_ids: [H09.2]
+  evidence_ids: [tests/numerical/test_optics_and_noise.py]
+limitations:
+  - 'Desactivado por defecto en modo científico estricto; exige autorización explícita.'

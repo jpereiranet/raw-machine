@@ -1,0 +1,35 @@
+schema_version: '0.1.0'
+operator_id: core.identity_check
+method_id: core.identity_audit
+implementation_version: '1.0.0'
+status: implemented
+category: core
+family: infrastructure_audit
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: NORMALIZED_LINEAR_CFA
+  layouts: [BAYER]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  modifies_samples: false
+  resamples: false
+parameters:
+  - name: label
+    type: string
+    default: audit
+    description: Etiqueta descriptiva para el informe de auditoría.
+backends:
+  - id: numpy_reference
+    status: implemented
+validation:
+  requirement_ids: [OPS-001, OPS-T01, OPS-T02, OPS-T03]
+  evidence_ids: [tests/unit/test_registry_and_executor.py]
+limitations:
+  - 'Operador de referencia H01 para verificación de contratos de dominio y trazabilidad.'

@@ -1,0 +1,46 @@
+# Scientific RAW — H00 / Fase 0 · Paquete de especificaciones e infraestructura inicial
+
+Versión 0.3.1 — 2026-12-03. Documentación prescriptiva e infraestructura base del proyecto, integrada en la raíz del repositorio (`pyproject.toml`, `src/scientific_raw/`, `docs/`, `tools/`, `tests/`). Incorpora el contrato oficial del consumidor (`docs/contracts/calibration_json_consumer_contract.md`), la referencia técnica complementaria (`docs/analysis/calibration_json_technical_reference.md`) y el fixture primario `tests/fixtures/manifests/calibration_raw.json` (1.0.0, `single_capture/basic`). El nombre técnico provisional del paquete es `scientific_raw`.
+
+## Orden recomendado
+
+| Orden | Documento | Resultado |
+|---:|---|---|
+| 0 | [Contrato del consumidor](docs/contracts/calibration_json_consumer_contract.md) | Contrato normativo de lectura de `*.calibration.json` |
+| 1 | [Referencia técnica del manifiesto](docs/analysis/calibration_json_technical_reference.md) | Aclaraciones de implementación del productor |
+| 2 | [Auditoría del manifiesto](docs/analysis/calibration_manifest_audit.md) | Hallazgos reales, verificaciones y campos pendientes |
+| 3 | [Dominio RAW](docs/specifications/raw_domain_specification.md) | Contrato CFA y radiometría |
+| 4 | [Precisión numérica](docs/policies/numerical_precision.md) | Dtypes, tolerancias y límites |
+| 5 | [Integración de calibración](docs/specifications/calibration_integration_specification.md) | JSON autónomo preferente, DCP opcional y políticas de aplicación |
+| 6 | [Procesamiento DCP](docs/specifications/dcp_processing_specification.md) | Evaluador matricial y alcance |
+| 7 | [Reconstrucción](docs/specifications/reconstruction_specification.md) | Demosaicing priorizado |
+| 8 | [Pixel-shift](docs/specifications/pixel_shift_specification.md) | GFX y ruta multiframe |
+| 9 | [Operadores](docs/specifications/operator_specification.md) | Contratos y recetas |
+| 10 | [Validación](docs/policies/validation_strategy.md) | Pruebas y gates |
+| 11 | [Inventario](docs/specifications/algorithm_inventory_specification.md) | Evidencia y conocimiento |
+| 12 | [Licencias](docs/policies/software_license_policy.md) | Distribución propietaria |
+| 13 | [ADRs iniciales](docs/adr/) | Decisiones arquitectónicas registradas |
+| 14 | [Arquitectura](ARCHITECTURE.md) | Estructura y ruta crítica |
+| 15 | [Agentes](AGENTS.md) | Instrucciones iniciales de implementación |
+
+## Primer experimento reproducible
+
+`python tools/audit_manifest.py tests/fixtures/manifests/calibration_raw.json` (NumPy). Comprueba la coherencia de los datos serializados del ejemplo matricial single-illuminant con AB/CC explícitos, 15 vectores, hash e inspección limitada del DCP embebido, geometría y recuentos agregados. No valida el RAW ni es parser universal. El resultado `docs/analysis/audit_results.json` se generó con el ejemplar recibido. No imprime la ruta de captura. Los vectores de ganancia son pruebas numéricas, no autorización de aplicar la corrección.
+
+## Gates y pendientes
+
+- Incorporadas las 12 aclaraciones de `calibration_json_technical_reference.md`: fórmula RAW, canonicalización, hashes comprobados, evaluador y política tonal. Pendiente esquema oficial, fixtures reales discriminantes, mapping completo y contexto/payload de perfiles avanzados.
+- Obtener RAW de la toma, CGATS original para contrastar procedencia y reglas de rasterización/mascarado. ROI/estadístico y referencias se exportan ya; el DCP binario está embebido y verificado. Obtener perfiles con LUT activa y modos RAW no nulos. Obtener fixtures de otras cámaras y modos. Verificar el modelo GFX concreto, generar secuencias RAF y DNG oficial combinado.
+- Comenzar H01 con interfaces y tests sintéticos sin esperar investigación avanzada. No dar por superados H03/H05/H06/H07 sin evidencias correspondientes.
+- Segundo bloque documental: especificaciones detalladas de ejecución CPU/GPU, procedencia e interoperabilidad de recetas, compatibilidad por cámara, ADR individuales y esquemas JSON formalizados. Las reglas iniciales ya se encuentran en estos documentos.
+
+## Decisiones clave respecto al manifiesto recibido
+
+Se conserva la política de no clipping y la caracterización CFA sin WB previo. Para reproducir los vectores, usar neutral efectivo del evaluador con su escala original, no neutral medido. No aplicar por defecto la ganancia residual ni la curva externa: el caso de prueba presenta regresión tonal global pese a mejora ponderada, y el manifiesto restringe la corrección a confirmación. No afirmar validación independiente. El JSON completo es la fuente preferente del perfil y de su contexto; el DCP externo es opcional y el nuevo JSON contiene los bytes DCP. Si faltan coeficientes activos de una LUT, se pueden recuperar del DCP interno verificado si el evaluador los soporta; si falta contexto indispensable, no se declara autonomía. Sin JSON se permite DCP-only con precisión de transferencia no verificada.
+
+## Revisión 0.3.0
+
+Se han actualizado los contratos afectados, manteniendo los algoritmos y hitos ya acordados. El esquema del productor sigue siendo 1.0.0; 0.3.0 es la revisión de la documentación, no un cambio de formato. Los documentos no afectados conservan su revisión original. Véase `CHANGELOG_H00.md`.
+
+
+La revisión 0.3.0 integra las ampliaciones efectivamente presentes, sin cambiar prioridades ni catálogo de demosaicing. La auditoría registra limitaciones del fixture y diferencias respecto al histórico. Véase `docs/analysis/audit_results.json` y `audit_results_v0.1_historical.json`. El esquema oficial aún no se ha recibido; mantener compatibilidad por capacidad con versiones 1.0.0 anteriores.

@@ -1,0 +1,27 @@
+schema_version: '0.1.0'
+operator_id: tone.exposure_gain
+method_id: tone.scalar_xyz_gain
+implementation_version: '1.0.0'
+status: implemented
+category: tone
+family: scalar_luminance_scaling
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: XYZ_D50
+  output_domain: XYZ_D50
+  layouts: [XYZ]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: exposure_gain_residual
+validation:
+  requirement_ids: [CAL-007, NUM-005]
+  evidence_ids: [tests/integration/test_h07_end_to_end.py]
+limitations:
+  - 'Requiere autorización explícita; desactivado por defecto.'

@@ -1,0 +1,39 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.dlmmse2005
+method_id: demosaicing.dlmmse
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: directional_lmmse_estimation
+sources:
+  - source_id: zhang_wu_2005
+    role: mathematical_basis
+    doi: '10.1109/TIP.2005.857260'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+parameters:
+  - name: sigma
+    type: float
+    default: 2.0
+    unit: pixel
+  - name: noise_variance
+    type: float_or_null
+    default: null
+    unit: normalized_signal_squared
+validation:
+  requirement_ids: [REC-020, REC-T01, REC-T02, REC-T05]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+limitations:
+  - 'Varianza de ruido autoestimada si noise_variance es null.'

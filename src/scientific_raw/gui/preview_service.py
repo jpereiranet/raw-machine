@@ -1,0 +1,210 @@
+"""Fast non-quantitative preview pipeline (ARCH-002) with proper white balance."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+from numpy.typing import NDArray
+
+from scientific_raw.color import (
+    compute_camera_to_xyz_d50_matrix,
+    evaluate_camera_rgb_to_xyz_d50,
+    xyz_d50_to_working_rgb,
+)
+from scientific_raw.core.buffers import ImageBuffer, RawFrame
+from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
+from scientific_raw.decoders.cfa import classify_bayer_pattern
+from scientific_raw.radiometry import (
+    LinearizeTableOperator,
+    NormalizePerPlaneOperator,
+    SubtractBlackOperator,
+)
+from scientific_raw.reconstruction.demosaicing import resolve_bayer_pattern
+from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
+from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
+
+
+class PreviewResult:
+    """Display-ready preview image and linear statistics for the histogram."""
+
+    def __init__(
+        self,
+        display_rgb_u8: NDArray[np.uint8],
+        linear_rgb: NDArray[np.float32],
+        below_zero_fraction: float,
+        above_one_fraction: float,
+        wb_applied: bool,
+    ) -> None:
+        self.display_rgb_u8 = display_rgb_u8
+        self.linear_rgb = linear_rgb
+        self.below_zero_fraction = below_zero_fraction
+        self.above_one_fraction = above_one_fraction
+        self.wb_applied = wb_applied
+
+
+class PreviewService:
+    """Caches decoded RawFrame and computes white-balanced fast sRGB display previews."""
+
+    def __init__(self) -> None:
+        self._cached_path: Path | None = None
+        self._cached_frame: RawFrame | None = None
+        self._cached_insp: RawInspectionReport | None = None
+        self._cached_pattern: tuple[tuple[str, str], tuple[str, str]] | None = None
+
+    def invalidate(self) -> None:
+        """Clear cached decoded frame."""
+        self._cached_path = None
+        self._cached_frame = None
+        self._cached_insp = None
+        self._cached_pattern = None
+
+    def _load_frame(
+        self,
+        raw_path: Path,
+    ) -> tuple[RawFrame, RawInspectionReport, tuple[tuple[str, str], tuple[str, str]]]:
+        if self._cached_path == raw_path and self._cached_frame is not None:
+            assert self._cached_insp is not None
+            assert self._cached_pattern is not None
+            return self._cached_frame, self._cached_insp, self._cached_pattern
+
+        decoder = RawPyDecoder()
+        insp = decoder.inspect(raw_path)
+        frame = decoder.decode(raw_path)
+        pattern = (
+            insp.cfa_pattern_visible
+            if insp.cfa_pattern_visible is not None
+            else classify_bayer_pattern(np.array([[0, 1], [1, 2]]), b"RGBG")
+        )
+        self._cached_path = raw_path
+        self._cached_frame = frame
+        self._cached_insp = insp
+        self._cached_pattern = resolve_bayer_pattern(pattern)
+        return frame, insp, self._cached_pattern
+
+    def render_fast_preview(
+        self,
+        raw_path: Path,
+        *,
+        manifest_path: Path | None = None,
+        profile_path: Path | None = None,
+        wb_mode: Literal["evaluator", "measured", "camera"] = "camera",
+        exposure_ev: float = 0.0,
+    ) -> PreviewResult:
+        """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
+        frame, insp, pattern = self._load_frame(raw_path)
+        black = frame.sensor.black_level_per_plane or {"R": 0.0, "G1": 0.0, "G2": 0.0, "B": 0.0}
+        white = frame.sensor.white_level_per_plane or {
+            "R": 65535.0,
+            "G1": 65535.0,
+            "G2": 65535.0,
+            "B": 65535.0,
+        }
+        b_max = {k: float(v) for k, v in black.items()}
+
+        ctx = ProcessingContext(mode="experimental", reference_dtype="float32")
+        buf: ImageBuffer = frame.buffer
+        buf = LinearizeTableOperator().execute(buf, {"already_linear": True}, ctx).buffer
+        buf = (
+            SubtractBlackOperator()
+            .execute(
+                buf,
+                {
+                    "visible_pattern": pattern,
+                    "black_per_plane": black,
+                    "white_per_plane": white,
+                    "target_dtype": "float32",
+                },
+                ctx,
+            )
+            .buffer
+        )
+        buf = (
+            NormalizePerPlaneOperator()
+            .execute(
+                buf,
+                {
+                    "visible_pattern": pattern,
+                    "white_per_plane": white,
+                    "b_max_per_plane": b_max,
+                    "target_dtype": "float32",
+                },
+                ctx,
+            )
+            .buffer
+        )
+
+        # Fast 2x2 superpixel demosaic in float32
+        cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
+        wb_applied = False
+
+        if manifest_path is not None or profile_path is not None:
+            manifest, _, profile, _ = _resolve_profile_inputs(
+                manifest_path,
+                profile_path,
+                sensor=frame.sensor,
+                mode="experimental",
+            )
+            if profile is not None:
+                neutral = _resolve_wb_neutral(
+                    wb_mode,
+                    manifest=manifest,
+                    profile=profile,
+                    camera_whitebalance=insp.camera_whitebalance,
+                )
+                mat = compute_camera_to_xyz_d50_matrix(
+                    profile,
+                    camera_neutral=neutral,
+                    mode="colorimetric",
+                )
+                xyz = evaluate_camera_rgb_to_xyz_d50(
+                    cam_rgb,
+                    mat,
+                    dtype="float32",
+                )
+                rgb = xyz_d50_to_working_rgb(
+                    xyz,
+                    color_space="srgb",
+                    apply_srgb_trc=False,
+                    dtype="float32",
+                )
+                wb_applied = True
+            else:
+                rgb = cam_rgb
+        else:
+            rgb = cam_rgb
+
+        if not wb_applied and insp.camera_whitebalance is not None and len(insp.camera_whitebalance) >= 3:
+            r_g, g_g, b_g = (
+                float(insp.camera_whitebalance[0]),
+                float(insp.camera_whitebalance[1]),
+                float(insp.camera_whitebalance[2]),
+            )
+            if r_g > 0.0 and g_g > 0.0 and b_g > 0.0:
+                gains = np.array([r_g / g_g, 1.0, b_g / g_g], dtype=np.float32)
+                rgb = rgb * gains[None, None, :]
+                wb_applied = True
+
+        if exposure_ev != 0.0:
+            rgb = rgb * np.float32(2.0**exposure_ev)
+
+        total = int(rgb.size) if rgb.size else 1
+        below_zero = float(np.count_nonzero(rgb < 0.0) / total)
+        above_one = float(np.count_nonzero(rgb > 1.0) / total)
+
+        clipped = np.clip(rgb, 0.0, 1.0)
+        srgb = np.where(
+            clipped <= 0.0031308,
+            12.92 * clipped,
+            1.055 * np.power(np.maximum(clipped, 0.0031308), 1.0 / 2.4) - 0.055,
+        )
+        u8 = np.clip(np.rint(srgb * 255.0), 0.0, 255.0).astype(np.uint8)
+        return PreviewResult(
+            display_rgb_u8=u8,
+            linear_rgb=rgb.astype(np.float32, copy=False),
+            below_zero_fraction=below_zero,
+            above_one_fraction=above_one,
+            wb_applied=wb_applied,
+        )

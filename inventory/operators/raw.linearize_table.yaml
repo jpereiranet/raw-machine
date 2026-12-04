@@ -1,0 +1,30 @@
+schema_version: '0.1.0'
+operator_id: raw.linearize_table
+method_id: radiometry.dng_linearization_table
+implementation_version: '1.0.0'
+status: numerically_verified
+category: radiometry
+family: lookup_table_linearization
+sources:
+  - source_id: adobe_dng_1_7_1_0
+    role: normative_specification
+    reference: 'Adobe DNG Specification 1.7.1.0, p. 99'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: DECODED_CFA_DN
+  output_domain: LINEAR_CFA_DN
+  layouts: [BAYER, MONOCHROME]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: linearization_lut
+validation:
+  requirement_ids: [RAW-RAD-001, RAW-RAD-004, RAW-T04]
+  evidence_ids: [tests/numerical/test_radiometry_vectors.py]
+limitations:
+  - 'Requiere índices enteros no negativos cuando se suministra LUT.'

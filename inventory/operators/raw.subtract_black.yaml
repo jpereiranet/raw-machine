@@ -1,0 +1,30 @@
+schema_version: '0.1.0'
+operator_id: raw.subtract_black
+method_id: radiometry.per_plane_black_subtraction
+implementation_version: '1.0.0'
+status: numerically_verified
+category: radiometry
+family: black_level_subtraction
+sources:
+  - source_id: adobe_dng_1_7_1_0
+    role: normative_specification
+    reference: 'Adobe DNG Specification 1.7.1.0, p. 99'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: DECODED_CFA_DN | LINEAR_CFA_DN
+  output_domain: BLACK_CORRECTED_CFA_DN
+  layouts: [BAYER]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: black_subtraction
+validation:
+  requirement_ids: [RAW-RAD-002, RAW-RAD-003, RAW-RAD-004, RAW-T02, RAW-T05]
+  evidence_ids: [tests/numerical/test_radiometry_vectors.py]
+limitations:
+  - 'b_max(c) se calcula globalmente sobre el array completo; no ejecutar por tiles.'

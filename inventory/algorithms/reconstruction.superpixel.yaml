@@ -1,0 +1,27 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.superpixel
+method_id: demosaicing.superpixel
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: subsampled_cell_combination
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 0.5
+validation:
+  requirement_ids: [REC-010, REC-T01, REC-T03, REC-T04]
+  evidence_ids: [tests/numerical/test_demosaicing_math.py]
+limitations:
+  - 'Salida a mitad de resolución (H//2 x W//2); recorta fila/columna impar final.'

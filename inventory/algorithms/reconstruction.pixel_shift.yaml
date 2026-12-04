@@ -1,0 +1,40 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.pixel_shift
+method_id: multiframe.pixel_shift_accumulation
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: multiframe_sample_accumulation
+sources:
+  - source_id: fujifilm_gfx100ii_manual
+    role: acquisition_reference
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER, SEQUENCE]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: [1, 2]
+parameters:
+  - name: mode
+    type: enum
+    values: [full_color, high_resolution, strict_scientific, masked_scientific, hybrid]
+    default: masked_scientific
+  - name: motion_std_threshold
+    type: float
+    default: 0.02
+  - name: max_photometric_drift
+    type: float
+    default: 0.02
+validation:
+  requirement_ids: [PS-001, PS-003, PS-004, PS-007, PS-T01, PS-T02, PS-T03, PS-T04, PS-T05]
+  evidence_ids: [tests/numerical/test_pixel_shift_h10.py]
+limitations:
+  - 'Protocolos GFX100S II pendientes de verificación física frente a secuencias RAF reales y DNG oficial.'

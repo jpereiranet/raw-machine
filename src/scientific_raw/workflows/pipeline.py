@@ -1,0 +1,457 @@
+"""Application service layer for inspect, validate, and develop workflows (H07)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Literal
+
+from scientific_raw.calibration import (
+    CalibrationResolution,
+    ManifestProfileAdapter,
+    load_manifest_json,
+    resolve_calibration,
+)
+from scientific_raw.color import (
+    BinaryDcpAdapter,
+    DcpTransformOperator,
+    ProfileDefinition,
+    XyzToWorkingRgbOperator,
+)
+from scientific_raw.core.buffers import ImageBuffer, RawFrame
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.metadata import CalibrationContext, ProcessingContext, SensorMetadata
+from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
+from scientific_raw.decoders.cfa import classify_bayer_pattern
+from scientific_raw.export import ExportJpegOperator, ExportTiffOperator
+from scientific_raw.noise import CfaNoiseAwareDenoiseOperator
+from scientific_raw.optics import LateralCaCfaOperator, LateralCaRgbOperator
+from scientific_raw.provenance import (
+    ProcessingRecipe,
+    ProcessingReport,
+    RecipeCalibration,
+    RecipeExecutor,
+    RecipeInput,
+    RecipeStep,
+)
+from scientific_raw.radiometry import (
+    LinearizeTableOperator,
+    NormalizePerPlaneOperator,
+    SubtractBlackOperator,
+)
+from scientific_raw.reconstruction import PixelShiftOperator
+from scientific_raw.reconstruction.demosaicing import (
+    BAYER_PATTERNS,
+    register_all_demosaicing,
+    resolve_bayer_pattern,
+)
+from scientific_raw.registry import IdentityAuditOperator, OperatorRegistry
+from scientific_raw.tone import ExposureGainOperator
+
+
+def build_default_registry() -> OperatorRegistry:
+    """Create an OperatorRegistry populated with all H01-H07 operators."""
+    registry = OperatorRegistry()
+    registry.register(IdentityAuditOperator())
+    registry.register(LinearizeTableOperator())
+    registry.register(SubtractBlackOperator())
+    registry.register(NormalizePerPlaneOperator())
+    registry.register(LateralCaCfaOperator())
+    registry.register(CfaNoiseAwareDenoiseOperator())
+    register_all_demosaicing(registry)
+    registry.register(PixelShiftOperator())
+    registry.register(LateralCaRgbOperator())
+    registry.register(DcpTransformOperator())
+    registry.register(XyzToWorkingRgbOperator())
+    registry.register(ExposureGainOperator())
+    registry.register(ExportTiffOperator())
+    registry.register(ExportJpegOperator())
+    return registry
+
+
+def inspect_raw_service(raw_path: Path) -> RawInspectionReport:
+    """Inspect a RAW file without running postprocess()."""
+    return RawPyDecoder().inspect(raw_path)
+
+
+def _resolve_profile_inputs(
+    manifest_path: Path | None,
+    profile_path: Path | None,
+    *,
+    sensor: SensorMetadata | None = None,
+    mode: Literal["strict", "standard", "experimental"] = "strict",
+) -> tuple[dict[str, Any] | None, str | None, ProfileDefinition | None, CalibrationResolution]:
+    manifest: dict[str, Any] | None = None
+    manifest_sha: str | None = None
+    ext_bytes: bytes | None = None
+
+    if profile_path is not None:
+        if not profile_path.is_file():
+            raise ScientificRawError(
+                ErrorCode.UNSUPPORTED_INPUT,
+                f"DCP profile file does not exist: {profile_path}",
+            )
+        ext_bytes = profile_path.read_bytes()
+
+    if manifest_path is not None:
+        manifest, manifest_sha = load_manifest_json(manifest_path)
+        profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=ext_bytes)
+    elif ext_bytes is not None:
+        profile = BinaryDcpAdapter.to_profile_definition(ext_bytes)
+    else:
+        profile = None
+
+    resolution = resolve_calibration(
+        manifest,
+        manifest_sha,
+        profile=profile,
+        sensor=sensor,
+        mode=mode,
+    )
+    return manifest, manifest_sha, profile, resolution
+
+
+def validate_calibration_service(
+    *,
+    manifest_path: Path | None = None,
+    profile_path: Path | None = None,
+    raw_path: Path | None = None,
+    mode: Literal["strict", "standard", "experimental"] = "strict",
+) -> CalibrationResolution:
+    """Validate calibration manifest/DCP compatibility (optionally against a RAW file)."""
+    sensor: SensorMetadata | None = None
+    if raw_path is not None:
+        insp = inspect_raw_service(raw_path)
+        sensor = SensorMetadata(
+            cfa_pattern=insp.cfa_pattern_string,
+            black_level_per_plane=insp.black_level_per_plane,
+            white_level_per_plane=insp.white_level_per_plane,
+        )
+    _, _, _, resolution = _resolve_profile_inputs(
+        manifest_path, profile_path, sensor=sensor, mode=mode
+    )
+    return resolution
+
+
+def _resolve_wb_neutral(
+    wb_mode: Literal["evaluator", "measured", "camera"],
+    *,
+    manifest: dict[str, Any] | None,
+    profile: ProfileDefinition | None,
+    camera_whitebalance: tuple[float, ...] | None = None,
+) -> tuple[float, float, float] | None:
+    if wb_mode == "evaluator":
+        return None
+
+    anchor_g = (
+        float(profile.effective_camera_neutral[1])
+        if profile is not None and profile.effective_camera_neutral is not None
+        else 1.0
+    )
+
+    if wb_mode == "measured":
+        if manifest is None or not isinstance(manifest.get("white_balance"), dict):
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "wb='measured' requires a manifest with white_balance.measured_neutral",
+            )
+        mn = manifest["white_balance"].get("measured_neutral")
+        if not isinstance(mn, list) or len(mn) != 3:
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "Manifest white_balance.measured_neutral is missing or invalid",
+            )
+        g_val = float(mn[1]) if float(mn[1]) != 0.0 else 1.0
+        scale = anchor_g / g_val
+        return (float(mn[0]) * scale, float(mn[1]) * scale, float(mn[2]) * scale)
+
+    if wb_mode == "camera":
+        if camera_whitebalance is None or len(camera_whitebalance) < 3:
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "wb='camera' requires camera_whitebalance from the RAW file",
+            )
+        r_gain = float(camera_whitebalance[0])
+        g_gain = float(camera_whitebalance[1])
+        b_gain = float(camera_whitebalance[2])
+        if r_gain <= 0.0 or g_gain <= 0.0 or b_gain <= 0.0:
+            raise ScientificRawError(
+                ErrorCode.INVALID_NUMERICAL_DOMAIN,
+                f"Invalid camera_whitebalance gains: {camera_whitebalance}",
+            )
+        # Convert camera gains (R, G, B) -> neutral (1/R, 1/G, 1/B) anchored to G
+        r_n = (g_gain / r_gain) * anchor_g
+        b_n = (g_gain / b_gain) * anchor_g
+        return (r_n, anchor_g, b_n)
+
+    raise ScientificRawError(
+        ErrorCode.INVALID_PARAMETER,
+        f"Unsupported wb_mode {wb_mode!r}",
+    )
+
+
+def develop_frame_service(
+    frame: RawFrame,
+    visible_pattern: str | tuple[tuple[str, str], tuple[str, str]],
+    *,
+    output_path: Path,
+    manifest_path: Path | None = None,
+    profile_path: Path | None = None,
+    demosaicing: str = "malvar2004",
+    encoding: str = "float32",
+    mode: Literal["strict", "standard", "experimental"] = "strict",
+    target_dtype: Literal["float64", "float32"] = "float64",
+    wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    color_space: Literal[
+        "xyz_d50",
+        "srgb_linear",
+        "srgb",
+        "adobe_rgb_linear",
+        "adobe_rgb",
+        "prophoto_linear",
+        "prophoto",
+    ] = "xyz_d50",
+    output_format: Literal["tiff", "jpeg"] = "tiff",
+    jpeg_quality: int = 95,
+    camera_whitebalance: tuple[float, ...] | None = None,
+    input_label: str = "in_memory_frame",
+) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
+    """Run the full H07 scientific pipeline on a RawFrame and export TIFF."""
+    pattern = resolve_bayer_pattern(visible_pattern)
+    black = frame.sensor.black_level_per_plane
+    white = frame.sensor.white_level_per_plane
+    if black is None or white is None:
+        raise ScientificRawError(
+            ErrorCode.MISSING_CALIBRATION_CONTEXT,
+            "RawFrame must provide black_level_per_plane and white_level_per_plane",
+        )
+
+    b_max = {p: float(black[p]) for p in black}
+    manifest, _, profile, resolution = _resolve_profile_inputs(
+        manifest_path, profile_path, sensor=frame.sensor, mode=mode
+    )
+    if mode == "strict" and resolution.binding_status == "incompatible":
+        raise ScientificRawError(
+            ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+            "Calibration binding is incompatible in strict mode",
+            details={"checks": [c.model_dump() for c in resolution.checks]},
+        )
+
+    demosaic_op = (
+        demosaicing
+        if demosaicing.startswith("reconstruction.")
+        else f"reconstruction.{demosaicing}"
+    )
+
+    demosaic_params: dict[str, Any] = {
+        "visible_pattern": pattern,
+        "target_dtype": target_dtype,
+    }
+    mmap_temp: Path | None = None
+    if demosaic_op == "reconstruction.malvar2004" and frame.buffer.data.size >= 25_000_000:
+        mmap_temp = output_path.parent / f".{output_path.stem}_demosaic.mmap"
+        demosaic_params["memmap_path"] = str(mmap_temp)
+
+    steps: list[RecipeStep] = [
+        RecipeStep(id="linearize", operator="raw.linearize_table", params={"already_linear": True}),
+        RecipeStep(
+            id="subtract_black",
+            operator="raw.subtract_black",
+            params={
+                "visible_pattern": pattern,
+                "black_per_plane": black,
+                "white_per_plane": white,
+                "target_dtype": target_dtype,
+            },
+        ),
+        RecipeStep(
+            id="normalize",
+            operator="raw.normalize_per_plane",
+            params={
+                "visible_pattern": pattern,
+                "white_per_plane": white,
+                "b_max_per_plane": b_max,
+                "target_dtype": target_dtype,
+            },
+        ),
+        RecipeStep(
+            id="demosaic",
+            operator=demosaic_op,
+            params=demosaic_params,
+        ),
+    ]
+
+    if profile is not None:
+        resolved_neutral = _resolve_wb_neutral(
+            wb_mode,
+            manifest=manifest,
+            profile=profile,
+            camera_whitebalance=camera_whitebalance,
+        )
+        dcp_params: dict[str, Any] = {
+            "profile": profile,
+            "mode": "colorimetric",
+            "target_dtype": target_dtype,
+        }
+        if resolved_neutral is not None:
+            dcp_params["camera_neutral"] = resolved_neutral
+        steps.append(RecipeStep(id="dcp", operator="color.dcp_transform", params=dcp_params))
+
+        if color_space != "xyz_d50":
+            if color_space in ("prophoto", "prophoto_linear"):
+                cs_name = "prophoto"
+            elif color_space in ("adobe_rgb", "adobe_rgb_linear"):
+                cs_name = "adobe_rgb"
+            else:
+                cs_name = "srgb"
+            apply_trc = color_space in ("srgb", "adobe_rgb", "prophoto")
+            steps.append(
+                RecipeStep(
+                    id="working_rgb",
+                    operator="color.xyz_to_working_rgb",
+                    params={
+                        "color_space": cs_name,
+                        "apply_srgb_trc": color_space == "srgb",
+                        "apply_trc": apply_trc,
+                        "target_dtype": target_dtype,
+                    },
+                )
+            )
+    elif color_space != "xyz_d50":
+        raise ScientificRawError(
+            ErrorCode.MISSING_CALIBRATION_CONTEXT,
+            f"color_space={color_space!r} requires a calibration profile to reach XYZ_D50",
+        )
+
+    if output_format == "jpeg":
+        if color_space == "xyz_d50":
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "JPEG export requires a working RGB color space (not 'xyz_d50')",
+            )
+        steps.append(
+            RecipeStep(
+                id="export",
+                operator="export.jpeg",
+                params={"output_path": str(output_path), "quality": int(jpeg_quality)},
+            )
+        )
+    else:
+        steps.append(
+            RecipeStep(
+                id="export",
+                operator="export.tiff",
+                params={"output_path": str(output_path), "encoding": encoding},
+            )
+        )
+
+    recipe_steps_for_hash = [
+        s
+        if s.operator != "color.dcp_transform"
+        else RecipeStep(
+            id=s.id,
+            operator=s.operator,
+            params={"mode": "colorimetric", "target_dtype": target_dtype},
+        )
+        for s in steps
+    ]
+
+    recipe_for_exec = ProcessingRecipe(
+        mode="strict" if mode != "experimental" else "experimental",
+        inputs=(RecipeInput(id="capture", path=input_label, sha256=frame.source_sha256),),
+        calibration=RecipeCalibration(
+            profile_source=resolution.profile_source,  # type: ignore[arg-type]
+            manifest=manifest_path.name if manifest_path else None,
+            profile=profile_path.name if profile_path else None,
+            manifest_sha256=resolution.manifest_sha256,
+            profile_sha256=profile.profile_sha256 if profile else None,
+        ),
+        steps=tuple(steps),
+    )
+
+    executor = RecipeExecutor(build_default_registry())
+    ctx = ProcessingContext(
+        mode="strict" if mode != "experimental" else "experimental",
+        reference_dtype=target_dtype,
+        calibration=CalibrationContext(
+            profile_source=resolution.profile_source,  # type: ignore[arg-type]
+            manifest_sha256=resolution.manifest_sha256,
+            profile_sha256=profile.profile_sha256 if profile else None,
+            authorized_corrections=resolution.authorized_corrections,
+        ),
+    )
+
+    # Note: execute() validates full recipe; compute recipe hash without non-JSON ProfileDefinition
+    try:
+        out_buf, report = executor.execute(recipe_for_exec, frame.buffer, ctx)
+    finally:
+        if mmap_temp is not None:
+            try:
+                if mmap_temp.exists():
+                    mmap_temp.unlink()
+            except OSError:
+                pass
+    from scientific_raw.provenance.hashing import canonical_sha256
+
+    clean_recipe = recipe_for_exec.model_copy(update={"steps": tuple(recipe_steps_for_hash)})
+    report = report.model_copy(
+        update={"recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json"))}
+    )
+    return out_buf, report, resolution
+
+
+def develop_raw_service(
+    raw_path: Path,
+    *,
+    output_path: Path,
+    manifest_path: Path | None = None,
+    profile_path: Path | None = None,
+    demosaicing: str = "malvar2004",
+    encoding: str = "float32",
+    mode: Literal["strict", "standard", "experimental"] = "strict",
+    wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    color_space: Literal[
+        "xyz_d50",
+        "srgb_linear",
+        "srgb",
+        "adobe_rgb_linear",
+        "adobe_rgb",
+        "prophoto_linear",
+        "prophoto",
+    ] = "xyz_d50",
+    output_format: Literal["tiff", "jpeg"] = "tiff",
+    jpeg_quality: int = 95,
+    target_dtype: Literal["float64", "float32"] = "float64",
+) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
+    """Decode a real RAW file and execute the full H07 pipeline."""
+    insp = inspect_raw_service(raw_path)
+    if insp.cfa_pattern_string not in BAYER_PATTERNS and insp.cfa_pattern_visible is None:
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            f"Unsupported RAW layout {insp.layout.value} for H07 Bayer pipeline",
+        )
+    frame = RawPyDecoder().decode(raw_path)
+    pattern = (
+        insp.cfa_pattern_visible
+        if insp.cfa_pattern_visible is not None
+        else classify_bayer_pattern(
+            [[0, 1], [1, 2]],  # pragma: no cover - unreachable when cfa_pattern_visible set
+            b"RGBG",
+        )
+    )
+    return develop_frame_service(
+        frame,
+        pattern,
+        output_path=output_path,
+        manifest_path=manifest_path,
+        profile_path=profile_path,
+        demosaicing=demosaicing,
+        encoding=encoding,
+        mode=mode,
+        target_dtype=target_dtype,
+        wb_mode=wb_mode,
+        color_space=color_space,
+        output_format=output_format,
+        jpeg_quality=jpeg_quality,
+        camera_whitebalance=insp.camera_whitebalance,
+        input_label=raw_path.name,
+    )

@@ -1,0 +1,30 @@
+schema_version: '0.1.0'
+operator_id: color.dcp_transform
+method_id: color.dcp_matrix_evaluator
+implementation_version: '1.0.0'
+status: numerically_verified
+category: color
+family: dcp_matrix_transformation
+sources:
+  - source_id: adobe_dng_1_7_1_0
+    role: normative_specification
+    reference: 'Adobe DNG Specification 1.7.1.0, Chapter 6'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: LINEAR_CAMERA_RGB | DCP_INPUT_CAMERA_RGB
+  output_domain: XYZ_D50
+  layouts: [LINEAR_RGB]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: dcp_characterization
+validation:
+  requirement_ids: [DCP-002, DCP-T01, DCP-T02, DCP-T09, DCP-T10]
+  evidence_ids: [tests/numerical/test_dcp_vectors.py]
+limitations:
+  - 'H05 soporta un iluminante, ColorMatrix1, ForwardMatrix1 y fallback sin ForwardMatrix; HueSatMap/LookTable activos requieren H05.3.'

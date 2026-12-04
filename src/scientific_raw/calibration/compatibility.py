@@ -1,0 +1,229 @@
+"""Calibration compatibility validator and correction authorization (H06, SR-SPEC-CAL)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from scientific_raw.color.profile import ProfileDefinition
+from scientific_raw.core.metadata import SensorMetadata, StrictModel
+
+CheckStatus = Literal[
+    "compatible",
+    "conditional",
+    "incompatible",
+    "unverified",
+    "not_applicable",
+]
+
+CorrectionPolicyState = Literal[
+    "permitted",
+    "requires_confirmation",
+    "diagnostic_only",
+    "forbidden",
+    "already_applied",
+    "unavailable",
+]
+
+
+class CompatibilityCheck(StrictModel):
+    """Single compatibility check entry."""
+
+    id: str
+    status: CheckStatus
+    reason: str
+
+
+class CorrectionDecision(StrictModel):
+    """Authorization decision for a correction candidate."""
+
+    id: str
+    policy: CorrectionPolicyState
+    reason: str
+
+
+class CalibrationResolution(StrictModel):
+    """Output contract of calibration resolution (SR-SPEC-CAL §5)."""
+
+    manifest_id: str | None = None
+    manifest_sha256: str | None = None
+    mode: Literal["strict", "standard", "experimental"]
+    profile_source: str
+    profile_semantics: str
+    binding_status: CheckStatus
+    binary_integrity: Literal["verified", "not_checked", "failed"]
+    checks: tuple[CompatibilityCheck, ...]
+    resolved_neutral: tuple[float, float, float] | None = None
+    authorized_corrections: tuple[str, ...] = ()
+    skipped_corrections: tuple[CorrectionDecision, ...] = ()
+    claims: dict[str, bool]
+
+
+def resolve_calibration(
+    manifest: dict[str, Any] | None,
+    manifest_sha256: str | None,
+    *,
+    profile: ProfileDefinition | None,
+    sensor: SensorMetadata | None = None,
+    raw_domain_id: str | None = None,
+    mode: Literal["strict", "standard", "experimental"] = "strict",
+) -> CalibrationResolution:
+    """Resolve profile source, camera/domain binding, and correction authorizations."""
+    if manifest is None and profile is None:
+        return CalibrationResolution(
+            mode=mode,
+            profile_source="none",
+            profile_semantics="uncalibrated_camera_rgb",
+            binding_status="not_applicable",
+            binary_integrity="not_checked",
+            checks=(),
+            claims={"domain_equivalence": False, "independent_color_validation": False},
+        )
+
+    if manifest is None and profile is not None:
+        # DCP-only mode (CAL-005, CAL-T08, CAL-T12)
+        return CalibrationResolution(
+            mode=mode,
+            profile_source="dcp_only",
+            profile_semantics="dcp_standard_only",
+            binding_status="unverified",
+            binary_integrity=profile.binary_integrity,
+            checks=(
+                CompatibilityCheck(
+                    id="dcp_only_mode",
+                    status="unverified",
+                    reason="NO_MANIFEST_CALIBRATION_TRANSFER_UNVERIFIED",
+                ),
+            ),
+            resolved_neutral=profile.effective_camera_neutral,
+            claims={"domain_equivalence": False, "independent_color_validation": False},
+        )
+
+    assert manifest is not None and profile is not None
+    checks: list[CompatibilityCheck] = []
+
+    if profile.binary_integrity == "verified":
+        checks.append(
+            CompatibilityCheck(
+                id="profile_hash",
+                status="compatible",
+                reason="BINARY_HASH_AND_SEMANTICS_MATCH",
+            )
+        )
+    else:
+        checks.append(
+            CompatibilityCheck(
+                id="profile_hash",
+                status="unverified",
+                reason="NO_BINARY_BYTES_DECLARED_SHA256_ONLY",
+            )
+        )
+
+    binding_status: CheckStatus = "unverified"
+    if sensor is not None and sensor.camera_model is not None and profile.unique_camera_model:
+        if sensor.camera_model == profile.unique_camera_model:
+            checks.append(
+                CompatibilityCheck(
+                    id="camera_model",
+                    status="compatible",
+                    reason="CAMERA_MODEL_MATCH",
+                )
+            )
+            binding_status = "conditional"
+        else:
+            checks.append(
+                CompatibilityCheck(
+                    id="camera_model",
+                    status="incompatible",
+                    reason=(
+                        f"CAMERA_MODEL_MISMATCH ({sensor.camera_model!r} "
+                        f"!= {profile.unique_camera_model!r})"
+                    ),
+                )
+            )
+            binding_status = "incompatible"
+
+    manifest_domain_id = manifest.get("raw_domain", {}).get("id")
+    if raw_domain_id is not None and manifest_domain_id is not None:
+        if raw_domain_id == manifest_domain_id:
+            checks.append(
+                CompatibilityCheck(
+                    id="raw_domain_id",
+                    status="compatible",
+                    reason="RAW_DOMAIN_CONVENTION_MATCH",
+                )
+            )
+        else:
+            checks.append(
+                CompatibilityCheck(
+                    id="raw_domain_id",
+                    status="incompatible",
+                    reason=f"RAW_DOMAIN_MISMATCH ({raw_domain_id!r} != {manifest_domain_id!r})",
+                )
+            )
+            binding_status = "incompatible"
+
+    # Evaluate correction candidates strictly (CAL-007, CAL-008, CAL-T03, CAL-T04)
+    skipped: list[CorrectionDecision] = []
+    exp_norm = manifest.get("exposure_normalization", {})
+    if isinstance(exp_norm, dict) and exp_norm:
+        reusable = bool(exp_norm.get("reusable_for_other_captures", False))
+        policy = str(exp_norm.get("application_policy", "requires_confirmation"))
+        eff_policy: CorrectionPolicyState = (
+            "requires_confirmation" if policy == "requires_confirmation" else "forbidden"
+        )
+        skipped.append(
+            CorrectionDecision(
+                id="exposure_gain_residual",
+                policy=eff_policy,
+                reason=(
+                    "NOT_REUSABLE_AND_REQUIRES_CONFIRMATION"
+                    if not reusable
+                    else "REQUIRES_EXPLICIT_CONFIRMATION"
+                ),
+            )
+        )
+
+    for diag_key in (
+        "tone_correction",
+        "radiometric_linearization",
+        "green_balance",
+        "noise_statistics",
+        "spatial_diagnostics",
+    ):
+        block = manifest.get(diag_key)
+        if isinstance(block, dict):
+            pol = str(block.get("application_policy", "diagnostic_only"))
+            if pol in ("forbidden", "diagnostic_only", "not_requested", "unavailable"):
+                skipped.append(
+                    CorrectionDecision(
+                        id=diag_key,
+                        policy="forbidden" if pol == "forbidden" else "diagnostic_only",
+                        reason=f"MANIFEST_POLICY_{pol.upper()}",
+                    )
+                )
+
+    semantics = (
+        "matrix_reproducible"
+        if not profile.has_hue_sat_map and not profile.has_look_table
+        else "complex_profile"
+    )
+
+    return CalibrationResolution(
+        manifest_id=manifest.get("manifest_id"),
+        manifest_sha256=manifest_sha256,
+        mode=mode,
+        profile_source="manifest",
+        profile_semantics=semantics,
+        binding_status=binding_status,
+        binary_integrity=profile.binary_integrity,
+        checks=tuple(checks),
+        resolved_neutral=profile.effective_camera_neutral,
+        authorized_corrections=(),
+        skipped_corrections=tuple(skipped),
+        claims={
+            "domain_equivalence": (
+                raw_domain_id is not None and raw_domain_id == manifest_domain_id
+            ),
+            "independent_color_validation": False,
+        },
+    )

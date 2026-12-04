@@ -1,0 +1,30 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.menon2007
+method_id: demosaicing.ddfapd
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: directional_adaptive_interpolation
+sources:
+  - source_id: menon_2007
+    role: mathematical_basis
+    doi: '10.1109/TIP.2006.884928'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+validation:
+  requirement_ids: [REC-013, REC-T01, REC-T02, REC-T03, REC-T04]
+  evidence_ids: [tests/numerical/test_demosaicing_math.py]
+limitations:
+  - 'Operador no lineal adaptativo; sensible a ruido y escalado por canal.'

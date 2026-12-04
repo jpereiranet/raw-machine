@@ -1,0 +1,42 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.ari
+method_id: demosaicing.ari
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: adaptive_multiscale_residual_interpolation
+sources:
+  - source_id: monno_2017
+    role: mathematical_basis
+    doi: '10.1109/TIP.2017.2699640'
+  - source_id: jin_2021
+    role: mathematical_analysis
+    doi: '10.5201/ipol.2021.358'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+parameters:
+  - name: iterations
+    type: integer
+    default: 2
+    unit: scales
+  - name: regularization
+    type: float
+    default: 1.0e-10
+    unit: normalized_signal_squared
+validation:
+  requirement_ids: [REC-020, REC-T01, REC-T02, REC-T03, REC-T06]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+limitations:
+  - 'Mayor coste computacional por evaluación multiescala RI+MLRI.'

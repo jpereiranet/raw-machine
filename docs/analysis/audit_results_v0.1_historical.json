@@ -1,0 +1,64 @@
+{
+  "manifest_id": "cm-9ff25a095b8b",
+  "scope": "serialized fixture only, AB=CC=I hypothesis; no binary profile or RAW validation",
+  "patch_count": 24,
+  "fit_rgb_merge_max_error": 0.0,
+  "raw_cases": 3,
+  "raw_float64_max_abs": 0.0,
+  "raw_float32_max_abs": 1.907348634588857e-08,
+  "raw_saturation_matches": true,
+  "color_cases": 5,
+  "color_float64_max_abs": 0.0,
+  "color_float32_max_abs": 4.6993451685573007e-08,
+  "gain_cases": 5,
+  "gain_float64_max_abs": 0.0,
+  "reference_vectors_pass": true,
+  "neutral_from_Cw": [
+    0.36335629179331297,
+    0.7618900303951368,
+    0.7234704559270517
+  ],
+  "neutral_max_abs_error": 0.0,
+  "effective_matrix": [
+    [
+      2.2014205287382365,
+      0.25948626719458107,
+      -0.046028140786107896
+    ],
+    [
+      0.9819563003547978,
+      1.1615849593687622,
+      -0.33422235561804464
+    ],
+    [
+      0.04513476268446941,
+      -0.17456587524976877,
+      1.3017808706413336
+    ]
+  ],
+  "F_unit_white": [
+    0.9643,
+    1.0,
+    0.8251999999999999
+  ],
+  "condition_C": 2.845520837414251,
+  "condition_F": 2.2857770970741256,
+  "evaluator_neutral_G1": [
+    0.47691435416849665,
+    1.0,
+    0.9495733335056771
+  ],
+  "measured_neutral_G1": [
+    0.4782569099056281,
+    1.0,
+    0.9082634040674264
+  ],
+  "gain": 1.0224483329457223,
+  "unweighted_optimal_gain": 0.9937081896704568,
+  "weighted_sse_identity": 0.01436884810424382,
+  "weighted_sse_gain": 0.011482127196017966,
+  "rmse_y_identity": 0.005059168808117968,
+  "rmse_y_gain": 0.014294486711935,
+  "gain_application_default": "not_authorized",
+  "independent_capture": false
+}

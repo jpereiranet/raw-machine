@@ -1,0 +1,32 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.dcb
+method_id: demosaicing.dcb
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: directional_color_blending
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+parameters:
+  - name: iterations
+    type: integer
+    default: 1
+    unit: passes
+validation:
+  requirement_ids: [REC-020, REC-T01, REC-T02, REC-T03, REC-T06]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+limitations:
+  - 'Implementación float64 propia inspirada en DCB sin aritmética entera ni clipping.'

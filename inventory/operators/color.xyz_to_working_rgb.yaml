@@ -1,0 +1,28 @@
+schema_version: '0.1.0'
+operator_id: color.xyz_to_working_rgb
+method_id: color.xyz_d50_to_working_rgb
+implementation_version: '1.0.0'
+status: numerically_verified
+category: color
+family: color_space_conversion
+sources:
+  - source_id: iec_61966_2_1
+    role: normative_specification
+    reference: 'IEC 61966-2-1 (sRGB) & ISO 22028-2 (ROMM/ProPhoto RGB)'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: XYZ_D50
+  output_domain: WORKING_LINEAR_RGB
+  layouts: [XYZ]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+validation:
+  requirement_ids: [ARCH-002]
+  evidence_ids: [tests/numerical/test_working_rgb_and_wb.py]
+limitations:
+  - 'La opción apply_srgb_trc=True es solo para previsualización/representación y aplica recorte inferior a 0.'

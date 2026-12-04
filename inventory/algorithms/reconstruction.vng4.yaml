@@ -1,0 +1,37 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.vng4
+method_id: demosaicing.vng4
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: variable_number_of_gradients_4phase
+sources:
+  - source_id: chang_1999
+    role: mathematical_basis
+    doi: '10.1117/12.342861'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+parameters:
+  - name: k1
+    type: float
+    default: 1.5
+  - name: k2
+    type: float
+    default: 0.5
+validation:
+  requirement_ids: [REC-020, REC-032, REC-T01, REC-T02]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+limitations:
+  - 'Mantiene G1 y G2 separados durante la interpolación de diferencias cromáticas.'

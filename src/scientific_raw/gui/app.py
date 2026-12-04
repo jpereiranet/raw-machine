@@ -1,0 +1,46 @@
+"""PySide6 + PyQtGraph application bootstrapper for Scientific RAW."""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Sequence
+
+import pyqtgraph as pg  # type: ignore[import-untyped]
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
+
+from scientific_raw.gui.main_window import ScientificRawMainWindow
+
+
+def _apply_dark_fusion_theme(app: QApplication) -> None:
+    app.setStyle("Fusion")
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor(36, 36, 38))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor(235, 235, 235))
+    palette.setColor(QPalette.ColorRole.Base, QColor(25, 25, 27))
+    palette.setColor(QPalette.ColorRole.AlternateBase, QColor(42, 42, 46))
+    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor(235, 235, 235))
+    palette.setColor(QPalette.ColorRole.ToolTipText, QColor(25, 25, 27))
+    palette.setColor(QPalette.ColorRole.Text, QColor(235, 235, 235))
+    palette.setColor(QPalette.ColorRole.Button, QColor(50, 50, 54))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor(235, 235, 235))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor(42, 130, 218))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
+    app.setPalette(palette)
+
+
+def launch_gui(argv: Sequence[str] | None = None) -> int:
+    """Launch the Scientific RAW PySide6 + PyQtGraph desktop workbench."""
+    pg.setConfigOptions(antialias=True, imageAxisOrder="row-major")
+    args = list(sys.argv if argv is None else argv)
+    app = QApplication.instance()
+    created = False
+    if not isinstance(app, QApplication):
+        app = QApplication(args)
+        created = True
+    _apply_dark_fusion_theme(app)
+    window = ScientificRawMainWindow()
+    window.show()
+    if created:
+        return int(app.exec())
+    return 0

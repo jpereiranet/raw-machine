@@ -1,0 +1,30 @@
+schema_version: '0.1.0'
+operator_id: raw.normalize_per_plane
+method_id: radiometry.dng_per_plane_max_black
+implementation_version: '1.0.0'
+status: numerically_verified
+category: radiometry
+family: signal_normalization
+sources:
+  - source_id: adobe_dng_1_7_1_0
+    role: normative_specification
+    reference: 'Adobe DNG Specification 1.7.1.0, p. 99'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: BLACK_CORRECTED_CFA_DN
+  output_domain: NORMALIZED_LINEAR_CFA
+  layouts: [BAYER]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: radiometric_normalization
+validation:
+  requirement_ids: [RAW-RAD-004, RAW-RAD-005, RAW-T01, RAW-T03, RAW-T05]
+  evidence_ids: [tests/numerical/test_radiometry_vectors.py]
+limitations:
+  - 'Conserva valores < 0 y > 1 sin clipping; requiere W_c - b_max(c) > 0.'

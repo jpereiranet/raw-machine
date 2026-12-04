@@ -1,0 +1,25 @@
+schema_version: '0.1.0'
+operator_id: export.tiff
+method_id: export.scientific_tiff
+implementation_version: '1.0.0'
+status: implemented
+category: export
+family: linear_master_export
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: LINEAR_CAMERA_RGB | XYZ_D50 | WORKING_LINEAR_RGB | NORMALIZED_LINEAR_CFA
+  output_domain: OUTPUT_ENCODED_RGB
+  layouts: [LINEAR_RGB, XYZ, RGB, BAYER]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+validation:
+  requirement_ids: [ARCH-002]
+  evidence_ids: [tests/integration/test_h07_end_to_end.py]
+limitations:
+  - 'uint16 cuantiza y recorta a [0, 65535] registrando fracciones en el diagnóstico.'

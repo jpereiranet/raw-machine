@@ -1,0 +1,31 @@
+schema_version: '0.1.0'
+algorithm_id: reconstruction.malvar2004
+method_id: demosaicing.mhc
+implementation_version: '1.0.0'
+status: numerically_verified
+category: reconstruction
+family: linear_multichannel_interpolation
+sources:
+  - source_id: malvar_2004
+    role: mathematical_basis
+    doi: '10.1109/ICASSP.2004.1326587'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+  resolution_scale: 1.0
+  halo_native_px: 2
+validation:
+  requirement_ids: [REC-012, REC-T01, REC-T02, REC-T03, REC-T04]
+  evidence_ids: [tests/numerical/test_demosaicing_math.py]
+limitations:
+  - 'Usa padding reflect preservador de fase en bordes.'
