@@ -1,0 +1,950 @@
+{
+  "version": 2,
+  "cards": [
+    {
+      "id": "classic",
+      "revision": 1,
+      "label": "ColorChecker Classic",
+      "grid": {
+        "columns": 6,
+        "rows": 4
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.5,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "builtin",
+        "builtin_id": "colorchecker-classic-v1",
+        "source": "ArgyllCMS (Graeme Gill, 2008-02-18) from Gretag Macbeth reference; sin condiciones colorimétricas declaradas",
+        "conditions_declared": false
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 6,
+        "rows": 4,
+        "inset": 0.08
+      },
+      "neutral_sequence": [
+        "sample-019",
+        "sample-020",
+        "sample-021",
+        "sample-022",
+        "sample-023",
+        "sample-024"
+      ],
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "colorchecker_sg",
+      "revision": 2,
+      "label": "Colorchecker SG",
+      "grid": {
+        "columns": 14,
+        "rows": 10
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.4,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "builtin",
+        "builtin_id": "colorcheckerSG_Built_In",
+        "source": "BabelColor PatchTool 5.0.1 b398 (2019-05-31), i1Pro 2, D50/2°/Abs M0",
+        "conditions_declared": true
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 14,
+        "rows": 10,
+        "inset": 0.08
+      },
+      "neutral_sequence": [
+        "sample-061",
+        "sample-080",
+        "sample-062",
+        "sample-079",
+        "sample-063",
+        "sample-078",
+        "sample-064",
+        "sample-077",
+        "sample-065",
+        "sample-076",
+        "sample-066",
+        "sample-075"
+      ],
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "gs",
+      "revision": 1,
+      "label": "Gray Scale Colorchecker Classic",
+      "grid": {
+        "columns": 6,
+        "rows": 1
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 6,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "builtin",
+        "builtin_id": "colorchecker-gs-v1",
+        "source": "BabelColor PatchTool 5.0.1 b398 (2020-06-02), i1Pro 2, D50/2°/Abs",
+        "conditions_declared": true
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 6,
+        "rows": 1,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "oecf",
+        "snr"
+      ]
+    },
+    {
+      "id": "kodak_q13",
+      "revision": 2,
+      "label": "Kodak Q-13 Grayscale",
+      "grid": {
+        "columns": 20,
+        "rows": 1
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 20,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "builtin",
+        "builtin_id": "kodak-q13-v2",
+        "source": "BabelColor PatchTool 5.0.1 b398 (2020-06-02), i1Pro 2, D50/2°/Abs M0",
+        "conditions_declared": true
+      },
+      "sample_pattern": {
+        "kind": "explicit",
+        "samples": [
+          {
+            "id": "sample-001",
+            "center_x": 0.028728512,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-002",
+            "center_x": 0.077822518,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-003",
+            "center_x": 0.126916525,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-004",
+            "center_x": 0.176010531,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-005",
+            "center_x": 0.225104538,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-006",
+            "center_x": 0.274198544,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-007",
+            "center_x": 0.323292551,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-008",
+            "center_x": 0.372541428,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-009",
+            "center_x": 0.421635434,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-010",
+            "center_x": 0.470729441,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-011",
+            "center_x": 0.519823447,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-012",
+            "center_x": 0.568917454,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-013",
+            "center_x": 0.61801146,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-014",
+            "center_x": 0.667105467,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-015",
+            "center_x": 0.716199473,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-016",
+            "center_x": 0.76529348,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-017",
+            "center_x": 0.814387486,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-018",
+            "center_x": 0.863481493,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-019",
+            "center_x": 0.912575499,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          },
+          {
+            "id": "sample-020",
+            "center_x": 0.961669506,
+            "center_y": 0.5,
+            "shape": "rect",
+            "width": 0.034226421,
+            "height": 0.807692308
+          }
+        ]
+      },
+      "neutral_sequence": [
+        "sample-001",
+        "sample-002",
+        "sample-003",
+        "sample-004",
+        "sample-005",
+        "sample-006",
+        "sample-007",
+        "sample-008",
+        "sample-009",
+        "sample-010",
+        "sample-011",
+        "sample-012",
+        "sample-013",
+        "sample-014",
+        "sample-015",
+        "sample-016",
+        "sample-017",
+        "sample-018",
+        "sample-019"
+      ],
+      "eligible_analyses": [
+        "dynamic_range_iso21550",
+        "oecf",
+        "snr"
+      ]
+    },
+    {
+      "id": "cmp_mini_3",
+      "revision": 1,
+      "label": "CMP mini 3",
+      "grid": {
+        "columns": 9,
+        "rows": 14
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 0.724792726,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 9,
+        "rows": 14,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "cmp_ultimate",
+      "revision": 1,
+      "label": "CMP Ultimate",
+      "grid": {
+        "columns": 38,
+        "rows": 26
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.479100897,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 38,
+        "rows": 26,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "dt_nexus_trans",
+      "revision": 2,
+      "label": "DT Nexus Trans",
+      "grid": {
+        "columns": 13,
+        "rows": 10
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.283289747,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "affine_grid",
+        "columns": 13,
+        "rows": 10,
+        "x_centers": [
+          0.035,
+          0.111,
+          0.187,
+          0.263,
+          0.339,
+          0.415,
+          0.491,
+          0.567,
+          0.643,
+          0.719,
+          0.795,
+          0.871,
+          0.947
+        ],
+        "y_centers": [
+          0.058,
+          0.156,
+          0.255,
+          0.354,
+          0.452,
+          0.551,
+          0.65,
+          0.748,
+          0.847,
+          0.946
+        ],
+        "width": 0.03461,
+        "height": 0.04441,
+        "omitted": [
+          [
+            0,
+            12
+          ]
+        ]
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "dt_ng_v2",
+      "revision": 2,
+      "label": "DT NG v2",
+      "grid": {
+        "columns": 13,
+        "rows": 10
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.29665029,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "affine_grid",
+        "columns": 13,
+        "rows": 10,
+        "x_centers": [
+          0.043,
+          0.119,
+          0.195,
+          0.271,
+          0.347,
+          0.423,
+          0.499,
+          0.575,
+          0.651,
+          0.727,
+          0.803,
+          0.879,
+          0.955
+        ],
+        "y_centers": [
+          0.052,
+          0.15,
+          0.248,
+          0.346,
+          0.444,
+          0.542,
+          0.64,
+          0.738,
+          0.836,
+          0.934
+        ],
+        "width": 0.04202,
+        "height": 0.05449
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "it8_full",
+      "revision": 3,
+      "label": "IT8 Full",
+      "grid": {
+        "columns": 22,
+        "rows": 13
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.502238948,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "composite",
+        "groups": [
+          {
+            "kind": "affine_grid",
+            "id_prefix": "color",
+            "columns": 22,
+            "rows": 12,
+            "x_centers": [
+              0.062581,
+              0.104117,
+              0.145653,
+              0.187188,
+              0.228724,
+              0.27026,
+              0.311795,
+              0.353331,
+              0.394867,
+              0.436403,
+              0.477938,
+              0.519474,
+              0.56101,
+              0.602546,
+              0.644081,
+              0.685617,
+              0.727153,
+              0.768689,
+              0.810224,
+              0.85176,
+              0.893296,
+              0.934831
+            ],
+            "y_centers": [
+              0.090934,
+              0.153885,
+              0.216836,
+              0.279788,
+              0.342739,
+              0.405691,
+              0.468642,
+              0.531594,
+              0.594545,
+              0.657497,
+              0.720448,
+              0.783399
+            ],
+            "width": 0.034643,
+            "height": 0.052042064
+          },
+          {
+            "kind": "affine_grid",
+            "id_prefix": "gris",
+            "columns": 24,
+            "rows": 1,
+            "x_centers": [
+              0.023002,
+              0.064538,
+              0.106072,
+              0.147608,
+              0.189144,
+              0.23068,
+              0.272216,
+              0.313752,
+              0.355288,
+              0.396824,
+              0.43836,
+              0.479896,
+              0.521432,
+              0.562968,
+              0.604504,
+              0.64604,
+              0.687576,
+              0.729112,
+              0.770648,
+              0.812184,
+              0.85372,
+              0.895256,
+              0.936792,
+              0.978328
+            ],
+            "y_centers": [
+              0.938752
+            ],
+            "width": 0.026635,
+            "height": 0.111081
+          }
+        ]
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "it8_gs",
+      "revision": 1,
+      "label": "IT8 GS",
+      "grid": {
+        "columns": 24,
+        "rows": 1
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 12.174603175,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 24,
+        "rows": 1,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "oecf",
+        "snr"
+      ]
+    },
+    {
+      "id": "it8_mini",
+      "revision": 3,
+      "label": "IT8 Reduced",
+      "grid": {
+        "columns": 19,
+        "rows": 13
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.502238948,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "composite",
+        "groups": [
+          {
+            "kind": "affine_grid",
+            "id_prefix": "color",
+            "columns": 19,
+            "rows": 12,
+            "x_centers": [
+              0.062581,
+              0.104117,
+              0.145653,
+              0.187188,
+              0.228724,
+              0.27026,
+              0.311795,
+              0.353331,
+              0.394867,
+              0.436403,
+              0.477938,
+              0.519474,
+              0.56101,
+              0.602546,
+              0.644081,
+              0.685617,
+              0.727153,
+              0.768689,
+              0.810224
+            ],
+            "y_centers": [
+              0.090934,
+              0.153885,
+              0.216836,
+              0.279788,
+              0.342739,
+              0.405691,
+              0.468642,
+              0.531594,
+              0.594545,
+              0.657497,
+              0.720448,
+              0.783399
+            ],
+            "width": 0.034643,
+            "height": 0.052042064
+          },
+          {
+            "kind": "affine_grid",
+            "id_prefix": "gris",
+            "columns": 24,
+            "rows": 1,
+            "x_centers": [
+              0.023002,
+              0.064538,
+              0.106072,
+              0.147608,
+              0.189144,
+              0.23068,
+              0.272216,
+              0.313752,
+              0.355288,
+              0.396824,
+              0.43836,
+              0.479896,
+              0.521432,
+              0.562968,
+              0.604504,
+              0.64604,
+              0.687576,
+              0.729112,
+              0.770648,
+              0.812184,
+              0.85372,
+              0.895256,
+              0.936792,
+              0.978328
+            ],
+            "y_centers": [
+              0.938752
+            ],
+            "width": 0.026635,
+            "height": 0.111081
+          }
+        ]
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "it8_iso19641_2",
+      "revision": 1,
+      "label": "IT8 ISO19641-2",
+      "grid": {
+        "columns": 36,
+        "rows": 24
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.461004767,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "affine_grid",
+        "columns": 36,
+        "rows": 24,
+        "x_centers": [
+          0.043316,
+          0.069425,
+          0.095534,
+          0.121643,
+          0.147752,
+          0.173861,
+          0.19997,
+          0.226079,
+          0.252188,
+          0.278297,
+          0.304406,
+          0.330515,
+          0.356624,
+          0.382733,
+          0.408842,
+          0.434951,
+          0.46106,
+          0.487169,
+          0.513278,
+          0.539387,
+          0.565496,
+          0.591605,
+          0.617714,
+          0.643823,
+          0.669932,
+          0.696041,
+          0.72215,
+          0.748259,
+          0.774368,
+          0.800477,
+          0.826586,
+          0.852695,
+          0.878804,
+          0.904913,
+          0.931022,
+          0.957131
+        ],
+        "y_centers": [
+          0.061552,
+          0.099808,
+          0.138064,
+          0.17632,
+          0.214576,
+          0.252832,
+          0.291088,
+          0.329344,
+          0.3676,
+          0.405856,
+          0.444112,
+          0.482368,
+          0.520624,
+          0.55888,
+          0.597136,
+          0.635392,
+          0.673648,
+          0.711904,
+          0.75016,
+          0.788416,
+          0.826672,
+          0.864928,
+          0.903184,
+          0.94144
+        ],
+        "width": 0.021659,
+        "height": 0.031644
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "q13_color",
+      "revision": 1,
+      "label": "Kodak Q13 Color",
+      "grid": {
+        "columns": 9,
+        "rows": 2
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 6.05,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 9,
+        "rows": 2,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "sg_grayscale",
+      "revision": 1,
+      "label": "ColorChecker SG Grayscale",
+      "grid": {
+        "columns": 6,
+        "rows": 2
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 3.0,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "builtin",
+        "builtin_id": "ColorCheckerSG_Built_In_GS",
+        "source": "BabelColor PatchTool 5.0.1 b398 (2020-06-02), i1Pro 2, D50/2°/Abs M0",
+        "conditions_declared": true
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 6,
+        "rows": 2,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "oecf",
+        "snr"
+      ]
+    },
+    {
+      "id": "spyderchekr_double",
+      "revision": 2,
+      "label": "SpyderCHECKR Double",
+      "grid": {
+        "columns": 8,
+        "rows": 6
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.545854563,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "affine_grid",
+        "columns": 8,
+        "rows": 6,
+        "x_centers": [
+          0.040524,
+          0.151386,
+          0.262097,
+          0.372959,
+          0.627191,
+          0.737903,
+          0.848764,
+          0.959476
+        ],
+        "y_centers": [
+          0.0636,
+          0.2381,
+          0.4127,
+          0.5873,
+          0.7619,
+          0.9364
+        ],
+        "width": 0.081049,
+        "height": 0.12529
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    },
+    {
+      "id": "spyderchekr_single",
+      "revision": 1,
+      "label": "SpyderCHECKR Single",
+      "grid": {
+        "columns": 6,
+        "rows": 4
+      },
+      "roi": {
+        "mode": "rectangle",
+        "aspect_ratio": 1.478999383,
+        "rotation_allowed": true
+      },
+      "reference": {
+        "policy": "required"
+      },
+      "sample_pattern": {
+        "kind": "rectangular_grid",
+        "columns": 6,
+        "rows": 4,
+        "inset": 0.08
+      },
+      "eligible_analyses": [
+        "delta_e"
+      ]
+    }
+  ]
+}

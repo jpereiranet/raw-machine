@@ -25,6 +25,7 @@ from scientific_raw.radiometry import (
 from scientific_raw.reconstruction.demosaicing import resolve_bayer_pattern
 from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
 from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
+from scientific_raw.measurement.tone_curve import apply_proportional_tail_curve, build_tone_candidate
 
 
 class PreviewResult:
@@ -37,12 +38,14 @@ class PreviewResult:
         below_zero_fraction: float,
         above_one_fraction: float,
         wb_applied: bool,
+        calibrated_rgb: bool = False,
     ) -> None:
         self.display_rgb_u8 = display_rgb_u8
         self.linear_rgb = linear_rgb
         self.below_zero_fraction = below_zero_fraction
         self.above_one_fraction = above_one_fraction
         self.wb_applied = wb_applied
+        self.calibrated_rgb = calibrated_rgb
 
 
 class PreviewService:
@@ -91,6 +94,8 @@ class PreviewService:
         manifest_path: Path | None = None,
         profile_path: Path | None = None,
         wb_mode: Literal["evaluator", "measured", "camera"] = "camera",
+        camera_neutral_override: tuple[float, float, float] | None = None,
+        chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
         exposure_ev: float = 0.0,
     ) -> PreviewResult:
         """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
@@ -139,6 +144,7 @@ class PreviewService:
         # Fast 2x2 superpixel demosaic in float32
         cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
         wb_applied = False
+        calibrated_rgb = False
 
         if manifest_path is not None or profile_path is not None:
             manifest, _, profile, _ = _resolve_profile_inputs(
@@ -148,11 +154,8 @@ class PreviewService:
                 mode="experimental",
             )
             if profile is not None:
-                neutral = _resolve_wb_neutral(
-                    wb_mode,
-                    manifest=manifest,
-                    profile=profile,
-                    camera_whitebalance=insp.camera_whitebalance,
+                neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(
+                    wb_mode, manifest=manifest, profile=profile, camera_whitebalance=insp.camera_whitebalance,
                 )
                 mat = compute_camera_to_xyz_d50_matrix(
                     profile,
@@ -164,6 +167,11 @@ class PreviewService:
                     mat,
                     dtype="float32",
                 )
+                if chart_tone_nodes is not None:
+                    if exposure_ev != 0:
+                        raise ValueError("La curva de carta no puede combinarse con exposición de preview")
+                    curve = build_tone_candidate(*chart_tone_nodes)
+                    xyz = apply_proportional_tail_curve(curve, xyz).astype(np.float32)
                 rgb = xyz_d50_to_working_rgb(
                     xyz,
                     color_space="srgb",
@@ -171,10 +179,14 @@ class PreviewService:
                     dtype="float32",
                 )
                 wb_applied = True
+                calibrated_rgb = True
             else:
                 rgb = cam_rgb
         else:
             rgb = cam_rgb
+
+        if (camera_neutral_override is not None or chart_tone_nodes is not None) and not wb_applied:
+            raise ValueError("El ajuste de carta requiere un perfil de cámara")
 
         if not wb_applied and insp.camera_whitebalance is not None and len(insp.camera_whitebalance) >= 3:
             r_g, g_g, b_g = (
@@ -207,4 +219,5 @@ class PreviewService:
             below_zero_fraction=below_zero,
             above_one_fraction=above_one,
             wb_applied=wb_applied,
+            calibrated_rgb=calibrated_rgb,
         )

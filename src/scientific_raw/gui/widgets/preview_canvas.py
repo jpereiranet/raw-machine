@@ -8,7 +8,8 @@ import numpy as np
 import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QGridLayout, QWidget
+from PySide6.QtGui import QBrush, QColor, QPen
+from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QWidget
 
 
 class PreviewCanvas(QWidget):
@@ -16,6 +17,8 @@ class PreviewCanvas(QWidget):
 
     zoom_percent_changed = Signal(float)
     pixel_clicked = Signal(int, int)
+    chart_roi_changed = Signal(object)
+    chart_roi_moving = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -33,6 +36,9 @@ class PreviewCanvas(QWidget):
 
         self.image_item = pg.ImageItem(axisOrder="row-major")
         self.plot_widget.addItem(self.image_item)
+        self.chart_roi = None
+        self._patch_overlays: list[Any] = []
+        self._overlay_normalized: list[tuple[Any, np.ndarray]] = []
 
         layout = QGridLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -52,6 +58,97 @@ class PreviewCanvas(QWidget):
         """Clear the current image."""
         self._image_shape = None
         self.image_item.clear()
+        self.clear_chart_roi()
+
+    def clear_chart_roi(self) -> None:
+        self.set_patch_regions(())
+        if self.chart_roi is not None:
+            self.plot_widget.removeItem(self.chart_roi)
+            self.chart_roi = None
+            self.chart_roi_changed.emit(None)
+
+    def set_patch_regions(self, patches: Any) -> None:
+        for item in self._patch_overlays:
+            self.plot_widget.removeItem(item)
+        self._patch_overlays.clear()
+        self._overlay_normalized.clear()
+        for patch in patches:
+            if patch.polygon:
+                points = list(patch.polygon) + [patch.polygon[0]]
+                xs, ys = zip(*points)
+            else:
+                r = patch.preview
+                xs, ys = [r.x0, r.x1, r.x1, r.x0, r.x0], [r.y0, r.y0, r.y1, r.y1, r.y0]
+            item = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pg.mkPen((255, 255, 255, 165), width=1))
+            self.plot_widget.addItem(item)
+            self._patch_overlays.append(item)
+            self._remember_overlay(item, xs, ys)
+            if patch.sampling_polygon:
+                points = list(patch.sampling_polygon) + [patch.sampling_polygon[0]]
+                xs, ys = zip(*points)
+                inner = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pg.mkPen('#ffd600', width=1.5))
+                self.plot_widget.addItem(inner)
+                self._patch_overlays.append(inner)
+                self._remember_overlay(inner, xs, ys)
+
+    def _remember_overlay(self, item: Any, xs: Any, ys: Any) -> None:
+        if self.chart_roi is None:
+            return
+        size = self.chart_roi.size()
+        points = [self.chart_roi.mapFromParent(pg.Point(float(x), float(y))) for x, y in zip(xs, ys)]
+        normalized = np.array([(p.x() / size.x(), p.y() / size.y()) for p in points])
+        self._overlay_normalized.append((item, normalized))
+
+    def _move_chart_overlay(self, *_args: object) -> None:
+        if self.chart_roi is None:
+            return
+        self.chart_roi_moving.emit()
+        size = self.chart_roi.size()
+        for item, normalized in self._overlay_normalized:
+            points = [self.chart_roi.mapToParent(pg.Point(x * size.x(), y * size.y())) for x, y in normalized]
+            item.setData(np.array([p.x() for p in points]), np.array([p.y() for p in points]))
+
+    def place_chart_roi(self, aspect_ratio: float | None = None, rotation_allowed: bool = True) -> None:
+        """Place a movable chart ROI with proportional scaling and optional rotation."""
+        if self._image_shape is None:
+            raise ValueError("Primero cargue una preview")
+        self.clear_chart_roi()
+        h, w = self._image_shape
+        ratio = aspect_ratio if aspect_ratio is not None else w / h
+        if not np.isfinite(ratio) or ratio <= 0:
+            raise ValueError("Proporción de carta no válida")
+        rw = min(w * .6, h * .6 * ratio)
+        rh = rw / ratio
+        amber = pg.mkPen('#fbbf24', width=3)
+        self.chart_roi = pg.ROI(((w-rw)/2, (h-rh)/2), (rw, rh), pen=amber, handlePen=amber,
+                                rotatable=rotation_allowed, aspectLocked=False)
+        self.chart_roi.addScaleHandle((1, 1), (0, 0), lockAspect=True)
+        self.chart_roi.addScaleHandle((0, 0), (1, 1), lockAspect=True)
+        self.chart_roi.addScaleHandle((1, 0), (0, 1), lockAspect=True)
+        self.chart_roi.addScaleHandle((0, 1), (1, 0), lockAspect=True)
+        if rotation_allowed:
+            self.chart_roi.addRotateHandle((.5, 0), (.5, .5))
+        fill = QGraphicsRectItem(self.chart_roi)
+        fill.setPen(QPen(Qt.PenStyle.NoPen))
+        fill.setBrush(QBrush(QColor(251, 191, 36, 20)))
+        fill.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        def resize_fill(*_args: object) -> None:
+            size = self.chart_roi.size()
+            fill.setRect(0, 0, float(size.x()), float(size.y()))
+        resize_fill()
+        self.chart_roi.sigRegionChanged.connect(resize_fill)
+        self.chart_roi.sigRegionChanged.connect(self._move_chart_overlay)
+        self.chart_roi.sigRegionChangeFinished.connect(self._emit_chart_roi)
+        self.plot_widget.addItem(self.chart_roi)
+        self._emit_chart_roi()
+
+    def _emit_chart_roi(self) -> None:
+        if self.chart_roi is not None:
+            s = self.chart_roi.size()
+            points = (self.chart_roi.mapToParent(pg.Point(0, 0)),
+                      self.chart_roi.mapToParent(pg.Point(s.x(), 0)),
+                      self.chart_roi.mapToParent(pg.Point(0, s.y())))
+            self.chart_roi_changed.emit(tuple((float(p.x()), float(p.y())) for p in points))
 
     def fit_to_view(self) -> None:
         """Fit the full image inside the square viewport."""

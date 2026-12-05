@@ -130,6 +130,7 @@ class InputCalibrationSection(QWidget):
         path = Path(path_str)
         self._state.manifest_path = path
         self.manifest_edit.setText(path.name)
+        self._state.status_message.emit(f"JSON seleccionado: {path.name}")
         self._revalidate_calibration()
 
     def _browse_dcp(self) -> None:
@@ -144,6 +145,7 @@ class InputCalibrationSection(QWidget):
         path = Path(path_str)
         self._state.profile_path = path
         self.dcp_edit.setText(path.name)
+        self._state.status_message.emit(f"DCP seleccionado: {path.name}")
         self._revalidate_calibration()
 
     def _on_mode_changed(self) -> None:

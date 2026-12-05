@@ -1,5 +1,30 @@
 # Scientific RAW — H00 / Fase 0 · Paquete de especificaciones e infraestructura inicial
 
+La interfaz (`python -m scientific_raw.gui`) incorpora una consola inferior desacoplable
+con registro de parámetros, actividad y advertencias de calibración. Puede ocultarse y
+recuperarse desde **Vista**; **Borrar consola** vacía ambas pestañas. El registro es
+temporal y describe la actividad comunicada por la interfaz, no es una receta ni una
+traza científica completa de las operaciones internas.
+
+La zona de carta utiliza un catálogo interno y puede cargar un CGATS y situar una ROI
+con proporción nominal y rotación. La pestaña Mediciones muestra CFA en DN decodificados
+y RGB/Lab provisionales de preview: con perfil se ofrece RGB de trabajo lineal y Lab D50;
+sin perfil se indica RGB de cámara y Lab no disponible. No se excluye saturación.
+Con referencia Lab D50/2° compatible, Mediciones muestra ΔE00 provisional por parche
+y media, máximo y mínimo de los parches asociados. La asociación explícita por coordenadas
+de parche `A1`–`D6` se admite para Classic; otras cartas requieren IDs `sample-*`.
+Para un CGATS cuyos IDs numéricos correspondan al número de parche del catálogo,
+esa asociación puede activarse explícitamente en la interfaz.
+La pestaña Gráficos representa ΔE00 con colores de referencia aproximados en sRGB y,
+cuando el catálogo declara una secuencia neutral asociable, Y relativa medida frente a
+Y de referencia derivada de L*, junto a la línea ideal. No es una medición de densidad.
+Los candidatos de tono y WB pueden aplicarse explícitamente en modo experimental a la
+preview y a la exportación; se invalidan cuando cambian sus datos de entrada. La curva
+usa extrapolación proporcional en los extremos (ADR-006). La comparación localizada
+con superpixel, bilinear, Malvar y Menon informa diferencias sin afirmar equivalencia física. La
+linealización RAW, otros algoritmos y la validación física siguen pendientes; véase
+`docs/analysis/plan_medicion_carta_tono_balance.md`.
+
 Versión 0.3.1 — 2026-12-03. Documentación prescriptiva e infraestructura base del proyecto, integrada en la raíz del repositorio (`pyproject.toml`, `src/scientific_raw/`, `docs/`, `tools/`, `tests/`). Incorpora el contrato oficial del consumidor (`docs/contracts/calibration_json_consumer_contract.md`), la referencia técnica complementaria (`docs/analysis/calibration_json_technical_reference.md`) y el fixture primario `tests/fixtures/manifests/calibration_raw.json` (1.0.0, `single_capture/basic`). El nombre técnico provisional del paquete es `scientific_raw`.
 
 ## Orden recomendado

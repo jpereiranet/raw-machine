@@ -104,7 +104,9 @@ class DcpTransformOperator:
         return ExecutionPlan(
             operator_id=self.descriptor.operator_id,
             version=self.descriptor.version,
-            resolved_params={"mode": mode, "target_dtype": target_dtype},
+            resolved_params={"mode": mode, "target_dtype": target_dtype,
+                             "camera_neutral": (list(params["camera_neutral"])
+                                                if params.get("camera_neutral") is not None else None)},
             input_domain=buffer.descriptor.domain,
             output_domain=self.descriptor.output_domain,
             target_dtype=target_dtype,

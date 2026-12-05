@@ -1,5 +1,5 @@
 """Authorized tonal adjustment operators (H07)."""
 
-from scientific_raw.tone.operators import ExposureGainOperator
+from scientific_raw.tone.operators import ChartToneCurveOperator, ExposureGainOperator
 
-__all__ = ["ExposureGainOperator"]
+__all__ = ["ChartToneCurveOperator", "ExposureGainOperator"]

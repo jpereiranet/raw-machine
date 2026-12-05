@@ -62,6 +62,7 @@ class GuiSessionState(QObject):
     params_changed = Signal()
     preview_requested = Signal()
     status_message = Signal(str)
+    warning_occurred = Signal(str)
     error_occurred = Signal(str)
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -71,6 +72,10 @@ class GuiSessionState(QObject):
         self.profile_path: Path | None = None
         self.inspection: RawInspectionReport | None = None
         self.calibration: CalibrationResolution | None = None
+        self.chart_neutral: tuple[float, float, float] | None = None
+        self.chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None
+        self.chart_wb_evidence: dict[str, Any] | None = None
+        self.chart_tone_evidence: dict[str, Any] | None = None
         self.params = DevelopParameters()
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:

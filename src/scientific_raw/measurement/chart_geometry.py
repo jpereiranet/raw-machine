@@ -1,0 +1,155 @@
+"""Deterministic chart patch geometry in superpixel preview coordinates."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from scientific_raw.measurement.regions import Region
+
+
+@dataclass(frozen=True)
+class PatchRegion:
+    patch_id: str
+    preview: Region
+    raw: Region
+    polygon: tuple[tuple[float, float], ...] = ()
+    raw_selection: np.ndarray | None = None
+    sampling_polygon: tuple[tuple[float, float], ...] = ()
+
+
+def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, float],
+                             image_shape: tuple[int, int]) -> tuple[PatchRegion, ...]:
+    """Rasterize whole superpixel cells inside each axis-aligned sampling rectangle.
+
+    Cell coordinates have integer boundaries. Rounding inward avoids partial CFA
+    cells and ensures exact shared support across preview and RAW. A rotated or
+    perspective chart requires a separate validated transform.
+    """
+    if pattern.get("kind") != "rectangular_grid":
+        raise ValueError("Este patrón necesita geometría aún no implementada")
+    columns, rows, inset = pattern.get("columns"), pattern.get("rows"), pattern.get("inset")
+    if type(columns) is not int or type(rows) is not int or columns < 1 or rows < 1 or columns * rows > 10000:
+        raise ValueError("Dimensiones de cuadrícula no válidas")
+    if not isinstance(inset, (float, int)) or not 0 <= inset < 0.5:
+        raise ValueError("Margen de parche no válido")
+    if len(bounds) != 4 or not all(math.isfinite(x) for x in bounds):
+        raise ValueError("ROI no válida")
+    x0, y0, x1, y1 = bounds
+    height, width = image_shape
+    if x0 < 0 or y0 < 0 or x1 > width or y1 > height or x0 >= x1 or y0 >= y1:
+        raise ValueError("La ROI debe estar dentro de la preview")
+    dx, dy = (x1 - x0) / columns, (y1 - y0) / rows
+    result = []
+    for row in range(rows):
+        for col in range(columns):
+            left = math.ceil(x0 + (col + inset) * dx)
+            right = math.floor(x0 + (col + 1 - inset) * dx)
+            top = math.ceil(y0 + (row + inset) * dy)
+            bottom = math.floor(y0 + (row + 1 - inset) * dy)
+            if left >= right or top >= bottom:
+                raise ValueError("La ROI es demasiado pequeña para todos los parches")
+            region = Region(left, top, right, bottom)
+            result.append(PatchRegion(f"sample-{row * columns + col + 1:03d}", region, region.raw_support()))
+    return tuple(result)
+
+
+def _samples(pattern: dict) -> list[tuple[str, float, float, float, float]]:
+    kind = pattern.get("kind")
+    if kind == "composite":
+        groups = pattern.get("groups")
+        if not isinstance(groups, list) or not groups:
+            raise ValueError("Grupos de carta no válidos")
+        return [sample for group in groups for sample in _samples(group)]
+    if kind == "explicit":
+        out = []
+        for sample in pattern.get("samples", []):
+            if sample.get("shape") != "rect":
+                raise ValueError("Solo se admiten muestras rectangulares")
+            out.append((sample["id"], sample["center_x"], sample["center_y"], sample["width"], sample["height"]))
+        return out
+    if kind not in {"rectangular_grid", "affine_grid"}:
+        raise ValueError("Patrón de carta no implementado")
+    cols, rows = pattern.get("columns"), pattern.get("rows")
+    if type(cols) is not int or type(rows) is not int or cols <= 0 or rows <= 0 or cols * rows > 10000:
+        raise ValueError("Cuadrícula no válida")
+    if kind == "rectangular_grid":
+        inset = pattern.get("inset", 0)
+        if not isinstance(inset, (float, int)) or not 0 <= inset < .5:
+            raise ValueError("Margen no válido")
+        xs, ys = [(i+.5)/cols for i in range(cols)], [(i+.5)/rows for i in range(rows)]
+        w, h = (1-2*inset)/cols, (1-2*inset)/rows
+    else:
+        xs, ys = pattern.get("x_centers"), pattern.get("y_centers")
+        w, h = pattern.get("width"), pattern.get("height")
+        if not isinstance(xs, list) or not isinstance(ys, list) or len(xs) != cols or len(ys) != rows:
+            raise ValueError("Centros de cuadrícula no válidos")
+    omitted = {tuple(p) for p in pattern.get("omitted", [])}
+    prefix = pattern.get("id_prefix", "sample")
+    return [(f"{prefix}-{r*cols+c+1:03d}", xs[c], ys[r], w, h)
+            for r in range(rows) for c in range(cols) if (r, c) not in omitted]
+
+
+def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int, int], *,
+                          sampling_fraction: float = 0.60) -> tuple[PatchRegion, ...]:
+    """Project rectangular patches into preview and select complete CFA cells.
+
+    Corners describe the origin, horizontal and vertical ends of the ROI.
+    Each superpixel cell is selected only when all four corners lie in the
+    inner sampling polygon. The returned raw mask repeats each selected cell
+    2x2. The sampling fraction scales each side, not the polygon area.
+    """
+    points = np.asarray(corners, dtype=np.float64)
+    if not math.isfinite(sampling_fraction) or not 0 < sampling_fraction <= 1:
+        raise ValueError("Fracción de muestreo no válida")
+    if points.shape != (3, 2) or not np.isfinite(points).all():
+        raise ValueError("Esquinas de carta no válidas")
+    origin = points[0]
+    matrix = np.column_stack((points[1] - origin, points[2] - origin))
+    if abs(np.linalg.det(matrix)) < 1e-8:
+        raise ValueError("ROI degenerada")
+    height, width = image_shape
+    chart_corners = np.array([origin, points[1], points[2], points[1] + points[2] - origin])
+    if np.any(chart_corners < 0) or np.any(chart_corners[:, 0] > width) or np.any(chart_corners[:, 1] > height):
+        raise ValueError("La carta debe estar completamente dentro de la preview")
+    samples = _samples(pattern)
+    if not samples or len(samples) > 10000 or len({s[0] for s in samples}) != len(samples):
+        raise ValueError("Muestras ausentes o IDs duplicados")
+    inverse = np.linalg.inv(matrix)
+    margin = .5 * np.abs(inverse).sum(axis=1)
+    patches = []
+    total_cells = 0
+    for ident, cx, cy, pw, ph in samples:
+        v = np.asarray([cx, cy, pw, ph], dtype=np.float64)
+        if not isinstance(ident, str) or not ident or not np.isfinite(v).all() or pw <= 0 or ph <= 0:
+            raise ValueError("Muestra no válida")
+        lo = np.array([cx-pw/2, cy-ph/2]); hi = np.array([cx+pw/2, cy+ph/2])
+        if (np.asarray([cx, cy]) < 0).any() or (np.asarray([cx, cy]) > 1).any():
+            raise ValueError("Centro de muestra fuera de la carta")
+        lo = np.maximum(lo, 0.0)
+        hi = np.minimum(hi, 1.0)
+        poly = np.array([lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]]) @ matrix.T + origin
+        center = (lo + hi) / 2
+        sample_lo = center + (lo - center) * sampling_fraction
+        sample_hi = center + (hi - center) * sampling_fraction
+        sample_poly = np.array([sample_lo, [sample_hi[0], sample_lo[1]], sample_hi,
+                                [sample_lo[0], sample_hi[1]]]) @ matrix.T + origin
+        x0, y0 = np.floor(sample_poly.min(axis=0)).astype(int)
+        x1, y1 = np.ceil(sample_poly.max(axis=0)).astype(int)
+        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(width, x1), min(height, y1)
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("Parche sin área")
+        total_cells += int((x1-x0) * (y1-y0))
+        if total_cells > 24_000_000:
+            raise ValueError("ROI supera el presupuesto de memoria de muestreo")
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        uv = np.stack((xx + .5 - origin[0], yy + .5 - origin[1]), axis=-1) @ inverse.T
+        selected = ((uv >= sample_lo + margin - 1e-12) & (uv <= sample_hi - margin + 1e-12)).all(axis=-1)
+        if not selected.any():
+            raise ValueError("La ROI es demasiado pequeña para todos los parches")
+        region = Region(int(x0), int(y0), int(x1), int(y1))
+        patches.append(PatchRegion(ident, region, region.raw_support(), tuple(map(tuple, poly)),
+                                   np.repeat(np.repeat(selected, 2, axis=0), 2, axis=1),
+                                   tuple(map(tuple, sample_poly))))
+    return tuple(patches)

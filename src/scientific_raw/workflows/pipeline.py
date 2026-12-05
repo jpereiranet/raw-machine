@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
+
 from scientific_raw.calibration import (
     CalibrationResolution,
     ManifestProfileAdapter,
@@ -45,7 +47,7 @@ from scientific_raw.reconstruction.demosaicing import (
     resolve_bayer_pattern,
 )
 from scientific_raw.registry import IdentityAuditOperator, OperatorRegistry
-from scientific_raw.tone import ExposureGainOperator
+from scientific_raw.tone import ChartToneCurveOperator, ExposureGainOperator
 
 
 def build_default_registry() -> OperatorRegistry:
@@ -63,6 +65,7 @@ def build_default_registry() -> OperatorRegistry:
     registry.register(DcpTransformOperator())
     registry.register(XyzToWorkingRgbOperator())
     registry.register(ExposureGainOperator())
+    registry.register(ChartToneCurveOperator())
     registry.register(ExportTiffOperator())
     registry.register(ExportJpegOperator())
     return registry
@@ -197,10 +200,14 @@ def develop_frame_service(
     manifest_path: Path | None = None,
     profile_path: Path | None = None,
     demosaicing: str = "malvar2004",
+    demosaicing_params: dict[str, Any] | None = None,
     encoding: str = "float32",
     mode: Literal["strict", "standard", "experimental"] = "strict",
     target_dtype: Literal["float64", "float32"] = "float64",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    camera_neutral_override: tuple[float, float, float] | None = None,
+    chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
+    chart_evidence: dict[str, Any] | None = None,
     color_space: Literal[
         "xyz_d50",
         "srgb_linear",
@@ -229,6 +236,25 @@ def develop_frame_service(
     manifest, _, profile, resolution = _resolve_profile_inputs(
         manifest_path, profile_path, sensor=frame.sensor, mode=mode
     )
+    if chart_evidence is not None:
+        for key in ("wb", "tone"):
+            evidence = chart_evidence.get(key)
+            if evidence is None:
+                continue
+            if evidence.get("capture_sha256") != frame.source_sha256 or frame.source_sha256 is None:
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La captura ha cambiado desde la calibración de carta")
+            if profile is None or evidence.get("profile_sha256") != profile.profile_sha256:
+                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "El perfil ha cambiado desde la calibración de carta")
+            if evidence.get("manifest_sha256") != resolution.manifest_sha256:
+                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "El manifiesto ha cambiado desde la calibración de carta")
+            if key == "wb" and (camera_neutral_override is None or tuple(evidence.get("neutral", ())) != tuple(camera_neutral_override)):
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El neutral no coincide con la evidencia de carta")
+            if key == "tone" and (chart_tone_nodes is None or evidence.get("nodes") != [list(chart_tone_nodes[0]), list(chart_tone_nodes[1])]):
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La curva no coincide con la evidencia de carta")
+            if key == "tone" and "wb_mode" in evidence:
+                current_override = list(camera_neutral_override) if camera_neutral_override is not None else None
+                if evidence["wb_mode"] != wb_mode or evidence.get("camera_neutral_override") != current_override:
+                    raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El balance ha cambiado desde el ajuste tonal")
     if mode == "strict" and resolution.binding_status == "incompatible":
         raise ScientificRawError(
             ErrorCode.PROFILE_SEMANTIC_MISMATCH,
@@ -246,6 +272,10 @@ def develop_frame_service(
         "visible_pattern": pattern,
         "target_dtype": target_dtype,
     }
+    extra_demosaicing = dict(demosaicing_params or {})
+    if {"visible_pattern", "target_dtype", "memmap_path"} & extra_demosaicing.keys():
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Los parámetros de demosaicing no pueden sustituir fase, precisión o ruta temporal")
+    demosaic_params.update(extra_demosaicing)
     mmap_temp: Path | None = None
     if demosaic_op == "reconstruction.malvar2004" and frame.buffer.data.size >= 25_000_000:
         mmap_temp = output_path.parent / f".{output_path.stem}_demosaic.mmap"
@@ -281,12 +311,14 @@ def develop_frame_service(
     ]
 
     if profile is not None:
-        resolved_neutral = _resolve_wb_neutral(
-            wb_mode,
-            manifest=manifest,
-            profile=profile,
-            camera_whitebalance=camera_whitebalance,
+        resolved_neutral = None if camera_neutral_override is not None else _resolve_wb_neutral(
+            wb_mode, manifest=manifest, profile=profile, camera_whitebalance=camera_whitebalance,
         )
+        if camera_neutral_override is not None:
+            neutral = np.asarray(camera_neutral_override, dtype=np.float64)
+            if neutral.shape != (3,) or not np.isfinite(neutral).all() or np.any(neutral <= 0):
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El neutral de cámara debe contener tres valores finitos positivos")
+            resolved_neutral = tuple(float(v) for v in neutral)
         dcp_params: dict[str, Any] = {
             "profile": profile,
             "mode": "colorimetric",
@@ -295,6 +327,11 @@ def develop_frame_service(
         if resolved_neutral is not None:
             dcp_params["camera_neutral"] = resolved_neutral
         steps.append(RecipeStep(id="dcp", operator="color.dcp_transform", params=dcp_params))
+
+        if chart_tone_nodes is not None:
+            steps.append(RecipeStep(id="chart_tone", operator="tone.chart_curve", params={
+                "input_y": chart_tone_nodes[0], "output_y": chart_tone_nodes[1], "authorized": True,
+            }))
 
         if color_space != "xyz_d50":
             if color_space in ("prophoto", "prophoto_linear"):
@@ -316,6 +353,8 @@ def develop_frame_service(
                     },
                 )
             )
+    elif camera_neutral_override is not None or chart_tone_nodes is not None:
+        raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El ajuste de carta requiere un perfil")
     elif color_space != "xyz_d50":
         raise ScientificRawError(
             ErrorCode.MISSING_CALIBRATION_CONTEXT,
@@ -350,7 +389,8 @@ def develop_frame_service(
         else RecipeStep(
             id=s.id,
             operator=s.operator,
-            params={"mode": "colorimetric", "target_dtype": target_dtype},
+            params={"mode": "colorimetric", "target_dtype": target_dtype,
+                    "camera_neutral": s.params.get("camera_neutral")},
         )
         for s in steps
     ]
@@ -394,7 +434,8 @@ def develop_frame_service(
 
     clean_recipe = recipe_for_exec.model_copy(update={"steps": tuple(recipe_steps_for_hash)})
     report = report.model_copy(
-        update={"recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json"))}
+        update={"recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json")),
+                "chart_calibration": chart_evidence}
     )
     return out_buf, report, resolution
 
@@ -406,9 +447,13 @@ def develop_raw_service(
     manifest_path: Path | None = None,
     profile_path: Path | None = None,
     demosaicing: str = "malvar2004",
+    demosaicing_params: dict[str, Any] | None = None,
     encoding: str = "float32",
     mode: Literal["strict", "standard", "experimental"] = "strict",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    camera_neutral_override: tuple[float, float, float] | None = None,
+    chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
+    chart_evidence: dict[str, Any] | None = None,
     color_space: Literal[
         "xyz_d50",
         "srgb_linear",
@@ -445,10 +490,14 @@ def develop_raw_service(
         manifest_path=manifest_path,
         profile_path=profile_path,
         demosaicing=demosaicing,
+        demosaicing_params=demosaicing_params,
         encoding=encoding,
         mode=mode,
         target_dtype=target_dtype,
         wb_mode=wb_mode,
+        camera_neutral_override=camera_neutral_override,
+        chart_tone_nodes=chart_tone_nodes,
+        chart_evidence=chart_evidence,
         color_space=color_space,
         output_format=output_format,
         jpeg_quality=jpeg_quality,

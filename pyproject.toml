@@ -40,6 +40,9 @@ scientific-raw-gui = "scientific_raw.gui.app:launch_gui"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"scientific_raw.measurement" = ["card_catalog.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

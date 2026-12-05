@@ -76,3 +76,4 @@ class ProcessingReport(StrictModel):
     manifest_sha256: str | None = None
     profile_sha256: str | None = None
     warnings: tuple[str, ...] = ()
+    chart_calibration: dict[str, Any] | None = None

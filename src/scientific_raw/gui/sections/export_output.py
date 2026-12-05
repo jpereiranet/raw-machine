@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
+from copy import deepcopy
 
 from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import (
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import (
 from scientific_raw.gui.resources.icons import lucide_icon
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.gui.workers import FunctionWorker
+from scientific_raw.provenance.recipe import ProcessingReport
 from scientific_raw.workflows import develop_raw_service
 
 
@@ -109,11 +112,13 @@ class ExportOutputSection(QWidget):
 
     def _on_export_clicked(self) -> None:
         if self._state.raw_path is None:
+            self._state.warning_occurred.emit("No se puede exportar: carga primero una imagen RAW.")
             QMessageBox.warning(self, "Sin RAW", "Carga primero una imagen RAW.")
             return
 
-        p = self._state.params
+        p = replace(self._state.params, demosaicing_params=deepcopy(self._state.params.demosaicing_params))
         if p.output_format == "jpeg" and p.color_space == "xyz_d50":
+            self._state.warning_occurred.emit("JPEG requiere un espacio RGB, no XYZ D50.")
             QMessageBox.warning(
                 self,
                 "Espacio incompatible",
@@ -134,20 +139,33 @@ class ExportOutputSection(QWidget):
         if not out_str:
             return
         out_path = Path(out_str)
+        raw_path = self._state.raw_path
+        manifest_path = self._state.manifest_path
+        profile_path = self._state.profile_path
+        chart_neutral = self._state.chart_neutral
+        chart_tone_nodes = self._state.chart_tone_nodes
+        chart_evidence = {"wb": deepcopy(self._state.chart_wb_evidence),
+                          "tone": deepcopy(self._state.chart_tone_evidence)}
+        if not any(chart_evidence.values()):
+            chart_evidence = None
 
         self.export_btn.setEnabled(False)
         self._state.status_message.emit(f"Procesando y exportando {out_path.name}...")
 
-        def _run_develop() -> str:
+        def _run_develop() -> tuple[str, ProcessingReport]:
             _, report, _ = develop_raw_service(
-                self._state.raw_path,  # type: ignore[arg-type]
+                raw_path,
                 output_path=out_path,
-                manifest_path=self._state.manifest_path,
-                profile_path=self._state.profile_path,
+                manifest_path=manifest_path,
+                profile_path=profile_path,
                 demosaicing=p.demosaicing,
+                demosaicing_params=p.demosaicing_params,
                 encoding=p.encoding,
                 mode=p.mode,
                 wb_mode=p.wb_mode,
+                camera_neutral_override=chart_neutral,
+                chart_tone_nodes=chart_tone_nodes,
+                chart_evidence=chart_evidence,
                 color_space=p.color_space,
                 output_format=p.output_format,
                 jpeg_quality=p.jpeg_quality,
@@ -159,15 +177,24 @@ class ExportOutputSection(QWidget):
                     report.model_dump_json(indent=2),
                     encoding="utf-8",
                 )
-            return str(out_path)
+            return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)
         worker.signals.finished.connect(self._on_export_done)
         worker.signals.error.connect(self._on_export_error)
         self._pool.start(worker)
 
-    def _on_export_done(self, path_str: str) -> None:
+    def _on_export_done(self, result: tuple[str, ProcessingReport]) -> None:
+        path_str, report = result
         self.export_btn.setEnabled(True)
+        for step in report.steps:
+            self._state.status_message.emit(
+                f"Paso {step.step_id}: {step.operator_id} v{step.version}; "
+                f"{step.input_domain.value} → {step.output_domain.value}; "
+                f"parámetros={step.resolved_params}; dtype={step.dtype}"
+            )
+        for warning in report.warnings:
+            self._state.warning_occurred.emit(warning)
         self._state.status_message.emit(f"Exportación completada: {Path(path_str).name}")
 
     def _on_export_error(self, err: str) -> None:
