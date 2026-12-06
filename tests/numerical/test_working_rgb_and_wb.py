@@ -79,6 +79,15 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
     _, report4, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
         mode="experimental", chart_tone_nodes=nodes)
     assert any(step.operator_id == "tone.chart_curve" for step in report4.steps)
+    gain_ev = {"tone": {"capture_sha256": "synthetic-test-hash", "manifest_sha256": report3.manifest_sha256,
+                        "profile_sha256": report3.profile_sha256, "model": "scalar_gain", "gain": 2.0}}
+    gained, report5, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
+        mode="experimental", camera_neutral_override=(.8, 1., 1.2), chart_exposure_gain=2.0, chart_evidence=gain_ev)
+    np.testing.assert_allclose(gained.data, first.data * 2.0, atol=1e-12)
+    assert any(step.operator_id == "tone.exposure_gain" for step in report5.steps)
+    with pytest.raises(ScientificRawError, match="combinar"):
+        develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
+            mode="experimental", chart_tone_nodes=nodes, chart_exposure_gain=2.0)
     with pytest.raises(ScientificRawError, match="requiere modo experimental"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
                               mode="strict", chart_tone_nodes=nodes)

@@ -1,0 +1,621 @@
+"""Dedicated two-column Delta-E, OECF, and WB tabs with metric cards."""
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pyqtgraph as pg  # type: ignore[import-untyped]
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor
+from PySide6.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
+)
+
+from scientific_raw.measurement.plot_data import (
+    graph_data,
+    wb_calibration_plot_data,
+)
+from scientific_raw.measurement.reference_color import LabReference
+
+
+class MetricCard(QFrame):
+    """Compact dark metric tile: small top-left label, large bold value below."""
+
+    def __init__(self, title: str, value: str = "—", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setStyleSheet(
+            "MetricCard {"
+            " background-color: #25262b;"
+            " border: 1px solid #374151;"
+            " border-radius: 6px;"
+            "}"
+        )
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(4)
+
+        self.title_label = QLabel(title)
+        self.title_label.setStyleSheet("font-size: 11px; color: #9ca3af; border: none;")
+        self.title_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+        self.value_label = QLabel(value)
+        self.value_label.setStyleSheet("font-size: 15px; font-weight: 700; color: #f3f4f6; border: none;")
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.value_label.setWordWrap(True)
+
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.value_label, 1)
+
+    def set_metric(self, title: str, value: str, *, color: str = "#f3f4f6") -> None:
+        self.title_label.setText(title)
+        self.value_label.setText(value)
+        self.value_label.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {color}; border: none;")
+
+
+class _TwoColumnAnalysisTab(QWidget):
+    """Left full-width/height plot (50%); right top metric cards + bottom explanation (50%)."""
+
+    def __init__(self, title: str, card_titles: tuple[str, str, str, str], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(6, 6, 6, 6)
+        root.setSpacing(10)
+
+        self.plot = pg.PlotWidget(title=title)
+        self.plot.setBackground("#1e1e1e")
+        self.plot.showGrid(x=False, y=True, alpha=0.25)
+        self.legend = self.plot.addLegend()
+        root.addWidget(self.plot, 1)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(8)
+
+        top_box = QWidget()
+        top_layout = QVBoxLayout(top_box)
+        top_layout.setContentsMargins(0, 0, 0, 0)
+        top_layout.setSpacing(8)
+
+        self.state_label = QLabel()
+        self.state_label.setWordWrap(True)
+        self.state_label.setStyleSheet("font-weight: 600;")
+        top_layout.addWidget(self.state_label)
+
+        self.cards: list[MetricCard] = []
+        cards_grid = QGridLayout()
+        cards_grid.setContentsMargins(0, 0, 0, 0)
+        cards_grid.setSpacing(8)
+        for idx, card_title in enumerate(card_titles):
+            card = MetricCard(card_title)
+            self.cards.append(card)
+            cards_grid.addWidget(card, idx // 2, idx % 2)
+        cards_grid.setColumnStretch(0, 1)
+        cards_grid.setColumnStretch(1, 1)
+        cards_grid.setRowStretch(0, 1)
+        cards_grid.setRowStretch(1, 1)
+        top_layout.addLayout(cards_grid, 1)
+
+        divider = QFrame()
+        divider.setFrameShape(QFrame.Shape.HLine)
+        divider.setFrameShadow(QFrame.Shadow.Sunken)
+
+        bottom_box = QWidget()
+        bottom_layout = QVBoxLayout(bottom_box)
+        bottom_layout.setContentsMargins(0, 0, 0, 0)
+        bottom_layout.setSpacing(4)
+        self.detail_title = QLabel("Explicación y diagnóstico")
+        self.detail_title.setStyleSheet("font-weight: 600; color: #cbd5e1;")
+        self.detail_label = QLabel()
+        self.detail_label.setWordWrap(True)
+        self.detail_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        bottom_layout.addWidget(self.detail_title)
+        bottom_layout.addWidget(self.detail_label, 1)
+
+        right_layout.addWidget(top_box, 1)
+        right_layout.addWidget(divider)
+        right_layout.addWidget(bottom_box, 1)
+        root.addWidget(right, 1)
+
+
+class DeltaETab(_TwoColumnAnalysisTab):
+    """Per-patch ΔE00 comparison with overlaid hatched bars for before vs. after."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            "Error ΔE00 por parche",
+            ("ΔE00 medio", "ΔE00 máximo", "ΔE00 mínimo", "Parches asociados"),
+            parent,
+        )
+        self.plot.setLabel("left", "ΔE00")
+        self.plot.setLabel("bottom", "Parche")
+        self.clear_plot()
+
+    def clear_plot(self, message: str = "Gráfico pendiente; sitúe la carta y pulse Medir CFA.") -> None:
+        self.plot.clear()
+        self.legend.clear()
+        self.plot.getAxis("bottom").setTicks(None)
+        self.plot.setYRange(0.0, 5.0, padding=0.0)
+        self.state_label.setText("ΔE00 — sin medición")
+        self.state_label.setStyleSheet("font-weight: 600;")
+        for card, title in zip(
+            self.cards,
+            ("ΔE00 medio", "ΔE00 máximo", "ΔE00 mínimo", "Parches asociados"),
+            strict=True,
+        ):
+            card.set_metric(title, "—")
+        self.detail_label.setText(message)
+
+    def show_delta(
+        self,
+        measurements: list[tuple[str, dict, dict]],
+        reference: LabReference | None,
+        comparison_status: str,
+        *,
+        baseline_measurements: list[tuple[str, dict, dict]] | None = None,
+        override_active: bool = False,
+    ) -> None:
+        self.clear_plot()
+        bars, _ = graph_data(measurements, reference, ())
+        if not bars:
+            self.detail_label.setText(
+                f"Sin pares ΔE00 válidos ({comparison_status}). "
+                "Cargue un perfil compatible y una referencia Lab D50/2°."
+            )
+            return
+
+        self.plot.addItem(pg.InfiniteLine(pos=1.0, angle=0, pen=pg.mkPen("#6b7280", style=Qt.PenStyle.DotLine)))
+        self.plot.addItem(pg.InfiniteLine(pos=2.0, angle=0, pen=pg.mkPen("#9ca3af", style=Qt.PenStyle.DotLine)))
+
+        x = np.arange(len(bars), dtype=float)
+        after_vals = [float(p["delta_e"]) for p in bars]
+        max_de = max(after_vals)
+
+        before_vals: list[float] | None = None
+        if override_active and baseline_measurements is not None:
+            base_bars, _ = graph_data(baseline_measurements, reference, ())
+            base_by_id = {b["id"]: float(b["delta_e"]) for b in base_bars}
+            if all(b["id"] in base_by_id for b in bars):
+                before_vals = [base_by_id[b["id"]] for b in bars]
+                max_de = max(max_de, max(before_vals))
+
+        if before_vals is not None:
+            before_item = pg.BarGraphItem(
+                x=x,
+                height=before_vals,
+                width=0.78,
+                brushes=[pg.mkBrush(*p["color"]) for p in bars],
+                pen=pg.mkPen("#aaaaaa", width=0.5),
+            )
+            hatched_brush = QBrush(QColor(255, 255, 255, 210), Qt.BrushStyle.BDiagPattern)
+            after_item = pg.BarGraphItem(
+                x=x,
+                height=after_vals,
+                width=0.78,
+                brush=hatched_brush,
+                pen=pg.mkPen("#f8fafc", width=1.4),
+            )
+            self.plot.addItem(before_item)
+            self.plot.addItem(after_item)
+            self.legend.addItem(pg.PlotDataItem(pen=pg.mkPen("#94a3b8", width=6)), "Antes (color sólido)")
+            self.legend.addItem(pg.PlotDataItem(pen=pg.mkPen("#f8fafc", width=2, style=Qt.PenStyle.DashLine)), "Después (rayado)")
+            self.state_label.setText("ΔE00 provisional — Antes → Después")
+            self.state_label.setStyleSheet("font-weight: 600; color: #34d399;")
+            mean_b, mean_a = float(np.mean(before_vals)), float(np.mean(after_vals))
+            max_b, max_a = max(before_vals), max(after_vals)
+            min_b, min_a = min(before_vals), min(after_vals)
+            mean_color = "#f87171" if mean_a > mean_b + 1e-4 else "#34d399"
+            self.cards[0].set_metric("ΔE00 medio", f"{mean_b:.2f} → {mean_a:.2f}", color=mean_color)
+            self.cards[1].set_metric("ΔE00 máximo", f"{max_b:.2f} → {max_a:.2f}")
+            self.cards[2].set_metric("ΔE00 mínimo", f"{min_b:.2f} → {min_a:.2f}")
+            self.cards[3].set_metric("Parches asociados", f"{len(bars)} / {len(measurements)}")
+        else:
+            self.plot.addItem(
+                pg.BarGraphItem(
+                    x=x,
+                    height=after_vals,
+                    width=0.78,
+                    brushes=[pg.mkBrush(*p["color"]) for p in bars],
+                    pen=pg.mkPen("#aaaaaa", width=0.4),
+                )
+            )
+            self.state_label.setText("ΔE00 provisional — medición actual")
+            self.state_label.setStyleSheet("font-weight: 600; color: #e5e7eb;")
+            self.cards[0].set_metric("ΔE00 medio", f"{np.mean(after_vals):.2f}")
+            self.cards[1].set_metric("ΔE00 máximo", f"{max(after_vals):.2f}")
+            self.cards[2].set_metric("ΔE00 mínimo", f"{min(after_vals):.2f}")
+            self.cards[3].set_metric("Parches asociados", f"{len(bars)} / {len(measurements)}")
+
+        self.plot.getAxis("bottom").setTicks([[(i, p["id"]) for i, p in enumerate(bars)]])
+        self.plot.setYRange(0.0, max(5.0, max_de * 1.1), padding=0.0)
+        self.detail_label.setText(
+            f"Referencia: {comparison_status}.\n"
+            "Escala orientativa (CIE ΔE00): < 1,0 diferencia apenas perceptible; "
+            "1,0–2,0 desviación leve; > 2,0 diferencia cromática apreciable.\n"
+            "Medición provisional sobre preview superpixel; colores de barras aproximados en sRGB de pantalla."
+        )
+
+
+class OecfTab(_TwoColumnAnalysisTab):
+    """OECF response plot integrating measurement, estimation, and applied before/after."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            "Respuesta tonal (OECF)",
+            ("Ganancia / ΔEV", "RMSE Y", "No linealidad máx.", "ΔE00 global"),
+            parent,
+        )
+        self.plot.showGrid(x=True, y=True, alpha=0.2)
+        self.plot.setLabel("bottom", "Y relativa de referencia")
+        self.plot.setLabel("left", "Y medida / blanco de referencia")
+        self._last_diagnosis: tuple[dict[str, Any], str] | None = None
+        self.clear_plot()
+
+    def _apply_range(self, *arrays: np.ndarray) -> None:
+        top = 1.05
+        for arr in arrays:
+            if arr.size:
+                top = max(top, float(np.max(arr)) * 1.05)
+        self.plot.setXRange(0.0, top, padding=0.0)
+        self.plot.setYRange(0.0, top, padding=0.0)
+
+    def clear_plot(
+        self,
+        message: str = "Gráfico pendiente; sitúe la carta, pulse Medir CFA y luego Estimar Tonal.",
+        *,
+        drop_diagnosis: bool = True,
+    ) -> None:
+        self.plot.clear()
+        self.legend.clear()
+        self._apply_range()
+        if drop_diagnosis:
+            self._last_diagnosis = None
+        self.state_label.setText("Estado tonal: sin medición")
+        self.state_label.setStyleSheet("font-weight: 600;")
+        for card, title in zip(
+            self.cards,
+            ("Ganancia / ΔEV", "RMSE Y", "No linealidad máx.", "ΔE00 global"),
+            strict=True,
+        ):
+            card.set_metric(title, "—")
+        self.detail_label.setText(message)
+
+    def show_measurement(
+        self,
+        measurements: list[tuple[str, dict, dict]],
+        reference: LabReference | None,
+        neutral_sequence: tuple[str, ...],
+        comparison_status: str,
+        *,
+        baseline_points: list[dict[str, Any]] | None = None,
+        applied: bool = False,
+    ) -> None:
+        self.clear_plot(drop_diagnosis=False)
+        _, points = graph_data(measurements, reference, neutral_sequence)
+        if not points:
+            reason = (
+                "La carta no declara secuencia neutral en el catálogo."
+                if not neutral_sequence
+                else "Sin pares válidos de la escala neutral."
+            )
+            self.detail_label.setText(f"{comparison_status}. {reason}")
+            return
+
+        x = np.array([p["reference_y"] for p in points], dtype=np.float64)
+        y = np.array([p["measured_y"] for p in points], dtype=np.float64)
+
+        if applied and baseline_points:
+            bx = np.array([p["reference_y"] for p in baseline_points], dtype=np.float64)
+            by = np.array([p["measured_y"] for p in baseline_points], dtype=np.float64)
+            top = max(1.05, float(np.max(x)) * 1.05, float(np.max(y)) * 1.05, float(np.max(bx)) * 1.05, float(np.max(by)) * 1.05)
+            self.plot.plot([0.0, top], [0.0, top], name="Ideal (y = x)", pen=pg.mkPen("#a0a0a0", width=1.8, style=Qt.PenStyle.DashLine))
+            self.plot.plot(bx, by, name="Antes (sin curva)", pen=pg.mkPen("#fbbf24", width=1.6, style=Qt.PenStyle.DashLine), symbol="o", symbolSize=5)
+            self.plot.plot(x, y, name="Después (aplicada real)", pen=pg.mkPen("#10b981", width=2.2), symbol="o", symbolSize=7)
+            self._apply_range(x, y, bx, by)
+            rmse_before = float(np.sqrt(np.mean((by - bx) ** 2)))
+            rmse_after = float(np.sqrt(np.mean((y - x) ** 2)))
+            self.state_label.setText("Estado tonal: Curva aplicada (Antes → Después real)")
+            self.state_label.setStyleSheet("font-weight: 600; color: #34d399;")
+            self.cards[1].set_metric("RMSE Y (antes → real)", f"{rmse_before:.4g} → {rmse_after:.4g}", color="#34d399")
+            if self._last_diagnosis is not None:
+                diag_data, detail_msg = self._last_diagnosis
+                self.cards[0].set_metric("Ganancia / ΔEV", f"{diag_data['gain']:.4g}× ({diag_data['ev_shift']:+.2f} EV)")
+                self.cards[2].set_metric("No linealidad máx.", f"{diag_data['max_nonlinear']:.4g}")
+                self._set_impact_card(diag_data.get("delta_e_impact"))
+                self.detail_label.setText(f"{diag_data['recommendation']}\n\n{detail_msg}")
+            else:
+                self.cards[0].set_metric("Niveles neutrales", f"{len(points)} / {len(neutral_sequence)}")
+                self.detail_label.setText(
+                    f"{comparison_status}. {len(points)}/{len(neutral_sequence)} parches neutrales.\n"
+                    "Y de referencia derivada de L*; no es densidad medida."
+                )
+            return
+
+        if self._last_diagnosis is not None and not applied:
+            diag_data, detail_msg = self._last_diagnosis
+            self.show_diagnosis(diag_data, detail_msg, applied=False)
+            return
+
+        top = max(1.05, float(np.max(x)) * 1.05, float(np.max(y)) * 1.05)
+        self.plot.plot([0.0, top], [0.0, top], name="Ideal (y = x)", pen=pg.mkPen("#a0a0a0", width=1.8, style=Qt.PenStyle.DashLine))
+        self.plot.plot(x, y, name="Medida actual", pen=pg.mkPen("#fbbf24", width=2.0), symbol="o", symbolSize=7)
+        self._apply_range(x, y)
+        rmse = float(np.sqrt(np.mean((y - x) ** 2)))
+        self.state_label.setText("Estado tonal: Medición base (sin estimar)")
+        self.state_label.setStyleSheet("font-weight: 600; color: #e5e7eb;")
+        self.cards[0].set_metric("Niveles neutrales", f"{len(points)} / {len(neutral_sequence)}")
+        self.cards[1].set_metric("RMSE Y actual", f"{rmse:.4g}")
+        self.cards[2].set_metric("Ganancia / ΔEV", "—")
+        self.cards[3].set_metric("ΔE00 global", "—")
+        self.detail_label.setText(
+            f"{comparison_status}. {len(points)}/{len(neutral_sequence)} parches neutrales.\n"
+            "Y de referencia derivada de L*; no es densidad medida.\n"
+            "Pulse «Estimar Tonal» para evaluar ganancia EV y curva candidata."
+        )
+
+    def _set_impact_card(self, impact: dict[str, Any] | None) -> None:
+        if impact is None:
+            self.cards[3].set_metric("ΔE00 global", "—")
+            return
+        if impact.get("mean_curve") is not None:
+            worsens = bool(impact.get("worsens_global"))
+            color = "#f87171" if worsens else "#34d399"
+            title = f"ΔE00 global ({impact['count']} p.) — NO REC." if worsens else f"ΔE00 global ({impact['count']} p.)"
+            self.cards[3].set_metric(title, f"{impact['mean_before']:.2f} → {impact['mean_curve']:.2f}", color=color)
+        else:
+            worsens = bool(impact.get("worsens_global"))
+            color = "#f87171" if worsens else "#34d399"
+            title = f"ΔE00 global ({impact['count']} p.) — NO REC." if worsens else f"ΔE00 global ({impact['count']} p.)"
+            self.cards[3].set_metric(
+                title,
+                f"{impact['mean_before']:.2f} → {impact['mean_gain']:.2f}",
+                color=color,
+            )
+
+    def show_diagnosis(self, data: dict[str, Any], detail_message: str, *, applied: bool = False) -> None:
+        self._last_diagnosis = (data, detail_message)
+        self.plot.clear()
+        self.legend.clear()
+
+        ref_y = data["reference_y"]
+        meas_y = data["measured_y"]
+        gain_y = data["gain_pred_y"]
+        top = max(
+            1.05,
+            float(np.max(ref_y)) * 1.05 if ref_y.size else 1.05,
+            float(np.max(meas_y)) * 1.05 if meas_y.size else 1.05,
+            float(np.max(gain_y)) * 1.05 if gain_y.size else 1.05,
+        )
+        self.plot.plot([0.0, top], [0.0, top], name="Ideal (y = x)", pen=pg.mkPen("#a0a0a0", width=1.8, style=Qt.PenStyle.DashLine))
+        if ref_y.size:
+            self.plot.plot(ref_y, meas_y, name="Actual (sin corregir)", pen=pg.mkPen("#fbbf24", width=1.8, style=Qt.PenStyle.DashLine), symbol="o", symbolSize=6)
+            self.plot.plot(ref_y, gain_y, name=f"Propuesta ganancia ({data['ev_shift']:+.2f} EV)", pen=pg.mkPen("#38bdf8", width=1.8, style=Qt.PenStyle.DotLine), symbol="t", symbolSize=6)
+        if data["curve_y"] is not None and ref_y.size:
+            self.plot.plot(ref_y, ref_y, name="Curva PCHIP (nodos)", pen=pg.mkPen("#10b981", width=2.0), symbol="o", symbolSize=5)
+            self.plot.addItem(pg.InfiniteLine(pos=data["ref_min"], angle=90, pen=pg.mkPen("#6b7280", style=Qt.PenStyle.DotLine)))
+            self.plot.addItem(pg.InfiniteLine(pos=data["ref_max"], angle=90, pen=pg.mkPen("#6b7280", style=Qt.PenStyle.DotLine)))
+
+        self._apply_range(ref_y, meas_y, gain_y)
+        self.set_applied(applied)
+        self.cards[0].set_metric("Ganancia / ΔEV", f"{data['gain']:.4g}× ({data['ev_shift']:+.2f} EV)")
+        self.cards[1].set_metric("RMSE Y (base → escalar)", f"{data['rmse_before']:.4g} → {data['rmse_gain']:.4g}")
+        self.cards[2].set_metric("No linealidad máx.", f"{data['max_nonlinear']:.4g}")
+        self._set_impact_card(data.get("delta_e_impact"))
+        self.detail_label.setText(f"{data['recommendation']}\n\n{detail_message}")
+
+    def set_applied(self, applied: bool) -> None:
+        if self._last_diagnosis is None and not applied:
+            return
+        severity = self._last_diagnosis[0].get("severity") if self._last_diagnosis else None
+        if applied:
+            self.state_label.setText("Estado tonal: Aplicada en preview y exportación")
+            self.state_label.setStyleSheet("font-weight: 600; color: #34d399;")
+        elif severity == "not_recommended":
+            self.state_label.setText("Estado tonal: Propuesta estimada (no recomendada)")
+            self.state_label.setStyleSheet("font-weight: 600; color: #f87171;")
+        else:
+            color = {"negligible": "#34d399", "exposure_only": "#fbbf24", "nonlinear": "#f87171"}.get(severity, "#e5e7eb")
+            self.state_label.setText("Estado tonal: Propuesta estimada (no aplicada)")
+            self.state_label.setStyleSheet(f"font-weight: 600; color: {color};")
+
+
+class WbTab(_TwoColumnAnalysisTab):
+    """Unified neutral chromaticity WB tab (base, estimated proposal, and applied before/after)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            "Desviación cromática neutral (WB)",
+            ("Δa* medio", "Δb* medio", "RMS ΔC*ab", "Parches neutrales"),
+            parent,
+        )
+        self.plot.setLabel("bottom", "Y relativa de referencia")
+        self.plot.setLabel("left", "Desviación Lab (medida − referencia)")
+        self._last_diagnosis: tuple[dict[str, Any], str] | None = None
+        self.clear_plot()
+
+    def _add_guides(self) -> None:
+        self.plot.addItem(pg.InfiniteLine(pos=0.0, angle=0, pen=pg.mkPen("#aaaaaa", style=Qt.PenStyle.DashLine)))
+        self.plot.addItem(pg.InfiniteLine(pos=1.0, angle=0, pen=pg.mkPen("#6b7280", style=Qt.PenStyle.DotLine)))
+        self.plot.addItem(pg.InfiniteLine(pos=-1.0, angle=0, pen=pg.mkPen("#6b7280", style=Qt.PenStyle.DotLine)))
+
+    def _apply_y_range(self, *arrays: np.ndarray) -> None:
+        max_abs = max((float(np.max(np.abs(a))) for a in arrays if a.size), default=0.0)
+        limit = max(4.0, max_abs * 1.1)
+        self.plot.setYRange(-limit, limit, padding=0.0)
+
+    def clear_plot(
+        self,
+        message: str = "Gráfico pendiente; sitúe la carta, pulse Medir CFA y luego Estimar WB.",
+        *,
+        drop_diagnosis: bool = True,
+    ) -> None:
+        self.plot.clear()
+        self.legend.clear()
+        self.plot.setYRange(-4.0, 4.0, padding=0.0)
+        if drop_diagnosis:
+            self._last_diagnosis = None
+        self.state_label.setText("Estado WB: sin medición")
+        self.state_label.setStyleSheet("font-weight: 600;")
+        for card, title in zip(
+            self.cards,
+            ("Δa* medio", "Δb* medio", "RMS ΔC*ab", "Parches neutrales"),
+            strict=True,
+        ):
+            card.set_metric(title, "—")
+        self.detail_label.setText(message)
+
+    def show_measurement(
+        self,
+        measurements: list[tuple[str, dict, dict]],
+        reference: LabReference | None,
+        neutral_sequence: tuple[str, ...],
+        comparison_status: str,
+        *,
+        baseline_measurements: list[tuple[str, dict, dict]] | None = None,
+        applied: bool = False,
+    ) -> None:
+        self.clear_plot(drop_diagnosis=False)
+        if reference is None or not neutral_sequence:
+            reason = (
+                "La carta no declara secuencia neutral en el catálogo."
+                if not neutral_sequence
+                else f"Sin referencia compatible ({comparison_status})."
+            )
+            self.detail_label.setText(reason)
+            return
+
+        data = wb_calibration_plot_data(measurements, reference, neutral_sequence)
+        x = data["x"]
+        if not x.size:
+            self.detail_label.setText(f"{comparison_status}. Sin pares neutrales válidos en Lab.")
+            return
+
+        self._add_guides()
+        if applied and baseline_measurements is not None:
+            base = wb_calibration_plot_data(baseline_measurements, reference, neutral_sequence)
+            bx = base["x"]
+            if bx.size:
+                self.plot.plot(bx, base["before_da"], name="Δa* antes", pen=pg.mkPen("#e879f9", width=1.5, style=Qt.PenStyle.DashLine))
+                self.plot.plot(bx, base["before_db"], name="Δb* antes", pen=pg.mkPen("#fbbf24", width=1.5, style=Qt.PenStyle.DashLine))
+            self.plot.plot(x, data["before_da"], name="Δa* después (real)", pen=pg.mkPen("#e879f9", width=2.2), symbol="o", symbolSize=6)
+            self.plot.plot(x, data["before_db"], name="Δb* después (real)", pen=pg.mkPen("#fbbf24", width=2.2), symbol="o", symbolSize=6)
+            self._apply_y_range(data["before_da"], data["before_db"], base["before_da"], base["before_db"])
+            self.state_label.setText("Estado WB: Aplicado en preview y exportación")
+            self.state_label.setStyleSheet("font-weight: 600; color: #34d399;")
+            self.cards[0].set_metric("Δa* medio", f"{base['mean_da']:+.2f} → {data['mean_da']:+.2f}")
+            self.cards[1].set_metric("Δb* medio", f"{base['mean_db']:+.2f} → {data['mean_db']:+.2f}")
+            rms_color = "#f87171" if data["rms_before"] > base["rms_before"] + 1e-4 else "#34d399"
+            self.cards[2].set_metric("RMS ΔC*ab (real)", f"{base['rms_before']:.3f} → {data['rms_before']:.3f}", color=rms_color)
+            if self._last_diagnosis is not None:
+                diag_data, detail_msg = self._last_diagnosis
+                if diag_data["gain_delta_pct"] is not None:
+                    dr, db = diag_data["gain_delta_pct"]
+                    self.cards[3].set_metric("Ajuste R/G | B/G", f"{dr:+.2f}% | {db:+.2f}%")
+                else:
+                    self.cards[3].set_metric("Parches neutrales", f"{x.size} / {len(neutral_sequence)}")
+                self.detail_label.setText(f"{diag_data['recommendation']}\n\n{detail_msg}")
+            else:
+                self.cards[3].set_metric("Parches neutrales", f"{x.size} / {len(neutral_sequence)}")
+                self.detail_label.setText(f"{comparison_status}. Curvas medidas tras aplicar el WB candidato.")
+            return
+
+        if self._last_diagnosis is not None and not applied:
+            diag_data, detail_msg = self._last_diagnosis
+            self.show_diagnosis(diag_data, detail_msg, applied=False)
+            return
+
+        self.plot.plot(x, data["before_da"], name="Δa* verde − / magenta +", pen=pg.mkPen("#e879f9", width=2.0), symbol="o", symbolSize=6)
+        self.plot.plot(x, data["before_db"], name="Δb* azul − / amarillo +", pen=pg.mkPen("#fbbf24", width=2.0), symbol="o", symbolSize=6)
+        self._apply_y_range(data["before_da"], data["before_db"])
+        self.state_label.setText("Estado WB: Medición base (sin estimar)")
+        self.state_label.setStyleSheet("font-weight: 600; color: #e5e7eb;")
+        self.cards[0].set_metric("Δa* medio", f"{data['mean_da']:+.3f}")
+        self.cards[1].set_metric("Δb* medio", f"{data['mean_db']:+.3f}")
+        self.cards[2].set_metric("RMS ΔC*ab", f"{data['rms_before']:.3f}")
+        self.cards[3].set_metric("Parches neutrales", f"{x.size} / {len(neutral_sequence)}")
+        self.detail_label.setText(
+            f"{data['recommendation']}\n"
+            f"Referencia: {comparison_status}.\n"
+            "Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho."
+        )
+
+    def _set_impact_card(self, impact: dict[str, Any] | None) -> None:
+        if impact is None:
+            self.cards[3].set_metric("ΔE00 global", "—")
+            return
+        worsens = bool(impact.get("worsens_global"))
+        color = "#f87171" if worsens else "#34d399"
+        title = f"ΔE00 global ({impact['count']} p.) — NO REC." if worsens else f"ΔE00 global ({impact['count']} p.)"
+        self.cards[3].set_metric(
+            title,
+            f"{impact['mean_before']:.2f} → {impact['mean_after']:.2f} (máx. {impact['max_after']:.2f})",
+            color=color,
+        )
+
+    def show_diagnosis(self, data: dict[str, Any], detail_message: str, *, applied: bool = False) -> None:
+        self._last_diagnosis = (data, detail_message)
+        self.plot.clear()
+        self.legend.clear()
+        self._add_guides()
+
+        all_vals: list[np.ndarray] = []
+        x = data["x"]
+        if x.size:
+            self.plot.plot(
+                x, data["before_da"], name="Δa* actual",
+                pen=pg.mkPen("#e879f9", width=2.0), symbol="o", symbolSize=6,
+            )
+            self.plot.plot(
+                x, data["before_db"], name="Δb* actual",
+                pen=pg.mkPen("#fbbf24", width=2.0), symbol="o", symbolSize=6,
+            )
+            all_vals.extend((data["before_da"], data["before_db"]))
+
+        pred_x = data["pred_x"]
+        if pred_x.size:
+            self.plot.plot(
+                pred_x, data["pred_da"], name="Δa* predicho",
+                pen=pg.mkPen("#e879f9", width=1.8, style=Qt.PenStyle.DashLine),
+            )
+            self.plot.plot(
+                pred_x, data["pred_db"], name="Δb* predicho",
+                pen=pg.mkPen("#fbbf24", width=1.8, style=Qt.PenStyle.DashLine),
+            )
+            all_vals.extend((data["pred_da"], data["pred_db"]))
+
+        self._apply_y_range(*all_vals)
+        self.set_applied(applied)
+
+        self.cards[0].set_metric("Δa* / Δb* medio", f"{data['mean_da']:+.2f} / {data['mean_db']:+.2f}")
+        if data["rms_after"] is not None:
+            self.cards[1].set_metric("RMS ΔC*ab (predicho)", f"{data['rms_before']:.3f} → {data['rms_after']:.3f}")
+        else:
+            self.cards[1].set_metric("RMS ΔC*ab", f"{data['rms_before']:.3f}")
+        if data["gain_delta_pct"] is not None:
+            dr, db = data["gain_delta_pct"]
+            self.cards[2].set_metric("Ajuste R/G | B/G", f"{dr:+.2f}% | {db:+.2f}%")
+        else:
+            self.cards[2].set_metric("Ajuste R/G | B/G", "—")
+        self._set_impact_card(data.get("delta_e_impact"))
+        self.detail_label.setText(f"{data['recommendation']}\n\n{detail_message}")
+
+    def set_applied(self, applied: bool) -> None:
+        if self._last_diagnosis is None and not applied:
+            return
+        severity = self._last_diagnosis[0].get("severity") if self._last_diagnosis else None
+        if applied:
+            self.state_label.setText("Estado WB: Aplicado en preview y exportación")
+            self.state_label.setStyleSheet("font-weight: 600; color: #34d399;")
+        elif severity == "not_recommended":
+            self.state_label.setText("Estado WB: Propuesta estimada (no recomendada)")
+            self.state_label.setStyleSheet("font-weight: 600; color: #f87171;")
+        else:
+            color = {"negligible": "#34d399", "mild": "#fbbf24", "significant": "#f87171"}.get(severity, "#e5e7eb")
+            self.state_label.setText("Estado WB: Propuesta estimada (no aplicada)")
+            self.state_label.setStyleSheet(f"font-weight: 600; color: {color};")

@@ -96,6 +96,7 @@ class PreviewService:
         wb_mode: Literal["evaluator", "measured", "camera"] = "camera",
         camera_neutral_override: tuple[float, float, float] | None = None,
         chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
+        chart_exposure_gain: float | None = None,
         exposure_ev: float = 0.0,
     ) -> PreviewResult:
         """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
@@ -167,11 +168,20 @@ class PreviewService:
                     mat,
                     dtype="float32",
                 )
+                if chart_tone_nodes is not None and chart_exposure_gain is not None:
+                    raise ValueError("No se puede combinar curva de carta con ganancia escalar de carta")
                 if chart_tone_nodes is not None:
                     if exposure_ev != 0:
                         raise ValueError("La curva de carta no puede combinarse con exposición de preview")
                     curve = build_tone_candidate(*chart_tone_nodes)
                     xyz = apply_proportional_tail_curve(curve, xyz).astype(np.float32)
+                elif chart_exposure_gain is not None:
+                    if exposure_ev != 0:
+                        raise ValueError("La ganancia tonal de carta no puede combinarse con exposición de preview")
+                    gain = float(chart_exposure_gain)
+                    if not np.isfinite(gain) or gain <= 0.0:
+                        raise ValueError("La ganancia tonal debe ser finita y positiva")
+                    xyz = (xyz.astype(np.float64) * gain).astype(np.float32)
                 rgb = xyz_d50_to_working_rgb(
                     xyz,
                     color_space="srgb",
@@ -185,7 +195,7 @@ class PreviewService:
         else:
             rgb = cam_rgb
 
-        if (camera_neutral_override is not None or chart_tone_nodes is not None) and not wb_applied:
+        if (camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None) and not wb_applied:
             raise ValueError("El ajuste de carta requiere un perfil de cámara")
 
         if not wb_applied and insp.camera_whitebalance is not None and len(insp.camera_whitebalance) >= 3:

@@ -2,7 +2,6 @@ import json
 
 import numpy as np
 import pytest
-from colour.models import Lab_to_XYZ
 
 from scientific_raw.measurement.cgats import read_cgats
 from scientific_raw.measurement.reference_color import cgats_reference, delta_e_for_xyz, manifest_reference
@@ -38,12 +37,20 @@ def test_cgats_requires_declared_conditions_and_maps_named_patches(tmp_path):
         cgats_reference(read_cgats(path), "classic")
 
 
+def _lab_to_xyz(lab: np.ndarray, white: np.ndarray) -> np.ndarray:
+    fy = (lab[0] + 16.0) / 116.0
+    fx = fy + lab[1] / 500.0
+    fz = fy - lab[2] / 200.0
+    delta = 6.0 / 29.0
+    f_inv = np.where(np.array([fx, fy, fz]) > delta, np.array([fx, fy, fz]) ** 3, 3.0 * delta**2 * (np.array([fx, fy, fz]) - 4.0 / 29.0))
+    return f_inv * white
+
+
 def test_ciede2000_known_sharma_pair():
     white = np.array([0.9642, 1, 0.8249])
-    xy = white[:2] / white.sum()
     lab1 = np.array([50, 2.6772, -79.7751])
     lab2 = np.array([50, 0, -82.7485])
-    xyz = Lab_to_XYZ(lab1, illuminant=xy)
+    xyz = _lab_to_xyz(lab1, white)
     assert delta_e_for_xyz(xyz, lab2, white) == pytest.approx(2.0425, abs=5e-5)
 
 

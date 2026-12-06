@@ -6,7 +6,17 @@ from pathlib import Path
 from importlib.resources import files
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QWidget,
+)
 
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.measurement.catalog import load_catalog
@@ -22,6 +32,7 @@ class ChartControls(QWidget):
     tonal_requested = Signal()
     wb_requested = Signal()
     compare_requested = Signal()
+    tone_model_changed = Signal()
 
     def __init__(self, state: GuiSessionState, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -33,13 +44,42 @@ class ChartControls(QWidget):
         self.chart_combo = QComboBox()
         self.place_button = QPushButton("Situar carta")
         self.measure_button = QPushButton("Medir CFA")
-        self.tonal_button = QPushButton("Calibración tonal")
-        self.wb_button = QPushButton("Calibración WB")
-        self.compare_button = QPushButton("Comparar demosaicing")
-        self.apply_wb = QCheckBox("Aplicar WB candidato (experimental)")
+        self.wb_button = QPushButton("Estimar WB")
+        self.apply_wb = QPushButton("Aplicar WB")
+        self.apply_wb.setCheckable(True)
         self.apply_wb.setEnabled(False)
-        self.apply_tone = QCheckBox("Aplicar curva tonal candidata (experimental)")
+        self.apply_wb.setToolTip(
+            "Requiere estimar un candidato y seleccionar Modo «experimental» en 1. Entrada y Calibración."
+        )
+        self.tonal_button = QPushButton("Estimar Tonal")
+        self.apply_tone = QPushButton("Aplicar Tonal")
+        self.apply_tone.setCheckable(True)
         self.apply_tone.setEnabled(False)
+        self.apply_tone.setToolTip(
+            "Requiere estimar una curva o ganancia candidata y seleccionar Modo «experimental» en 1. Entrada y Calibración."
+        )
+        self.tone_model_combo = QComboBox()
+        self.tone_model_combo.addItem("Ganancia escalar (1 param.)", "scalar_gain")
+        self.tone_model_combo.addItem("Curva PCHIP monótona", "pchip")
+        self.tone_model_combo.setToolTip(
+            "Ganancia escalar (1 parámetro) evita sobreajustar curvas ante pequeños desvíos de exposición."
+        )
+        apply_style = (
+            "QPushButton:checked {"
+            " background-color: #166534;"
+            " color: #ffffff;"
+            " font-weight: 600;"
+            " border: 1px solid #22c55e;"
+            " border-radius: 4px;"
+            " padding: 4px 8px;"
+            "}"
+        )
+        self.apply_wb.setStyleSheet(apply_style)
+        self.apply_tone.setStyleSheet(apply_style)
+        self.compare_button = QPushButton("Comparar demosaicing (vs superpixel)")
+        self.compare_button.setToolTip(
+            "Compara demosaicing final − superpixel en RGB lineal de cámara sin balancear (no es calibración WB/tonal)."
+        )
         row = QHBoxLayout()
         row.addWidget(self.chart_combo, 1)
         row.addWidget(self.place_button)
@@ -57,13 +97,18 @@ class ChartControls(QWidget):
         row_ref.addWidget(self.reset_button)
         form.addRow(row_ref)
         form.addRow(self.numeric_ids)
-        calibration_row = QHBoxLayout()
-        calibration_row.addWidget(self.tonal_button)
-        calibration_row.addWidget(self.wb_button)
-        calibration_row.addWidget(self.compare_button)
-        form.addRow(calibration_row)
-        form.addRow(self.apply_wb)
-        form.addRow(self.apply_tone)
+        form.addRow("Modelo tonal:", self.tone_model_combo)
+        calibration_grid = QGridLayout()
+        calibration_grid.setContentsMargins(0, 0, 0, 0)
+        calibration_grid.setSpacing(6)
+        calibration_grid.addWidget(self.wb_button, 0, 0)
+        calibration_grid.addWidget(self.apply_wb, 0, 1)
+        calibration_grid.addWidget(self.tonal_button, 1, 0)
+        calibration_grid.addWidget(self.apply_tone, 1, 1)
+        calibration_grid.addWidget(self.compare_button, 2, 0, 1, 2)
+        calibration_grid.setColumnStretch(0, 1)
+        calibration_grid.setColumnStretch(1, 1)
+        form.addRow(calibration_grid)
         self.status = QLabel("ROI, análisis y aplicación pendientes de implementación")
         self.status.setWordWrap(True)
         form.addRow(self.status)
@@ -72,11 +117,18 @@ class ChartControls(QWidget):
         self.tonal_button.clicked.connect(lambda _checked=False: self.tonal_requested.emit())
         self.wb_button.clicked.connect(lambda _checked=False: self.wb_requested.emit())
         self.compare_button.clicked.connect(lambda _checked=False: self.compare_requested.emit())
+        self.apply_wb.toggled.connect(lambda _checked: self.sync_apply_labels())
+        self.apply_tone.toggled.connect(lambda _checked: self.sync_apply_labels())
+        self.tone_model_combo.currentIndexChanged.connect(lambda _index: self.tone_model_changed.emit())
         self.cgats_button.clicked.connect(self._select_cgats)
         self.reset_button.clicked.connect(self._use_manifest)
         self.numeric_ids.toggled.connect(lambda _checked: self.reference_changed.emit())
         state.calibration_updated.connect(self._sync_manifest)
         self._load_catalog(Path(str(files("scientific_raw.measurement").joinpath("card_catalog.json"))))
+
+    def sync_apply_labels(self) -> None:
+        self.apply_wb.setText("WB aplicado ✓" if self.apply_wb.isChecked() else "Aplicar WB")
+        self.apply_tone.setText("Tonal aplicada ✓" if self.apply_tone.isChecked() else "Aplicar Tonal")
 
     def _load_catalog(self, path: Path) -> None:
         try:

@@ -74,6 +74,7 @@ class GuiSessionState(QObject):
         self.calibration: CalibrationResolution | None = None
         self.chart_neutral: tuple[float, float, float] | None = None
         self.chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None
+        self.chart_exposure_gain: float | None = None
         self.chart_wb_evidence: dict[str, Any] | None = None
         self.chart_tone_evidence: dict[str, Any] | None = None
         self.params = DevelopParameters()

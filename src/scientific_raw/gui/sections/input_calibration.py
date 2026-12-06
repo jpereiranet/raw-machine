@@ -28,6 +28,7 @@ class InputCalibrationSection(QWidget):
     """Load RAW capture, JSON manifest and/or DCP profile, and choose execution mode."""
 
     raw_selected = Signal(Path)
+    calibration_source_changed = Signal()
 
     def __init__(
         self,
@@ -131,6 +132,7 @@ class InputCalibrationSection(QWidget):
         self._state.manifest_path = path
         self.manifest_edit.setText(path.name)
         self._state.status_message.emit(f"JSON seleccionado: {path.name}")
+        self.calibration_source_changed.emit()
         self._revalidate_calibration()
 
     def _browse_dcp(self) -> None:
@@ -146,11 +148,18 @@ class InputCalibrationSection(QWidget):
         self._state.profile_path = path
         self.dcp_edit.setText(path.name)
         self._state.status_message.emit(f"DCP seleccionado: {path.name}")
+        self.calibration_source_changed.emit()
         self._revalidate_calibration()
 
     def _on_mode_changed(self) -> None:
-        self._state.params.mode = self.mode_combo.currentData()
-        self._revalidate_calibration()
+        mode = self.mode_combo.currentData()
+        self._state.params.mode = mode
+        if self._state.calibration is not None:
+            self._state.calibration = self._state.calibration.model_copy(update={"mode": mode})
+            self._state.calibration_updated.emit(self._state.calibration)
+            self._refresh_summary()
+        elif self._state.manifest_path is not None or self._state.profile_path is not None:
+            self._revalidate_calibration()
         self._state.notify_params_changed(refresh_preview=False)
 
     def _revalidate_calibration(self) -> None:

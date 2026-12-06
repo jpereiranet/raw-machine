@@ -13,7 +13,6 @@ dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
     "rawpy>=0.20",
-    "colour-science>=0.4.4",
     "colour-demosaicing>=0.2.5",
     "pydantic>=2.6",
     "jsonschema>=4.21",

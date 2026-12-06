@@ -5,7 +5,7 @@ import pytest
 
 from scientific_raw.measurement.catalog import Chart, load_catalog, neutral_patch_ids
 from scientific_raw.measurement.cgats import read_cgats
-from scientific_raw.measurement.tonal import fit_exposure
+from scientific_raw.measurement.tonal import fit_exposure, fit_perceptual_exposure
 from scientific_raw.measurement.white_balance import fit_neutral, fit_profile_neutral
 
 
@@ -82,3 +82,89 @@ def test_neutral_fit_uses_shared_profile_evaluator():
                                  lower_ratios=(.2, .2), upper_ratios=(3, 3))
     np.testing.assert_allclose(result.neutral, expected, atol=1e-6)
     assert result.application_policy == "diagnostic_only"
+
+
+def test_perceptual_exposure_fit_recovers_uniform_gain_and_resists_highlight_outlier():
+    ref_y = np.array([0.034, 0.095, 0.193, 0.372, 0.595, 0.898], dtype=np.float64)
+    ev_shift = -0.07
+    uniform_meas = ref_y * (2.0 ** ev_shift)
+    exact = fit_perceptual_exposure(uniform_meas, ref_y)
+    assert exact.gain == pytest.approx(2.0 ** (-ev_shift), rel=1e-9)
+    assert exact.rmse_after == pytest.approx(0.0, abs=1e-9)
+    assert exact.application_policy == "diagnostic_only"
+
+    # With a +10% highlight outlier on the brightest patch and -0.04 EV overall,
+    # linear Y OLS pulls gain < 1.0 (wrong direction), while CIE L* soft_l1 stays near 2^0.04.
+    perturbed = ref_y * (2.0 ** -0.04)
+    perturbed[-1] *= 1.10
+    ols = fit_exposure(perturbed, ref_y, np.ones_like(ref_y))
+    perceptual = fit_perceptual_exposure(perturbed, ref_y)
+    assert ols.gain < 1.0
+    assert perceptual.gain > 1.02
+    assert perceptual.gain == pytest.approx(2.0 ** 0.04, abs=0.015)
+
+    with pytest.raises(ValueError):
+        fit_perceptual_exposure([0.0, 0.0], [0.2, 0.5])
+    with pytest.raises(ValueError):
+        fit_perceptual_exposure([0.2, np.nan], [0.2, 0.5])
+    with pytest.raises(ValueError):
+        fit_perceptual_exposure([0.2, 0.5], [0.2, 0.5], f_scale=0.0)
+
+
+def test_estimate_chart_tone_resists_white_patch_bias():
+    from scientific_raw.color import D50_WHITE_XYZ
+    from scientific_raw.color.profile import ProfileDefinition
+    from scientific_raw.measurement.chart_geometry import PatchRegion
+    from scientific_raw.measurement.reference_color import LabReference, xyz_to_lab
+    from scientific_raw.measurement.regions import Region
+    from scientific_raw.measurement.tone_chart import estimate_chart_tone
+
+    profile = ProfileDefinition(
+        color_matrix_1=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        forward_matrix_1=(
+            (D50_WHITE_XYZ[0], 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, D50_WHITE_XYZ[2]),
+        ),
+        effective_camera_neutral=(1.0, 1.0, 1.0),
+    )
+    seq = ("sample-024", "sample-023", "sample-022", "sample-021", "sample-020", "sample-019")
+    ref_ys = [0.034, 0.095, 0.193, 0.372, 0.595, 0.898]
+    labs = {
+        pid: xyz_to_lab(D50_WHITE_XYZ * y, D50_WHITE_XYZ)
+        for pid, y in zip(seq, ref_ys, strict=True)
+    }
+    reference = LabReference(labs, D50_WHITE_XYZ.copy(), "synthetic grays")
+
+    cfa = np.zeros((4, 24), dtype=np.float64)
+    patches = []
+    for idx, (pid, ref_y) in enumerate(zip(seq, ref_ys, strict=True)):
+        val = ref_y * (2.0 ** -0.05) * (1.10 if pid == "sample-019" else 1.0)
+        c0, c1 = idx * 4, (idx + 1) * 4
+        cfa[:, c0:c1] = val
+        patches.append(
+            PatchRegion(
+                patch_id=pid,
+                preview=Region(c0 // 2, 0, c1 // 2, 2),
+                raw=Region(c0, 0, c1, 4),
+                raw_selection=np.ones((4, 4), dtype=bool),
+            )
+        )
+
+    fit, curve, _, used, rejected, _ = estimate_chart_tone(
+        cfa,
+        (("R", "G1"), ("G2", "B")),
+        tuple(patches),
+        seq,
+        reference,
+        profile,
+        (1.0, 1.0, 1.0),
+        {"R": 0.0, "G1": 0.0, "G2": 0.0, "B": 0.0},
+        {"R": 1.0, "G1": 1.0, "G2": 1.0, "B": 1.0},
+        already_linear=True,
+    )
+    assert len(used) == 6
+    assert rejected == {}
+    assert curve is not None
+    assert fit.gain > 1.025
+    assert fit.gain == pytest.approx(2.0 ** 0.05, abs=0.015)

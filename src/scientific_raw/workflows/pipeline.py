@@ -207,6 +207,7 @@ def develop_frame_service(
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
+    chart_exposure_gain: float | None = None,
     chart_evidence: dict[str, Any] | None = None,
     color_space: Literal[
         "xyz_d50",
@@ -236,6 +237,11 @@ def develop_frame_service(
     manifest, _, profile, resolution = _resolve_profile_inputs(
         manifest_path, profile_path, sensor=frame.sensor, mode=mode
     )
+    if chart_tone_nodes is not None and chart_exposure_gain is not None:
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "No se puede combinar curva tonal y ganancia escalar de carta",
+        )
     if chart_evidence is not None:
         for key in ("wb", "tone"):
             evidence = chart_evidence.get(key)
@@ -249,12 +255,16 @@ def develop_frame_service(
                 raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "El manifiesto ha cambiado desde la calibración de carta")
             if key == "wb" and (camera_neutral_override is None or tuple(evidence.get("neutral", ())) != tuple(camera_neutral_override)):
                 raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El neutral no coincide con la evidencia de carta")
-            if key == "tone" and (chart_tone_nodes is None or evidence.get("nodes") != [list(chart_tone_nodes[0]), list(chart_tone_nodes[1])]):
-                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La curva no coincide con la evidencia de carta")
-            if key == "tone" and "wb_mode" in evidence:
-                current_override = list(camera_neutral_override) if camera_neutral_override is not None else None
-                if evidence["wb_mode"] != wb_mode or evidence.get("camera_neutral_override") != current_override:
-                    raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El balance ha cambiado desde el ajuste tonal")
+            if key == "tone":
+                if evidence.get("model") == "scalar_gain":
+                    if chart_exposure_gain is None or abs(float(evidence.get("gain", -1.0)) - float(chart_exposure_gain)) > 1e-12:
+                        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La ganancia tonal no coincide con la evidencia de carta")
+                elif chart_tone_nodes is None or evidence.get("nodes") != [list(chart_tone_nodes[0]), list(chart_tone_nodes[1])]:
+                    raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La curva no coincide con la evidencia de carta")
+                if "wb_mode" in evidence:
+                    current_override = list(camera_neutral_override) if camera_neutral_override is not None else None
+                    if evidence["wb_mode"] != wb_mode or evidence.get("camera_neutral_override") != current_override:
+                        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El balance ha cambiado desde el ajuste tonal")
     if mode == "strict" and resolution.binding_status == "incompatible":
         raise ScientificRawError(
             ErrorCode.PROFILE_SEMANTIC_MISMATCH,
@@ -332,6 +342,10 @@ def develop_frame_service(
             steps.append(RecipeStep(id="chart_tone", operator="tone.chart_curve", params={
                 "input_y": chart_tone_nodes[0], "output_y": chart_tone_nodes[1], "authorized": True,
             }))
+        elif chart_exposure_gain is not None:
+            steps.append(RecipeStep(id="chart_tone", operator="tone.exposure_gain", params={
+                "gain": float(chart_exposure_gain), "authorized": True,
+            }))
 
         if color_space != "xyz_d50":
             if color_space in ("prophoto", "prophoto_linear"):
@@ -353,7 +367,7 @@ def develop_frame_service(
                     },
                 )
             )
-    elif camera_neutral_override is not None or chart_tone_nodes is not None:
+    elif camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None:
         raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El ajuste de carta requiere un perfil")
     elif color_space != "xyz_d50":
         raise ScientificRawError(
@@ -453,6 +467,7 @@ def develop_raw_service(
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
+    chart_exposure_gain: float | None = None,
     chart_evidence: dict[str, Any] | None = None,
     color_space: Literal[
         "xyz_d50",
@@ -497,6 +512,7 @@ def develop_raw_service(
         wb_mode=wb_mode,
         camera_neutral_override=camera_neutral_override,
         chart_tone_nodes=chart_tone_nodes,
+        chart_exposure_gain=chart_exposure_gain,
         chart_evidence=chart_evidence,
         color_space=color_space,
         output_format=output_format,

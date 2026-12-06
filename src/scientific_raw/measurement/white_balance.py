@@ -16,6 +16,7 @@ class NeutralDiagnostic:
     residual_ab: NDArray[np.float64]
     count: int
     application_policy: str = "diagnostic_only"
+    weights: tuple[float, ...] | None = None
 
 
 def fit_neutral(
@@ -27,6 +28,8 @@ def fit_neutral(
     *,
     lower_ratios: tuple[float, float],
     upper_ratios: tuple[float, float],
+    loss: str = "soft_l1",
+    f_scale: float = 1.0,
 ) -> NeutralDiagnostic:
     """Estimate R/G and B/G with G anchored to the supplied neutral's scale.
 
@@ -59,7 +62,13 @@ def fit_neutral(
             raise ValueError("Evaluator returned invalid Lab values")
         return ((lab[:, 1:] - ref) * np.sqrt(w[:, None])).ravel()
 
-    result = least_squares(residual, np.log(initial), bounds=(np.log(lower), np.log(upper)))
+    result = least_squares(
+        residual,
+        np.log(initial),
+        bounds=(np.log(lower), np.log(upper)),
+        loss=loss,
+        f_scale=f_scale,
+    )
     if not result.success or np.linalg.matrix_rank(result.jac) < 2:
         raise ValueError("Neutral is not identifiable from these measurements")
     if np.any(result.active_mask != 0):
@@ -69,13 +78,20 @@ def fit_neutral(
     lab = np.asarray(evaluate_lab(rgb, np.asarray(candidate)), dtype=np.float64)
     if lab.shape != (rgb.shape[0], 3) or not np.isfinite(lab).all():
         raise ValueError("Evaluator returned invalid Lab values")
-    return NeutralDiagnostic(candidate, lab[:, 1:] - ref, rgb.shape[0])
+    return NeutralDiagnostic(
+        candidate,
+        lab[:, 1:] - ref,
+        rgb.shape[0],
+        weights=tuple(float(v) for v in w),
+    )
 
 
 def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights: ArrayLike,
                         initial_neutral: ArrayLike, profile: object, white_xyz: ArrayLike, *,
                         lower_ratios: tuple[float, float],
-                        upper_ratios: tuple[float, float]) -> NeutralDiagnostic:
+                        upper_ratios: tuple[float, float],
+                        loss: str = "soft_l1",
+                        f_scale: float = 1.0) -> NeutralDiagnostic:
     """Use the shared DCP evaluator to fit a diagnostic neutral in Lab.
 
     Inputs must already be radiometrically normalized, unbalanced camera RGB
@@ -94,4 +110,5 @@ def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights:
         return np.stack([xyz_to_lab(value, white) for value in xyz])
 
     return fit_neutral(camera_rgb, reference_ab, weights, initial_neutral, evaluate,
-                       lower_ratios=lower_ratios, upper_ratios=upper_ratios)
+                       lower_ratios=lower_ratios, upper_ratios=upper_ratios,
+                       loss=loss, f_scale=f_scale)

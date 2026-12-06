@@ -144,6 +144,7 @@ class ExportOutputSection(QWidget):
         profile_path = self._state.profile_path
         chart_neutral = self._state.chart_neutral
         chart_tone_nodes = self._state.chart_tone_nodes
+        chart_exposure_gain = self._state.chart_exposure_gain
         chart_evidence = {"wb": deepcopy(self._state.chart_wb_evidence),
                           "tone": deepcopy(self._state.chart_tone_evidence)}
         if not any(chart_evidence.values()):
@@ -165,6 +166,7 @@ class ExportOutputSection(QWidget):
                 wb_mode=p.wb_mode,
                 camera_neutral_override=chart_neutral,
                 chart_tone_nodes=chart_tone_nodes,
+                chart_exposure_gain=chart_exposure_gain,
                 chart_evidence=chart_evidence,
                 color_space=p.color_space,
                 output_format=p.output_format,

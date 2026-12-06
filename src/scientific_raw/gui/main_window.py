@@ -33,18 +33,22 @@ from scientific_raw.gui.sections import (
     PrecisionExecSection,
 )
 from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, OecfTab, WbTab
 from scientific_raw.gui.widgets.chart_controls import ChartControls
 from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
-from scientific_raw.gui.widgets.measurement_graphs import MeasurementGraphs
 from scientific_raw.measurement.chart_geometry import rotated_chart_regions
 from scientific_raw.measurement.regions import measure_cfa
 from scientific_raw.measurement.color_readings import preview_patch_color
 from scientific_raw.measurement.reference_color import cgats_reference, delta_e_for_xyz, manifest_reference, xyz_to_lab
-from scientific_raw.measurement.plot_data import graph_data
-from scientific_raw.measurement.tonal import fit_exposure
-from scientific_raw.measurement.tone_curve import build_tone_candidate
-from scientific_raw.measurement.wb_chart import estimate_chart_wb
-from scientific_raw.measurement.radiometric_samples import normalized_patch
+from scientific_raw.measurement.plot_data import (
+    graph_data,
+    predict_tone_delta_e_impact,
+    tone_calibration_plot_data,
+    wb_calibration_plot_data,
+)
+from scientific_raw.measurement.tonal import ExposureDiagnostic, fit_perceptual_exposure
+from scientific_raw.measurement.tone_chart import estimate_chart_tone
+from scientific_raw.measurement.wb_chart import estimate_chart_wb, predict_wb_delta_e_impact
 from scientific_raw.measurement.reconstruction_comparison import compare_patch_from_cfa
 from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
@@ -73,6 +77,10 @@ class ScientificRawMainWindow(QMainWindow):
         self._has_preview_image = False
         self._latest_preview: PreviewResult | None = None
         self._calibration_inputs = None
+        self._has_chart_measurements = False
+        self._wb_baseline_measurements = None
+        self._tone_baseline_points = None
+        self._last_calibration_key: tuple[object, ...] | None = None
         self._wb_candidate: tuple[float, float, float] | None = None
         self._tone_candidate = None
         self._wb_evidence = None
@@ -111,10 +119,14 @@ class ScientificRawMainWindow(QMainWindow):
         image_layout.addWidget(self.preview_canvas, 1)
         image_layout.addWidget(self.zoom_bar, 0)
         self.measurements_table = MeasurementsTable()
-        self.measurement_graphs = MeasurementGraphs(summary=self.measurements_table.delta_summary)
+        self.delta_tab = DeltaETab()
+        self.oecf_tab = OecfTab()
+        self.wb_tab = WbTab()
         self.preview_tabs.addTab(image_tab, "Preview")
         self.preview_tabs.addTab(self.measurements_table, "Mediciones")
-        self.preview_tabs.addTab(self.measurement_graphs, "Gráficos")
+        self.preview_tabs.addTab(self.delta_tab, "Delta-E")
+        self.preview_tabs.addTab(self.oecf_tab, "OECF")
+        self.preview_tabs.addTab(self.wb_tab, "WB")
         preview_layout.addWidget(self.preview_tabs, 1)
         splitter.addWidget(preview_panel)
 
@@ -177,12 +189,47 @@ class ScientificRawMainWindow(QMainWindow):
         self._warning_count = 0
         self.console_tabs.setTabText(1, "Advertencias científicas (0)")
 
-    def _log_params(self) -> None:
+    def _log_params(self) -> set[str]:
         current = asdict(self.state.params)
+        changed: set[str] = set()
         for name, value in current.items():
             if self._logged_params.get(name) != value:
+                changed.add(name)
                 self._log(f"Parámetro {name}: {self._logged_params.get(name)!r} → {value!r}")
         self._logged_params = current
+        return changed
+
+    def _on_params_changed(self) -> None:
+        changed = self._log_params()
+        if {"wb_mode", "exposure_ev"} & changed:
+            self._drop_chart_wb()
+        if {"wb_mode", "exposure_ev", "demosaicing", "demosaicing_params"} & changed:
+            self._cancel_demosaic_comparison()
+        if "mode" in changed:
+            self._sync_chart_apply_controls()
+
+    def _calibration_key(self, resolution: CalibrationResolution | None) -> tuple[object, ...]:
+        if resolution is None:
+            return (self.state.raw_path, self.state.manifest_path, self.state.profile_path, None)
+        return (
+            self.state.raw_path,
+            self.state.manifest_path,
+            self.state.profile_path,
+            resolution.profile_source,
+            resolution.manifest_id,
+            resolution.manifest_sha256,
+            resolution.binding_status,
+            resolution.binary_integrity,
+            resolution.resolved_neutral,
+        )
+
+    def _on_calibration_updated(self, resolution: CalibrationResolution | None) -> None:
+        key = self._calibration_key(resolution)
+        if key != self._last_calibration_key:
+            self._last_calibration_key = key
+            self._drop_chart_wb()
+        else:
+            self._sync_chart_apply_controls()
 
     def _log_calibration(self, resolution: CalibrationResolution | None) -> None:
         if resolution is None:
@@ -245,6 +292,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.chart_controls.compare_requested.connect(self._compare_demosaicing)
         self.chart_controls.apply_wb.toggled.connect(self._apply_chart_wb)
         self.chart_controls.apply_tone.toggled.connect(self._apply_chart_tone)
+        self.chart_controls.tone_model_changed.connect(self._drop_chart_tone)
         self.measurements_table.color_space_changed.connect(self._refresh_measurement_color)
         self.chart_controls.reference_changed.connect(self._reference_changed)
         self.chart_controls.chart_combo.currentIndexChanged.connect(self._clear_chart)
@@ -255,14 +303,13 @@ class ScientificRawMainWindow(QMainWindow):
         self.preview_canvas.zoom_percent_changed.connect(self.zoom_bar.sync_zoom_percent)
 
         self.input_section.raw_selected.connect(self._on_new_raw_selected)
+        self.input_section.calibration_source_changed.connect(self._drop_chart_wb)
         self.state.preview_requested.connect(self._schedule_preview)
         self.state.status_message.connect(self.statusBar().showMessage)
         self.state.status_message.connect(self._log)
-        self.state.params_changed.connect(self._log_params)
-        self.state.params_changed.connect(self._drop_chart_wb)
-        self.state.params_changed.connect(self._cancel_demosaic_comparison)
+        self.state.params_changed.connect(self._on_params_changed)
         self.state.calibration_updated.connect(self._log_calibration)
-        self.state.calibration_updated.connect(lambda _resolution: self._drop_chart_wb())
+        self.state.calibration_updated.connect(self._on_calibration_updated)
         self.state.warning_occurred.connect(self._warning)
         self.state.error_occurred.connect(self._on_error)
 
@@ -274,20 +321,30 @@ class ScientificRawMainWindow(QMainWindow):
 
     def _clear_chart(self, *_args: object) -> None:
         self._cancel_demosaic_comparison()
+        self._has_chart_measurements = False
+        self._wb_baseline_measurements = None
+        self._tone_baseline_points = None
         self._drop_chart_wb()
         self._calibration_inputs = None
         self._chart_patches = ()
         self.measurements_table.clear_measurements()
-        self.measurement_graphs.clear_graphs()
+        self.delta_tab.clear_plot()
+        self.oecf_tab.clear_plot()
+        self.wb_tab.clear_plot()
         self.preview_canvas.clear_chart_roi()
 
     def _invalidate_chart_measurement(self) -> None:
         self._cancel_demosaic_comparison()
+        self._has_chart_measurements = False
+        self._wb_baseline_measurements = None
+        self._tone_baseline_points = None
         self._drop_chart_wb()
         self._calibration_inputs = None
         self._chart_patches = ()
         self.measurements_table.clear_measurements("La ROI ha cambiado; vuelva a medir.")
-        self.measurement_graphs.clear_graphs("La ROI ha cambiado; vuelva a medir.")
+        self.delta_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
+        self.oecf_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
+        self.wb_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
 
     def _place_chart(self) -> None:
         if self.chart_controls.chart_combo.currentData() is None:
@@ -362,8 +419,37 @@ class ScientificRawMainWindow(QMainWindow):
         catalog = self.chart_controls.catalog
         chart = next((c for c in catalog.charts if c.id == self.chart_controls.chart_combo.currentData()), None) if catalog else None
         neutral_ids = neutral_patch_ids(chart, tuple(p.patch_id for p in self._chart_patches)) if chart else ()
-        self.measurement_graphs.show_graphs(measurements, reference, neutral_ids, comparison_status)
+        tone_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        if self.state.chart_neutral is None and not tone_applied:
+            self._wb_baseline_measurements = measurements
+        if not tone_applied:
+            _, self._tone_baseline_points = graph_data(measurements, reference, neutral_ids)
+        override_active = self.state.chart_neutral is not None or tone_applied
+        self.delta_tab.show_delta(
+            measurements,
+            reference,
+            comparison_status,
+            baseline_measurements=self._wb_baseline_measurements,
+            override_active=override_active,
+        )
+        self.oecf_tab.show_measurement(
+            measurements,
+            reference,
+            neutral_ids,
+            comparison_status,
+            baseline_points=self._tone_baseline_points,
+            applied=tone_applied,
+        )
+        self.wb_tab.show_measurement(
+            measurements,
+            reference,
+            neutral_ids,
+            comparison_status,
+            baseline_measurements=self._wb_baseline_measurements,
+            applied=self.state.chart_neutral is not None,
+        )
         self._calibration_inputs = (measurements, reference, neutral_ids)
+        self._has_chart_measurements = True
         if switch_tab:
             self.preview_tabs.setCurrentWidget(self.measurements_table)
         self._log(f"{len(measurements)} parches medidos; DN y color provisional de preview, sin excluir saturación.")
@@ -378,17 +464,71 @@ class ScientificRawMainWindow(QMainWindow):
         self._drop_chart_wb()
         self._refresh_measurement_color()
 
+    def _sync_chart_apply_controls(self) -> None:
+        is_experimental = self.state.params.mode == "experimental"
+        need_preview = False
+        if not is_experimental:
+            if self.state.chart_neutral is not None or self.chart_controls.apply_wb.isChecked():
+                self.state.chart_neutral = None
+                self.state.chart_wb_evidence = None
+                self.chart_controls.apply_wb.blockSignals(True)
+                self.chart_controls.apply_wb.setChecked(False)
+                self.chart_controls.apply_wb.blockSignals(False)
+                need_preview = True
+            if self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None or self.chart_controls.apply_tone.isChecked():
+                self.state.chart_tone_nodes = None
+                self.state.chart_exposure_gain = None
+                self.state.chart_tone_evidence = None
+                self.chart_controls.apply_tone.blockSignals(True)
+                self.chart_controls.apply_tone.setChecked(False)
+                self.chart_controls.apply_tone.blockSignals(False)
+                need_preview = True
+
+        self.chart_controls.apply_wb.setEnabled(self._wb_candidate is not None and is_experimental)
+        self.chart_controls.apply_tone.setEnabled(self._tone_candidate is not None and is_experimental)
+
+        if self._wb_candidate is not None and not is_experimental:
+            self.chart_controls.apply_wb.setToolTip(
+                "Candidato listo; cambie Modo a «experimental» en 1. Entrada y Calibración para aplicarlo."
+            )
+        else:
+            self.chart_controls.apply_wb.setToolTip(
+                "Requiere calcular un candidato y seleccionar Modo «experimental» en 1. Entrada y Calibración."
+            )
+
+        if self._tone_candidate is not None and not is_experimental:
+            self.chart_controls.apply_tone.setToolTip(
+                "Candidato listo; cambie Modo a «experimental» en 1. Entrada y Calibración para aplicarlo."
+            )
+        else:
+            self.chart_controls.apply_tone.setToolTip(
+                "Requiere calcular un candidato y seleccionar Modo «experimental» en 1. Entrada y Calibración."
+            )
+
+        if need_preview:
+            self.chart_controls.status.setText(
+                "Modo no experimental: ajustes de carta desactivados (candidatos conservados)."
+            )
+            self.state.preview_requested.emit()
+        self.chart_controls.sync_apply_labels()
+        self.wb_tab.set_applied(self.state.chart_neutral is not None)
+        self.oecf_tab.set_applied(
+            self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        )
+
     def _drop_chart_wb(self) -> None:
         self._drop_chart_tone()
         had_applied = self.state.chart_neutral is not None
         self._wb_candidate = None
         self._wb_evidence = None
+        self._wb_baseline_measurements = None
         self.state.chart_neutral = None
         self.state.chart_wb_evidence = None
         self.chart_controls.apply_wb.blockSignals(True)
         self.chart_controls.apply_wb.setChecked(False)
-        self.chart_controls.apply_wb.setEnabled(False)
         self.chart_controls.apply_wb.blockSignals(False)
+        self._sync_chart_apply_controls()
+        self.wb_tab.clear_plot()
         if had_applied:
             self.state.preview_requested.emit()
 
@@ -397,23 +537,29 @@ class ScientificRawMainWindow(QMainWindow):
             self.chart_controls.apply_wb.blockSignals(True)
             self.chart_controls.apply_wb.setChecked(False)
             self.chart_controls.apply_wb.blockSignals(False)
+            self.chart_controls.sync_apply_labels()
             self.chart_controls.status.setText("El WB de carta requiere un candidato y modo experimental")
             return
         self._drop_chart_tone()
         self.state.chart_neutral = self._wb_candidate if checked else None
         self.state.chart_wb_evidence = self._wb_evidence if checked else None
+        self.chart_controls.sync_apply_labels()
+        self.wb_tab.set_applied(checked)
         self.state.preview_requested.emit()
 
     def _drop_chart_tone(self) -> None:
-        had_applied = self.state.chart_tone_nodes is not None
+        had_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
         self._tone_candidate = None
         self._tone_evidence = None
+        self._tone_baseline_points = None
         self.state.chart_tone_nodes = None
+        self.state.chart_exposure_gain = None
         self.state.chart_tone_evidence = None
         self.chart_controls.apply_tone.blockSignals(True)
         self.chart_controls.apply_tone.setChecked(False)
-        self.chart_controls.apply_tone.setEnabled(False)
         self.chart_controls.apply_tone.blockSignals(False)
+        self._sync_chart_apply_controls()
+        self.oecf_tab.clear_plot()
         if had_applied:
             self.state.preview_requested.emit()
 
@@ -422,71 +568,197 @@ class ScientificRawMainWindow(QMainWindow):
             self.chart_controls.apply_tone.blockSignals(True)
             self.chart_controls.apply_tone.setChecked(False)
             self.chart_controls.apply_tone.blockSignals(False)
-            self.chart_controls.status.setText("La curva tonal requiere un candidato y modo experimental")
+            self.chart_controls.sync_apply_labels()
+            self.chart_controls.status.setText("La curva o ganancia tonal requiere un candidato y modo experimental")
             return
-        self.state.chart_tone_nodes = ((self._tone_candidate.input_y, self._tone_candidate.output_y)
-                                       if checked else None)
-        self.state.chart_tone_evidence = self._tone_evidence if checked else None
+        if not checked:
+            self.state.chart_tone_nodes = None
+            self.state.chart_exposure_gain = None
+            self.state.chart_tone_evidence = None
+        elif isinstance(self._tone_candidate, ExposureDiagnostic):
+            self.state.chart_tone_nodes = None
+            self.state.chart_exposure_gain = float(self._tone_candidate.gain)
+            self.state.chart_tone_evidence = self._tone_evidence
+        else:
+            self.state.chart_exposure_gain = None
+            self.state.chart_tone_nodes = (self._tone_candidate.input_y, self._tone_candidate.output_y)
+            self.state.chart_tone_evidence = self._tone_evidence
+        self.chart_controls.sync_apply_labels()
+        self.oecf_tab.set_applied(checked)
         self.state.preview_requested.emit()
 
     def _diagnose_tonal(self) -> None:
-        if self.state.chart_tone_nodes is not None:
-            self.chart_controls.status.setText("Desactive la curva tonal y vuelva a medir antes de recalcularla")
+        if self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None:
+            self.chart_controls.status.setText("Desactive el ajuste tonal y vuelva a medir antes de recalcularlo")
             return
         if self._calibration_inputs is None:
-            self.chart_controls.status.setText("Primero mida la carta con perfil y referencia compatibles")
+            if self._has_chart_measurements and self._latest_preview is None and self.state.raw_path is not None:
+                self.chart_controls.status.setText("Actualizando preview; espere a que termine antes de diagnosticar")
+            else:
+                self.chart_controls.status.setText("Primero mida la carta con perfil y referencia compatibles")
             return
         measurements, reference, sequence = self._calibration_inputs
-        _, points = graph_data(measurements, reference, sequence)
-        try:
-            fit = fit_exposure([p["measured_y"] for p in points], [p["reference_y"] for p in points], [1.0] * len(points))
-        except ValueError as exc:
-            self.chart_controls.status.setText(f"Diagnóstico tonal no disponible: {exc}")
+        if reference is None or not sequence:
+            self.chart_controls.status.setText("Diagnóstico tonal no disponible: falta referencia o secuencia neutral")
             return
-        message = (f"Diagnóstico tonal provisional: ganancia {fit.gain:.6g}; RMSE Y {fit.rmse_before:.6g} → "
-                   f"{fit.rmse_after:.6g}; {fit.count} parches. No aplicada; saturación y revelado final sin verificar.")
+        tone_model = self.chart_controls.tone_model_combo.currentData() or "scalar_gain"
+        frame = self.preview_service._cached_frame
+        insp = self.preview_service._cached_insp
+        pattern = self.preview_service._cached_pattern
+        curve = None
+        points: list[dict] = []
+        fit = None
+        fallback_reason: str | None = None
         try:
             if self.state.params.exposure_ev != 0:
                 raise ValueError("ajuste la exposición de preview a 0 EV antes de calcular la curva")
-            if len(points) < 6:
-                raise ValueError("se necesitan al menos seis niveles de referencia")
-            frame, pattern = self.preview_service._cached_frame, self.preview_service._cached_pattern
-            if frame is None or pattern is None or frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
+            if frame is None or insp is None or pattern is None or frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
                 raise ValueError("faltan niveles RAW por plano")
-            by_id = {p.patch_id: p for p in self._chart_patches}
+            manifest, _, profile, _ = _resolve_profile_inputs(
+                self.state.manifest_path,
+                self.state.profile_path,
+                sensor=frame.sensor,
+                mode="experimental",
+            )
+            if profile is None:
+                raise ValueError("falta perfil de cámara")
+            active_neutral = self.state.chart_neutral
+            if active_neutral is None:
+                active_neutral = _resolve_wb_neutral(
+                    self.state.params.wb_mode,
+                    manifest=manifest,
+                    profile=profile,
+                    camera_whitebalance=insp.camera_whitebalance,
+                )
+            if active_neutral is None:
+                active_neutral = profile.effective_camera_neutral
+            if active_neutral is None:
+                raise ValueError("falta neutral efectivo explícito")
+
             masks = frame.buffer.masks
-            for point in points:
-                patch = by_id[point["id"]]
-                if masks is not None and masks.saturated is not None:
-                    s = masks.saturated[patch.raw.y0:patch.raw.y1, patch.raw.x0:patch.raw.x1]
-                    if (s & patch.raw_selection).any():
-                        raise ValueError("parche neutral con máscara de saturación")
-                normalized_patch(frame.buffer.data, pattern, patch.raw, patch.raw_selection,
-                                 frame.sensor.black_level_per_plane, frame.sensor.white_level_per_plane,
-                                 already_linear=True, invalid_mask=masks.invalid if masks else None)
-            curve = build_tone_candidate([p["measured_y"] for p in points], [p["reference_y"] for p in points])
-            evidence = self._chart_evidence([p["id"] for p in points])
-            evidence["nodes"] = [list(curve.input_y), list(curve.output_y)]
-            evidence["extrapolation"] = "proportional_endpoints"
-            evidence["wb_mode"] = self.state.params.wb_mode
-            evidence["camera_neutral_override"] = list(self.state.chart_neutral) if self.state.chart_neutral else None
-            self._tone_candidate = curve
-            self._tone_evidence = evidence
-            self.chart_controls.apply_tone.setEnabled(True)
-            message += (f" Curva candidata: {len(curve.input_y)} niveles, intervalo medido "
-                        f"[{curve.input_y[0]:.6g}, {curve.input_y[-1]:.6g}]; extrapolación proporcional explícita; "
-                        "active la casilla en modo experimental. RAW lineal supuesto y demosaicing final no verificados.")
+            invalid = masks.invalid if masks is not None else None
+            saturated = masks.saturated if masks is not None else None
+            fit, curve, points, used, rejected, curve_error = estimate_chart_tone(
+                frame.buffer.data,
+                pattern,
+                self._chart_patches,
+                sequence,
+                reference,
+                profile,
+                active_neutral,
+                frame.sensor.black_level_per_plane,
+                frame.sensor.white_level_per_plane,
+                already_linear=True,
+                invalid_mask=invalid,
+                saturated_mask=saturated,
+            )
+            if tone_model == "scalar_gain":
+                curve = None
+            message = (
+                f"Diagnóstico tonal (CFA float64, L* cauchy): ganancia {fit.gain:.6g}; "
+                f"RMSE Y {fit.rmse_before:.6g} → {fit.rmse_after:.6g}; "
+                f"{len(used)} parches utilizados, {len(rejected)} excluidos. "
+                "No aplicada; saturación excluida y revelado final sin verificar."
+            )
+            apply_hint = (
+                "active «Aplicar Tonal» en modo experimental."
+                if self.state.params.mode == "experimental"
+                else "cambie Modo a «experimental» en 1. Entrada y Calibración para poder aplicar."
+            )
+            if tone_model == "scalar_gain":
+                evidence = self._chart_evidence(list(used))
+                evidence["model"] = "scalar_gain"
+                evidence["gain_method"] = "perceptual_l_star_cauchy"
+                evidence["loss"] = "cauchy"
+                evidence["f_scale"] = 1.0
+                evidence["gain"] = float(fit.gain)
+                evidence["wb_mode"] = self.state.params.wb_mode
+                evidence["camera_neutral_override"] = (
+                    list(self.state.chart_neutral) if self.state.chart_neutral else None
+                )
+                evidence["excluded"] = rejected
+                evidence["radiometry_domain"] = "float64_cfa_dcp"
+                self._tone_candidate = fit
+                self._tone_evidence = evidence
+                self._sync_chart_apply_controls()
+                message += (
+                    f" Modelo seleccionado: ganancia escalar ({fit.gain:.6g}×); "
+                    f"{apply_hint} RAW lineal supuesto y demosaicing final no verificados."
+                )
+            elif curve is not None:
+                evidence = self._chart_evidence(list(used))
+                evidence["model"] = "pchip"
+                evidence["nodes"] = [list(curve.input_y), list(curve.output_y)]
+                evidence["extrapolation"] = "proportional_endpoints"
+                evidence["wb_mode"] = self.state.params.wb_mode
+                evidence["camera_neutral_override"] = (
+                    list(self.state.chart_neutral) if self.state.chart_neutral else None
+                )
+                evidence["excluded"] = rejected
+                evidence["radiometry_domain"] = "float64_cfa_dcp"
+                self._tone_candidate = curve
+                self._tone_evidence = evidence
+                self._sync_chart_apply_controls()
+                message += (
+                    f" Curva candidata: {len(curve.input_y)} niveles, intervalo medido "
+                    f"[{curve.input_y[0]:.6g}, {curve.input_y[-1]:.6g}]; extrapolación proporcional explícita; "
+                    f"{apply_hint} RAW lineal supuesto y demosaicing final no verificados."
+                )
+            else:
+                message += f" Curva candidata no disponible: {curve_error}."
         except (OSError, ValueError, KeyError, ScientificRawError) as exc:
-            message += f" Curva candidata no disponible: {exc}."
-        self.measurement_graphs.status.setText(message)
-        self.preview_tabs.setCurrentWidget(self.measurement_graphs)
+            fallback_reason = str(exc)
+
+        if fit is None:
+            _, points = graph_data(measurements, reference, sequence)
+            try:
+                fit = fit_perceptual_exposure([p["measured_y"] for p in points], [p["reference_y"] for p in points])
+            except ValueError as exc:
+                detail = fallback_reason or str(exc)
+                self.chart_controls.status.setText(f"Diagnóstico tonal no disponible: {detail}")
+                return
+            message = (
+                f"Diagnóstico tonal provisional: ganancia {fit.gain:.6g}; RMSE Y {fit.rmse_before:.6g} → "
+                f"{fit.rmse_after:.6g}; {fit.count} parches. No aplicada; saturación y revelado final sin verificar. "
+                f"Curva candidata no disponible: {fallback_reason}."
+            )
+
+        if self._tone_baseline_points is None:
+            self._tone_baseline_points = points
+        de_impact = predict_tone_delta_e_impact(
+            measurements,
+            reference,
+            curve=curve,
+            gain=fit.gain,
+        )
+        if de_impact is not None and de_impact.get("worsens_global"):
+            pred_val = de_impact["mean_curve"] if de_impact.get("mean_curve") is not None else de_impact["mean_gain"]
+            message += (
+                f" No recomendado: empeora el ΔE00 global predicho "
+                f"({de_impact['mean_before']:.3f} → {pred_val:.3f} en {de_impact['count']} parches)."
+            )
+        tone_data = tone_calibration_plot_data(
+            points,
+            fit,
+            curve=curve,
+            delta_e_impact=de_impact,
+        )
+        self.oecf_tab.show_diagnosis(
+            tone_data,
+            message,
+            applied=(self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None),
+        )
+        self.preview_tabs.setCurrentWidget(self.oecf_tab)
 
     def _diagnose_wb(self) -> None:
         if self.state.chart_neutral is not None:
             self.chart_controls.status.setText("Desactive el WB candidato y vuelva a medir antes de recalcularlo")
             return
         if self._calibration_inputs is None:
-            self.chart_controls.status.setText("Primero mida la carta con perfil y referencia compatibles")
+            if self._has_chart_measurements and self._latest_preview is None and self.state.raw_path is not None:
+                self.chart_controls.status.setText("Actualizando preview; espere a que termine antes de diagnosticar")
+            else:
+                self.chart_controls.status.setText("Primero mida la carta con perfil y referencia compatibles")
             return
         measurements, reference, sequence = self._calibration_inputs
         if reference is None or not sequence:
@@ -501,6 +773,10 @@ class ScientificRawMainWindow(QMainWindow):
         import numpy as np
         mean = np.mean(residuals, axis=0)
         summary = f"Diagnóstico WB provisional: Δa* medio {mean[0]:.4g}, Δb* medio {mean[1]:.4g}; {len(residuals)} parches. "
+        candidate = None
+        used = None
+        initial = None
+        wb_de_impact = None
         try:
             if self.state.params.exposure_ev != 0:
                 raise ValueError("ajuste la exposición de preview a 0 EV antes de calcular WB")
@@ -527,21 +803,69 @@ class ScientificRawMainWindow(QMainWindow):
                 reference, profile, initial, frame.sensor.black_level_per_plane, frame.sensor.white_level_per_plane,
                 already_linear=True, lower_ratios=lower, upper_ratios=upper, invalid_mask=invalid,
                 saturated_mask=saturated)
+            wb_de_impact = predict_wb_delta_e_impact(
+                frame.buffer.data,
+                pattern,
+                self._chart_patches,
+                reference,
+                profile,
+                initial,
+                candidate.neutral,
+                frame.sensor.black_level_per_plane,
+                frame.sensor.white_level_per_plane,
+                already_linear=True,
+                invalid_mask=invalid,
+                saturated_mask=saturated,
+            )
             evidence = self._chart_evidence(list(used))
             evidence["neutral"] = list(candidate.neutral)
             evidence["initial_neutral"] = list(initial)
             evidence["excluded"] = rejected
             evidence["ratio_bounds"] = [list(lower), list(upper)]
+            evidence["weight_policy"] = "luminance_taper_y_lt_0.18_min_0.1"
+            evidence["loss"] = "soft_l1"
+            evidence["f_scale"] = 1.0
+            if candidate.weights is not None:
+                evidence["weights"] = {
+                    ident: float(w) for ident, w in zip(used, candidate.weights, strict=True)
+                }
             self._wb_candidate = candidate.neutral
             self._wb_evidence = evidence
-            self.chart_controls.apply_wb.setEnabled(True)
+            self._sync_chart_apply_controls()
+            apply_hint = (
+                "active «Aplicar WB» para aplicar experimentalmente."
+                if self.state.params.mode == "experimental"
+                else "cambie Modo a «experimental» en 1. Entrada y Calibración para poder aplicar."
+            )
             summary += (f"Neutral candidato {candidate.neutral}; {len(used)} parches utilizados, "
-                        f"{len(rejected)} excluidos; límites de búsqueda 0,1×–10× el neutral inicial. "
-                        "Asume RAW lineal y negro escalar, sin verificar; active la casilla para aplicar experimentalmente. No validado con demosaicing final.")
+                        f"{len(rejected)} excluidos; límites de búsqueda 0,1×–10× el neutral inicial; "
+                        "pérdida robusta soft_l1 y ponderación atenuada en sombras (Y<0,18). "
+                        f"Asume RAW lineal y negro escalar, sin verificar; {apply_hint} No validado con demosaicing final.")
+            if wb_de_impact is not None and wb_de_impact.get("worsens_global"):
+                summary += (
+                    f" No recomendado: ΔE00 global {wb_de_impact['mean_before']:.3f} → {wb_de_impact['mean_after']:.3f} "
+                    f"(máx. {wb_de_impact['max_before']:.3f} → {wb_de_impact['max_after']:.3f} en {wb_de_impact['count']} parches)."
+                )
         except (ScientificRawError, OSError, ValueError, TypeError, np.linalg.LinAlgError) as exc:
+            candidate = None
+            used = None
+            wb_de_impact = None
             summary += f"Candidato WB no disponible: {exc}. No aplicado."
-        self.measurement_graphs.status.setText(summary)
-        self.preview_tabs.setCurrentWidget(self.measurement_graphs)
+        if self._wb_baseline_measurements is None:
+            self._wb_baseline_measurements = measurements
+        wb_data = wb_calibration_plot_data(
+            measurements,
+            reference,
+            sequence,
+            used_ids=used,
+            initial_neutral=tuple(float(v) for v in initial) if initial is not None else None,
+            candidate=candidate,
+            delta_e_impact=wb_de_impact,
+        )
+        self.wb_tab.show_diagnosis(
+            wb_data, summary, applied=self.state.chart_neutral is not None
+        )
+        self.preview_tabs.setCurrentWidget(self.wb_tab)
 
     def _chart_evidence(self, patch_ids: list[str]) -> dict:
         frame = self.preview_service._cached_frame
@@ -642,8 +966,14 @@ class ScientificRawMainWindow(QMainWindow):
         self._calibration_inputs = None
         self._preview_generation += 1
         self._latest_preview = None
-        self.measurements_table.clear_measurements("La configuración ha cambiado; vuelva a medir.")
-        self.measurement_graphs.clear_graphs("La configuración ha cambiado; vuelva a medir.")
+        if self._has_chart_measurements and self._chart_patches and self.state.raw_path is not None:
+            self.measurements_table.clear_measurements("Actualizando preview; remedición pendiente...")
+        else:
+            msg = "La configuración ha cambiado; vuelva a medir."
+            self.measurements_table.clear_measurements(msg)
+            self.delta_tab.clear_plot(msg)
+            self.oecf_tab.clear_plot(msg, drop_diagnosis=True)
+            self.wb_tab.clear_plot(msg, drop_diagnosis=True)
         if self.state.raw_path is not None:
             self._preview_timer.start()
 
@@ -668,6 +998,7 @@ class ScientificRawMainWindow(QMainWindow):
             exposure_ev=p.exposure_ev,
             camera_neutral_override=self.state.chart_neutral,
             chart_tone_nodes=self.state.chart_tone_nodes,
+            chart_exposure_gain=self.state.chart_exposure_gain,
             signals_parent=self,
         )
         worker.signals.finished.connect(lambda res: self._on_preview_ready(gen, res))
@@ -692,6 +1023,13 @@ class ScientificRawMainWindow(QMainWindow):
                   f"fracción > 1: {result.above_one_fraction:.6g}")
         self.zoom_bar.set_status_text(f"Preview rápida (superpixel): {w}×{h} px")
         self.statusBar().showMessage("Vista previa actualizada.")
+        if self._has_chart_measurements and self._chart_patches:
+            self._measure_chart_cfa(switch_tab=False)
+
+    def closeEvent(self, event: object) -> None:
+        self._preview_timer.stop()
+        self._cancel_demosaic_comparison()
+        super().closeEvent(event)  # type: ignore[arg-type]
 
     def _on_error(self, message: str) -> None:
         self._warning(f"Error: {message}")
