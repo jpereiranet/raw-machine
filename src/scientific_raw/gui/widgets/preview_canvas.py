@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -108,20 +110,26 @@ class PreviewCanvas(QWidget):
             points = [self.chart_roi.mapToParent(pg.Point(x * size.x(), y * size.y())) for x, y in normalized]
             item.setData(np.array([p.x() for p in points]), np.array([p.y() for p in points]))
 
-    def place_chart_roi(self, aspect_ratio: float | None = None, rotation_allowed: bool = True) -> None:
-        """Place a movable chart ROI with proportional scaling and optional rotation."""
-        if self._image_shape is None:
-            raise ValueError("Primero cargue una preview")
+    def _create_chart_roi(
+        self,
+        pos: tuple[float, float],
+        size: tuple[float, float],
+        *,
+        angle: float = 0.0,
+        rotation_allowed: bool = True,
+    ) -> None:
+        """Create and attach a movable chart ROI with proportional scaling."""
         self.clear_chart_roi()
-        h, w = self._image_shape
-        ratio = aspect_ratio if aspect_ratio is not None else w / h
-        if not np.isfinite(ratio) or ratio <= 0:
-            raise ValueError("Proporción de carta no válida")
-        rw = min(w * .6, h * .6 * ratio)
-        rh = rw / ratio
         amber = pg.mkPen('#fbbf24', width=3)
-        self.chart_roi = pg.ROI(((w-rw)/2, (h-rh)/2), (rw, rh), pen=amber, handlePen=amber,
-                                rotatable=rotation_allowed, aspectLocked=False)
+        self.chart_roi = pg.ROI(
+            pos,
+            size,
+            angle=angle,
+            pen=amber,
+            handlePen=amber,
+            rotatable=rotation_allowed,
+            aspectLocked=False,
+        )
         self.chart_roi.addScaleHandle((1, 1), (0, 0), lockAspect=True)
         self.chart_roi.addScaleHandle((0, 0), (1, 1), lockAspect=True)
         self.chart_roi.addScaleHandle((1, 0), (0, 1), lockAspect=True)
@@ -132,15 +140,57 @@ class PreviewCanvas(QWidget):
         fill.setPen(QPen(Qt.PenStyle.NoPen))
         fill.setBrush(QBrush(QColor(251, 191, 36, 20)))
         fill.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+
         def resize_fill(*_args: object) -> None:
-            size = self.chart_roi.size()
-            fill.setRect(0, 0, float(size.x()), float(size.y()))
+            roi_size = self.chart_roi.size()
+            fill.setRect(0, 0, float(roi_size.x()), float(roi_size.y()))
+
         resize_fill()
         self.chart_roi.sigRegionChanged.connect(resize_fill)
         self.chart_roi.sigRegionChanged.connect(self._move_chart_overlay)
         self.chart_roi.sigRegionChangeFinished.connect(self._emit_chart_roi)
         self.plot_widget.addItem(self.chart_roi)
         self._emit_chart_roi()
+
+    def place_chart_roi(self, aspect_ratio: float | None = None, rotation_allowed: bool = True) -> None:
+        """Place a movable chart ROI with proportional scaling and optional rotation."""
+        if self._image_shape is None:
+            raise ValueError("Primero cargue una preview")
+        h, w = self._image_shape
+        ratio = aspect_ratio if aspect_ratio is not None else w / h
+        if not np.isfinite(ratio) or ratio <= 0:
+            raise ValueError("Proporción de carta no válida")
+        rw = min(w * .6, h * .6 * ratio)
+        rh = rw / ratio
+        self._create_chart_roi(((w - rw) / 2, (h - rh) / 2), (rw, rh), rotation_allowed=rotation_allowed)
+
+    def place_chart_roi_from_corners(
+        self,
+        corners: Sequence[tuple[float, float]],
+        *,
+        rotation_allowed: bool = True,
+    ) -> None:
+        """Place the chart ROI aligned to four clockwise preview corners (TL, TR, BR, BL)."""
+        if self._image_shape is None:
+            raise ValueError("Primero cargue una preview")
+        pts = np.asarray(corners, dtype=np.float64)
+        if pts.shape != (4, 2) or not np.all(np.isfinite(pts)):
+            raise ValueError("Esquinas de carta no válidas")
+        tl, tr, br, bl = pts[0], pts[1], pts[2], pts[3]
+        avg_x = 0.5 * ((tr - tl) + (br - bl))
+        avg_y = 0.5 * ((bl - tl) + (br - tr))
+        rw = float(np.linalg.norm(avg_x))
+        rh = float(np.linalg.norm(avg_y))
+        if rw <= 1.0 or rh <= 1.0:
+            raise ValueError("ROI detectada demasiado pequeña")
+        angle_deg = float(math.degrees(math.atan2(float(avg_x[1]), float(avg_x[0])))) if rotation_allowed else 0.0
+        center = 0.25 * (tl + tr + br + bl)
+        rad = math.radians(angle_deg)
+        cos_a, sin_a = math.cos(rad), math.sin(rad)
+        offset_x = 0.5 * rw * cos_a - 0.5 * rh * sin_a
+        offset_y = 0.5 * rw * sin_a + 0.5 * rh * cos_a
+        pos = (float(center[0] - offset_x), float(center[1] - offset_y))
+        self._create_chart_roi(pos, (rw, rh), angle=angle_deg, rotation_allowed=rotation_allowed)
 
     def _emit_chart_roi(self) -> None:
         if self.chart_roi is not None:

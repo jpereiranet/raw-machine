@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import datetime
-from threading import Event
 import hashlib
 
+import numpy as np
 from PySide6.QtCore import Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import (
     QDockWidget,
@@ -29,13 +29,16 @@ from scientific_raw.gui.sections import (
     DemosaicingSection,
     ExportOutputSection,
     InputCalibrationSection,
-    OpticsNoiseToneSection,
+    NoiseSection,
+    OpticsSection,
     PrecisionExecSection,
+    ToneSection,
 )
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, OecfTab, WbTab
 from scientific_raw.gui.widgets.chart_controls import ChartControls
 from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
+from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
 from scientific_raw.measurement.chart_geometry import rotated_chart_regions
 from scientific_raw.measurement.regions import measure_cfa
 from scientific_raw.measurement.color_readings import preview_patch_color
@@ -49,7 +52,6 @@ from scientific_raw.measurement.plot_data import (
 from scientific_raw.measurement.tonal import ExposureDiagnostic, fit_perceptual_exposure
 from scientific_raw.measurement.tone_chart import estimate_chart_tone
 from scientific_raw.measurement.wb_chart import estimate_chart_wb, predict_wb_delta_e_impact
-from scientific_raw.measurement.reconstruction_comparison import compare_patch_from_cfa
 from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
 from scientific_raw.gui.widgets import (
@@ -85,8 +87,6 @@ class ScientificRawMainWindow(QMainWindow):
         self._tone_candidate = None
         self._wb_evidence = None
         self._tone_evidence = None
-        self._comparison_cancel: Event | None = None
-        self._comparison_generation = 0
 
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -144,6 +144,7 @@ class ScientificRawMainWindow(QMainWindow):
         self._build_console()
         self._logged_params = asdict(self.state.params)
         self._connect_signals()
+        self._sync_chart_apply_controls()
         self.statusBar().showMessage("Listo. Carga un archivo RAW para comenzar.")
         self._log("Sesión iniciada. Parámetros iniciales: " + repr(self._logged_params))
 
@@ -203,8 +204,6 @@ class ScientificRawMainWindow(QMainWindow):
         changed = self._log_params()
         if {"wb_mode", "exposure_ev"} & changed:
             self._drop_chart_wb()
-        if {"wb_mode", "exposure_ev", "demosaicing", "demosaicing_params"} & changed:
-            self._cancel_demosaic_comparison()
         if "mode" in changed:
             self._sync_chart_apply_controls()
 
@@ -260,39 +259,49 @@ class ScientificRawMainWindow(QMainWindow):
         sec_color.set_content_widget(self.color_section)
         self.accordion.add_section(sec_color)
 
+        self.tone_section = ToneSection(self.state)
+        sec_tone = AccordionSection("3. Tono", icon_name="sun-medium", expanded=False)
+        sec_tone.set_content_widget(self.tone_section)
+        self.accordion.add_section(sec_tone)
+
         self.demosaic_section = DemosaicingSection(self.state)
-        sec_dem = AccordionSection("3. Demosaicing", icon_name="grid-3x3", expanded=False)
+        sec_dem = AccordionSection("4. Demosaicing", icon_name="grid-3x3", expanded=False)
         sec_dem.set_content_widget(self.demosaic_section)
         self.accordion.add_section(sec_dem)
 
-        self.optics_section = OpticsNoiseToneSection(self.state)
-        sec_opt = AccordionSection(
-            "4. Óptica, Ruido y Tono",
-            icon_name="sliders-horizontal",
-            expanded=False,
-        )
+        self.optics_section = OpticsSection(self.state)
+        sec_opt = AccordionSection("5. Óptica", icon_name="scan", expanded=False)
         sec_opt.set_content_widget(self.optics_section)
         self.accordion.add_section(sec_opt)
 
+        self.noise_section = NoiseSection(self.state)
+        sec_noise = AccordionSection("6. Ruido", icon_name="sliders-horizontal", expanded=False)
+        sec_noise.set_content_widget(self.noise_section)
+        self.accordion.add_section(sec_noise)
+
         self.precision_section = PrecisionExecSection(self.state)
-        sec_prec = AccordionSection("5. Precisión y Ejecución", icon_name="cpu", expanded=False)
+        sec_prec = AccordionSection("7. Precisión y Ejecución", icon_name="cpu", expanded=False)
         sec_prec.set_content_widget(self.precision_section)
         self.accordion.add_section(sec_prec)
 
         self.export_section = ExportOutputSection(self.state, self.pool)
-        sec_exp = AccordionSection("6. Salida y Exportación", icon_name="download", expanded=False)
+        sec_exp = AccordionSection("8. Salida y Exportación", icon_name="download", expanded=False)
         sec_exp.set_content_widget(self.export_section)
         self.accordion.add_section(sec_exp)
 
     def _connect_signals(self) -> None:
         self.chart_controls.place_requested.connect(self._place_chart)
+        self.chart_controls.auto_requested.connect(self._auto_detect_chart)
         self.chart_controls.measure_requested.connect(self._measure_chart_cfa)
-        self.chart_controls.tonal_requested.connect(self._diagnose_tonal)
-        self.chart_controls.wb_requested.connect(self._diagnose_wb)
-        self.chart_controls.compare_requested.connect(self._compare_demosaicing)
-        self.chart_controls.apply_wb.toggled.connect(self._apply_chart_wb)
-        self.chart_controls.apply_tone.toggled.connect(self._apply_chart_tone)
-        self.chart_controls.tone_model_changed.connect(self._drop_chart_tone)
+        self.color_section.fine_tuning.estimate_requested.connect(self._diagnose_wb)
+        self.color_section.fine_tuning.apply_toggled.connect(self._apply_chart_wb)
+        self.color_section.fine_tuning.reset_requested.connect(self._reset_chart_wb)
+        self.color_section.fine_tuning.strict_blocked.connect(self._notify_strict_apply_blocked)
+        self.tone_section.fine_tuning.estimate_requested.connect(self._diagnose_tonal)
+        self.tone_section.fine_tuning.apply_toggled.connect(self._apply_chart_tone)
+        self.tone_section.fine_tuning.reset_requested.connect(self._reset_chart_tone)
+        self.tone_section.fine_tuning.strict_blocked.connect(self._notify_strict_apply_blocked)
+        self.tone_section.tone_model_changed.connect(self._drop_chart_tone)
         self.measurements_table.color_space_changed.connect(self._refresh_measurement_color)
         self.chart_controls.reference_changed.connect(self._reference_changed)
         self.chart_controls.chart_combo.currentIndexChanged.connect(self._clear_chart)
@@ -320,7 +329,6 @@ class ScientificRawMainWindow(QMainWindow):
         self._schedule_preview()
 
     def _clear_chart(self, *_args: object) -> None:
-        self._cancel_demosaic_comparison()
         self._has_chart_measurements = False
         self._wb_baseline_measurements = None
         self._tone_baseline_points = None
@@ -332,9 +340,9 @@ class ScientificRawMainWindow(QMainWindow):
         self.oecf_tab.clear_plot()
         self.wb_tab.clear_plot()
         self.preview_canvas.clear_chart_roi()
+        self.histogram.clear_measured_patches()
 
     def _invalidate_chart_measurement(self) -> None:
-        self._cancel_demosaic_comparison()
         self._has_chart_measurements = False
         self._wb_baseline_measurements = None
         self._tone_baseline_points = None
@@ -345,6 +353,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.delta_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
         self.oecf_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
         self.wb_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
+        self.histogram.clear_measured_patches()
 
     def _place_chart(self) -> None:
         if self.chart_controls.chart_combo.currentData() is None:
@@ -356,6 +365,78 @@ class ScientificRawMainWindow(QMainWindow):
             self.preview_canvas.place_chart_roi(chart.aspect_ratio, chart.rotation_allowed)
         except ValueError as exc:
             self.chart_controls.status.setText(str(exc))
+
+    def _auto_detect_chart(self) -> None:
+        preview = self._latest_preview
+        if preview is None or self.preview_canvas._image_shape is None:
+            self.chart_controls.status.setText("Cargue una preview antes de detectar la carta")
+            return
+        chart_id = self.chart_controls.chart_combo.currentData()
+        if chart_id != "classic":
+            self.chart_controls.status.setText("La detección automática requiere ColorChecker Classic.")
+            return
+        catalog = self.chart_controls.catalog
+        chart = next((c for c in catalog.charts if c.id == chart_id), None) if catalog else None
+        if chart is None:
+            self.chart_controls.status.setText("Seleccione una carta del catálogo")
+            return
+
+        self.chart_controls.auto_button.setEnabled(False)
+        self.chart_controls.status.setText("Buscando carta ColorChecker…")
+        worker = FunctionWorker(
+            detect_colour_checker_classic,
+            preview.display_rgb_u8,
+            chart_id=chart_id,
+            signals_parent=self,
+        )
+        worker.signals.finished.connect(
+            lambda candidates: self._on_auto_detect_finished(preview, chart_id, chart.rotation_allowed, candidates)
+        )
+        worker.signals.error.connect(self._on_auto_detect_error)
+        self.pool.start(worker)
+
+    def _on_auto_detect_finished(
+        self,
+        preview: PreviewResult,
+        chart_id: object,
+        rotation_allowed: bool,
+        candidates: object,
+    ) -> None:
+        self.chart_controls.auto_button.setEnabled(True)
+        if (
+            self._latest_preview is not preview
+            or self.chart_controls.chart_combo.currentData() != chart_id
+        ):
+            self.chart_controls.status.setText(
+                "La imagen o carta cambió durante la detección; resultado descartado."
+            )
+            return
+        detected = list(candidates) if isinstance(candidates, list) else []
+        if not detected:
+            message = "No se ha podido encontrar la carta ColorChecker en la imagen."
+            self.chart_controls.status.setText(message)
+            QMessageBox.information(self, "Carta no encontrada", message)
+            return
+        if len(detected) != 1:
+            self.chart_controls.status.setText(
+                f"Se detectaron {len(detected)} cartas. Ajuste el ROI manualmente."
+            )
+            return
+        try:
+            self.preview_canvas.place_chart_roi_from_corners(
+                detected[0].corners,
+                rotation_allowed=rotation_allowed,
+            )
+        except ValueError as exc:
+            self.chart_controls.status.setText(str(exc))
+            return
+        self._log("Carta ColorChecker Classic detectada automáticamente; revise el ROI antes de medir.")
+
+    def _on_auto_detect_error(self, error: str) -> None:
+        self.chart_controls.auto_button.setEnabled(True)
+        first_line = error.strip().splitlines()[0] if error.strip() else "Error de detección"
+        self.chart_controls.status.setText(f"Error de detección: {first_line}")
+        self._warning(f"Error en detección automática de carta: {first_line}")
 
     def _update_chart_regions(self, bounds: object) -> None:
         self._chart_patches = ()
@@ -398,8 +479,7 @@ class ScientificRawMainWindow(QMainWindow):
             try:
                 chart_id = self.chart_controls.chart_combo.currentData()
                 if self.chart_controls.cgats_table is not None:
-                    reference = cgats_reference(self.chart_controls.cgats_table, chart_id,
-                                               numeric_sample_ids=self.chart_controls.numeric_ids.isChecked())
+                    reference = cgats_reference(self.chart_controls.cgats_table, chart_id)
                 elif self.state.manifest_path is not None:
                     reference = manifest_reference(self.state.manifest_path, chart_id)
                 else:
@@ -450,6 +530,21 @@ class ScientificRawMainWindow(QMainWindow):
         )
         self._calibration_inputs = (measurements, reference, neutral_ids)
         self._has_chart_measurements = True
+        patch_samples_list = []
+        for p in self._chart_patches:
+            reg = p.preview
+            vals = result.linear_rgb[reg.y0:reg.y1, reg.x0:reg.x1]
+            if p.raw_selection is not None and p.raw_selection.shape == (vals.shape[0] * 2, vals.shape[1] * 2):
+                cells = p.raw_selection.reshape(vals.shape[0], 2, vals.shape[1], 2).all(axis=(1, 3))
+                sel = vals[cells]
+            else:
+                sel = vals.reshape(-1, 3)
+            if sel.size:
+                patch_samples_list.append(sel)
+        patch_samples = np.concatenate(patch_samples_list, axis=0) if patch_samples_list else None
+        patch_means = [(ident, color["rgb"]) for ident, _, color in measurements if color.get("rgb") is not None]
+        self.histogram.set_measured_patches(patch_samples, patch_means)
+        self._sync_chart_apply_controls()
         if switch_tab:
             self.preview_tabs.setCurrentWidget(self.measurements_table)
         self._log(f"{len(measurements)} parches medidos; DN y color provisional de preview, sin excluir saturación.")
@@ -465,56 +560,49 @@ class ScientificRawMainWindow(QMainWindow):
         self._refresh_measurement_color()
 
     def _sync_chart_apply_controls(self) -> None:
-        is_experimental = self.state.params.mode == "experimental"
+        is_standard = self.state.params.mode == "standard"
         need_preview = False
-        if not is_experimental:
-            if self.state.chart_neutral is not None or self.chart_controls.apply_wb.isChecked():
+        if not is_standard:
+            if self.state.chart_neutral is not None:
                 self.state.chart_neutral = None
                 self.state.chart_wb_evidence = None
-                self.chart_controls.apply_wb.blockSignals(True)
-                self.chart_controls.apply_wb.setChecked(False)
-                self.chart_controls.apply_wb.blockSignals(False)
                 need_preview = True
-            if self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None or self.chart_controls.apply_tone.isChecked():
+            if self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None:
                 self.state.chart_tone_nodes = None
                 self.state.chart_exposure_gain = None
                 self.state.chart_tone_evidence = None
-                self.chart_controls.apply_tone.blockSignals(True)
-                self.chart_controls.apply_tone.setChecked(False)
-                self.chart_controls.apply_tone.blockSignals(False)
                 need_preview = True
 
-        self.chart_controls.apply_wb.setEnabled(self._wb_candidate is not None and is_experimental)
-        self.chart_controls.apply_tone.setEnabled(self._tone_candidate is not None and is_experimental)
+        has_measurement = self._has_chart_measurements or self._calibration_inputs is not None
+        wb_applied = self.state.chart_neutral is not None
+        tone_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
 
-        if self._wb_candidate is not None and not is_experimental:
-            self.chart_controls.apply_wb.setToolTip(
-                "Candidato listo; cambie Modo a «experimental» en 1. Entrada y Calibración para aplicarlo."
-            )
-        else:
-            self.chart_controls.apply_wb.setToolTip(
-                "Requiere calcular un candidato y seleccionar Modo «experimental» en 1. Entrada y Calibración."
-            )
-
-        if self._tone_candidate is not None and not is_experimental:
-            self.chart_controls.apply_tone.setToolTip(
-                "Candidato listo; cambie Modo a «experimental» en 1. Entrada y Calibración para aplicarlo."
-            )
-        else:
-            self.chart_controls.apply_tone.setToolTip(
-                "Requiere calcular un candidato y seleccionar Modo «experimental» en 1. Entrada y Calibración."
-            )
+        self.color_section.fine_tuning.sync_state(
+            has_measurement=has_measurement,
+            has_candidate=self._wb_candidate is not None,
+            is_applied=wb_applied,
+            is_standard=is_standard,
+        )
+        self.tone_section.fine_tuning.sync_state(
+            has_measurement=has_measurement,
+            has_candidate=self._tone_candidate is not None,
+            is_applied=tone_applied,
+            is_standard=is_standard,
+        )
 
         if need_preview:
             self.chart_controls.status.setText(
-                "Modo no experimental: ajustes de carta desactivados (candidatos conservados)."
+                "Modo estricto: ajustes de carta desactivados (candidatos conservados)."
             )
             self.state.preview_requested.emit()
-        self.chart_controls.sync_apply_labels()
-        self.wb_tab.set_applied(self.state.chart_neutral is not None)
-        self.oecf_tab.set_applied(
-            self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
-        )
+        self.wb_tab.set_applied(wb_applied)
+        self.oecf_tab.set_applied(tone_applied)
+
+    def _notify_strict_apply_blocked(self) -> None:
+        msg = "Modo «strict» activo: cambie Modo a «standard» en 1. Entrada y Calibración para aplicar."
+        self.chart_controls.status.setText(msg)
+        self.statusBar().showMessage(msg)
+        self._warning(msg)
 
     def _drop_chart_wb(self) -> None:
         self._drop_chart_tone()
@@ -524,27 +612,26 @@ class ScientificRawMainWindow(QMainWindow):
         self._wb_baseline_measurements = None
         self.state.chart_neutral = None
         self.state.chart_wb_evidence = None
-        self.chart_controls.apply_wb.blockSignals(True)
-        self.chart_controls.apply_wb.setChecked(False)
-        self.chart_controls.apply_wb.blockSignals(False)
         self._sync_chart_apply_controls()
         self.wb_tab.clear_plot()
         if had_applied:
             self.state.preview_requested.emit()
 
+    def _reset_chart_wb(self) -> None:
+        had_applied = self.state.chart_neutral is not None
+        self._drop_chart_wb()
+        if not had_applied and self._has_chart_measurements and self._latest_preview is not None:
+            self._measure_chart_cfa(switch_tab=False)
+
     def _apply_chart_wb(self, checked: bool) -> None:
-        if checked and (self._wb_candidate is None or self._wb_evidence is None or self.state.params.mode != "experimental"):
-            self.chart_controls.apply_wb.blockSignals(True)
-            self.chart_controls.apply_wb.setChecked(False)
-            self.chart_controls.apply_wb.blockSignals(False)
-            self.chart_controls.sync_apply_labels()
-            self.chart_controls.status.setText("El WB de carta requiere un candidato y modo experimental")
+        if checked and (self._wb_candidate is None or self._wb_evidence is None or self.state.params.mode != "standard"):
+            self._sync_chart_apply_controls()
+            self.chart_controls.status.setText("El WB de carta requiere un candidato y modo standard")
             return
         self._drop_chart_tone()
         self.state.chart_neutral = self._wb_candidate if checked else None
         self.state.chart_wb_evidence = self._wb_evidence if checked else None
-        self.chart_controls.sync_apply_labels()
-        self.wb_tab.set_applied(checked)
+        self._sync_chart_apply_controls()
         self.state.preview_requested.emit()
 
     def _drop_chart_tone(self) -> None:
@@ -555,21 +642,21 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.chart_tone_nodes = None
         self.state.chart_exposure_gain = None
         self.state.chart_tone_evidence = None
-        self.chart_controls.apply_tone.blockSignals(True)
-        self.chart_controls.apply_tone.setChecked(False)
-        self.chart_controls.apply_tone.blockSignals(False)
         self._sync_chart_apply_controls()
         self.oecf_tab.clear_plot()
         if had_applied:
             self.state.preview_requested.emit()
 
+    def _reset_chart_tone(self) -> None:
+        had_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        self._drop_chart_tone()
+        if not had_applied and self._has_chart_measurements and self._latest_preview is not None:
+            self._measure_chart_cfa(switch_tab=False)
+
     def _apply_chart_tone(self, checked: bool) -> None:
-        if checked and (self._tone_candidate is None or self._tone_evidence is None or self.state.params.mode != "experimental"):
-            self.chart_controls.apply_tone.blockSignals(True)
-            self.chart_controls.apply_tone.setChecked(False)
-            self.chart_controls.apply_tone.blockSignals(False)
-            self.chart_controls.sync_apply_labels()
-            self.chart_controls.status.setText("La curva o ganancia tonal requiere un candidato y modo experimental")
+        if checked and (self._tone_candidate is None or self._tone_evidence is None or self.state.params.mode != "standard"):
+            self._sync_chart_apply_controls()
+            self.chart_controls.status.setText("La curva o ganancia tonal requiere un candidato y modo standard")
             return
         if not checked:
             self.state.chart_tone_nodes = None
@@ -583,8 +670,7 @@ class ScientificRawMainWindow(QMainWindow):
             self.state.chart_exposure_gain = None
             self.state.chart_tone_nodes = (self._tone_candidate.input_y, self._tone_candidate.output_y)
             self.state.chart_tone_evidence = self._tone_evidence
-        self.chart_controls.sync_apply_labels()
-        self.oecf_tab.set_applied(checked)
+        self._sync_chart_apply_controls()
         self.state.preview_requested.emit()
 
     def _diagnose_tonal(self) -> None:
@@ -601,7 +687,7 @@ class ScientificRawMainWindow(QMainWindow):
         if reference is None or not sequence:
             self.chart_controls.status.setText("Diagnóstico tonal no disponible: falta referencia o secuencia neutral")
             return
-        tone_model = self.chart_controls.tone_model_combo.currentData() or "scalar_gain"
+        tone_model = self.tone_section.tone_model_combo.currentData() or "pchip"
         frame = self.preview_service._cached_frame
         insp = self.preview_service._cached_insp
         pattern = self.preview_service._cached_pattern
@@ -618,7 +704,7 @@ class ScientificRawMainWindow(QMainWindow):
                 self.state.manifest_path,
                 self.state.profile_path,
                 sensor=frame.sensor,
-                mode="experimental",
+                mode="standard",
             )
             if profile is None:
                 raise ValueError("falta perfil de cámara")
@@ -661,9 +747,9 @@ class ScientificRawMainWindow(QMainWindow):
                 "No aplicada; saturación excluida y revelado final sin verificar."
             )
             apply_hint = (
-                "active «Aplicar Tonal» en modo experimental."
-                if self.state.params.mode == "experimental"
-                else "cambie Modo a «experimental» en 1. Entrada y Calibración para poder aplicar."
+                "active «Aplicar Tonal» en modo standard."
+                if self.state.params.mode == "standard"
+                else "cambie Modo a «standard» en 1. Entrada y Calibración para poder aplicar."
             )
             if tone_model == "scalar_gain":
                 evidence = self._chart_evidence(list(used))
@@ -786,7 +872,7 @@ class ScientificRawMainWindow(QMainWindow):
             if frame is None or insp is None or pattern is None or frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
                 raise ValueError("faltan RAW, fase o niveles por plano")
             manifest, _, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
-                                                               sensor=frame.sensor, mode="experimental")
+                                                               sensor=frame.sensor, mode="standard")
             if profile is None:
                 raise ValueError("falta perfil de cámara")
             initial = _resolve_wb_neutral(self.state.params.wb_mode, manifest=manifest, profile=profile,
@@ -833,9 +919,9 @@ class ScientificRawMainWindow(QMainWindow):
             self._wb_evidence = evidence
             self._sync_chart_apply_controls()
             apply_hint = (
-                "active «Aplicar WB» para aplicar experimentalmente."
-                if self.state.params.mode == "experimental"
-                else "cambie Modo a «experimental» en 1. Entrada y Calibración para poder aplicar."
+                "active «Aplicar WB» para aplicar en modo standard."
+                if self.state.params.mode == "standard"
+                else "cambie Modo a «standard» en 1. Entrada y Calibración para poder aplicar."
             )
             summary += (f"Neutral candidato {candidate.neutral}; {len(used)} parches utilizados, "
                         f"{len(rejected)} excluidos; límites de búsqueda 0,1×–10× el neutral inicial; "
@@ -872,7 +958,7 @@ class ScientificRawMainWindow(QMainWindow):
         if frame is None or frame.source_sha256 is None:
             raise ValueError("falta el hash de la captura")
         _, manifest_hash, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
-                                                               sensor=frame.sensor, mode="experimental")
+                                                               sensor=frame.sensor, mode="standard")
         if profile is None or profile.profile_sha256 is None:
             raise ValueError("falta el hash del perfil")
         wanted = set(patch_ids)
@@ -881,7 +967,7 @@ class ScientificRawMainWindow(QMainWindow):
                 "reference_sha256": self.chart_controls.cgats_table.sha256 if self.chart_controls.cgats_table else manifest_hash,
                 "catalog_sha256": self.chart_controls.catalog.sha256 if self.chart_controls.catalog else None,
                 "chart_id": self.chart_controls.chart_combo.currentData(),
-                "reference_mapping": "numeric_id_to_sample" if self.chart_controls.cgats_table and self.chart_controls.numeric_ids.isChecked() else "explicit_patch_id_or_classic_coordinate",
+                "reference_mapping": "numeric_order_or_classic_coordinate",
                 "reference_illuminant": "D50", "reference_observer": "CIE_1931_2",
                 "reference_white_xyz": self._calibration_inputs[1].white_xyz.tolist() if self._calibration_inputs and self._calibration_inputs[1] else None,
                 "raw_assumption": "linearization_unverified_scalar_black", "sampling_fraction": 0.6,
@@ -893,76 +979,7 @@ class ScientificRawMainWindow(QMainWindow):
                              "selection_mask_sha256": hashlib.sha256(p.raw_selection.tobytes()).hexdigest()}
                             for p in self._chart_patches if p.patch_id in wanted]}
 
-    def _cancel_demosaic_comparison(self) -> None:
-        self._comparison_generation += 1
-        self.measurements_table.clear_comparison()
-        if self._comparison_cancel is not None:
-            self._comparison_cancel.set()
-            self._comparison_cancel = None
-
-    def _compare_demosaicing(self) -> None:
-        frame, pattern = self.preview_service._cached_frame, self.preview_service._cached_pattern
-        algorithm = self.state.params.demosaicing.removeprefix("reconstruction.")
-        if not self._chart_patches or frame is None or pattern is None or self._latest_preview is None:
-            self.chart_controls.status.setText("Cargue una preview y sitúe la carta antes de comparar")
-            return
-        if algorithm not in ("superpixel", "bilinear", "malvar2004", "menon2007"):
-            self.chart_controls.status.setText("Comparación localizada disponible para superpixel, bilinear, Malvar y Menon")
-            return
-        if frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
-            self.chart_controls.status.setText("Faltan niveles de negro o blanco de la captura")
-            return
-        self._cancel_demosaic_comparison()
-        cancel = Event()
-        self._comparison_cancel = cancel
-        generation = self._comparison_generation
-        patches = tuple(self._chart_patches)
-        refining = bool(self.state.params.demosaicing_params.get("refining", True))
-        black, white = dict(frame.sensor.black_level_per_plane), dict(frame.sensor.white_level_per_plane)
-        masks = frame.buffer.masks
-        import numpy as np
-        invalid = None
-        if masks is not None:
-            present = [m for m in (masks.invalid, masks.saturated) if m is not None]
-            if present:
-                invalid = np.logical_or.reduce(present)
-
-        def compare() -> tuple[list, list]:
-            results, failures = [], []
-            for patch in patches:
-                if cancel.is_set():
-                    return [], ["Cancelado por cambio de configuración"]
-                try:
-                    results.append(compare_patch_from_cfa(frame.buffer.data, pattern, patch, black, white,
-                        algorithm, already_linear=True, invalid_raw=invalid, refining=refining))
-                except (ValueError, ScientificRawError) as exc:
-                    failures.append(f"{patch.patch_id}: {exc}")
-            return results, failures
-
-        def completed(payload: tuple[list, list]) -> None:
-            if generation != self._comparison_generation:
-                return
-            self._comparison_cancel = None
-            results, failures = payload
-            if results:
-                self.measurements_table.show_comparison(results)
-                maximum = max(float(np.max(np.abs(r["difference"]))) for r in results)
-                self.chart_controls.status.setText(f"{algorithm}: {len(results)} parches, máximo |Δ RGB lineal| {maximum:.6g}; {len(failures)} excluidos. RAW lineal supuesto; no verificado físicamente.")
-                self._log("Comparación superpixel/demosaicing: " + repr(results))
-            else:
-                self.chart_controls.status.setText("Sin parches comparables; consulte consola")
-            if failures:
-                self._log("Comparación: parches excluidos: " + repr(failures))
-
-        self.chart_controls.status.setText("Comparando demosaicing; se puede cancelar cambiando la ROI o configuración…")
-        worker = FunctionWorker(compare, signals_parent=self)
-        worker.signals.finished.connect(completed)
-        worker.signals.error.connect(lambda message: self.state.error_occurred.emit(message)
-                                     if generation == self._comparison_generation else None)
-        self.pool.start(worker)
-
     def _schedule_preview(self) -> None:
-        self._cancel_demosaic_comparison()
         self._calibration_inputs = None
         self._preview_generation += 1
         self._latest_preview = None
@@ -1028,7 +1045,6 @@ class ScientificRawMainWindow(QMainWindow):
 
     def closeEvent(self, event: object) -> None:
         self._preview_timer.stop()
-        self._cancel_demosaic_comparison()
         super().closeEvent(event)  # type: ignore[arg-type]
 
     def _on_error(self, message: str) -> None:

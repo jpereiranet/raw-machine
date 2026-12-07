@@ -15,7 +15,7 @@ def test_manifest_id_mapping_and_d50_context(tmp_path):
                   {"patch_id": "A1", "lab": [40, 4, 5]}]}
     path.write_text(json.dumps({"reference_target": target}), encoding="utf-8")
     result = manifest_reference(path, "classic")
-    assert set(result.labs) == {"sample-001", "sample-024"}
+    assert set(result.labs) == {"001", "024"}
     with pytest.raises(ValueError, match="no corresponde"):
         manifest_reference(path, "gs")
     target["patches"].append({"patch_id": "A01", "lab": [40, 4, 5]})
@@ -31,7 +31,7 @@ def test_cgats_requires_declared_conditions_and_maps_named_patches(tmp_path):
                     'SAMPLE_ID SAMPLE_NAME LAB_L LAB_A LAB_B\nEND_DATA_FORMAT\n'
                     'BEGIN_DATA\n1 A1 50 2 -3\nEND_DATA\n', encoding="utf-8")
     ref = cgats_reference(read_cgats(path), "classic")
-    np.testing.assert_array_equal(ref.labs["sample-001"], [50, 2, -3])
+    np.testing.assert_array_equal(ref.labs["001"], [50, 2, -3])
     path.write_text(path.read_text().replace('"D50"', '"D65"'))
     with pytest.raises(ValueError, match="D50"):
         cgats_reference(read_cgats(path), "classic")
@@ -54,13 +54,12 @@ def test_ciede2000_known_sharma_pair():
     assert delta_e_for_xyz(xyz, lab2, white) == pytest.approx(2.0425, abs=5e-5)
 
 
-def test_numeric_ids_require_explicit_mapping(tmp_path):
+def test_numeric_ids_map_by_order_number(tmp_path):
     path = tmp_path / "gray.txt"
     path.write_text('CGATS.17\nILLUMINATION_NAME "D50"\nOBSERVER_ANGLE "2"\n'
-                    'NUMBER_OF_FIELDS 4\nNUMBER_OF_SETS 1\nBEGIN_DATA_FORMAT\n'
+                    'NUMBER_OF_FIELDS 4\nNUMBER_OF_SETS 2\nBEGIN_DATA_FORMAT\n'
                     'SAMPLE_ID LAB_L LAB_A LAB_B\nEND_DATA_FORMAT\n'
-                    'BEGIN_DATA\n1 50 2 -3\nEND_DATA\n', encoding="utf-8")
+                    'BEGIN_DATA\n1 50 2 -3\n02 60 0 0\nEND_DATA\n', encoding="utf-8")
     table = read_cgats(path)
-    with pytest.raises(ValueError, match="identificadores"):
-        cgats_reference(table, "gs")
-    assert "sample-001" in cgats_reference(table, "gs", numeric_sample_ids=True).labs
+    labs = cgats_reference(table, "gs").labs
+    assert set(labs) == {"001", "002"}

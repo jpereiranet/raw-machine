@@ -16,37 +16,37 @@ from scientific_raw.measurement.white_balance import NeutralDiagnostic
 
 
 def test_reference_colours_and_neutral_response_use_matching_ids():
-    reference = LabReference({"sample-001": np.array([100., 0, 0]),
-                              "sample-002": np.array([50., 50., 40.])}, D50_WHITE_XYZ, "synthetic")
-    readings = [("sample-001", {}, {"delta_e": 2.0, "xyz_d50": D50_WHITE_XYZ.copy()}),
-                ("sample-002", {}, {"delta_e": 3.0, "xyz_d50": D50_WHITE_XYZ * .3}),
+    reference = LabReference({"001": np.array([100., 0, 0]),
+                              "002": np.array([50., 50., 40.])}, D50_WHITE_XYZ, "synthetic")
+    readings = [("001", {}, {"delta_e": 2.0, "xyz_d50": D50_WHITE_XYZ.copy()}),
+                ("002", {}, {"delta_e": 3.0, "xyz_d50": D50_WHITE_XYZ * .3}),
                 ("unmatched", {}, {"delta_e": None})]
-    bars, points = graph_data(readings, reference, ("sample-001", "sample-002", "missing"))
-    assert [b["id"] for b in bars] == ["sample-001", "sample-002"]
+    bars, points = graph_data(readings, reference, ("001", "002", "missing"))
+    assert [b["id"] for b in bars] == ["001", "002"]
     assert all(250 <= c <= 255 for c in bars[0]["color"])
     assert bars[1]["color"][0] > bars[1]["color"][1]
-    assert [p["id"] for p in points] == ["sample-002", "sample-001"]
+    assert [p["id"] for p in points] == ["002", "001"]
     assert points[1]["reference_y"] == 1
     assert points[1]["measured_y"] == 1
-    assert points[0]["reference_y"] == reference_lab_to_xyz(reference.labs["sample-002"], D50_WHITE_XYZ)[1]
+    assert points[0]["reference_y"] == reference_lab_to_xyz(reference.labs["002"], D50_WHITE_XYZ)[1]
 
 
 def test_missing_reference_or_sequence_never_invents_points():
-    assert graph_data([], None, ("sample-001",)) == ([], [])
-    reference = LabReference({"sample-001": np.array([50., 0, 0])}, D50_WHITE_XYZ, "synthetic")
-    bars, points = graph_data([("sample-001", {}, {"delta_e": 1., "xyz_d50": D50_WHITE_XYZ})], reference, ())
+    assert graph_data([], None, ("001",)) == ([], [])
+    reference = LabReference({"001": np.array([50., 0, 0])}, D50_WHITE_XYZ, "synthetic")
+    bars, points = graph_data([("001", {}, {"delta_e": 1., "xyz_d50": D50_WHITE_XYZ})], reference, ())
     assert len(bars) == 1 and not points
 
 
 def test_wb_calibration_plot_data_computes_severity_gain_delta_and_predictions():
     reference = LabReference(
-        {"sample-001": np.array([40.0, 0.0, 0.0]), "sample-002": np.array([80.0, 0.0, 0.0])},
+        {"001": np.array([40.0, 0.0, 0.0]), "002": np.array([80.0, 0.0, 0.0])},
         D50_WHITE_XYZ,
         "synthetic",
     )
     measurements = [
-        ("sample-001", {}, {"lab": np.array([40.0, -0.15, 0.05])}),
-        ("sample-002", {}, {"lab": np.array([80.0, -0.20, 0.02])}),
+        ("001", {}, {"lab": np.array([40.0, -0.15, 0.05])}),
+        ("002", {}, {"lab": np.array([80.0, -0.20, 0.02])}),
     ]
     cand = NeutralDiagnostic(
         neutral=(0.40, 1.0, 0.80),
@@ -56,8 +56,8 @@ def test_wb_calibration_plot_data_computes_severity_gain_delta_and_predictions()
     data = wb_calibration_plot_data(
         measurements,
         reference,
-        ("sample-001", "sample-002"),
-        used_ids=("sample-001", "sample-002"),
+        ("001", "002"),
+        used_ids=("001", "002"),
         initial_neutral=(0.44, 1.0, 0.72),
         candidate=cand,
     )

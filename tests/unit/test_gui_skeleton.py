@@ -112,11 +112,7 @@ def test_delta_e_summary_counts_only_available_values() -> None:
         assert "máximo: 3.000" in summary and "mínimo: 1.000" in summary
         assert "2/3" in summary
         assert win.measurements_table.table.item(2, 12).text() == "—"
-        win.measurements_table.show_comparison([{"patch_id": "two", "difference": [.1, -.2, .3]}])
-        assert win.measurements_table.table.item(1, 13).text() == "0.1"
-        assert win.measurements_table.table.item(0, 13).text() == "—"
-        win.measurements_table.clear_comparison()
-        assert win.measurements_table.table.item(1, 13).text() == "—"
+        assert win.measurements_table.table.columnCount() == 13
         win.measurements_table.clear_measurements()
         assert "sin comparación" in win.measurements_table.delta_summary.text()
     finally:
@@ -174,12 +170,12 @@ def test_oecf_and_wb_tabs_display_identity_and_measured_curves() -> None:
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        reference = LabReference({"sample-001": np.array([50., 0, 0]),
-                                  "sample-002": np.array([100., 0, 0])}, D50_WHITE_XYZ, "test")
-        readings = [("sample-001", {}, {"delta_e": 1., "xyz_d50": D50_WHITE_XYZ * .3, "lab": np.array([50, 2, -3])}),
-                    ("sample-002", {}, {"delta_e": 2., "xyz_d50": D50_WHITE_XYZ, "lab": np.array([100, -1, 4])})]
-        win.oecf_tab.show_measurement(readings, reference, ("sample-001", "sample-002"), "test")
-        win.wb_tab.show_measurement(readings, reference, ("sample-001", "sample-002"), "test")
+        reference = LabReference({"001": np.array([50., 0, 0]),
+                                  "002": np.array([100., 0, 0])}, D50_WHITE_XYZ, "test")
+        readings = [("001", {}, {"delta_e": 1., "xyz_d50": D50_WHITE_XYZ * .3, "lab": np.array([50, 2, -3])}),
+                    ("002", {}, {"delta_e": 2., "xyz_d50": D50_WHITE_XYZ, "lab": np.array([100, -1, 4])})]
+        win.oecf_tab.show_measurement(readings, reference, ("001", "002"), "test")
+        win.wb_tab.show_measurement(readings, reference, ("001", "002"), "test")
         curves = win.oecf_tab.plot.listDataItems()
         assert len(curves) == 2
         ideal_x, ideal_y = curves[0].getData()
@@ -202,14 +198,15 @@ def test_calibration_buttons_report_diagnostics_without_applying_corrections() -
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        ref = LabReference({"sample-001": np.array([50., 2, -1]), "sample-002": np.array([100., 1, 1])}, D50_WHITE_XYZ, "test")
-        readings = [("sample-001", {}, {"xyz_d50": D50_WHITE_XYZ * .3, "lab": np.array([50., 3, 1])}),
-                    ("sample-002", {}, {"xyz_d50": D50_WHITE_XYZ * .8, "lab": np.array([100., 2, 3])})]
-        win._calibration_inputs = (readings, ref, ("sample-001", "sample-002"))
-        win.chart_controls.tonal_button.click()
+        ref = LabReference({"001": np.array([50., 2, -1]), "002": np.array([100., 1, 1])}, D50_WHITE_XYZ, "test")
+        readings = [("001", {}, {"xyz_d50": D50_WHITE_XYZ * .3, "lab": np.array([50., 3, 1])}),
+                    ("002", {}, {"xyz_d50": D50_WHITE_XYZ * .8, "lab": np.array([100., 2, 3])})]
+        win._calibration_inputs = (readings, ref, ("001", "002"))
+        win._sync_chart_apply_controls()
+        win.tone_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.oecf_tab
         assert "No aplicada" in win.oecf_tab.detail_label.text()
-        win.chart_controls.wb_button.click()
+        win.color_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.wb_tab
         assert "Δa* medio 1" in win.wb_tab.detail_label.text()
         assert "Δb* medio 2" in win.wb_tab.detail_label.text()
@@ -222,16 +219,18 @@ def test_chart_wb_activation_and_roi_change_invalidation() -> None:
     _get_app()
     win = ScientificRawMainWindow()
     try:
+        win._has_chart_measurements = True
+        win._calibration_inputs = ([], None, ())
         win._wb_candidate = (.8, 1., 1.2)
         win._wb_evidence = {"synthetic": True}
-        win.state.params.mode = "experimental"
-        win.chart_controls.apply_wb.setEnabled(True)
-        win.chart_controls.apply_wb.setChecked(True)
+        win.state.params.mode = "standard"
+        win._sync_chart_apply_controls()
+        win.color_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_neutral == (.8, 1., 1.2)
         win._invalidate_chart_measurement()
         assert win.state.chart_neutral is None
-        assert not win.chart_controls.apply_wb.isChecked()
-        assert not win.chart_controls.apply_wb.isEnabled()
+        assert not win.color_section.fine_tuning.action_button.isChecked()
+        assert not win.color_section.fine_tuning.action_button.isEnabled()
     finally:
         win.close()
 
@@ -251,7 +250,7 @@ def test_synthetic_chart_generates_and_activates_wb_and_tone() -> None:
             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.),
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.))
         manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="experimental")
+        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
         initial = np.asarray(profile.effective_camera_neutral)
         expected = initial * np.array([.9, 1., 1.1])
         values = np.array([[.15+.09*i, .2+.10*i, .16+.08*i] for i in range(6)])
@@ -271,82 +270,62 @@ def test_synthetic_chart_generates_and_activates_wb_and_tone() -> None:
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         win.state.manifest_path = manifest_path
-        win.state.params.mode = "experimental"
+        win.state.params.mode = "standard"
         win._calibration_inputs = (readings, ref, tuple(p.patch_id for p in win._chart_patches))
         win._diagnose_wb()
         np.testing.assert_allclose(win._wb_candidate, expected, atol=1e-6)
-        win.chart_controls.apply_wb.setChecked(True)
+        win.color_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_neutral == win._wb_candidate
         json.dumps(win.state.chart_wb_evidence, allow_nan=False)
         win._calibration_inputs = (readings, ref, tuple(p.patch_id for p in win._chart_patches))
         win._diagnose_tonal()
         assert win._tone_candidate is not None
-        win.chart_controls.apply_tone.setChecked(True)
-        assert win.state.chart_exposure_gain is not None
-        assert win.state.chart_tone_nodes is None
-        json.dumps(win.state.chart_tone_evidence, allow_nan=False)
-
-        # Switching tonal model to pchip clears scalar gain and builds monotone curve nodes
-        win.chart_controls.tone_model_combo.setCurrentIndex(
-            win.chart_controls.tone_model_combo.findData("pchip")
-        )
-        assert win.state.chart_exposure_gain is None
-        win._calibration_inputs = (readings, ref, tuple(p.patch_id for p in win._chart_patches))
-        win._diagnose_tonal()
-        win.chart_controls.apply_tone.setChecked(True)
+        win.tone_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_tone_nodes is not None
         assert win.state.chart_exposure_gain is None
+        json.dumps(win.state.chart_tone_evidence, allow_nan=False)
+
+        # Switching tonal model to scalar_gain clears curve nodes and computes scalar exposure gain
+        win.tone_section.tone_model_combo.setCurrentIndex(
+            win.tone_section.tone_model_combo.findData("scalar_gain")
+        )
+        assert win.state.chart_tone_nodes is None
+        win._calibration_inputs = (readings, ref, tuple(p.patch_id for p in win._chart_patches))
+        win._diagnose_tonal()
+        win.tone_section.fine_tuning.action_button.setChecked(True)
+        assert win.state.chart_exposure_gain is not None
+        assert win.state.chart_tone_nodes is None
         json.dumps(win.state.chart_tone_evidence, allow_nan=False)
     finally:
         win.close()
 
 
-def test_tone_requires_experimental_mode_and_wb_change_invalidates_tone() -> None:
+def test_tone_requires_standard_mode_and_wb_change_invalidates_tone() -> None:
     from scientific_raw.measurement.tone_curve import build_tone_candidate
     _get_app()
     win = ScientificRawMainWindow()
     try:
+        win._has_chart_measurements = True
+        win._calibration_inputs = ([], None, ())
         win._tone_candidate = build_tone_candidate([.1, .2, .4], [.2, .3, .5])
         win._tone_evidence = {"synthetic": True}
-        win.chart_controls.apply_tone.setEnabled(True)
-        win.chart_controls.apply_tone.setChecked(True)
+        win._sync_chart_apply_controls()
+        assert not win.tone_section.fine_tuning.action_button.isCheckable()
+        win.tone_section.fine_tuning.action_button.click()
         assert win.state.chart_tone_nodes is None
-        assert not win.chart_controls.apply_tone.isChecked()
-        win.state.params.mode = "experimental"
-        win.chart_controls.apply_tone.setChecked(True)
+        assert "strict" in win.chart_controls.status.text().lower()
+        win.state.params.mode = "standard"
+        win._sync_chart_apply_controls()
+        assert win.tone_section.fine_tuning.action_button.isCheckable()
+        win.tone_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_tone_nodes is not None
         win._wb_candidate = (.8, 1., 1.2)
         win._wb_evidence = {"synthetic": True}
-        win.chart_controls.apply_wb.setEnabled(True)
-        win.chart_controls.apply_wb.setChecked(True)
+        win._sync_chart_apply_controls()
+        win.color_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_neutral == (.8, 1., 1.2)
         assert win.state.chart_tone_nodes is None
-        assert not win.chart_controls.apply_tone.isChecked()
-    finally:
-        win.close()
-
-
-def test_comparison_worker_reports_synthetic_result() -> None:
-    app = _get_app()
-    win = ScientificRawMainWindow()
-    try:
-        win.chart_controls.catalog = Catalog(1, "test", (Chart("grid", "Grid", 1, ("oecf",),
-            {"kind": "rectangular_grid", "columns": 2, "rows": 1, "inset": .1}),))
-        win.chart_controls.chart_combo.clear()
-        win.chart_controls.chart_combo.addItem("Grid", "grid")
-        win.preview_canvas.set_image(np.zeros((40, 60, 3), np.uint8))
-        win._place_chart()
-        sensor = SimpleNamespace(black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.),
-                                 white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 100.))
-        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=np.ones((80, 120)), masks=None), sensor=sensor)
-        win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
-        win._latest_preview = PreviewResult(np.zeros((40, 60, 3), np.uint8), np.ones((40, 60, 3), np.float32), 0, 0, False)
-        win.state.params.demosaicing = "bilinear"
-        win._compare_demosaicing()
-        assert win.pool.waitForDone(10000)
-        app.processEvents()
-        assert "2 parches" in win.chart_controls.status.text()
-        assert "no verificado físicamente" in win.chart_controls.status.text()
+        assert not win.tone_section.fine_tuning.action_button.isChecked()
     finally:
         win.close()
 
@@ -423,7 +402,7 @@ def test_chart_controls_share_first_row() -> None:
         controls = win.chart_controls
         row = controls.layout().itemAt(0, controls.layout().ItemRole.FieldRole).layout()
         assert [row.itemAt(i).widget() for i in range(row.count())] == [
-            controls.chart_combo, controls.place_button, controls.measure_button
+            controls.chart_combo, controls.place_button, controls.auto_button, controls.measure_button
         ]
     finally:
         win.close()
@@ -556,17 +535,19 @@ def test_export_precision_and_demosaic_changes_preserve_chart_candidates() -> No
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("experimental"))
+        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("standard"))
+        win._has_chart_measurements = True
+        win._calibration_inputs = ([], None, ())
         win._wb_candidate = (0.8, 1.0, 1.2)
         win._wb_evidence = {"synthetic": True}
         win._tone_candidate = build_tone_candidate([0.1, 0.2, 0.4], [0.15, 0.25, 0.5])
         win._tone_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
-        win.chart_controls.apply_wb.setChecked(True)
+        win.color_section.fine_tuning.action_button.setChecked(True)
         win._tone_candidate = build_tone_candidate([0.1, 0.2, 0.4], [0.15, 0.25, 0.5])
         win._tone_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
-        win.chart_controls.apply_tone.setChecked(True)
+        win.tone_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_neutral == (0.8, 1.0, 1.2)
         assert win.state.chart_tone_nodes is not None
 
@@ -578,8 +559,8 @@ def test_export_precision_and_demosaic_changes_preserve_chart_candidates() -> No
         win.demosaic_section.algo_combo.setCurrentIndex(win.demosaic_section.algo_combo.findData("bilinear"))
         assert win.state.chart_neutral == (0.8, 1.0, 1.2)
         assert win.state.chart_tone_nodes is not None
-        assert win.chart_controls.apply_wb.isChecked()
-        assert win.chart_controls.apply_tone.isChecked()
+        assert win.color_section.fine_tuning.action_button.isChecked()
+        assert win.tone_section.fine_tuning.action_button.isChecked()
 
         # Changing wb_mode or exposure_ev MUST drop WB/tone candidates
         win.color_section.wb_combo.setCurrentIndex(win.color_section.wb_combo.findData("camera"))
@@ -606,24 +587,29 @@ def test_mode_combo_controls_apply_checkboxes_without_dropping_candidates() -> N
             claims={},
         )
         win.state.set_calibration(res)
+        win._has_chart_measurements = True
+        win._calibration_inputs = ([], None, ())
         win._wb_candidate = (0.9, 1.0, 1.1)
         win._wb_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
-        assert not win.chart_controls.apply_wb.isEnabled()
+        assert not win.color_section.fine_tuning.action_button.isCheckable()
+        win.color_section.fine_tuning.action_button.click()
+        assert win.state.chart_neutral is None
 
-        # Switching to experimental enables apply_wb and preserves candidate
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("experimental"))
-        assert win.state.params.mode == "experimental"
+        # Switching to standard makes button checkable and preserves candidate
+        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("standard"))
+        assert win.state.params.mode == "standard"
         assert win._wb_candidate == (0.9, 1.0, 1.1)
-        assert win.chart_controls.apply_wb.isEnabled()
-        win.chart_controls.apply_wb.setChecked(True)
+        assert win.color_section.fine_tuning.action_button.isEnabled()
+        assert win.color_section.fine_tuning.action_button.isCheckable()
+        win.color_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_neutral == (0.9, 1.0, 1.1)
 
-        # Switching back to strict unapplies override & disables checkbox, preserving candidate
+        # Switching back to strict unapplies override & makes button non-checkable, preserving candidate
         win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("strict"))
         assert win.state.chart_neutral is None
-        assert not win.chart_controls.apply_wb.isChecked()
-        assert not win.chart_controls.apply_wb.isEnabled()
+        assert not win.color_section.fine_tuning.action_button.isChecked()
+        assert not win.color_section.fine_tuning.action_button.isCheckable()
         assert win._wb_candidate == (0.9, 1.0, 1.1)
     finally:
         win.close()
@@ -646,7 +632,7 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
         )
         manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="experimental")
+        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
         initial = np.asarray(profile.effective_camera_neutral)
         expected_wb = initial * np.array([0.85, 1.0, 1.15])
         values = np.array([[0.15 + 0.09 * i, 0.2 + 0.10 * i, 0.16 + 0.08 * i] for i in range(6)])
@@ -668,7 +654,7 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         win.state.raw_path = Path("synthetic.raw")
         win.state.manifest_path = manifest_path
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("experimental"))
+        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("standard"))
 
         # Provide synchronous preview helper
         def make_preview(neutral_override=None):
@@ -691,9 +677,9 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         assert len(win.wb_tab.plot.listDataItems()) == 4
         assert "Propuesta estimada" in win.wb_tab.state_label.text()
         win.preview_tabs.setCurrentWidget(win.delta_tab)
-        win.chart_controls.apply_wb.setChecked(True)
+        win.color_section.fine_tuning.action_button.click()
         assert "Aplicado" in win.wb_tab.state_label.text()
-        assert win.chart_controls.apply_wb.text() == "WB aplicado ✓"
+        assert win.color_section.fine_tuning.action_button.text() == "WB aplicado ✓"
         # Simulate fast preview completion for the new generation without waiting on rawpy
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
         # Auto-remeasurement must have repopulated measurements & tabs without switching away from Delta-E
@@ -709,27 +695,31 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         assert delta_bars[0].opts["width"] == pytest.approx(0.78)
         assert delta_bars[1].opts["width"] == pytest.approx(0.78)
         assert "→" in win.delta_tab.cards[0].value_label.text()
-        # Tonal calibration must work immediately without manual Medir CFA (first scalar_gain, then pchip)
+        # Tonal calibration defaults to pchip; test scalar_gain then pchip explicitly
+        assert win.tone_section.tone_model_combo.currentData() == "pchip"
+        win.tone_section.tone_model_combo.setCurrentIndex(
+            win.tone_section.tone_model_combo.findData("scalar_gain")
+        )
         win._diagnose_tonal()
         assert win._tone_candidate is not None
         assert win.preview_tabs.currentWidget() is win.oecf_tab
         assert len(win.oecf_tab.plot.listDataItems()) == 3
-        win.chart_controls.apply_tone.setChecked(True)
+        win.tone_section.fine_tuning.action_button.click()
         assert win.state.chart_exposure_gain is not None
         assert "Aplicada" in win.oecf_tab.state_label.text()
-        assert win.chart_controls.apply_tone.text() == "Tonal aplicada ✓"
+        assert win.tone_section.fine_tuning.action_button.text() == "Tonal aplicada ✓"
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
         assert len(win.oecf_tab.plot.listDataItems()) == 3
         assert "→" in win.oecf_tab.cards[1].value_label.text()
 
         # Switch to pchip model and confirm 4-item diagnostic plot + applied re-measure
-        win.chart_controls.tone_model_combo.setCurrentIndex(
-            win.chart_controls.tone_model_combo.findData("pchip")
+        win.tone_section.tone_model_combo.setCurrentIndex(
+            win.tone_section.tone_model_combo.findData("pchip")
         )
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
         win._diagnose_tonal()
         assert len(win.oecf_tab.plot.listDataItems()) == 4
-        win.chart_controls.apply_tone.setChecked(True)
+        win.tone_section.fine_tuning.action_button.click()
         assert win.state.chart_tone_nodes is not None
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
         assert len(win.oecf_tab.plot.listDataItems()) == 3
@@ -749,13 +739,35 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
     app.processEvents()
     try:
         assert [win.preview_tabs.tabText(i) for i in range(5)] == ["Preview", "Mediciones", "Delta-E", "OECF", "WB"]
-        # Verify 2x2 button grid [Estimar WB] [Aplicar WB] / [Estimar Tonal] [Aplicar Tonal]
-        assert win.chart_controls.wb_button.text() == "Estimar WB"
-        assert win.chart_controls.apply_wb.text() == "Aplicar WB"
-        assert win.chart_controls.apply_wb.isCheckable()
-        assert win.chart_controls.tonal_button.text() == "Estimar Tonal"
-        assert win.chart_controls.apply_tone.text() == "Aplicar Tonal"
-        assert win.chart_controls.apply_tone.isCheckable()
+        # Verify sidebar order: 3. Tono moved right after 2. Balance de Blancos y Color
+        acc_layout = win.accordion.widget().layout()
+        section_titles = [
+            acc_layout.itemAt(i).widget().toggle_btn.text().strip()
+            for i in range(acc_layout.count() - 1)
+        ]
+        assert section_titles == [
+            "1. Entrada y Calibración",
+            "2. Balance de Blancos y Color",
+            "3. Tono",
+            "4. Demosaicing",
+            "5. Óptica",
+            "6. Ruido",
+            "7. Precisión y Ejecución",
+            "8. Salida y Exportación",
+        ]
+        # Verify Fine Tuning buttons start disabled with CFA measurement tooltip
+        wb_ft = win.color_section.fine_tuning
+        tone_ft = win.tone_section.fine_tuning
+        assert wb_ft.action_button.text() == "Estimar WB"
+        assert not wb_ft.action_button.isEnabled()
+        assert not wb_ft.reset_button.isEnabled()
+        assert wb_ft.action_button.toolTip() == "Realizar medición CFA primero"
+        assert wb_ft.reset_button.toolTip() == "Realizar medición CFA primero"
+        assert tone_ft.action_button.text() == "Estimar Tonal"
+        assert not tone_ft.action_button.isEnabled()
+        assert not tone_ft.reset_button.isEnabled()
+        assert tone_ft.action_button.toolTip() == "Realizar medición CFA primero"
+        assert tone_ft.reset_button.toolTip() == "Realizar medición CFA primero"
 
         # Verify each plot occupies the left half cleanly without aspect locking
         for tab in (win.delta_tab, win.oecf_tab, win.wb_tab):
@@ -766,13 +778,13 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
 
         # Small residuals must still display the meaningful [-4, 4] and [0, 5] ranges
         ref = LabReference(
-            {f"sample-{i+1:03d}": np.array([20.0 + 12.0 * i, 0.0, 0.0]) for i in range(6)},
+            {f"{i+1:03d}": np.array([20.0 + 12.0 * i, 0.0, 0.0]) for i in range(6)},
             D50_WHITE_XYZ,
             "test",
         )
         readings = [
             (
-                f"sample-{i+1:03d}",
+                f"{i+1:03d}",
                 {},
                 {
                     "delta_e": 0.3,
@@ -782,7 +794,7 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
             )
             for i in range(6)
         ]
-        seq = tuple(f"sample-{i+1:03d}" for i in range(6))
+        seq = tuple(f"{i+1:03d}" for i in range(6))
         win.delta_tab.show_delta(readings, ref, "test")
         win.wb_tab.show_measurement(readings, ref, seq, "test")
         _, wb_y = win.wb_tab.plot.getViewBox().viewRange()
@@ -795,7 +807,7 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
         # Large residuals must auto-expand without clipping
         large_readings = [
             (
-                f"sample-{i+1:03d}",
+                f"{i+1:03d}",
                 {},
                 {
                     "delta_e": 8.0,
@@ -814,14 +826,17 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
 
         # Clicking Estimar WB & Estimar Tonal populates WB & OECF tabs and switches to them
         win._calibration_inputs = (readings, ref, seq)
-        win.chart_controls.wb_button.click()
+        win._sync_chart_apply_controls()
+        assert win.color_section.fine_tuning.action_button.isEnabled()
+        assert win.tone_section.fine_tuning.action_button.isEnabled()
+        win.color_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.wb_tab
         assert "Desviación despreciable" in win.wb_tab.detail_label.text()
         assert len(win.wb_tab.plot.listDataItems()) == 2
         _, wb_diag_y = win.wb_tab.plot.getViewBox().viewRange()
         assert wb_diag_y == pytest.approx([-4.0, 4.0])
 
-        win.chart_controls.tonal_button.click()
+        win.tone_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.oecf_tab
         assert len(win.oecf_tab.plot.listDataItems()) == 3
         assert "EV" in win.oecf_tab.cards[0].value_label.text()
@@ -847,13 +862,13 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
         )
         manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="experimental")
+        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
         neutral = tuple(float(v) for v in profile.effective_camera_neutral)
         mat = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral)
         inv_mat = np.linalg.inv(mat)
 
         # Build 6 gray patches 8% darker than reference, while 18 chromatic patches match reference
-        gray_ids = {f"sample-{i:03d}" for i in range(19, 25)}
+        gray_ids = {f"{i:03d}" for i in range(19, 25)}
         ref_labs = {}
         cam_rgbs = {}
         for idx, patch in enumerate(win._chart_patches):
@@ -894,10 +909,11 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         win.state.manifest_path = manifest_path
-        win.state.params.mode = "experimental"
-        win._calibration_inputs = (measurements, ref, tuple(f"sample-{i:03d}" for i in range(19, 25)))
+        win.state.params.mode = "standard"
+        win._calibration_inputs = (measurements, ref, tuple(f"{i:03d}" for i in range(19, 25)))
+        win._sync_chart_apply_controls()
 
-        win.chart_controls.tonal_button.click()
+        win.tone_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.oecf_tab
         assert "no recomendada" in win.oecf_tab.state_label.text()
         assert "NO REC." in win.oecf_tab.cards[3].title_label.text()
@@ -925,7 +941,7 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
         )
         manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="experimental")
+        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
         initial = np.asarray(profile.effective_camera_neutral)
         shifted = initial * np.array([0.85, 1.0, 1.15])
         mat_init = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=initial)
@@ -934,7 +950,7 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
         inv_shift = np.linalg.inv(mat_shift)
 
         # Grays follow shifted WB, while 18 chromatics already match initial WB -> global ΔE00 worsens
-        gray_ids = {f"sample-{i:03d}" for i in range(19, 25)}
+        gray_ids = {f"{i:03d}" for i in range(19, 25)}
         ref_labs = {}
         cam_rgbs = {}
         for idx, patch in enumerate(win._chart_patches):
@@ -975,14 +991,139 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         win.state.manifest_path = manifest_path
-        win.state.params.mode = "experimental"
-        win._calibration_inputs = (measurements, ref, tuple(f"sample-{i:03d}" for i in range(19, 25)))
+        win.state.params.mode = "standard"
+        win._calibration_inputs = (measurements, ref, tuple(f"{i:03d}" for i in range(19, 25)))
+        win._sync_chart_apply_controls()
 
-        win.chart_controls.wb_button.click()
+        win.color_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.wb_tab
         assert "no recomendada" in win.wb_tab.state_label.text()
         assert "NO REC." in win.wb_tab.cards[3].title_label.text()
         assert "→" in win.wb_tab.cards[3].value_label.text()
         assert "No recomendado" in win.wb_tab.detail_label.text()
+    finally:
+        win.close()
+
+
+def test_fine_tuning_toggle_mutation_and_reset() -> None:
+    from scientific_raw.measurement.tone_curve import build_tone_candidate
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        wb_ft = win.color_section.fine_tuning
+        tone_ft = win.tone_section.fine_tuning
+
+        # Before measurement: disabled with CFA tooltip
+        assert not wb_ft.action_button.isEnabled()
+        assert not wb_ft.reset_button.isEnabled()
+        assert wb_ft.action_button.toolTip() == "Realizar medición CFA primero"
+        assert not tone_ft.action_button.isEnabled()
+        assert not tone_ft.reset_button.isEnabled()
+        assert tone_ft.action_button.toolTip() == "Realizar medición CFA primero"
+
+        # After measurement: Estimar enabled, Reset still disabled until candidate exists
+        win.state.params.mode = "standard"
+        win._has_chart_measurements = True
+        win._calibration_inputs = ([], None, ())
+        win._sync_chart_apply_controls()
+        assert wb_ft.action_button.isEnabled()
+        assert wb_ft.action_button.text() == "Estimar WB"
+        assert not wb_ft.action_button.isCheckable()
+        assert tone_ft.action_button.isEnabled()
+        assert tone_ft.action_button.text() == "Estimar Tonal"
+        assert not tone_ft.action_button.isCheckable()
+
+        # Simulate WB estimation -> mutates to Aplicar WB + Reset enabled
+        win._wb_candidate = (0.85, 1.0, 1.15)
+        win._wb_evidence = {"synthetic": True}
+        win._sync_chart_apply_controls()
+        assert wb_ft.action_button.text() == "Aplicar WB"
+        assert wb_ft.action_button.isCheckable()
+        assert not wb_ft.action_button.isChecked()
+        assert wb_ft.reset_button.isEnabled()
+
+        # Click Aplicar WB -> applies WB and mutates to WB aplicado ✓
+        wb_ft.action_button.click()
+        assert win.state.chart_neutral == (0.85, 1.0, 1.15)
+        assert wb_ft.action_button.isChecked()
+        assert wb_ft.action_button.text() == "WB aplicado ✓"
+
+        # Click Reset -> clears WB and returns to Estimar WB
+        wb_ft.reset_button.click()
+        assert win.state.chart_neutral is None
+        assert win._wb_candidate is None
+        assert wb_ft.action_button.text() == "Estimar WB"
+        assert not wb_ft.action_button.isCheckable()
+        assert not wb_ft.reset_button.isEnabled()
+
+        # Same toggle + Reset cycle for Tonal
+        win._tone_candidate = build_tone_candidate([0.1, 0.3, 0.6], [0.15, 0.35, 0.65])
+        win._tone_evidence = {"synthetic": True}
+        win._sync_chart_apply_controls()
+        assert tone_ft.action_button.text() == "Aplicar Tonal"
+        assert tone_ft.action_button.isCheckable()
+        assert tone_ft.reset_button.isEnabled()
+
+        tone_ft.action_button.click()
+        assert win.state.chart_tone_nodes is not None
+        assert tone_ft.action_button.isChecked()
+        assert tone_ft.action_button.text() == "Tonal aplicada ✓"
+
+        tone_ft.reset_button.click()
+        assert win.state.chart_tone_nodes is None
+        assert win._tone_candidate is None
+        assert tone_ft.action_button.text() == "Estimar Tonal"
+        assert not tone_ft.action_button.isCheckable()
+        assert not tone_ft.reset_button.isEnabled()
+    finally:
+        win.close()
+
+
+def test_histogram_channels_0_255_axis_and_patch_selection_view() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        hist = win.histogram
+        assert hist.channel_combo.currentData() == "luminance"
+        assert hist.channel_combo.currentText() == "Luminosidad"
+        assert [hist.channel_combo.itemData(i) for i in range(hist.channel_combo.count())] == [
+            "luminance", "rgb", "r", "g", "b"
+        ]
+        assert not hist.scope_button.isEnabled()
+        assert hist.scope_button.text() == "Imagen completa"
+        assert hist.scope_button.toolTip() == "Realizar medición CFA primero"
+
+        x_range, _ = hist.plot.getViewBox().viewRange()
+        assert x_range[0] <= 0.0 and x_range[1] >= 255.0
+
+        lin = np.linspace(0.05, 0.95, 32 * 48 * 3, dtype=np.float32).reshape(32, 48, 3)
+        hist.update_from_rgb(lin)
+        assert hist._curves["luminance"].isVisible()
+        assert not hist._curves["r"].isVisible()
+
+        hist.channel_combo.setCurrentIndex(hist.channel_combo.findData("rgb"))
+        assert hist._curves["r"].isVisible()
+        assert hist._curves["g"].isVisible()
+        assert hist._curves["b"].isVisible()
+        assert not hist._curves["luminance"].isVisible()
+
+        patch_samples = np.array([[0.2, 0.2, 0.2], [0.5, 0.5, 0.5], [0.8, 0.8, 0.8]], dtype=np.float32)
+        patch_means = [
+            ("001", np.array([0.2, 0.2, 0.2])),
+            ("002", np.array([0.5, 0.5, 0.5])),
+            ("003", np.array([0.8, 0.8, 0.8])),
+        ]
+        hist.set_measured_patches(patch_samples, patch_means)
+        assert hist.scope_button.isEnabled()
+        hist.scope_button.click()
+        assert hist.scope_button.isChecked()
+        assert hist.scope_button.text() == "Selección"
+        assert len(hist._patch_lines) == 3
+
+        hist.clear_measured_patches()
+        assert not hist.scope_button.isEnabled()
+        assert not hist.scope_button.isChecked()
+        assert hist.scope_button.text() == "Imagen completa"
+        assert len(hist._patch_lines) == 0
     finally:
         win.close()

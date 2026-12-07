@@ -32,7 +32,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_validate.add_argument("--raw", type=Path, default=None, help="Optional RAW file")
     p_validate.add_argument(
         "--mode",
-        choices=("strict", "standard", "experimental"),
+        choices=("strict", "standard"),
         default="strict",
     )
 
@@ -87,7 +87,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_develop.add_argument(
         "--mode",
-        choices=("strict", "standard", "experimental"),
+        choices=("strict", "standard"),
         default="strict",
     )
     return parser

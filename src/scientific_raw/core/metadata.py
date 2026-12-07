@@ -93,7 +93,7 @@ class CalibrationContext(StrictModel):
 class ProcessingContext(StrictModel):
     """Global execution context passed to operators."""
 
-    mode: Literal["strict", "experimental"] = "strict"
+    mode: Literal["strict", "standard"] = "strict"
     reference_dtype: Literal["float64", "float32"] = "float64"
     calibration: CalibrationContext | None = None
     applied_corrections: tuple[str, ...] = ()

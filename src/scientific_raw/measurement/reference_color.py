@@ -22,13 +22,13 @@ class LabReference:
 
 def _patch_id(ident: str, chart_id: str) -> str | None:
     ident = ident.strip()
-    if re.fullmatch(r"sample-\d{3,}", ident):
-        return ident
+    if re.fullmatch(r"0*[1-9]\d*", ident):
+        return f"{int(ident):03d}"
     # Classic's explicit row/column coordinates: A1..D6; no numeric ordering assumption.
     match = re.fullmatch(r"([A-Da-d])0?([1-6])", ident) if chart_id == "classic" else None
     if match:
         row, col = ord(match.group(1).upper()) - ord("A"), int(match.group(2)) - 1
-        return f"sample-{row * 6 + col + 1:03d}"
+        return f"{row * 6 + col + 1:03d}"
     return None
 
 
@@ -70,7 +70,7 @@ def manifest_reference(path: Path, chart_id: str) -> LabReference:
     return LabReference(labs, white, "JSON: Lab D50, observador 2°")
 
 
-def cgats_reference(table: CgatsTable, chart_id: str, *, numeric_sample_ids: bool = False) -> LabReference:
+def cgats_reference(table: CgatsTable, chart_id: str) -> LabReference:
     headers: dict[str, list[str]] = {}
     for header in table.headers:
         if len(header) >= 2:
@@ -86,15 +86,12 @@ def cgats_reference(table: CgatsTable, chart_id: str, *, numeric_sample_ids: boo
         name = row.get("SAMPLE_NAME", "")
         sample_id = row.get("SAMPLE_ID", "")
         name_id, direct_id = _patch_id(name, chart_id), _patch_id(sample_id, chart_id)
-        if direct_id is None and numeric_sample_ids and re.fullmatch(r"[1-9]\d*", sample_id):
-            direct_id = f"sample-{int(sample_id):03d}"
         if name_id is not None and direct_id is not None and name_id != direct_id:
             raise ValueError("SAMPLE_NAME y SAMPLE_ID identifican parches diferentes")
         ident = name if name_id else (direct_id or sample_id)
         rows.append((ident, [row["LAB_L"], row["LAB_A"], row["LAB_B"]]))
-    mapping = "; IDs numéricos asociados por selección explícita" if numeric_sample_ids else ""
     return LabReference(_make_labs(rows, chart_id), D50_WHITE_XYZ.copy(),
-                        "CGATS: Lab D50, observador 2°; blanco D50 del evaluador" + mapping)
+                        "CGATS: Lab D50, observador 2°; blanco D50 del evaluador")
 
 
 def xyz_to_lab(xyz: np.ndarray, white: np.ndarray) -> np.ndarray:

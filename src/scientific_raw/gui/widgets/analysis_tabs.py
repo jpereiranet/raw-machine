@@ -232,7 +232,9 @@ class DeltaETab(_TwoColumnAnalysisTab):
             self.cards[2].set_metric("ΔE00 mínimo", f"{min(after_vals):.2f}")
             self.cards[3].set_metric("Parches asociados", f"{len(bars)} / {len(measurements)}")
 
-        self.plot.getAxis("bottom").setTicks([[(i, p["id"]) for i, p in enumerate(bars)]])
+        self.plot.getAxis("bottom").setTicks(
+            [[(i, str(int(p["id"])) if p["id"].isdigit() else p["id"]) for i, p in enumerate(bars)]]
+        )
         self.plot.setYRange(0.0, max(5.0, max_de * 1.1), padding=0.0)
         self.detail_label.setText(
             f"Referencia: {comparison_status}.\n"

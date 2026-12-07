@@ -126,7 +126,7 @@ class CfaNoiseAwareDenoiseOperator:
                         ErrorCode.CORRECTION_NOT_AUTHORIZED,
                         (
                             "Denoising is disabled by default in strict scientific mode; "
-                            "pass authorized=True or use mode='experimental'"
+                            "pass authorized=True or use mode='standard'"
                         ),
                     ),
                 ),

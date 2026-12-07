@@ -83,7 +83,6 @@ class InputCalibrationSection(QWidget):
         self.mode_combo = QComboBox()
         self.mode_combo.addItem("strict (científico)", "strict")
         self.mode_combo.addItem("standard", "standard")
-        self.mode_combo.addItem("experimental", "experimental")
         layout.addRow("Modo:", self.mode_combo)
 
         self.info_label = QLabel("Sin RAW ni perfil cargado.")

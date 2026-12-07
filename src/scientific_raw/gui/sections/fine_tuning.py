@@ -1,0 +1,163 @@
+"""Reusable Fine Tuning toggle + reset control block for calibration sections."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+_FINE_TUNING_BUTTON_STYLE = (
+    "QPushButton {"
+    " background-color: #323236;"
+    " color: #ebebeb;"
+    " border: 1px solid #4a4a50;"
+    " border-radius: 4px;"
+    " padding: 5px 14px;"
+    "}"
+    "QPushButton:hover {"
+    " background-color: #3c3c42;"
+    " border-color: #606068;"
+    "}"
+    "QPushButton:pressed {"
+    " background-color: #2a2a2e;"
+    "}"
+    "QPushButton:disabled {"
+    " color: #6b7280;"
+    " background-color: #27272a;"
+    " border: 1px solid #35353a;"
+    "}"
+    "QPushButton:checked {"
+    " background-color: #166534;"
+    " color: #ffffff;"
+    " font-weight: 600;"
+    " border: 1px solid #22c55e;"
+    " border-radius: 4px;"
+    " padding: 5px 14px;"
+    "}"
+)
+
+
+class FineTuningControls(QWidget):
+    """Bottom Fine Tuning block with a state-mutating Estimate/Apply toggle and Reset."""
+
+    estimate_requested = Signal()
+    apply_toggled = Signal(bool)
+    reset_requested = Signal()
+    strict_blocked = Signal()
+
+    def __init__(
+        self,
+        *,
+        estimate_label: str,
+        apply_label: str,
+        applied_label: str,
+        estimate_tooltip: str,
+        apply_tooltip: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._estimate_label = estimate_label
+        self._apply_label = apply_label
+        self._applied_label = applied_label
+        self._estimate_tooltip = estimate_tooltip
+        self._apply_tooltip = apply_tooltip
+        self._has_candidate = False
+        self._is_standard = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setSpacing(6)
+
+        header = QLabel("Fine Tuning")
+        header.setStyleSheet("font-weight: 600; color: #e5e7eb;")
+        layout.addWidget(header)
+
+        separator = QFrame()
+        separator.setFrameShape(QFrame.Shape.HLine)
+        separator.setFrameShadow(QFrame.Shadow.Sunken)
+        layout.addWidget(separator)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+
+        self.action_button = QPushButton(estimate_label)
+        self.action_button.setStyleSheet(_FINE_TUNING_BUTTON_STYLE)
+        self.reset_button = QPushButton("Reset")
+        self.reset_button.setStyleSheet(_FINE_TUNING_BUTTON_STYLE)
+
+        row.addWidget(self.action_button, 1)
+        row.addWidget(self.reset_button, 0)
+        layout.addLayout(row)
+
+        self.action_button.clicked.connect(self._on_action_clicked)
+        self.action_button.toggled.connect(self._on_action_toggled)
+        self.reset_button.clicked.connect(lambda _checked=False: self.reset_requested.emit())
+
+        self.sync_state(
+            has_measurement=False,
+            has_candidate=False,
+            is_applied=False,
+            is_standard=False,
+        )
+
+    def _on_action_clicked(self, _checked: bool = False) -> None:
+        if not self._has_candidate:
+            self.estimate_requested.emit()
+        elif not self._is_standard:
+            self.strict_blocked.emit()
+
+    def _on_action_toggled(self, checked: bool) -> None:
+        if self._has_candidate and self._is_standard:
+            self.apply_toggled.emit(checked)
+
+    def sync_state(
+        self,
+        *,
+        has_measurement: bool,
+        has_candidate: bool,
+        is_applied: bool,
+        is_standard: bool,
+    ) -> None:
+        """Update button text, checkable state, enabled state, and tooltips."""
+        self._has_candidate = has_candidate
+        self._is_standard = is_standard
+        self.action_button.blockSignals(True)
+        try:
+            if not has_measurement:
+                self.action_button.setCheckable(False)
+                self.action_button.setChecked(False)
+                self.action_button.setText(self._estimate_label)
+                self.action_button.setEnabled(False)
+                self.action_button.setToolTip("Realizar medición CFA primero")
+                self.reset_button.setEnabled(False)
+                self.reset_button.setToolTip("Realizar medición CFA primero")
+            elif not has_candidate:
+                self.action_button.setCheckable(False)
+                self.action_button.setChecked(False)
+                self.action_button.setText(self._estimate_label)
+                self.action_button.setEnabled(True)
+                self.action_button.setToolTip(self._estimate_tooltip)
+                self.reset_button.setEnabled(False)
+                self.reset_button.setToolTip("Sin cambios que restablecer")
+            else:
+                self.action_button.setCheckable(is_standard)
+                self.action_button.setChecked(is_applied if is_standard else False)
+                self.action_button.setText(self._applied_label if (is_applied and is_standard) else self._apply_label)
+                self.action_button.setEnabled(True)
+                if is_standard:
+                    self.action_button.setToolTip(self._apply_tooltip)
+                else:
+                    self.action_button.setToolTip(
+                        "Candidato listo; cambie Modo a «standard» en 1. Entrada y Calibración para aplicarlo."
+                    )
+                self.reset_button.setEnabled(True)
+                self.reset_button.setToolTip("Borrar el cambio y restablecer la imagen")
+        finally:
+            self.action_button.blockSignals(False)

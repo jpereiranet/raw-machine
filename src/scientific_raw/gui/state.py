@@ -16,10 +16,8 @@ from scientific_raw.decoders import RawInspectionReport
 class DevelopParameters:
     """UI-editable parameters mapped to scientific_raw workflows."""
 
-    mode: Literal["strict", "standard", "experimental"] = "strict"
+    mode: Literal["strict", "standard"] = "strict"
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator"
-    target_cct: float = 5500.0
-    tint: float = 0.0
     apply_hue_sat_map: bool = True
     apply_look_table: bool = False
     apply_tone_curve: bool = False

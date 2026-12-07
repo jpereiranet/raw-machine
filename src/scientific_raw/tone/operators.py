@@ -39,9 +39,9 @@ class ChartToneCurveOperator:
         report = validate_operator_contract(self.descriptor, buffer, params, context)
         if not report.valid:
             return report
-        if context.mode != "experimental" or params.get("authorized") is not True:
+        if context.mode != "standard" or params.get("authorized") is not True:
             return ValidationReport(valid=False, errors=(ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                "La curva de carta requiere modo experimental y autorización explícita"),))
+                "La curva de carta requiere modo standard y autorización explícita"),))
         try:
             candidate = build_tone_candidate(params.get("input_y", []), params.get("output_y", []))
             if list(candidate.input_y) != list(params["input_y"]) or list(candidate.output_y) != list(params["output_y"]):
@@ -114,7 +114,7 @@ class ExposureGainOperator:
             context.calibration is not None
             and "exposure_gain_residual" in context.calibration.authorized_corrections
         )
-        if not (explicitly_authorized and (ctx_authorized or context.mode == "experimental")):
+        if not (explicitly_authorized and (ctx_authorized or context.mode == "standard")):
             return ValidationReport(
                 valid=False,
                 errors=(

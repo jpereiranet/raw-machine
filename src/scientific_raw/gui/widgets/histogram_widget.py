@@ -1,21 +1,65 @@
-"""Top-of-preview PyQtGraph binned RGB/Luminance histogram with out-of-range indicators."""
+"""Top-of-preview PyQtGraph RGB/Luminance histogram with channel selector and patch-selection view."""
 
 from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
-_HIST_BINS = 96
+_HIST_BINS = 256
+_CHANNEL_COLORS: dict[str, tuple[tuple[int, int, int, int], tuple[int, int, int, int]]] = {
+    "r": ((239, 68, 68, 220), (239, 68, 68, 70)),
+    "g": ((34, 197, 94, 220), (34, 197, 94, 70)),
+    "b": ((59, 130, 246, 220), (59, 130, 246, 70)),
+    "luminance": ((229, 231, 235, 230), (229, 231, 235, 85)),
+}
+
+_SCOPE_BUTTON_STYLE = (
+    "QPushButton {"
+    " background-color: #323236;"
+    " color: #ebebeb;"
+    " border: 1px solid #4a4a50;"
+    " border-radius: 3px;"
+    " padding: 2px 8px;"
+    " font-size: 11px;"
+    "}"
+    "QPushButton:hover {"
+    " background-color: #3c3c42;"
+    " border-color: #606068;"
+    "}"
+    "QPushButton:disabled {"
+    " color: #6b7280;"
+    " background-color: #27272a;"
+    " border: 1px solid #35353a;"
+    "}"
+    "QPushButton:checked {"
+    " background-color: #1d4ed8;"
+    " color: #ffffff;"
+    " font-weight: 600;"
+    " border: 1px solid #60a5fa;"
+    "}"
+)
 
 
 class HistogramWidget(QWidget):
-    """Classic photography binned bar histogram (R/G/B/Luminance) with Lin/Log toggle."""
+    """Smooth 256-bin histogram (0-255) with Luminance/RGB/R/G/B selector and patch view."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._last_rgb: NDArray[np.float32] | None = None
+        self._patch_samples: NDArray[np.float32] | None = None
+        self._patch_means: list[tuple[str, NDArray[np.float64]]] = []
+        self._patch_lines: list[pg.InfiniteLine] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -23,9 +67,29 @@ class HistogramWidget(QWidget):
 
         header = QHBoxLayout()
         header.setContentsMargins(2, 0, 2, 0)
+        header.setSpacing(6)
         self.title_label = QLabel("Histograma (Lineal)")
         self.title_label.setStyleSheet("font-weight: 600; color: #dcdce0;")
         header.addWidget(self.title_label)
+
+        self.channel_combo = QComboBox()
+        self.channel_combo.addItem("Luminosidad", "luminance")
+        self.channel_combo.addItem("RGB", "rgb")
+        self.channel_combo.addItem("R", "r")
+        self.channel_combo.addItem("G", "g")
+        self.channel_combo.addItem("B", "b")
+        self.channel_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.channel_combo.currentIndexChanged.connect(self._replot)
+        header.addWidget(self.channel_combo)
+
+        self.scope_button = QPushButton("Imagen completa")
+        self.scope_button.setCheckable(True)
+        self.scope_button.setEnabled(False)
+        self.scope_button.setStyleSheet(_SCOPE_BUTTON_STYLE)
+        self.scope_button.setToolTip("Realizar medición CFA primero")
+        self.scope_button.toggled.connect(self._on_scope_toggled)
+        header.addWidget(self.scope_button)
+
         header.addStretch(1)
 
         self.range_label = QLabel("<0: 0.00%  |  >1: 0.00%")
@@ -44,43 +108,31 @@ class HistogramWidget(QWidget):
         self.plot.hideButtons()
         self.plot.showGrid(x=True, y=False, alpha=0.2)
         self.plot.getPlotItem().hideAxis("left")
-        self.plot.setXRange(0.0, 1.0, padding=0.01)
+        bottom_axis = self.plot.getPlotItem().getAxis("bottom")
+        bottom_axis.setTicks([[(0, "0"), (64, "64"), (128, "128"), (192, "192"), (255, "255")]])
+        self.plot.setXRange(0.0, 255.0, padding=0.01)
         self.plot.setYRange(0.0, 1.05, padding=0.0)
 
-        bin_width = 1.0 / _HIST_BINS
         empty = np.zeros(0, dtype=np.float64)
-        self._bars_y = pg.BarGraphItem(
-            x=empty,
-            height=empty,
-            width=bin_width,
-            brush=pg.mkBrush(229, 231, 235, 55),
-            pen=pg.mkPen(None),
-        )
-        self._bars_r = pg.BarGraphItem(
-            x=empty,
-            height=empty,
-            width=bin_width,
-            brush=pg.mkBrush(239, 68, 68, 105),
-            pen=pg.mkPen(None),
-        )
-        self._bars_g = pg.BarGraphItem(
-            x=empty,
-            height=empty,
-            width=bin_width,
-            brush=pg.mkBrush(34, 197, 94, 105),
-            pen=pg.mkPen(None),
-        )
-        self._bars_b = pg.BarGraphItem(
-            x=empty,
-            height=empty,
-            width=bin_width,
-            brush=pg.mkBrush(59, 130, 246, 105),
-            pen=pg.mkPen(None),
-        )
-        for item in (self._bars_y, self._bars_r, self._bars_g, self._bars_b):
-            self.plot.addItem(item)
+        self._curves: dict[str, pg.PlotCurveItem] = {}
+        for key in ("r", "g", "b", "luminance"):
+            pen_rgba, brush_rgba = _CHANNEL_COLORS[key]
+            curve = pg.PlotCurveItem(
+                x=empty,
+                y=empty,
+                pen=pg.mkPen(pen_rgba, width=1.4),
+                fillLevel=0.0,
+                brush=pg.mkBrush(*brush_rgba),
+                antialias=True,
+            )
+            self._curves[key] = curve
+            self.plot.addItem(curve)
 
         layout.addWidget(self.plot)
+
+    def _on_scope_toggled(self, checked: bool) -> None:
+        self.scope_button.setText("Selección" if checked else "Imagen completa")
+        self._replot()
 
     def update_from_rgb(
         self,
@@ -89,42 +141,115 @@ class HistogramWidget(QWidget):
         below_zero_fraction: float = 0.0,
         above_one_fraction: float = 0.0,
     ) -> None:
-        """Update histogram bars from a linear RGB image."""
+        """Update histogram curves from a linear RGB image."""
         self._last_rgb = linear_rgb
         self.range_label.setText(
             f"<0: {below_zero_fraction * 100:.2f}%  |  >1: {above_one_fraction * 100:.2f}%"
         )
         self._replot()
 
+    def set_measured_patches(
+        self,
+        patch_samples: NDArray[np.float32] | None,
+        patch_means: list[tuple[str, NDArray[np.float64]]],
+    ) -> None:
+        """Store measured patch pixels and mean RGB values for selection view."""
+        self._patch_samples = patch_samples
+        self._patch_means = patch_means
+        has_data = bool(patch_means) or (patch_samples is not None and patch_samples.size > 0)
+        self.scope_button.setEnabled(has_data)
+        if has_data:
+            self.scope_button.setToolTip("Alternar entre histograma de imagen completa y parches medidos")
+        else:
+            self.scope_button.setToolTip("Realizar medición CFA primero")
+            self.scope_button.setChecked(False)
+        self._replot()
+
+    def clear_measured_patches(self) -> None:
+        """Clear measured patch data and return to full-image view."""
+        self._patch_samples = None
+        self._patch_means = []
+        self.scope_button.blockSignals(True)
+        self.scope_button.setChecked(False)
+        self.scope_button.setText("Imagen completa")
+        self.scope_button.setEnabled(False)
+        self.scope_button.setToolTip("Realizar medición CFA primero")
+        self.scope_button.blockSignals(False)
+        self._replot()
+
+    def _clear_patch_lines(self) -> None:
+        for line in self._patch_lines:
+            self.plot.removeItem(line)
+        self._patch_lines.clear()
+
     def _replot(self) -> None:
-        if self._last_rgb is None or self._last_rgb.size == 0:
+        self._clear_patch_lines()
+        use_selection = self.scope_button.isChecked() and self.scope_button.isEnabled()
+        source = self._patch_samples if use_selection else self._last_rgb
+        if use_selection and (source is None or source.size == 0) and self._patch_means:
+            source = np.asarray([rgb for _, rgb in self._patch_means], dtype=np.float32)
+
+        if source is None or source.size == 0:
             empty = np.zeros(0, dtype=np.float64)
-            for bar in (self._bars_y, self._bars_r, self._bars_g, self._bars_b):
-                bar.setOpts(x=empty, height=empty)
+            for curve in self._curves.values():
+                curve.setData(empty, empty)
             return
 
-        arr = self._last_rgb
-        step_y = max(1, arr.shape[0] // 512)
-        step_x = max(1, arr.shape[1] // 512)
-        sub = arr[::step_y, ::step_x]
+        if source.ndim == 3:
+            step_y = max(1, source.shape[0] // 512)
+            step_x = max(1, source.shape[1] // 512)
+            pixels = source[::step_y, ::step_x].reshape(-1, 3)
+        else:
+            pixels = source.reshape(-1, 3)
 
-        edges = np.linspace(0.0, 1.0, _HIST_BINS + 1)
+        edges = np.linspace(0.0, 255.0, _HIST_BINS + 1)
         centers = 0.5 * (edges[:-1] + edges[1:])
-        bin_width = 1.0 / _HIST_BINS
         use_log = self.log_check.isChecked()
         self.title_label.setText("Histograma (Log)" if use_log else "Histograma (Lineal)")
 
         def _compute_heights(channel_data: NDArray[np.float32]) -> NDArray[np.float64]:
-            hist, _ = np.histogram(np.clip(channel_data, 0.0, 1.0), bins=edges)
+            scaled = np.clip(channel_data, 0.0, 1.0) * 255.0
+            hist, _ = np.histogram(scaled, bins=edges)
             vals = np.log1p(hist.astype(np.float64)) if use_log else hist.astype(np.float64)
             peak = float(np.max(vals))
             return vals / peak if peak > 0.0 else vals
 
-        self._bars_r.setOpts(x=centers, height=_compute_heights(sub[:, :, 0]), width=bin_width)
-        self._bars_g.setOpts(x=centers, height=_compute_heights(sub[:, :, 1]), width=bin_width)
-        self._bars_b.setOpts(x=centers, height=_compute_heights(sub[:, :, 2]), width=bin_width)
-
-        lum = (0.2126 * sub[:, :, 0] + 0.7152 * sub[:, :, 1] + 0.0722 * sub[:, :, 2]).astype(
+        mode = self.channel_combo.currentData() or "luminance"
+        visible = {"r", "g", "b"} if mode == "rgb" else {mode}
+        lum = (0.2126 * pixels[:, 0] + 0.7152 * pixels[:, 1] + 0.0722 * pixels[:, 2]).astype(
             np.float32
         )
-        self._bars_y.setOpts(x=centers, height=_compute_heights(lum), width=bin_width)
+        channel_arrays = {
+            "r": pixels[:, 0],
+            "g": pixels[:, 1],
+            "b": pixels[:, 2],
+            "luminance": lum,
+        }
+
+        empty = np.zeros(0, dtype=np.float64)
+        for key, curve in self._curves.items():
+            if key in visible:
+                curve.setData(centers, _compute_heights(channel_arrays[key]))
+                curve.setVisible(True)
+            else:
+                curve.setData(empty, empty)
+                curve.setVisible(False)
+
+        if use_selection and self._patch_means:
+            for _patch_id, rgb in self._patch_means:
+                if mode == "r":
+                    val = float(rgb[0])
+                elif mode == "g":
+                    val = float(rgb[1])
+                elif mode == "b":
+                    val = float(rgb[2])
+                else:
+                    val = float(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
+                pos = float(np.clip(val, 0.0, 1.0) * 255.0)
+                line = pg.InfiniteLine(
+                    pos=pos,
+                    angle=90,
+                    pen=pg.mkPen((250, 204, 21, 175), width=1.1, style=Qt.PenStyle.DashLine),
+                )
+                self.plot.addItem(line)
+                self._patch_lines.append(line)

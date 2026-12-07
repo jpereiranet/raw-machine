@@ -12,7 +12,7 @@ from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demo
 def test_grid_uses_complete_superpixel_cells():
     patches = rectangular_grid_regions({"kind": "rectangular_grid", "columns": 2, "rows": 1, "inset": 0.1},
                                        (0, 0, 20, 10), (10, 20))
-    assert patches[0].patch_id == "sample-001"
+    assert patches[0].patch_id == "001"
     assert patches[0].preview == Region(1, 1, 9, 9)
     assert patches[0].raw == Region(2, 2, 18, 18)
     assert patches[1].preview == Region(11, 1, 19, 9)

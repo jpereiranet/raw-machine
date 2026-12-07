@@ -43,7 +43,7 @@ def test_chart_wb_from_raw_samples_and_reference_chromaticities():
         raw[0::2, 4*i+1:4*i+4:2] = g * 1000
         raw[1::2, 4*i:4*i+4:2] = g * 1000
         raw[1::2, 4*i+1:4*i+4:2] = b * 1000
-        patches.append(SimpleNamespace(patch_id=f"sample-{i+1:03}", raw=Region(4*i, 0, 4*i+4, 4), raw_selection=np.ones((4, 4), bool)))
+        patches.append(SimpleNamespace(patch_id=f"{i+1:03}", raw=Region(4*i, 0, 4*i+4, 4), raw_selection=np.ones((4, 4), bool)))
     expected = [.8, 1., 1.2]
     xyz = evaluate_camera_rgb_to_xyz_d50(samples, compute_camera_to_xyz_d50_matrix(profile, camera_neutral=expected))
     ref = LabReference({p.patch_id: xyz_to_lab(x, D50_WHITE_XYZ) for p, x in zip(patches, xyz)}, D50_WHITE_XYZ, "synthetic")
@@ -59,7 +59,7 @@ def test_chart_wb_from_raw_samples_and_reference_chromaticities():
     result, used, rejected = estimate_chart_wb(raw, (("R", "G1"), ("G2", "B")), patches,
         tuple(p.patch_id for p in patches), ref, profile, [1, 1, 1], black, white, already_linear=True,
         lower_ratios=(.2, .2), upper_ratios=(3, 3), saturated_mask=saturation)
-    assert len(used) == 2 and "sample-001" in rejected
+    assert len(used) == 2 and "001" in rejected
 
 
 def test_chart_wb_tapers_shadow_weights_for_noise_robustness():
@@ -90,7 +90,7 @@ def test_chart_wb_tapers_shadow_weights_for_noise_robustness():
         raw[1::2, 4 * i + 1 : 4 * i + 4 : 2] = b * 1000.0
         patches.append(
             SimpleNamespace(
-                patch_id=f"sample-{i + 1:03d}",
+                patch_id=f"{i + 1:03d}",
                 raw=Region(4 * i, 0, 4 * i + 4, 4),
                 raw_selection=np.ones((4, 4), dtype=bool),
             )
@@ -163,7 +163,7 @@ def test_chart_tone_computes_float64_from_cfa_and_excludes_saturated_patches():
         raw[1::2, 4 * i + 1 : 4 * i + 4 : 2] = b * 1000.0
         patches.append(
             SimpleNamespace(
-                patch_id=f"sample-{i + 1:03d}",
+                patch_id=f"{i + 1:03d}",
                 raw=Region(4 * i, 0, 4 * i + 4, 4),
                 raw_selection=np.ones((4, 4), dtype=bool),
             )
@@ -195,7 +195,7 @@ def test_chart_tone_computes_float64_from_cfa_and_excludes_saturated_patches():
         saturated_mask=sat,
     )
     assert len(used) == 6
-    assert "sample-007" in rejected
+    assert "007" in rejected
     assert curve is not None
     assert curve_err is None
     assert fit.gain == pytest.approx(1.25, abs=1e-12)
@@ -251,7 +251,7 @@ def test_chart_wb_soft_l1_resists_outlier_and_predicts_global_delta_e():
         raw[1::2, 4 * i + 1 : 4 * i + 4 : 2] = b * 1000.0
         patches.append(
             SimpleNamespace(
-                patch_id=f"sample-{i + 1:03d}",
+                patch_id=f"{i + 1:03d}",
                 raw=Region(4 * i, 0, 4 * i + 4, 4),
                 raw_selection=np.ones((4, 4), dtype=bool),
             )

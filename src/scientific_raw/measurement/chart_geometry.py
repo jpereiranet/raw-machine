@@ -51,7 +51,7 @@ def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, f
             if left >= right or top >= bottom:
                 raise ValueError("La ROI es demasiado pequeña para todos los parches")
             region = Region(left, top, right, bottom)
-            result.append(PatchRegion(f"sample-{row * columns + col + 1:03d}", region, region.raw_support()))
+            result.append(PatchRegion(f"{row * columns + col + 1:03d}", region, region.raw_support()))
     return tuple(result)
 
 
@@ -86,8 +86,8 @@ def _samples(pattern: dict) -> list[tuple[str, float, float, float, float]]:
         if not isinstance(xs, list) or not isinstance(ys, list) or len(xs) != cols or len(ys) != rows:
             raise ValueError("Centros de cuadrícula no válidos")
     omitted = {tuple(p) for p in pattern.get("omitted", [])}
-    prefix = pattern.get("id_prefix", "sample")
-    return [(f"{prefix}-{r*cols+c+1:03d}", xs[c], ys[r], w, h)
+    prefix = pattern.get("id_prefix")
+    return [(f"{prefix}-{r*cols+c+1:03d}" if prefix else f"{r*cols+c+1:03d}", xs[c], ys[r], w, h)
             for r in range(rows) for c in range(cols) if (r, c) not in omitted]
 
 

@@ -46,7 +46,7 @@ class CalibrationResolution(StrictModel):
 
     manifest_id: str | None = None
     manifest_sha256: str | None = None
-    mode: Literal["strict", "standard", "experimental"]
+    mode: Literal["strict", "standard"]
     profile_source: str
     profile_semantics: str
     binding_status: CheckStatus
@@ -65,7 +65,7 @@ def resolve_calibration(
     profile: ProfileDefinition | None,
     sensor: SensorMetadata | None = None,
     raw_domain_id: str | None = None,
-    mode: Literal["strict", "standard", "experimental"] = "strict",
+    mode: Literal["strict", "standard"] = "strict",
 ) -> CalibrationResolution:
     """Resolve profile source, camera/domain binding, and correction authorizations."""
     if manifest is None and profile is None:

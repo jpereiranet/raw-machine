@@ -41,7 +41,7 @@ class ProcessingRecipe(StrictModel):
     """Declarative, reproducible processing recipe."""
 
     schema_version: str = "0.1.0"
-    mode: Literal["strict", "experimental"] = "strict"
+    mode: Literal["strict", "standard"] = "strict"
     inputs: tuple[RecipeInput, ...] = ()
     calibration: RecipeCalibration = Field(default_factory=RecipeCalibration)
     steps: tuple[RecipeStep, ...]
@@ -69,7 +69,7 @@ class ProcessingReport(StrictModel):
     """Complete provenance report for a recipe execution."""
 
     recipe_sha256: str
-    mode: Literal["strict", "experimental"]
+    mode: Literal["strict", "standard"]
     status: Literal["success", "failed"]
     steps: tuple[StepExecutionRecord, ...]
     applied_corrections: tuple[str, ...] = ()

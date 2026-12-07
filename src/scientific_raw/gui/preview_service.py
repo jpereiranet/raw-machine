@@ -110,7 +110,7 @@ class PreviewService:
         }
         b_max = {k: float(v) for k, v in black.items()}
 
-        ctx = ProcessingContext(mode="experimental", reference_dtype="float32")
+        ctx = ProcessingContext(mode="standard", reference_dtype="float32")
         buf: ImageBuffer = frame.buffer
         buf = LinearizeTableOperator().execute(buf, {"already_linear": True}, ctx).buffer
         buf = (
@@ -152,7 +152,7 @@ class PreviewService:
                 manifest_path,
                 profile_path,
                 sensor=frame.sensor,
-                mode="experimental",
+                mode="standard",
             )
             if profile is not None:
                 neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(

@@ -39,29 +39,29 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 3827.)), source_sha256="synthetic-test-hash")
     path = tmp_path / "out.tif"
     first, report1, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", wb_mode="camera", camera_neutral_override=(.8, 1., 1.2))
+        mode="standard", wb_mode="camera", camera_neutral_override=(.8, 1., 1.2))
     second, report2, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", wb_mode="camera", camera_neutral_override=(1., 1., 1.))
+        mode="standard", wb_mode="camera", camera_neutral_override=(1., 1., 1.))
     assert not np.allclose(first.data, second.data)
     assert report1.recipe_sha256 != report2.recipe_sha256
     dcp = next(step for step in report1.steps if step.operator_id == "color.dcp_transform")
     assert dcp.resolved_params["camera_neutral"] == [.8, 1., 1.2]
     _, report_menon, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", demosaicing="menon2007", demosaicing_params={"refining": False})
+        mode="standard", demosaicing="menon2007", demosaicing_params={"refining": False})
     step_menon = next(s for s in report_menon.steps if s.operator_id == "reconstruction.menon2007")
     assert step_menon.diagnostics["refining"] is False
     evidence = {"wb": {"capture_sha256": "synthetic-test-hash", "manifest_sha256": report1.manifest_sha256,
                         "profile_sha256": report1.profile_sha256, "neutral": [.8, 1., 1.2]}}
     _, report_ev, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
+        mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
     assert report_ev.chart_calibration == evidence
     evidence["wb"]["capture_sha256"] = "different-capture"
     with pytest.raises(ScientificRawError, match="captura ha cambiado"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-            mode="experimental", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
+            mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
     nodes = ((.1, .2, .5), (.2, .4, 1.))
     toned, report3, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", camera_neutral_override=(.8, 1., 1.2), chart_tone_nodes=nodes)
+        mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_tone_nodes=nodes)
     np.testing.assert_allclose(toned.data, first.data * 2, atol=1e-12)
     step = next(s for s in report3.steps if s.operator_id == "tone.chart_curve")
     assert step.resolved_params["extrapolation"] == "proportional_endpoints"
@@ -70,25 +70,25 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
                               "profile_sha256": report3.profile_sha256,
                               "nodes": [list(nodes[0]), list(nodes[1])]}}
     _, recorded, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", chart_tone_nodes=nodes, chart_evidence=tone_evidence)
+        mode="standard", chart_tone_nodes=nodes, chart_evidence=tone_evidence)
     assert recorded.chart_calibration == tone_evidence
     tone_evidence["tone"]["nodes"][1][0] = 123.
     with pytest.raises(ScientificRawError, match="curva no coincide"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-            mode="experimental", chart_tone_nodes=nodes, chart_evidence=tone_evidence)
+            mode="standard", chart_tone_nodes=nodes, chart_evidence=tone_evidence)
     _, report4, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", chart_tone_nodes=nodes)
+        mode="standard", chart_tone_nodes=nodes)
     assert any(step.operator_id == "tone.chart_curve" for step in report4.steps)
     gain_ev = {"tone": {"capture_sha256": "synthetic-test-hash", "manifest_sha256": report3.manifest_sha256,
                         "profile_sha256": report3.profile_sha256, "model": "scalar_gain", "gain": 2.0}}
     gained, report5, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-        mode="experimental", camera_neutral_override=(.8, 1., 1.2), chart_exposure_gain=2.0, chart_evidence=gain_ev)
+        mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_exposure_gain=2.0, chart_evidence=gain_ev)
     np.testing.assert_allclose(gained.data, first.data * 2.0, atol=1e-12)
     assert any(step.operator_id == "tone.exposure_gain" for step in report5.steps)
     with pytest.raises(ScientificRawError, match="combinar"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
-            mode="experimental", chart_tone_nodes=nodes, chart_exposure_gain=2.0)
-    with pytest.raises(ScientificRawError, match="requiere modo experimental"):
+            mode="standard", chart_tone_nodes=nodes, chart_exposure_gain=2.0)
+    with pytest.raises(ScientificRawError, match="requiere modo standard"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
                               mode="strict", chart_tone_nodes=nodes)
 
@@ -113,13 +113,13 @@ def test_preview_and_final_share_explicit_neutral_on_constant_field(tmp_path: Pa
     preview = service.render_fast_preview(Path("synthetic.raw"), manifest_path=FIXTURE_PATH,
                                           camera_neutral_override=neutral)
     final, _, _ = develop_frame_service(frame, pattern, output_path=tmp_path / "out.tif", manifest_path=FIXTURE_PATH,
-        mode="experimental", demosaicing="bilinear", color_space="srgb_linear", camera_neutral_override=neutral)
+        mode="standard", demosaicing="bilinear", color_space="srgb_linear", camera_neutral_override=neutral)
     np.testing.assert_allclose(preview.linear_rgb, final.data[::2, ::2], atol=2e-6, rtol=2e-6)
     nodes = ((.1, .2, .5), (.2, .4, 1.))
     preview_toned = service.render_fast_preview(Path("synthetic.raw"), manifest_path=FIXTURE_PATH,
         camera_neutral_override=neutral, chart_tone_nodes=nodes)
     final_toned, _, _ = develop_frame_service(frame, pattern, output_path=tmp_path / "out.tif", manifest_path=FIXTURE_PATH,
-        mode="experimental", demosaicing="bilinear", color_space="srgb_linear", camera_neutral_override=neutral,
+        mode="standard", demosaicing="bilinear", color_space="srgb_linear", camera_neutral_override=neutral,
         chart_tone_nodes=nodes)
     np.testing.assert_allclose(preview_toned.linear_rgb, final_toned.data[::2, ::2], atol=2e-6, rtol=2e-6)
 

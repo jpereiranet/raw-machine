@@ -612,5 +612,5 @@ def reconstruct(
     registry = OperatorRegistry()
     register_all_demosaicing(registry)
     op = registry.get(algorithm_id)
-    ctx = ProcessingContext(mode="strict" if policy == "strict" else "experimental")
+    ctx = ProcessingContext(mode="strict" if policy == "strict" else "standard")
     return op.execute(cfa_buffer, parameters or {}, ctx)

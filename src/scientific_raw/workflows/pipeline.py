@@ -81,7 +81,7 @@ def _resolve_profile_inputs(
     profile_path: Path | None,
     *,
     sensor: SensorMetadata | None = None,
-    mode: Literal["strict", "standard", "experimental"] = "strict",
+    mode: Literal["strict", "standard"] = "strict",
 ) -> tuple[dict[str, Any] | None, str | None, ProfileDefinition | None, CalibrationResolution]:
     manifest: dict[str, Any] | None = None
     manifest_sha: str | None = None
@@ -118,7 +118,7 @@ def validate_calibration_service(
     manifest_path: Path | None = None,
     profile_path: Path | None = None,
     raw_path: Path | None = None,
-    mode: Literal["strict", "standard", "experimental"] = "strict",
+    mode: Literal["strict", "standard"] = "strict",
 ) -> CalibrationResolution:
     """Validate calibration manifest/DCP compatibility (optionally against a RAW file)."""
     sensor: SensorMetadata | None = None
@@ -202,7 +202,7 @@ def develop_frame_service(
     demosaicing: str = "malvar2004",
     demosaicing_params: dict[str, Any] | None = None,
     encoding: str = "float32",
-    mode: Literal["strict", "standard", "experimental"] = "strict",
+    mode: Literal["strict", "standard"] = "strict",
     target_dtype: Literal["float64", "float32"] = "float64",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
     camera_neutral_override: tuple[float, float, float] | None = None,
@@ -410,7 +410,7 @@ def develop_frame_service(
     ]
 
     recipe_for_exec = ProcessingRecipe(
-        mode="strict" if mode != "experimental" else "experimental",
+        mode="strict" if mode != "standard" else "standard",
         inputs=(RecipeInput(id="capture", path=input_label, sha256=frame.source_sha256),),
         calibration=RecipeCalibration(
             profile_source=resolution.profile_source,  # type: ignore[arg-type]
@@ -424,7 +424,7 @@ def develop_frame_service(
 
     executor = RecipeExecutor(build_default_registry())
     ctx = ProcessingContext(
-        mode="strict" if mode != "experimental" else "experimental",
+        mode="strict" if mode != "standard" else "standard",
         reference_dtype=target_dtype,
         calibration=CalibrationContext(
             profile_source=resolution.profile_source,  # type: ignore[arg-type]
@@ -463,7 +463,7 @@ def develop_raw_service(
     demosaicing: str = "malvar2004",
     demosaicing_params: dict[str, Any] | None = None,
     encoding: str = "float32",
-    mode: Literal["strict", "standard", "experimental"] = "strict",
+    mode: Literal["strict", "standard"] = "strict",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,

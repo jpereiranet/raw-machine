@@ -26,10 +26,8 @@ class MeasurementsTable(QWidget):
         self.description = QLabel("Sin mediciones. Sitúe la carta y pulse Medir CFA.")
         self.description.setWordWrap(True)
         layout.addWidget(self.description)
-        self.table = QTableWidget(0, 16)
-        self.table.setHorizontalHeaderLabels(["Parche", "R DN", "G1 DN", "G2 DN", "B DN", "R", "G", "B", "L*", "a*", "b*", "Celdas", "ΔE00", "ΔR", "ΔG", "ΔB"])
-        for column in (13, 14, 15):
-            self.table.horizontalHeaderItem(column).setToolTip("Demosaicing final menos superpixel, RGB lineal de cámara; comparación experimental")
+        self.table = QTableWidget(0, 13)
+        self.table.setHorizontalHeaderLabels(["Parche", "R DN", "G1 DN", "G2 DN", "B DN", "R", "G", "B", "L*", "a*", "b*", "Celdas", "ΔE00"])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         header = self.table.horizontalHeader()
@@ -63,21 +61,6 @@ class MeasurementsTable(QWidget):
             rgb = color["rgb"] if color["rgb"] is not None else (None, None, None)
             lab = color["lab"] if color["lab"] is not None else (None, None, None)
             data = [ident, *(display(raw[c]["mean"]) for c in ("R", "G1", "G2", "B")),
-                    *(display(x) for x in rgb), *(display(x) for x in lab), str(color["count"]), display(color.get("delta_e")), "—", "—", "—"]
+                    *(display(x) for x in rgb), *(display(x) for x in lab), str(color["count"]), display(color.get("delta_e"))]
             for col, value in enumerate(data):
                 self.table.setItem(row, col, QTableWidgetItem(value))
-
-    def clear_comparison(self) -> None:
-        for row in range(self.table.rowCount()):
-            for col in (13, 14, 15):
-                self.table.setItem(row, col, QTableWidgetItem("—"))
-
-    def show_comparison(self, results: list[dict]) -> None:
-        by_id = {result["patch_id"]: result for result in results}
-        self.clear_comparison()
-        for row in range(self.table.rowCount()):
-            label = self.table.item(row, 0)
-            result = by_id.get(label.text()) if label is not None else None
-            if result is not None:
-                for col, value in enumerate(result["difference"], 13):
-                    self.table.setItem(row, col, QTableWidgetItem(f"{float(value):.5g}"))

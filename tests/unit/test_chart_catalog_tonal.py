@@ -25,7 +25,7 @@ def test_catalog_filters_and_rejects_duplicate_ids(tmp_path):
 
 
 def test_gray_only_card_has_explicit_all_patches_fallback():
-    ids = ("sample-001", "sample-002")
+    ids = ("001", "002")
     gray = Chart("gs", "GS", 1, ("oecf",), {})
     assert neutral_patch_ids(gray, ids) == ids
     assert neutral_patch_ids(Chart("other", "Other", 1, ("oecf",), {}), ids) == ()
@@ -128,7 +128,7 @@ def test_estimate_chart_tone_resists_white_patch_bias():
         ),
         effective_camera_neutral=(1.0, 1.0, 1.0),
     )
-    seq = ("sample-024", "sample-023", "sample-022", "sample-021", "sample-020", "sample-019")
+    seq = ("024", "023", "022", "021", "020", "019")
     ref_ys = [0.034, 0.095, 0.193, 0.372, 0.595, 0.898]
     labs = {
         pid: xyz_to_lab(D50_WHITE_XYZ * y, D50_WHITE_XYZ)
@@ -139,7 +139,7 @@ def test_estimate_chart_tone_resists_white_patch_bias():
     cfa = np.zeros((4, 24), dtype=np.float64)
     patches = []
     for idx, (pid, ref_y) in enumerate(zip(seq, ref_ys, strict=True)):
-        val = ref_y * (2.0 ** -0.05) * (1.10 if pid == "sample-019" else 1.0)
+        val = ref_y * (2.0 ** -0.05) * (1.10 if pid == "019" else 1.0)
         c0, c1 = idx * 4, (idx + 1) * 4
         cfa[:, c0:c1] = val
         patches.append(
