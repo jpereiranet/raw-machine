@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from scientific_raw.gui.main_window import ScientificRawMainWindow
+from scientific_raw.mcp.schemas import McpServerConfig
 
 
 def _apply_dark_fusion_theme(app: QApplication) -> None:
@@ -29,7 +30,13 @@ def _apply_dark_fusion_theme(app: QApplication) -> None:
     app.setPalette(palette)
 
 
-def launch_gui(argv: Sequence[str] | None = None) -> int:
+def launch_gui(
+    argv: Sequence[str] | None = None,
+    *,
+    start_mcp: bool = False,
+    mcp_host: str = "127.0.0.1",
+    mcp_port: int = 8766,
+) -> int:
     """Launch the Scientific RAW PySide6 + PyQtGraph desktop workbench."""
     pg.setConfigOptions(antialias=True, imageAxisOrder="row-major")
     args = list(sys.argv if argv is None else argv)
@@ -39,7 +46,8 @@ def launch_gui(argv: Sequence[str] | None = None) -> int:
         app = QApplication(args)
         created = True
     _apply_dark_fusion_theme(app)
-    window = ScientificRawMainWindow()
+    mcp_cfg = McpServerConfig(host=mcp_host, port=mcp_port)
+    window = ScientificRawMainWindow(mcp_config=mcp_cfg, start_mcp=start_mcp)
     window.show()
     if created:
         return int(app.exec())

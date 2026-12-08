@@ -1,0 +1,1427 @@
+"""UI-agnostic and Qt-synchronizable control plane for Scientific RAW MCP AI agents."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
+from importlib.resources import files
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+import numpy as np
+
+from scientific_raw.auth.manager import KnowledgeAuthManager
+from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.decoders import RawInspectionReport
+from scientific_raw.mcp.exceptions import (
+    McpParameterError,
+    McpPreconditionError,
+    ScientificRawMcpError,
+)
+from scientific_raw.mcp.schemas import ToolResultEnvelope
+from scientific_raw.measurement.catalog import Catalog, load_catalog, neutral_patch_ids
+from scientific_raw.measurement.cgats import CgatsTable, read_cgats
+from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
+from scientific_raw.measurement.chart_geometry import PatchRegion, rotated_chart_regions
+from scientific_raw.measurement.color_readings import preview_patch_color
+from scientific_raw.measurement.reference_color import (
+    LabReference,
+    cgats_reference,
+    delta_e_for_xyz,
+    manifest_reference,
+    xyz_to_lab,
+)
+from scientific_raw.measurement.regions import measure_cfa
+from scientific_raw.measurement.tonal import ExposureDiagnostic
+from scientific_raw.workflows import (
+    build_default_registry,
+    develop_raw_service,
+    inspect_raw_service,
+    validate_calibration_service,
+)
+
+if TYPE_CHECKING:
+    from scientific_raw.gui.preview_service import PreviewResult, PreviewService
+    from scientific_raw.gui.state import DevelopParameters
+
+VALID_MODES: tuple[str, ...] = ("strict", "standard")
+VALID_WB_MODES: tuple[str, ...] = ("evaluator", "measured", "camera")
+VALID_DEMOSAICING: tuple[str, ...] = (
+    "malvar2004",
+    "bilinear",
+    "superpixel",
+    "menon2007",
+    "mlri",
+    "dlmmse2005",
+    "ari",
+    "dcb",
+    "ahd",
+    "vng4",
+)
+VALID_LCA_DOMAINS: tuple[str, ...] = ("cfa", "rgb")
+VALID_DTYPES: tuple[str, ...] = ("float64", "float32")
+VALID_OUTPUT_FORMATS: tuple[str, ...] = ("tiff", "jpeg")
+VALID_COLOR_SPACES: tuple[str, ...] = (
+    "xyz_d50",
+    "srgb_linear",
+    "srgb",
+    "adobe_rgb_linear",
+    "adobe_rgb",
+    "prophoto_linear",
+    "prophoto",
+)
+VALID_ENCODINGS: tuple[str, ...] = ("float32", "uint16", "uint8")
+
+
+def _default_develop_parameters() -> DevelopParameters:
+    from scientific_raw.gui.state import DevelopParameters
+
+    return DevelopParameters()
+
+
+@dataclass
+class HeadlessSessionState:
+    """Pure-Python session container mirroring GuiSessionState for standalone MCP usage."""
+
+    raw_path: Path | None = None
+    manifest_path: Path | None = None
+    profile_path: Path | None = None
+    inspection: RawInspectionReport | None = None
+    calibration: CalibrationResolution | None = None
+    chart_neutral: tuple[float, float, float] | None = None
+    chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None
+    chart_exposure_gain: float | None = None
+    chart_wb_evidence: dict[str, Any] | None = None
+    chart_tone_evidence: dict[str, Any] | None = None
+    params: DevelopParameters = field(default_factory=_default_develop_parameters)
+    logs: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+def _default_catalog_path() -> Path:
+    return Path(str(files("scientific_raw.measurement").joinpath("card_catalog.json")))
+
+
+def inspect_operator_catalog() -> list[dict[str, Any]]:
+    """Return metadata and parameter schemas for all registered scientific operators."""
+    reg = build_default_registry()
+    return [desc.model_dump(mode="json") for desc in reg.list_descriptors()]
+
+
+class ScientificRawAgentController:
+    """High-level orchestrator exposing Scientific RAW workflows to MCP tools and GUI bridges."""
+
+    def __init__(
+        self,
+        session: Any | None = None,
+        *,
+        preview_service: PreviewService | None = None,
+        auth_manager: KnowledgeAuthManager | None = None,
+        ui_sync_callback: Callable[[str, dict[str, Any]], None] | None = None,
+        ui_highlight_callback: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        ui_list_elements_callback: Callable[[str | None], list[dict[str, str]]] | None = None,
+        ui_window_provider: Callable[[], Any] | None = None,
+    ) -> None:
+        self.session: Any = session if session is not None else HeadlessSessionState()
+        if preview_service is None:
+            from scientific_raw.gui.preview_service import PreviewService
+
+            self.preview_service: PreviewService = PreviewService()
+        else:
+            self.preview_service = preview_service
+        self.auth_manager = auth_manager
+        self._ui_sync_callback = ui_sync_callback
+        self._ui_highlight_callback = ui_highlight_callback
+        self._ui_list_elements_callback = ui_list_elements_callback
+        self._ui_window_provider = ui_window_provider
+
+        # Headless chart & preview fallback caches (used when no GUI window is attached)
+        self._headless_catalog: Catalog | None = None
+        self._headless_chart_id: str | None = None
+        self._headless_cgats_path: Path | None = None
+        self._headless_cgats_table: CgatsTable | None = None
+        self._headless_preview: PreviewResult | None = None
+        self._headless_patches: tuple[PatchRegion, ...] = ()
+        self._headless_measurements: list[tuple[str, dict[str, Any], dict[str, Any]]] | None = None
+        self._headless_reference: LabReference | None = None
+        self._headless_neutral_ids: tuple[str, ...] = ()
+        self._headless_wb_candidate: tuple[float, float, float] | None = None
+        self._headless_wb_evidence: dict[str, Any] | None = None
+        self._headless_tone_candidate: Any = None
+        self._headless_tone_evidence: dict[str, Any] | None = None
+        self._headless_tone_model: Literal["pchip", "scalar_gain"] = "pchip"
+        self._headless_color_space: Literal["srgb", "adobe_rgb", "prophoto"] = "srgb"
+        self._last_export_report: dict[str, Any] | None = None
+
+    def _window(self) -> Any | None:
+        if self._ui_window_provider is not None:
+            return self._ui_window_provider()
+        return None
+
+    def _notify_ui(self, action: str, payload: dict[str, Any] | None = None) -> None:
+        if self._ui_sync_callback is not None:
+            self._ui_sync_callback(action, dict(payload or {}))
+
+    def _envelope(
+        self,
+        *,
+        action: str,
+        stage: str,
+        summary: str,
+        data: dict[str, Any] | None = None,
+        warnings: tuple[str, ...] | list[str] = (),
+        ok: bool = True,
+    ) -> dict[str, Any]:
+        return ToolResultEnvelope(
+            ok=ok,
+            action=action,
+            stage=stage,
+            summary=summary,
+            data=dict(data or {}),
+            warnings=tuple(warnings),
+            mode=str(self.session.params.mode),
+        ).to_dict()
+
+    def _get_catalog(self) -> Catalog:
+        win = self._window()
+        if win is not None and win.chart_controls.catalog is not None:
+            return cast(Catalog, win.chart_controls.catalog)
+        if self._headless_catalog is None:
+            self._headless_catalog = load_catalog(_default_catalog_path())
+        return self._headless_catalog
+
+    def _record_log(self, message: str) -> None:
+        win = self._window()
+        if win is not None and hasattr(win, "_log"):
+            win._log(f"[MCP] {message}")
+        elif hasattr(self.session, "logs"):
+            self.session.logs.append(message)
+
+    def _current_calibration_summary(self) -> dict[str, Any] | None:
+        cal: CalibrationResolution | None = self.session.calibration
+        if cal is None:
+            return None
+        return cal.model_dump(mode="json")
+
+    def _current_inspection_summary(self) -> dict[str, Any] | None:
+        insp: RawInspectionReport | None = self.session.inspection
+        if insp is None:
+            return None
+        return insp.model_dump(mode="json")
+
+    def get_session_overview(self) -> dict[str, Any]:
+        """Return a complete JSON-safe snapshot of the current Scientific RAW session."""
+        win = self._window()
+        params = asdict(self.session.params)
+        chart_id = (
+            win.chart_controls.chart_combo.currentData()
+            if win is not None
+            else self._headless_chart_id
+        )
+        cgats_path = (
+            win.chart_controls.cgats_path
+            if win is not None
+            else self._headless_cgats_path
+        )
+        patches = win._chart_patches if win is not None else self._headless_patches
+        preview = win._latest_preview if win is not None else self._headless_preview
+        has_measurements = (
+            bool(win._has_chart_measurements)
+            if win is not None
+            else self._headless_measurements is not None
+        )
+        has_wb_cand = (
+            win._wb_candidate is not None if win is not None else self._headless_wb_candidate is not None
+        )
+        has_tone_cand = (
+            win._tone_candidate is not None
+            if win is not None
+            else self._headless_tone_candidate is not None
+        )
+        kb_auth = (
+            self.auth_manager.get_snapshot().to_dict()
+            if self.auth_manager is not None
+            else None
+        )
+        data: dict[str, Any] = {
+            "gui_attached": win is not None,
+            "raw_path": str(self.session.raw_path) if self.session.raw_path else None,
+            "manifest_path": str(self.session.manifest_path) if self.session.manifest_path else None,
+            "profile_path": str(self.session.profile_path) if self.session.profile_path else None,
+            "inspection": self._current_inspection_summary(),
+            "calibration": self._current_calibration_summary(),
+            "parameters": params,
+            "preview": {
+                "available": preview is not None,
+                "shape": list(preview.display_rgb_u8.shape[:2]) if preview is not None else None,
+                "below_zero_fraction": float(preview.below_zero_fraction) if preview else None,
+                "above_one_fraction": float(preview.above_one_fraction) if preview else None,
+                "wb_applied": bool(preview.wb_applied) if preview else False,
+                "calibrated_rgb": bool(preview.calibrated_rgb) if preview else False,
+            },
+            "chart": {
+                "chart_id": chart_id,
+                "cgats_path": str(cgats_path) if cgats_path else None,
+                "patch_count": len(patches),
+                "has_measurements": has_measurements,
+                "has_wb_candidate": has_wb_cand,
+                "wb_applied": self.session.chart_neutral is not None,
+                "chart_neutral": (
+                    list(self.session.chart_neutral) if self.session.chart_neutral else None
+                ),
+                "has_tone_candidate": has_tone_cand,
+                "tone_applied": (
+                    self.session.chart_tone_nodes is not None
+                    or self.session.chart_exposure_gain is not None
+                ),
+                "chart_exposure_gain": self.session.chart_exposure_gain,
+                "chart_tone_node_count": (
+                    len(self.session.chart_tone_nodes[0])
+                    if self.session.chart_tone_nodes is not None
+                    else 0
+                ),
+            },
+            "last_export_report": self._last_export_report,
+            "knowledge_auth": kb_auth,
+        }
+        raw_desc = self.session.raw_path.name if self.session.raw_path else "sin RAW"
+        cal_desc = (
+            self.session.calibration.binding_status
+            if self.session.calibration is not None
+            else "sin perfil"
+        )
+        return self._envelope(
+            action="get_session_overview",
+            stage="session",
+            summary=f"Sesión ({self.session.params.mode}): RAW={raw_desc}, calibración={cal_desc}.",
+            data=data,
+        )
+
+    def get_parameters(self) -> dict[str, Any]:
+        """Return active DevelopParameters and allowed domains."""
+        return self._envelope(
+            action="get_parameters",
+            stage="parameters",
+            summary="Parámetros activos de procesado y exportación.",
+            data={
+                "parameters": asdict(self.session.params),
+                "allowed_domains": {
+                    "mode": list(VALID_MODES),
+                    "wb_mode": list(VALID_WB_MODES),
+                    "demosaicing": list(VALID_DEMOSAICING),
+                    "lca_domain": list(VALID_LCA_DOMAINS),
+                    "target_dtype": list(VALID_DTYPES),
+                    "output_format": list(VALID_OUTPUT_FORMATS),
+                    "color_space": list(VALID_COLOR_SPACES),
+                    "encoding": list(VALID_ENCODINGS),
+                },
+            },
+        )
+
+    def update_parameters(self, **updates: Any) -> dict[str, Any]:
+        """Validate and update DevelopParameters, synchronizing GUI widgets if attached."""
+        p = self.session.params
+        clean = {k: v for k, v in updates.items() if v is not None}
+        if not clean:
+            return self.get_parameters()
+
+        unknown = set(clean) - set(asdict(p))
+        if unknown:
+            raise McpParameterError(
+                f"Parámetros desconocidos: {sorted(unknown)}",
+                stage="parameters",
+                parameter=sorted(unknown)[0],
+                allowed=sorted(asdict(p)),
+            )
+
+        if "mode" in clean and clean["mode"] not in VALID_MODES:
+            raise McpParameterError("Modo inválido.", parameter="mode", allowed=VALID_MODES)
+        if "wb_mode" in clean and clean["wb_mode"] not in VALID_WB_MODES:
+            raise McpParameterError("wb_mode inválido.", parameter="wb_mode", allowed=VALID_WB_MODES)
+        if "demosaicing" in clean and clean["demosaicing"] not in VALID_DEMOSAICING:
+            raise McpParameterError(
+                "Algoritmo de demosaicing inválido.",
+                parameter="demosaicing",
+                allowed=VALID_DEMOSAICING,
+            )
+        if "lca_domain" in clean and clean["lca_domain"] not in VALID_LCA_DOMAINS:
+            raise McpParameterError(
+                "Dominio LCA inválido.", parameter="lca_domain", allowed=VALID_LCA_DOMAINS
+            )
+        if "target_dtype" in clean and clean["target_dtype"] not in VALID_DTYPES:
+            raise McpParameterError(
+                "target_dtype inválido.", parameter="target_dtype", allowed=VALID_DTYPES
+            )
+        if "output_format" in clean and clean["output_format"] not in VALID_OUTPUT_FORMATS:
+            raise McpParameterError(
+                "output_format inválido.", parameter="output_format", allowed=VALID_OUTPUT_FORMATS
+            )
+        if "color_space" in clean and clean["color_space"] not in VALID_COLOR_SPACES:
+            raise McpParameterError(
+                "color_space inválido.", parameter="color_space", allowed=VALID_COLOR_SPACES
+            )
+        if "encoding" in clean and clean["encoding"] not in VALID_ENCODINGS:
+            raise McpParameterError(
+                "encoding inválido.", parameter="encoding", allowed=VALID_ENCODINGS
+            )
+
+        new_fmt = clean.get("output_format", p.output_format)
+        new_cs = clean.get("color_space", p.color_space)
+        if new_fmt == "jpeg":
+            if "color_space" not in clean and new_cs == "xyz_d50":
+                clean["color_space"] = "srgb"
+                new_cs = "srgb"
+            elif new_cs == "xyz_d50":
+                raise McpParameterError(
+                    "JPEG requiere un espacio RGB (no 'xyz_d50').",
+                    stage="export",
+                    parameter="color_space",
+                    allowed=[cs for cs in VALID_COLOR_SPACES if cs != "xyz_d50"],
+                )
+            clean.setdefault("encoding", "uint8")
+
+        if "jpeg_quality" in clean:
+            q = int(clean["jpeg_quality"])
+            if not 1 <= q <= 100:
+                raise McpParameterError(
+                    "jpeg_quality debe estar entre 1 y 100.",
+                    parameter="jpeg_quality",
+                )
+            clean["jpeg_quality"] = q
+
+        if "exposure_ev" in clean:
+            ev = float(clean["exposure_ev"])
+            if not -4.0 <= ev <= 4.0:
+                raise McpParameterError(
+                    "exposure_ev debe estar entre -4.0 y 4.0 EV.",
+                    parameter="exposure_ev",
+                )
+            clean["exposure_ev"] = ev
+
+        if "denoise_radius" in clean:
+            rad = int(clean["denoise_radius"])
+            if not 1 <= rad <= 5:
+                raise McpParameterError(
+                    "denoise_radius debe estar entre 1 y 5.", parameter="denoise_radius"
+                )
+            clean["denoise_radius"] = rad
+
+        if "denoise_strength" in clean:
+            st = float(clean["denoise_strength"])
+            if not 0.1 <= st <= 5.0:
+                raise McpParameterError(
+                    "denoise_strength debe estar entre 0.1 y 5.0.",
+                    parameter="denoise_strength",
+                )
+            clean["denoise_strength"] = st
+
+        for k, v in clean.items():
+            setattr(p, k, v)
+
+        refresh_preview = bool({"wb_mode", "exposure_ev"} & set(clean))
+        self._notify_ui("params_updated", {"changed": sorted(clean), "refresh_preview": refresh_preview})
+
+        if "mode" in clean and (
+            self.session.manifest_path is not None or self.session.profile_path is not None
+        ):
+            self._revalidate_calibration()
+
+        if self._window() is None and refresh_preview and self.session.raw_path is not None:
+            self.render_preview()
+
+        self._record_log(f"Parámetros actualizados: {sorted(clean)}")
+        return self._envelope(
+            action="update_parameters",
+            stage="parameters",
+            summary=f"Actualizados {len(clean)} parámetros ({', '.join(sorted(clean))}).",
+            data={"updated": sorted(clean), "parameters": asdict(p)},
+        )
+
+    def _revalidate_calibration(self) -> CalibrationResolution | None:
+        if self.session.manifest_path is None and self.session.profile_path is None:
+            self.session.calibration = None
+            self._notify_ui("calibration_updated", {"resolution": None})
+            return None
+        try:
+            res = validate_calibration_service(
+                manifest_path=self.session.manifest_path,
+                profile_path=self.session.profile_path,
+                raw_path=self.session.raw_path,
+                mode=self.session.params.mode,
+            )
+        except ScientificRawError as exc:
+            raise ScientificRawMcpError(
+                exc.message,
+                code=exc.code.value,
+                error_code=exc.code,
+                stage="calibration",
+                details=exc.details,
+            ) from exc
+        self.session.calibration = res
+        self._notify_ui("calibration_updated", {"resolution": res})
+        return res
+
+    def inspect_raw(self, raw_path: str | None = None) -> dict[str, Any]:
+        """Inspect a RAW file (or the currently loaded RAW) without modifying session state."""
+        target = Path(raw_path) if raw_path else self.session.raw_path
+        if target is None:
+            raise McpPreconditionError(
+                "No hay ningún RAW cargado y no se ha indicado 'raw_path'.",
+                stage="input",
+                missing_prerequisite="raw_path",
+            )
+        try:
+            report = inspect_raw_service(target)
+        except (ScientificRawError, OSError) as exc:
+            raise ScientificRawMcpError(str(exc), code="RAW_INSPECTION_ERROR", stage="input") from exc
+        return self._envelope(
+            action="inspect_raw",
+            stage="input",
+            summary=f"Inspección RAW de '{target.name}': {report.cfa_pattern_string or report.layout.value}.",
+            data={"raw_path": str(target), "inspection": report.model_dump(mode="json")},
+        )
+
+    def load_raw_file(self, raw_path: str, *, render_preview: bool = True) -> dict[str, Any]:
+        """Load and inspect a RAW capture into the active session and GUI."""
+        path = Path(raw_path)
+        if not path.is_file():
+            raise McpParameterError(
+                f"El archivo RAW no existe: '{path}'.",
+                stage="input",
+                parameter="raw_path",
+            )
+        try:
+            report = inspect_raw_service(path)
+        except (ScientificRawError, OSError) as exc:
+            raise ScientificRawMcpError(str(exc), code="RAW_LOAD_ERROR", stage="input") from exc
+
+        self.session.raw_path = path
+        self.session.inspection = report
+        self._headless_preview = None
+        self._headless_patches = ()
+        self._headless_measurements = None
+        self.preview_service.invalidate()
+
+        self._notify_ui("raw_loaded", {"path": str(path), "report": report})
+        res = self._revalidate_calibration()
+        preview_data: dict[str, Any] | None = None
+        if render_preview:
+            preview_env = self.render_preview()
+            preview_data = preview_env["data"]
+
+        self._record_log(f"RAW cargado: {path.name}")
+        return self._envelope(
+            action="load_raw_file",
+            stage="input",
+            summary=f"RAW cargado: '{path.name}' ({report.geometry.visible_size[0]}×{report.geometry.visible_size[1]}).",
+            data={
+                "raw_path": str(path),
+                "inspection": report.model_dump(mode="json"),
+                "calibration": res.model_dump(mode="json") if res is not None else None,
+                "preview": preview_data,
+            },
+        )
+
+    def load_calibration_manifest(self, manifest_path: str) -> dict[str, Any]:
+        """Load and validate a *.calibration.json manifest into the active session."""
+        path = Path(manifest_path)
+        if not path.is_file():
+            raise McpParameterError(
+                f"El archivo JSON no existe: '{path}'.",
+                stage="calibration",
+                parameter="manifest_path",
+            )
+        self.session.manifest_path = path
+        self._notify_ui("manifest_loaded", {"path": str(path)})
+        res = self._revalidate_calibration()
+        assert res is not None
+        if self._window() is None and self.session.raw_path is not None:
+            self.render_preview()
+        self._record_log(f"Manifiesto JSON cargado: {path.name}")
+        return self._envelope(
+            action="load_calibration_manifest",
+            stage="calibration",
+            summary=f"Manifiesto '{path.name}' validado ({res.profile_source}, {res.binding_status}).",
+            data={
+                "manifest_path": str(path),
+                "calibration": res.model_dump(mode="json"),
+            },
+        )
+
+    def load_dcp_profile(self, profile_path: str) -> dict[str, Any]:
+        """Load and validate an optional external *.dcp profile into the active session."""
+        path = Path(profile_path)
+        if not path.is_file():
+            raise McpParameterError(
+                f"El archivo DCP no existe: '{path}'.",
+                stage="calibration",
+                parameter="profile_path",
+            )
+        self.session.profile_path = path
+        self._notify_ui("profile_loaded", {"path": str(path)})
+        res = self._revalidate_calibration()
+        assert res is not None
+        if self._window() is None and self.session.raw_path is not None:
+            self.render_preview()
+        self._record_log(f"Perfil DCP cargado: {path.name}")
+        return self._envelope(
+            action="load_dcp_profile",
+            stage="calibration",
+            summary=f"Perfil DCP '{path.name}' validado ({res.profile_source}, {res.binding_status}).",
+            data={
+                "profile_path": str(path),
+                "calibration": res.model_dump(mode="json"),
+            },
+        )
+
+    def clear_calibration_sources(
+        self, *, clear_manifest: bool = True, clear_profile: bool = True
+    ) -> dict[str, Any]:
+        """Clear loaded JSON manifest and/or external DCP profile."""
+        if clear_manifest:
+            self.session.manifest_path = None
+        if clear_profile:
+            self.session.profile_path = None
+        self._notify_ui(
+            "calibration_cleared",
+            {"clear_manifest": clear_manifest, "clear_profile": clear_profile},
+        )
+        res = self._revalidate_calibration()
+        return self._envelope(
+            action="clear_calibration_sources",
+            stage="calibration",
+            summary="Fuentes de calibración actualizadas.",
+            data={
+                "manifest_path": str(self.session.manifest_path) if self.session.manifest_path else None,
+                "profile_path": str(self.session.profile_path) if self.session.profile_path else None,
+                "calibration": res.model_dump(mode="json") if res is not None else None,
+            },
+        )
+
+    def validate_calibration(
+        self,
+        *,
+        manifest_path: str | None = None,
+        profile_path: str | None = None,
+        raw_path: str | None = None,
+        mode: Literal["strict", "standard"] | None = None,
+    ) -> dict[str, Any]:
+        """Run validate_calibration_service on session or explicit paths."""
+        mf = Path(manifest_path) if manifest_path else self.session.manifest_path
+        pf = Path(profile_path) if profile_path else self.session.profile_path
+        rw = Path(raw_path) if raw_path else self.session.raw_path
+        md = mode or self.session.params.mode
+        if mf is None and pf is None:
+            raise McpPreconditionError(
+                "Se requiere al menos un manifiesto JSON o un archivo DCP para validar.",
+                stage="calibration",
+                missing_prerequisite="manifest_path or profile_path",
+            )
+        try:
+            res = validate_calibration_service(
+                manifest_path=mf, profile_path=pf, raw_path=rw, mode=md
+            )
+        except (ScientificRawError, OSError) as exc:
+            raise ScientificRawMcpError(
+                str(exc), code="CALIBRATION_VALIDATION_ERROR", stage="calibration"
+            ) from exc
+        return self._envelope(
+            action="validate_calibration",
+            stage="calibration",
+            summary=f"Validación ({md}): fuente={res.profile_source}, vinculación={res.binding_status}.",
+            data={"calibration": res.model_dump(mode="json")},
+        )
+
+    def render_preview(self) -> dict[str, Any]:
+        """Compute fast float32 superpixel preview and update GUI canvas & histogram."""
+        raw_path = self.session.raw_path
+        if raw_path is None:
+            raise McpPreconditionError(
+                "No se puede generar vista previa: carga primero una imagen RAW.",
+                stage="preview",
+                missing_prerequisite="raw_path",
+            )
+        p = self.session.params
+        try:
+            result = self.preview_service.render_fast_preview(
+                raw_path,
+                manifest_path=self.session.manifest_path,
+                profile_path=self.session.profile_path,
+                wb_mode=p.wb_mode,
+                exposure_ev=p.exposure_ev,
+                camera_neutral_override=self.session.chart_neutral,
+                chart_tone_nodes=self.session.chart_tone_nodes,
+                chart_exposure_gain=self.session.chart_exposure_gain,
+            )
+        except (ScientificRawError, OSError, ValueError) as exc:
+            raise ScientificRawMcpError(
+                f"Error generando vista previa: {exc}", code="PREVIEW_ERROR", stage="preview"
+            ) from exc
+
+        self._headless_preview = result
+        self._notify_ui("preview_ready", {"result": result})
+        h, w = result.display_rgb_u8.shape[:2]
+        return self._envelope(
+            action="render_preview",
+            stage="preview",
+            summary=f"Vista previa rápida generada ({w}×{h} px, calibrated_rgb={result.calibrated_rgb}).",
+            data={
+                "width": w,
+                "height": h,
+                "below_zero_fraction": float(result.below_zero_fraction),
+                "above_one_fraction": float(result.above_one_fraction),
+                "wb_applied": bool(result.wb_applied),
+                "calibrated_rgb": bool(result.calibrated_rgb),
+            },
+        )
+
+    def list_chart_catalog(self) -> dict[str, Any]:
+        """Return available charts from the internal card catalog."""
+        catalog = self._get_catalog()
+        charts = [
+            {
+                "id": c.id,
+                "label": c.label,
+                "revision": c.revision,
+                "analyses": list(c.analyses),
+                "aspect_ratio": c.aspect_ratio,
+                "rotation_allowed": c.rotation_allowed,
+                "fixed_aspect_ratio": c.fixed_aspect_ratio,
+                "neutral_sequence": list(c.neutral_sequence),
+            }
+            for c in catalog.charts
+        ]
+        return self._envelope(
+            action="list_chart_catalog",
+            stage="chart",
+            summary=f"Catálogo de cartas cargado ({len(charts)} entradas).",
+            data={"version": catalog.version, "sha256": catalog.sha256, "charts": charts},
+        )
+
+    def select_chart_and_place_roi(
+        self,
+        *,
+        chart_id: str | None = None,
+        auto_detect: bool = False,
+        corners: list[list[float]] | None = None,
+        angle: float | None = None,
+    ) -> dict[str, Any]:
+        """Select a chart from catalog and place or auto-detect its ROI."""
+        win = self._window()
+        catalog = self._get_catalog()
+        resolved_id = chart_id
+        if resolved_id is None:
+            resolved_id = (
+                win.chart_controls.chart_combo.currentData()
+                if win is not None
+                else self._headless_chart_id
+            )
+        if not resolved_id:
+            if auto_detect:
+                resolved_id = "classic"
+            else:
+                raise McpPreconditionError(
+                    "Selecciona un 'chart_id' del catálogo antes de situar la carta.",
+                    stage="chart",
+                    missing_prerequisite="chart_id",
+                )
+
+        chart = next((c for c in catalog.charts if c.id == resolved_id), None)
+        if chart is None:
+            raise McpParameterError(
+                f"Carta desconocida '{resolved_id}'.",
+                stage="chart",
+                parameter="chart_id",
+                allowed=[c.id for c in catalog.charts],
+            )
+        self._headless_chart_id = resolved_id
+        if win is not None:
+            idx = win.chart_controls.chart_combo.findData(resolved_id)
+            if idx >= 0:
+                win.chart_controls.chart_combo.setCurrentIndex(idx)
+
+        preview = win._latest_preview if win is not None else self._headless_preview
+        if preview is None:
+            if self.session.raw_path is not None:
+                self.render_preview()
+                preview = win._latest_preview if win is not None else self._headless_preview
+            if preview is None:
+                raise McpPreconditionError(
+                    "Se requiere una preview cargada antes de situar o detectar la carta.",
+                    stage="chart",
+                    missing_prerequisite="preview",
+                )
+
+        img_shape = (int(preview.display_rgb_u8.shape[0]), int(preview.display_rgb_u8.shape[1]))
+        detected_corners: list[list[float]] | None = corners
+        if auto_detect:
+            if resolved_id != "classic":
+                raise McpParameterError(
+                    "La detección automática solo está disponible para 'classic' (ColorChecker Classic).",
+                    stage="chart",
+                    parameter="chart_id",
+                    allowed=["classic"],
+                )
+            candidates = detect_colour_checker_classic(preview.display_rgb_u8, chart_id=resolved_id)
+            if len(candidates) != 1:
+                raise McpPreconditionError(
+                    f"Detección automática encontró {len(candidates)} cartas (se esperaba 1).",
+                    stage="chart",
+                    missing_prerequisite="manual_roi_placement",
+                )
+            detected_corners = [[float(x), float(y)] for x, y in candidates[0].corners]
+
+        if win is not None:
+            if detected_corners is not None:
+                win.preview_canvas.place_chart_roi_from_corners(
+                    np.asarray(detected_corners, dtype=np.float64),
+                    rotation_allowed=chart.rotation_allowed,
+                )
+            else:
+                win.preview_canvas.place_chart_roi(chart.aspect_ratio, chart.rotation_allowed)
+            if angle is not None and win.preview_canvas.chart_roi is not None:
+                win.preview_canvas.chart_roi.setAngle(float(angle), finish=True)
+            patches = win._chart_patches
+        else:
+            if detected_corners is None:
+                h, w = img_shape
+                ratio = chart.aspect_ratio or 1.5
+                roi_w = min(w * 0.5, h * 0.5 * ratio)
+                roi_h = roi_w / ratio
+                x0 = (w - roi_w) / 2.0
+                y0 = (h - roi_h) / 2.0
+                bounds_obj: Any = {
+                    "origin": (x0, y0),
+                    "width": roi_w,
+                    "height": roi_h,
+                    "angle": float(angle or 0.0),
+                }
+            else:
+                pts = np.asarray(detected_corners, dtype=np.float64)
+                x0, y0 = float(np.min(pts[:, 0])), float(np.min(pts[:, 1]))
+                x1, y1 = float(np.max(pts[:, 0])), float(np.max(pts[:, 1]))
+                bounds_obj = {
+                    "origin": (x0, y0),
+                    "width": max(1.0, x1 - x0),
+                    "height": max(1.0, y1 - y0),
+                    "angle": float(angle or 0.0),
+                }
+            patches = rotated_chart_regions(chart.sample_pattern, bounds_obj, img_shape)
+            self._headless_patches = patches
+
+        return self._envelope(
+            action="select_chart_and_place_roi",
+            stage="chart",
+            summary=f"Carta '{resolved_id}' situada con {len(patches)} parches.",
+            data={
+                "chart_id": resolved_id,
+                "patch_count": len(patches),
+                "patch_ids": [p.patch_id for p in patches],
+                "auto_detected": auto_detect,
+            },
+        )
+
+    def load_cgats_reference(
+        self, *, cgats_path: str | None = None, use_manifest: bool = False
+    ) -> dict[str, Any]:
+        """Load a CGATS reference file or switch back to the JSON calibration manifest reference."""
+        win = self._window()
+        if use_manifest or cgats_path is None:
+            self._headless_cgats_path = None
+            self._headless_cgats_table = None
+            if win is not None:
+                win.chart_controls._use_manifest()
+            return self._envelope(
+                action="load_cgats_reference",
+                stage="chart",
+                summary="Referencia configurada a JSON de calibración.",
+                data={"source": "manifest"},
+            )
+
+        path = Path(cgats_path)
+        if not path.is_file():
+            raise McpParameterError(
+                f"El archivo CGATS no existe: '{path}'.",
+                stage="chart",
+                parameter="cgats_path",
+            )
+        try:
+            table = read_cgats(path)
+        except (OSError, ValueError, UnicodeError) as exc:
+            raise McpParameterError(
+                f"CGATS no válido: {exc}", stage="chart", parameter="cgats_path"
+            ) from exc
+
+        self._headless_cgats_path = path
+        self._headless_cgats_table = table
+        if win is not None:
+            win.chart_controls.cgats_path = path
+            win.chart_controls.cgats_table = table
+            win.chart_controls.reference_label.setText(
+                f"CGATS: {path.name} ({len(table.rows)} filas)"
+            )
+            win.chart_controls.reference_changed.emit()
+
+        return self._envelope(
+            action="load_cgats_reference",
+            stage="chart",
+            summary=f"Referencia CGATS '{path.name}' cargada ({len(table.rows)} filas).",
+            data={"source": "cgats", "cgats_path": str(path), "rows": len(table.rows)},
+        )
+
+    def measure_chart_cfa(
+        self,
+        *,
+        color_space: Literal["srgb", "adobe_rgb", "prophoto"] | None = None,
+        switch_tab: bool = True,
+    ) -> dict[str, Any]:
+        """Measure CFA patch DN and preview Lab/Delta-E00 across placed chart regions."""
+        win = self._window()
+        if color_space is not None:
+            if color_space not in ("srgb", "adobe_rgb", "prophoto"):
+                raise McpParameterError(
+                    "color_space de mediciones inválido.",
+                    stage="chart",
+                    parameter="color_space",
+                    allowed=["srgb", "adobe_rgb", "prophoto"],
+                )
+            self._headless_color_space = color_space
+            if win is not None:
+                idx = win.measurements_table.color_space.findData(color_space)
+                if idx >= 0:
+                    win.measurements_table.color_space.setCurrentIndex(idx)
+
+        if win is not None:
+            if (
+                not win._chart_patches
+                or win.preview_service._cached_frame is None
+                or win.preview_service._cached_pattern is None
+                or win._latest_preview is None
+            ):
+                raise McpPreconditionError(
+                    "Carga un RAW, genera preview y sitúa la carta antes de medir CFA.",
+                    stage="chart",
+                    missing_prerequisite="chart_patches_and_preview",
+                )
+            win._measure_chart_cfa(switch_tab=switch_tab)
+            return self.get_chart_measurements()
+
+        # Headless measurement fallback
+        frame = self.preview_service._cached_frame
+        pattern = self.preview_service._cached_pattern
+        preview = self._headless_preview
+        patches = self._headless_patches
+        if not patches or frame is None or pattern is None or preview is None:
+            raise McpPreconditionError(
+                "Carga un RAW, genera preview y sitúa la carta antes de medir CFA.",
+                stage="chart",
+                missing_prerequisite="chart_patches_and_preview",
+            )
+        invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
+        measurements: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
+            (
+                p.patch_id,
+                measure_cfa(frame.buffer.data, pattern, p.raw, invalid, p.raw_selection),
+                preview_patch_color(
+                    preview.linear_rgb,
+                    p,
+                    calibrated_rgb=preview.calibrated_rgb,
+                    color_space=self._headless_color_space,
+                    invalid_mask=invalid,
+                ),
+            )
+            for p in patches
+        ]
+        reference: LabReference | None = None
+        if preview.calibrated_rgb and self._headless_chart_id:
+            if self._headless_cgats_table is not None:
+                reference = cgats_reference(self._headless_cgats_table, self._headless_chart_id)
+            elif self.session.manifest_path is not None:
+                reference = manifest_reference(self.session.manifest_path, self._headless_chart_id)
+            if reference is not None:
+                for ident, _, color in measurements:
+                    if color.get("xyz_d50") is not None:
+                        color["lab"] = xyz_to_lab(color["xyz_d50"], reference.white_xyz)
+                        if ident in reference.labs:
+                            color["delta_e"] = delta_e_for_xyz(
+                                color["xyz_d50"], reference.labs[ident], reference.white_xyz
+                            )
+        catalog = self._get_catalog()
+        chart = next((c for c in catalog.charts if c.id == self._headless_chart_id), None)
+        neutral_ids = (
+            neutral_patch_ids(chart, tuple(p.patch_id for p in patches)) if chart else ()
+        )
+        self._headless_measurements = measurements
+        self._headless_reference = reference
+        self._headless_neutral_ids = neutral_ids
+        return self.get_chart_measurements()
+
+    def get_chart_measurements(self) -> dict[str, Any]:
+        """Return serialized chart CFA/Lab/Delta-E00 measurements from active session."""
+        win = self._window()
+        if win is not None:
+            cal_inputs = win._calibration_inputs
+            if cal_inputs is None:
+                raise McpPreconditionError(
+                    "No hay mediciones activas de carta; ejecuta measure_chart_cfa primero.",
+                    stage="chart",
+                    missing_prerequisite="chart_measurements",
+                )
+            measurements, reference, neutral_ids = cal_inputs
+        else:
+            if self._headless_measurements is None:
+                raise McpPreconditionError(
+                    "No hay mediciones activas de carta; ejecuta measure_chart_cfa primero.",
+                    stage="chart",
+                    missing_prerequisite="chart_measurements",
+                )
+            measurements = self._headless_measurements
+            reference = self._headless_reference
+            neutral_ids = self._headless_neutral_ids
+
+        rows: list[dict[str, Any]] = []
+        errors: list[float] = []
+        for ident, raw_stats, color in measurements:
+            de = color.get("delta_e")
+            if de is not None:
+                errors.append(float(de))
+            lab_val = color.get("lab")
+            rgb_val = color.get("rgb")
+            xyz_val = color.get("xyz_d50")
+            rows.append(
+                {
+                    "patch_id": ident,
+                    "dn_means": {
+                        c: float(raw_stats[c]["mean"]) for c in ("R", "G1", "G2", "B") if c in raw_stats
+                    },
+                    "rgb": [float(v) for v in rgb_val] if rgb_val is not None else None,
+                    "xyz_d50": [float(v) for v in xyz_val] if xyz_val is not None else None,
+                    "lab": [float(v) for v in lab_val] if lab_val is not None else None,
+                    "delta_e": float(de) if de is not None else None,
+                    "cell_count": int(color.get("count", 0)),
+                }
+            )
+
+        de_summary: dict[str, Any] | None = None
+        if errors:
+            de_summary = {
+                "matched_patches": len(errors),
+                "total_patches": len(rows),
+                "mean": float(np.mean(errors)),
+                "median": float(np.median(errors)),
+                "p95": float(np.percentile(errors, 95)),
+                "max": float(np.max(errors)),
+                "min": float(np.min(errors)),
+            }
+
+        return self._envelope(
+            action="get_chart_measurements",
+            stage="chart",
+            summary=(
+                f"{len(rows)} parches medidos"
+                + (f", ΔE00 medio={de_summary['mean']:.3f}" if de_summary else "")
+                + "."
+            ),
+            data={
+                "patch_count": len(rows),
+                "neutral_sequence": list(neutral_ids),
+                "reference_description": reference.description if reference is not None else None,
+                "delta_e_summary": de_summary,
+                "patches": rows,
+            },
+        )
+
+    def diagnose_chart_wb(self) -> dict[str, Any]:
+        """Compute experimental chart WB candidate without applying it."""
+        win = self._window()
+        if win is None:
+            raise McpPreconditionError(
+                "El diagnóstico interactivo de WB sobre carta requiere la sesión GUI activa.",
+                stage="color_wb",
+                missing_prerequisite="gui_session",
+            )
+        if win._calibration_inputs is None:
+            raise McpPreconditionError(
+                "Primero mide la carta CFA con perfil y referencia compatibles.",
+                stage="color_wb",
+                missing_prerequisite="chart_measurements",
+            )
+        win._diagnose_wb()
+        return self._envelope(
+            action="diagnose_chart_wb",
+            stage="color_wb",
+            summary=(
+                f"Candidato WB={list(win._wb_candidate)}"
+                if win._wb_candidate is not None
+                else "Candidato WB no disponible."
+            ),
+            data={
+                "has_candidate": win._wb_candidate is not None,
+                "candidate_neutral": list(win._wb_candidate) if win._wb_candidate else None,
+                "evidence": deepcopy(win._wb_evidence),
+                "detail": win.wb_tab.detail_label.text(),
+            },
+        )
+
+    def apply_chart_wb(self, *, apply: bool = True, reset: bool = False) -> dict[str, Any]:
+        """Apply, disable, or reset the experimental chart WB candidate."""
+        win = self._window()
+        if win is None:
+            if reset or not apply:
+                self.session.chart_neutral = None
+                self.session.chart_wb_evidence = None
+                return self._envelope(
+                    action="apply_chart_wb",
+                    stage="color_wb",
+                    summary="WB de carta desactivado.",
+                    data={"applied": False},
+                )
+            raise McpPreconditionError(
+                "Aplicar WB candidato requiere sesión GUI con medición previa.",
+                stage="color_wb",
+                missing_prerequisite="gui_session",
+            )
+        if reset:
+            win._reset_chart_wb()
+        else:
+            if apply and self.session.params.mode != "standard":
+                raise McpPreconditionError(
+                    "Modo 'strict' activo: cambia 'mode' a 'standard' antes de aplicar WB de carta.",
+                    stage="color_wb",
+                    missing_prerequisite="mode=standard",
+                    error_code=ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                )
+            if apply and win._wb_candidate is None:
+                raise McpPreconditionError(
+                    "No hay candidato WB calculado; ejecuta diagnose_chart_wb primero.",
+                    stage="color_wb",
+                    missing_prerequisite="wb_candidate",
+                )
+            win._apply_chart_wb(apply)
+        return self._envelope(
+            action="apply_chart_wb",
+            stage="color_wb",
+            summary=f"WB de carta {'aplicado' if self.session.chart_neutral else 'inactivo'}.",
+            data={
+                "applied": self.session.chart_neutral is not None,
+                "chart_neutral": (
+                    list(self.session.chart_neutral) if self.session.chart_neutral else None
+                ),
+            },
+        )
+
+    def diagnose_chart_tone(
+        self, *, tone_model: Literal["pchip", "scalar_gain"] | None = None
+    ) -> dict[str, Any]:
+        """Compute experimental chart tonal curve or scalar gain candidate."""
+        win = self._window()
+        if win is None:
+            raise McpPreconditionError(
+                "El diagnóstico tonal interactivo requiere la sesión GUI activa.",
+                stage="tone",
+                missing_prerequisite="gui_session",
+            )
+        if tone_model is not None:
+            if tone_model not in ("pchip", "scalar_gain"):
+                raise McpParameterError(
+                    "tone_model inválido.",
+                    stage="tone",
+                    parameter="tone_model",
+                    allowed=["pchip", "scalar_gain"],
+                )
+            idx = win.tone_section.tone_model_combo.findData(tone_model)
+            if idx >= 0:
+                win.tone_section.tone_model_combo.setCurrentIndex(idx)
+        if win._calibration_inputs is None:
+            raise McpPreconditionError(
+                "Primero mide la carta CFA con perfil y referencia compatibles.",
+                stage="tone",
+                missing_prerequisite="chart_measurements",
+            )
+        win._diagnose_tonal()
+        cand = win._tone_candidate
+        cand_info: dict[str, Any] | None = None
+        if isinstance(cand, ExposureDiagnostic):
+            cand_info = {"type": "scalar_gain", "gain": float(cand.gain)}
+        elif cand is not None:
+            cand_info = {
+                "type": "pchip",
+                "input_y": [float(v) for v in cand.input_y],
+                "output_y": [float(v) for v in cand.output_y],
+            }
+        return self._envelope(
+            action="diagnose_chart_tone",
+            stage="tone",
+            summary=(
+                f"Candidato tonal ({cand_info['type']}) calculado."
+                if cand_info is not None
+                else "Candidato tonal no disponible."
+            ),
+            data={
+                "has_candidate": cand is not None,
+                "candidate": cand_info,
+                "evidence": deepcopy(win._tone_evidence),
+                "detail": win.oecf_tab.detail_label.text(),
+            },
+        )
+
+    def apply_chart_tone(self, *, apply: bool = True, reset: bool = False) -> dict[str, Any]:
+        """Apply, disable, or reset the experimental chart tonal candidate."""
+        win = self._window()
+        if win is None:
+            if reset or not apply:
+                self.session.chart_tone_nodes = None
+                self.session.chart_exposure_gain = None
+                self.session.chart_tone_evidence = None
+                return self._envelope(
+                    action="apply_chart_tone",
+                    stage="tone",
+                    summary="Ajuste tonal de carta desactivado.",
+                    data={"applied": False},
+                )
+            raise McpPreconditionError(
+                "Aplicar ajuste tonal requiere sesión GUI con medición previa.",
+                stage="tone",
+                missing_prerequisite="gui_session",
+            )
+        if reset:
+            win._reset_chart_tone()
+        else:
+            if apply and self.session.params.mode != "standard":
+                raise McpPreconditionError(
+                    "Modo 'strict' activo: cambia 'mode' a 'standard' antes de aplicar ajuste tonal.",
+                    stage="tone",
+                    missing_prerequisite="mode=standard",
+                    error_code=ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                )
+            if apply and win._tone_candidate is None:
+                raise McpPreconditionError(
+                    "No hay candidato tonal calculado; ejecuta diagnose_chart_tone primero.",
+                    stage="tone",
+                    missing_prerequisite="tone_candidate",
+                )
+            win._apply_chart_tone(apply)
+        applied = (
+            self.session.chart_tone_nodes is not None
+            or self.session.chart_exposure_gain is not None
+        )
+        return self._envelope(
+            action="apply_chart_tone",
+            stage="tone",
+            summary=f"Ajuste tonal {'aplicado' if applied else 'inactivo'}.",
+            data={
+                "applied": applied,
+                "chart_exposure_gain": self.session.chart_exposure_gain,
+                "chart_tone_node_count": (
+                    len(self.session.chart_tone_nodes[0])
+                    if self.session.chart_tone_nodes is not None
+                    else 0
+                ),
+            },
+        )
+
+    def develop_and_export(
+        self,
+        *,
+        output_path: str,
+        report_path: str | None = None,
+        save_report_json: bool | None = None,
+    ) -> dict[str, Any]:
+        """Run the full scientific develop pipeline using current session parameters."""
+        raw_path = self.session.raw_path
+        if raw_path is None:
+            raise McpPreconditionError(
+                "No se puede exportar: carga primero una imagen RAW.",
+                stage="export",
+                missing_prerequisite="raw_path",
+            )
+
+        p = self.session.params
+        out_path = Path(output_path)
+        chart_evidence_raw: dict[str, Any] = {
+            "wb": deepcopy(self.session.chart_wb_evidence),
+            "tone": deepcopy(self.session.chart_tone_evidence),
+        }
+        chart_evidence: dict[str, Any] | None = (
+            chart_evidence_raw if any(chart_evidence_raw.values()) else None
+        )
+
+        try:
+            _, report, resolution = develop_raw_service(
+                raw_path,
+                output_path=out_path,
+                manifest_path=self.session.manifest_path,
+                profile_path=self.session.profile_path,
+                demosaicing=p.demosaicing,
+                demosaicing_params=deepcopy(p.demosaicing_params),
+                encoding=p.encoding,
+                mode=p.mode,
+                wb_mode=p.wb_mode,
+                camera_neutral_override=self.session.chart_neutral,
+                chart_tone_nodes=self.session.chart_tone_nodes,
+                chart_exposure_gain=self.session.chart_exposure_gain,
+                chart_evidence=chart_evidence,
+                color_space=p.color_space,
+                output_format=p.output_format,
+                jpeg_quality=p.jpeg_quality,
+                target_dtype=p.target_dtype,
+            )
+        except (ScientificRawError, OSError, ValueError) as exc:
+            code = exc.code.value if isinstance(exc, ScientificRawError) else "EXPORT_ERROR"
+            err_code = exc.code if isinstance(exc, ScientificRawError) else ErrorCode.INVALID_PARAMETER
+            raise ScientificRawMcpError(
+                str(exc), code=code, error_code=err_code, stage="export"
+            ) from exc
+
+        write_rep = p.export_report_json if save_report_json is None else bool(save_report_json)
+        resolved_report_path: Path | None = None
+        if write_rep:
+            resolved_report_path = Path(report_path) if report_path else out_path.with_suffix(".report.json")
+            resolved_report_path.parent.mkdir(parents=True, exist_ok=True)
+            resolved_report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+        report_dict = report.model_dump(mode="json")
+        self._last_export_report = report_dict
+        self._notify_ui("export_completed", {"output_path": str(out_path), "report": report})
+        self._record_log(f"Exportación completada: {out_path.name}")
+        return self._envelope(
+            action="develop_and_export",
+            stage="export",
+            summary=f"Revelado y exportado '{out_path.name}' ({p.output_format}, {p.color_space}, {p.target_dtype}).",
+            data={
+                "output_path": str(out_path),
+                "report_path": str(resolved_report_path) if resolved_report_path else None,
+                "report": report_dict,
+                "calibration": resolution.model_dump(mode="json"),
+            },
+            warnings=tuple(report.warnings),
+        )
+
+    def select_gui_tab(
+        self,
+        *,
+        preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb"] | None = None,
+        accordion_section: str | None = None,
+    ) -> dict[str, Any]:
+        """Switch the active preview/analysis tab or expand an accordion section in the GUI."""
+        win = self._window()
+        if win is None:
+            return self._envelope(
+                action="select_gui_tab",
+                stage="ui",
+                summary="Sin ventana GUI activa (modo headless).",
+                data={"applied": False},
+            )
+        tab_map = {
+            "preview": 0,
+            "measurements": 1,
+            "delta_e": 2,
+            "oecf": 3,
+            "wb": 4,
+        }
+        if preview_tab is not None:
+            if preview_tab not in tab_map:
+                raise McpParameterError(
+                    "Pestaña de preview inválida.",
+                    stage="ui",
+                    parameter="preview_tab",
+                    allowed=list(tab_map),
+                )
+            win.preview_tabs.setCurrentIndex(tab_map[preview_tab])
+        if accordion_section is not None and hasattr(win, "agent_highlighter"):
+            win.agent_highlighter.focus_section(accordion_section, force=True)
+        return self._envelope(
+            action="select_gui_tab",
+            stage="ui",
+            summary="Vista GUI actualizada.",
+            data={
+                "applied": True,
+                "preview_tab": preview_tab,
+                "accordion_section": accordion_section,
+            },
+        )
+
+    def get_console_logs(self, *, max_lines: int = 80) -> dict[str, Any]:
+        """Return recent scientific console logs and warnings."""
+        win = self._window()
+        if win is not None:
+            logs = win.log_view.toPlainText().splitlines()[-max_lines:]
+            warnings = win.warnings_view.toPlainText().splitlines()[-max_lines:]
+        else:
+            logs = list(getattr(self.session, "logs", ()))[-max_lines:]
+            warnings = list(getattr(self.session, "warnings", ()))[-max_lines:]
+        return self._envelope(
+            action="get_console_logs",
+            stage="ui",
+            summary=f"{len(logs)} líneas de registro y {len(warnings)} advertencias.",
+            data={"logs": logs, "warnings": warnings},
+        )
+
+    def list_ui_elements(self, *, section_key: str | None = None) -> dict[str, Any]:
+        """Return registered semantic GUI element IDs for agent highlighting."""
+        elements: list[dict[str, str]] = []
+        if self._ui_list_elements_callback is not None:
+            elements = self._ui_list_elements_callback(section_key)
+        return {
+            "count": len(elements),
+            "section_key": section_key,
+            "elements": elements,
+        }
+
+    def highlight_ui_elements(
+        self,
+        *,
+        element_ids: list[str],
+        mode: str = "review",
+        section_key: str | None = None,
+        note: str | None = None,
+        clear_previous: bool = False,
+        pulse: bool = True,
+    ) -> dict[str, Any]:
+        """Highlight specific GUI widgets to guide the user."""
+        if self._ui_highlight_callback is None:
+            return self._envelope(
+                action="highlight_ui_elements",
+                stage="ui",
+                summary="Sin resaltador GUI activo.",
+                data={"applied": False, "reason": "no_gui"},
+            )
+        if mode == "clear":
+            res = self._ui_highlight_callback({"action": "clear", "element_ids": element_ids or None})
+        else:
+            res = self._ui_highlight_callback(
+                {
+                    "action": "highlight",
+                    "element_ids": list(element_ids),
+                    "mode": mode,
+                    "section_key": section_key,
+                    "note": note,
+                    "clear_previous": clear_previous,
+                    "pulse": pulse,
+                }
+            )
+        return self._envelope(
+            action="highlight_ui_elements",
+            stage="ui",
+            summary=f"Resaltado GUI aplicado ({mode}): {len(res.get('highlighted', []))} controles.",
+            data=res,
+        )
+
+    def clear_ui_highlights(self, *, element_ids: list[str] | None = None) -> dict[str, Any]:
+        """Clear agent highlights in the GUI."""
+        if self._ui_highlight_callback is None:
+            return self._envelope(
+                action="clear_ui_highlights",
+                stage="ui",
+                summary="Sin resaltador GUI activo.",
+                data={"applied": False},
+            )
+        res = self._ui_highlight_callback({"action": "clear", "element_ids": element_ids})
+        return self._envelope(
+            action="clear_ui_highlights",
+            stage="ui",
+            summary="Resaltados del agente limpiados.",
+            data=res,
+        )

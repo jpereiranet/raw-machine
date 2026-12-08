@@ -1,0 +1,475 @@
+"""Declarative MCP tools exposing Scientific RAW inspection, measurement, preview, and export."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from scientific_raw.mcp.controller import ScientificRawAgentController, inspect_operator_catalog
+from scientific_raw.mcp.registry import McpCapabilityRegistry
+
+
+class _EmptyArgs(BaseModel):
+    pass
+
+
+class _InspectRawArgs(BaseModel):
+    raw_path: str | None = Field(
+        default=None,
+        description="Ruta al archivo RAW a inspeccionar (si se omite, usa el RAW cargado).",
+    )
+
+
+class _LoadRawArgs(BaseModel):
+    raw_path: str = Field(description="Ruta al archivo RAW/DNG a cargar en la sesión.")
+    render_preview: bool = Field(
+        default=True,
+        description="Si es True, genera inmediatamente la vista previa rápida tras cargar.",
+    )
+
+
+class _LoadManifestArgs(BaseModel):
+    manifest_path: str = Field(description="Ruta al archivo JSON de calibración (*.calibration.json).")
+
+
+class _LoadDcpArgs(BaseModel):
+    profile_path: str = Field(description="Ruta al archivo DCP externo (*.dcp).")
+
+
+class _ClearCalibrationArgs(BaseModel):
+    clear_manifest: bool = Field(default=True, description="Limpiar el JSON de calibración.")
+    clear_profile: bool = Field(default=True, description="Limpiar el DCP externo.")
+
+
+class _ValidateCalibrationArgs(BaseModel):
+    manifest_path: str | None = Field(default=None, description="Ruta opcional a JSON.")
+    profile_path: str | None = Field(default=None, description="Ruta opcional a DCP.")
+    raw_path: str | None = Field(default=None, description="Ruta opcional a RAW.")
+    mode: Literal["strict", "standard"] | None = Field(
+        default=None, description="Modo de validación ('strict' o 'standard')."
+    )
+
+
+class _UpdateParametersArgs(BaseModel):
+    mode: Literal["strict", "standard"] | None = Field(
+        default=None, description="Modo de ejecución ('strict' o 'standard')."
+    )
+    wb_mode: Literal["evaluator", "measured", "camera"] | None = Field(
+        default=None, description="Origen del balance de blancos."
+    )
+    apply_hue_sat_map: bool | None = Field(default=None, description="Aplicar HueSatMap DCP.")
+    apply_look_table: bool | None = Field(default=None, description="Aplicar LookTable DCP.")
+    apply_tone_curve: bool | None = Field(default=None, description="Aplicar ToneCurve DCP.")
+    demosaicing: str | None = Field(
+        default=None,
+        description="Algoritmo de demosaicing ('malvar2004', 'bilinear', 'superpixel', 'menon2007', 'mlri', 'dlmmse2005', 'ari', 'dcb', 'ahd', 'vng4').",
+    )
+    demosaicing_params: dict[str, Any] | None = Field(
+        default=None, description="Parámetros específicos del algoritmo de demosaicing."
+    )
+    denoise_enabled: bool | None = Field(default=None, description="Activar reducción de ruido CFA.")
+    denoise_radius: int | None = Field(default=None, ge=1, le=5, description="Radio de ruido [1..5].")
+    denoise_strength: float | None = Field(
+        default=None, ge=0.1, le=5.0, description="Fuerza de ruido [0.1..5.0]."
+    )
+    lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
+    lca_domain: Literal["cfa", "rgb"] | None = Field(default=None, description="Dominio LCA.")
+    exposure_ev: float | None = Field(
+        default=None, ge=-4.0, le=4.0, description="Exposición de vista previa [-4..4 EV]."
+    )
+    exposure_authorized: bool | None = Field(
+        default=None, description="Autorizar ganancia de exposición en export (CAL-007)."
+    )
+    target_dtype: Literal["float64", "float32"] | None = Field(
+        default=None, description="Precisión interna ('float64' o 'float32')."
+    )
+    output_format: Literal["tiff", "jpeg"] | None = Field(
+        default=None, description="Formato de exportación ('tiff' o 'jpeg')."
+    )
+    color_space: Literal[
+        "xyz_d50",
+        "srgb_linear",
+        "srgb",
+        "adobe_rgb_linear",
+        "adobe_rgb",
+        "prophoto_linear",
+        "prophoto",
+    ] | None = Field(default=None, description="Espacio de color de salida.")
+    encoding: Literal["float32", "uint16", "uint8"] | None = Field(
+        default=None, description="Codificación de bits de salida."
+    )
+    jpeg_quality: int | None = Field(
+        default=None, ge=1, le=100, description="Calidad JPEG [1..100]."
+    )
+    export_report_json: bool | None = Field(
+        default=None, description="Guardar informe de receta (*.report.json)."
+    )
+
+
+class _SelectChartRoiArgs(BaseModel):
+    chart_id: str | None = Field(
+        default=None,
+        description="ID de la carta en el catálogo (p. ej. 'classic', 'colorchecker_sg', 'gs').",
+    )
+    auto_detect: bool = Field(
+        default=False,
+        description="Si es True, intenta detectar automáticamente ColorChecker Classic.",
+    )
+    corners: list[list[float]] | None = Field(
+        default=None,
+        description="Lista opcional de 4 esquinas [[x,y], ...] (TL, TR, BR, BL) en coordenadas preview.",
+    )
+    angle: float | None = Field(
+        default=None,
+        description="Ángulo de rotación opcional en grados para el ROI.",
+    )
+
+
+class _LoadCgatsArgs(BaseModel):
+    cgats_path: str | None = Field(
+        default=None, description="Ruta al archivo CGATS (*.txt, *.cgats, *.ti3, *.it8)."
+    )
+    use_manifest: bool = Field(
+        default=False,
+        description="Si es True, vuelve a usar las referencias Lab del JSON de calibración.",
+    )
+
+
+class _MeasureChartArgs(BaseModel):
+    color_space: Literal["srgb", "adobe_rgb", "prophoto"] | None = Field(
+        default=None, description="Espacio RGB lineal provisional para la tabla de mediciones."
+    )
+    switch_tab: bool = Field(
+        default=True, description="Cambiar automáticamente a la pestaña Mediciones en la GUI."
+    )
+
+
+class _ApplyToggleArgs(BaseModel):
+    apply: bool = Field(default=True, description="Activar (True) o desactivar (False) el ajuste.")
+    reset: bool = Field(default=False, description="Si es True, descarta candidato y restablece.")
+
+
+class _DiagnoseToneArgs(BaseModel):
+    tone_model: Literal["pchip", "scalar_gain"] | None = Field(
+        default=None, description="Modelo tonal ('pchip' o 'scalar_gain')."
+    )
+
+
+class _DevelopExportArgs(BaseModel):
+    output_path: str = Field(description="Ruta de salida del archivo TIFF o JPEG.")
+    report_path: str | None = Field(
+        default=None, description="Ruta opcional para el informe JSON (*.report.json)."
+    )
+    save_report_json: bool | None = Field(
+        default=None, description="Sobrescribir exportación del informe JSON."
+    )
+
+
+class _SelectGuiTabArgs(BaseModel):
+    preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb"] | None = Field(
+        default=None, description="Pestaña principal del área de previsualización/análisis."
+    )
+    accordion_section: str | None = Field(
+        default=None,
+        description="Clave de sección lateral a expandir ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'precision', 'export').",
+    )
+
+
+class _GetConsoleLogsArgs(BaseModel):
+    max_lines: int = Field(default=80, ge=1, le=500, description="Número máximo de líneas.")
+
+
+class _HighlightUiElementsArgs(BaseModel):
+    element_ids: list[str] = Field(
+        default_factory=list,
+        description="Lista de element_id semánticos (ver recurso raw-machine://ui/elements).",
+    )
+    mode: str = Field(
+        default="review",
+        description="Estilo de resaltado: 'review' (ámbar), 'warning' (rojo), 'active' (cian), 'ok' (verde) o 'clear'.",
+    )
+    section_key: str | None = Field(
+        default=None, description="Sección del acordeón a expandir si 'Seguir al agente' está activo."
+    )
+    note: str | None = Field(default=None, description="Nota añadida al tooltip del control.")
+    clear_previous: bool = Field(default=False, description="Limpiar resaltados previos.")
+    pulse: bool = Field(default=True, description="Mostrar halo animado sobre el control.")
+
+
+class _ClearUiHighlightsArgs(BaseModel):
+    element_ids: list[str] | None = Field(
+        default=None, description="Lista opcional de element_id a limpiar (None = todos)."
+    )
+
+
+def register_default_tools(
+    registry: McpCapabilityRegistry,
+    controller: ScientificRawAgentController,
+) -> None:
+    """Register all Scientific RAW tools on the MCP capability registry."""
+
+    registry.register_tool(
+        name="get_session_overview",
+        description=(
+            "Obtiene el estado completo de la sesión actual de Scientific RAW: archivo RAW, "
+            "manifiesto/DCP, resolución de calibración, parámetros, preview, carta y Metron CSK."
+        ),
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.get_session_overview(),
+        stage="session",
+        read_only=True,
+        tags=("session", "overview"),
+    )
+
+    registry.register_tool(
+        name="get_parameters",
+        description="Lee los parámetros activos de procesado/exportación y sus dominios válidos.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.get_parameters(),
+        stage="parameters",
+        read_only=True,
+        tags=("parameters",),
+    )
+
+    registry.register_tool(
+        name="update_parameters",
+        description=(
+            "Actualiza parámetros de procesado y exportación (modo strict/standard, wb_mode, "
+            "capas DCP, demosaicing, ruido, LCA, exposición, precisión float64/float32, formato "
+            "TIFF/JPEG, espacio de color) sincronizando la GUI."
+        ),
+        args_model=_UpdateParametersArgs,
+        handler=lambda args: controller.update_parameters(**args),
+        stage="parameters",
+        read_only=False,
+        tags=("parameters", "config"),
+    )
+
+    registry.register_tool(
+        name="list_operators",
+        description="Lista todos los operadores científicos registrados, sus dominios y parámetros.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: {"operators": inspect_operator_catalog()},
+        stage="catalog",
+        read_only=True,
+        tags=("catalog", "operators"),
+        run_on_main_thread=False,
+    )
+
+    registry.register_tool(
+        name="inspect_raw",
+        description="Inspecciona metadatos y layout CFA de un archivo RAW sin alterar la sesión.",
+        args_model=_InspectRawArgs,
+        handler=lambda args: controller.inspect_raw(**args),
+        stage="input",
+        read_only=True,
+        tags=("input", "raw"),
+    )
+
+    registry.register_tool(
+        name="load_raw_file",
+        description="Carga un archivo RAW/DNG en la sesión, valida calibración y genera vista previa.",
+        args_model=_LoadRawArgs,
+        handler=lambda args: controller.load_raw_file(**args),
+        stage="input",
+        read_only=False,
+        tags=("input", "raw"),
+    )
+
+    registry.register_tool(
+        name="load_calibration_manifest",
+        description="Carga y valida un manifiesto de calibración JSON (*.calibration.json).",
+        args_model=_LoadManifestArgs,
+        handler=lambda args: controller.load_calibration_manifest(**args),
+        stage="calibration",
+        read_only=False,
+        tags=("input", "calibration", "json"),
+    )
+
+    registry.register_tool(
+        name="load_dcp_profile",
+        description="Carga y valida un perfil binario DCP opcional (*.dcp).",
+        args_model=_LoadDcpArgs,
+        handler=lambda args: controller.load_dcp_profile(**args),
+        stage="calibration",
+        read_only=False,
+        tags=("input", "calibration", "dcp"),
+    )
+
+    registry.register_tool(
+        name="clear_calibration_sources",
+        description="Limpia el manifiesto JSON y/o el perfil DCP de la sesión activa.",
+        args_model=_ClearCalibrationArgs,
+        handler=lambda args: controller.clear_calibration_sources(**args),
+        stage="calibration",
+        read_only=False,
+        tags=("input", "calibration"),
+    )
+
+    registry.register_tool(
+        name="validate_calibration",
+        description="Ejecuta la validación formal de compatibilidad JSON/DCP/RAW sin exportar.",
+        args_model=_ValidateCalibrationArgs,
+        handler=lambda args: controller.validate_calibration(**args),
+        stage="calibration",
+        read_only=True,
+        tags=("calibration", "validation"),
+    )
+
+    registry.register_tool(
+        name="render_preview",
+        description="Genera o refresca la vista previa rápida (superpixel float32) y el histograma.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.render_preview(),
+        stage="preview",
+        read_only=False,
+        tags=("preview",),
+    )
+
+    registry.register_tool(
+        name="list_chart_catalog",
+        description="Lista las cartas disponibles en el catálogo interno de medición.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.list_chart_catalog(),
+        stage="chart",
+        read_only=True,
+        tags=("chart", "catalog"),
+        run_on_main_thread=False,
+    )
+
+    registry.register_tool(
+        name="select_chart_and_place_roi",
+        description="Selecciona una carta del catálogo y sitúa, rota o autodetecta su ROI sobre la preview.",
+        args_model=_SelectChartRoiArgs,
+        handler=lambda args: controller.select_chart_and_place_roi(**args),
+        stage="chart",
+        read_only=False,
+        tags=("chart", "roi"),
+    )
+
+    registry.register_tool(
+        name="load_cgats_reference",
+        description="Carga un archivo CGATS como referencia o restablece la referencia del manifiesto JSON.",
+        args_model=_LoadCgatsArgs,
+        handler=lambda args: controller.load_cgats_reference(**args),
+        stage="chart",
+        read_only=False,
+        tags=("chart", "cgats"),
+    )
+
+    registry.register_tool(
+        name="measure_chart_cfa",
+        description="Mide los DN CFA y RGB/Lab/ΔE00 provisionales de todos los parches de la carta.",
+        args_model=_MeasureChartArgs,
+        handler=lambda args: controller.measure_chart_cfa(**args),
+        stage="chart",
+        read_only=False,
+        tags=("chart", "measurement"),
+    )
+
+    registry.register_tool(
+        name="get_chart_measurements",
+        description="Devuelve las mediciones actuales por parche y el resumen estadístico de ΔE00.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.get_chart_measurements(),
+        stage="chart",
+        read_only=True,
+        tags=("chart", "measurement"),
+    )
+
+    registry.register_tool(
+        name="diagnose_chart_wb",
+        description="Estima una propuesta experimental de neutral WB a partir de la carta medida.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.diagnose_chart_wb(),
+        stage="color_wb",
+        read_only=False,
+        tags=("chart", "wb"),
+    )
+
+    registry.register_tool(
+        name="apply_chart_wb",
+        description="Aplica, desactiva o restablece el candidato WB de carta (requiere modo 'standard').",
+        args_model=_ApplyToggleArgs,
+        handler=lambda args: controller.apply_chart_wb(**args),
+        stage="color_wb",
+        read_only=False,
+        tags=("chart", "wb"),
+    )
+
+    registry.register_tool(
+        name="diagnose_chart_tone",
+        description="Estima una curva PCHIP o ganancia tonal escalar experimental sobre la carta medida.",
+        args_model=_DiagnoseToneArgs,
+        handler=lambda args: controller.diagnose_chart_tone(**args),
+        stage="tone",
+        read_only=False,
+        tags=("chart", "tone"),
+    )
+
+    registry.register_tool(
+        name="apply_chart_tone",
+        description="Aplica, desactiva o restablece el ajuste tonal de carta (requiere modo 'standard').",
+        args_model=_ApplyToggleArgs,
+        handler=lambda args: controller.apply_chart_tone(**args),
+        stage="tone",
+        read_only=False,
+        tags=("chart", "tone"),
+    )
+
+    registry.register_tool(
+        name="develop_and_export",
+        description=(
+            "Ejecuta el pipeline científico completo (linearize → subtract_black → normalize → "
+            "demosaicing → DCP → working RGB → exportación TIFF/JPEG + informe JSON)."
+        ),
+        args_model=_DevelopExportArgs,
+        handler=lambda args: controller.develop_and_export(**args),
+        stage="export",
+        read_only=False,
+        tags=("develop", "export"),
+    )
+
+    registry.register_tool(
+        name="select_gui_tab",
+        description="Cambia la pestaña de análisis/preview o expande una sección del acordeón en la GUI.",
+        args_model=_SelectGuiTabArgs,
+        handler=lambda args: controller.select_gui_tab(**args),
+        stage="ui",
+        read_only=True,
+        tags=("ui", "navigation"),
+    )
+
+    registry.register_tool(
+        name="get_console_logs",
+        description="Lee las últimas líneas del registro de ejecución y advertencias científicas de la consola.",
+        args_model=_GetConsoleLogsArgs,
+        handler=lambda args: controller.get_console_logs(**args),
+        stage="ui",
+        read_only=True,
+        tags=("ui", "logs"),
+    )
+
+    registry.register_tool(
+        name="highlight_ui_elements",
+        description=(
+            "Resalta controles específicos en la GUI PySide6 (borde, tooltip y pulso) para guiar "
+            "al usuario sin alterar datos científicos."
+        ),
+        args_model=_HighlightUiElementsArgs,
+        handler=lambda args: controller.highlight_ui_elements(**args),
+        stage="ui",
+        read_only=True,
+        tags=("ui", "highlight"),
+    )
+
+    registry.register_tool(
+        name="clear_ui_highlights",
+        description="Limpia los resaltados visuales aplicados por el agente en la GUI.",
+        args_model=_ClearUiHighlightsArgs,
+        handler=lambda args: controller.clear_ui_highlights(**args),
+        stage="ui",
+        read_only=True,
+        tags=("ui", "highlight"),
+    )

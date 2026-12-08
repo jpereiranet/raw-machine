@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import sys
 from dataclasses import asdict
 from datetime import datetime
-import hashlib
 
 import numpy as np
-from PySide6.QtCore import Qt, QThreadPool, QTimer
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QDockWidget,
     QHBoxLayout,
+    QLabel,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -21,8 +26,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.auth import KnowledgeAuthManager, KnowledgeAuthSnapshot
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.gui.agent_highlighter import (
+    AGENT_HIGHLIGHT_QSS,
+    AgentUiHighlighter,
+    register_workbench_elements,
+)
+from scientific_raw.gui.knowledge_auth_dialog import KnowledgeAuthDialog
 from scientific_raw.gui.preview_service import PreviewResult, PreviewService
 from scientific_raw.gui.sections import (
     ColorWbSection,
@@ -35,25 +47,6 @@ from scientific_raw.gui.sections import (
     ToneSection,
 )
 from scientific_raw.gui.state import GuiSessionState
-from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, OecfTab, WbTab
-from scientific_raw.gui.widgets.chart_controls import ChartControls
-from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
-from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
-from scientific_raw.measurement.chart_geometry import rotated_chart_regions
-from scientific_raw.measurement.regions import measure_cfa
-from scientific_raw.measurement.color_readings import preview_patch_color
-from scientific_raw.measurement.reference_color import cgats_reference, delta_e_for_xyz, manifest_reference, xyz_to_lab
-from scientific_raw.measurement.plot_data import (
-    graph_data,
-    predict_tone_delta_e_impact,
-    tone_calibration_plot_data,
-    wb_calibration_plot_data,
-)
-from scientific_raw.measurement.tonal import ExposureDiagnostic, fit_perceptual_exposure
-from scientific_raw.measurement.tone_chart import estimate_chart_tone
-from scientific_raw.measurement.wb_chart import estimate_chart_wb, predict_wb_delta_e_impact
-from scientific_raw.measurement.catalog import neutral_patch_ids
-from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
 from scientific_raw.gui.widgets import (
     AccordionContainer,
     AccordionSection,
@@ -61,13 +54,48 @@ from scientific_raw.gui.widgets import (
     PreviewCanvas,
     ZoomBar,
 )
+from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, OecfTab, WbTab
+from scientific_raw.gui.widgets.chart_controls import ChartControls
+from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
 from scientific_raw.gui.workers import FunctionWorker
+from scientific_raw.mcp.qt_bridge import GuiMcpBridge
+from scientific_raw.mcp.schemas import McpServerConfig
+from scientific_raw.measurement.catalog import neutral_patch_ids
+from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
+from scientific_raw.measurement.chart_geometry import rotated_chart_regions
+from scientific_raw.measurement.color_readings import preview_patch_color
+from scientific_raw.measurement.plot_data import (
+    graph_data,
+    predict_tone_delta_e_impact,
+    tone_calibration_plot_data,
+    wb_calibration_plot_data,
+)
+from scientific_raw.measurement.reference_color import (
+    cgats_reference,
+    delta_e_for_xyz,
+    manifest_reference,
+    xyz_to_lab,
+)
+from scientific_raw.measurement.regions import measure_cfa
+from scientific_raw.measurement.tonal import ExposureDiagnostic, fit_perceptual_exposure
+from scientific_raw.measurement.tone_chart import estimate_chart_tone
+from scientific_raw.measurement.wb_chart import estimate_chart_wb, predict_wb_delta_e_impact
+from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
 
 
 class ScientificRawMainWindow(QMainWindow):
     """Desktop workbench for Scientific RAW inspection, preview, and export."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    _kb_auth_changed_signal = Signal(object)
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        mcp_config: McpServerConfig | None = None,
+        start_mcp: bool = False,
+        auth_manager: KnowledgeAuthManager | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Scientific RAW — Workbench")
         self.resize(1360, 860)
@@ -142,6 +170,12 @@ class ScientificRawMainWindow(QMainWindow):
         self.setCentralWidget(splitter)
 
         self._build_console()
+        self._build_mcp_agent_plane(
+            splitter=splitter,
+            mcp_config=mcp_config,
+            start_mcp=start_mcp,
+            auth_manager=auth_manager,
+        )
         self._logged_params = asdict(self.state.params)
         self._connect_signals()
         self._sync_chart_apply_controls()
@@ -162,6 +196,19 @@ class ScientificRawMainWindow(QMainWindow):
         self.warnings_view.setReadOnly(True)
         self.console_tabs.addTab(self.log_view, "Registro de ejecución")
         self.console_tabs.addTab(self.warnings_view, "Advertencias científicas (0)")
+
+        agent_tab = QWidget()
+        agent_layout = QVBoxLayout(agent_tab)
+        agent_layout.setContentsMargins(4, 4, 4, 4)
+        self.agent_current_label = QLabel("Tareas activas: ninguna")
+        self.agent_current_label.setWordWrap(True)
+        self.agent_history_view = QPlainTextEdit()
+        self.agent_history_view.setReadOnly(True)
+        agent_layout.addWidget(self.agent_current_label)
+        agent_layout.addWidget(self.agent_history_view)
+        self.console_tabs.addTab(agent_tab, "Agente")
+        self._active_agent_tools: dict[tuple[str, str], int] = {}
+
         layout.addWidget(self.console_tabs)
         clear_button = QPushButton("Borrar consola")
         clear_button.clicked.connect(self._clear_console)
@@ -174,6 +221,74 @@ class ScientificRawMainWindow(QMainWindow):
         action.setText("Consola científica y advertencias")
         view_menu.addAction(action)
         self._warning_count = 0
+
+    def _build_mcp_agent_plane(
+        self,
+        *,
+        splitter: QSplitter,
+        mcp_config: McpServerConfig | None,
+        start_mcp: bool,
+        auth_manager: KnowledgeAuthManager | None,
+    ) -> None:
+        self.auth_manager = auth_manager or KnowledgeAuthManager()
+        self.agent_highlighter = AgentUiHighlighter(self)
+        for sec_key, sec_widget in self._accordion_sections.items():
+            self.agent_highlighter.register_section(sec_key, sec_widget)
+        register_workbench_elements(self.agent_highlighter, self)
+        splitter.setStyleSheet(AGENT_HIGHLIGHT_QSS)
+
+        self.mcp_bridge = GuiMcpBridge(self, config=mcp_config, auth_manager=self.auth_manager)
+        mcp_menu = self.menuBar().addMenu("Agente IA (MCP)")
+        self.mcp_menu = mcp_menu
+
+        self.mcp_toggle_action = QAction("Activar servidor MCP local", self)
+        self.mcp_toggle_action.setCheckable(True)
+        self.mcp_toggle_action.toggled.connect(self._on_toggle_mcp_server)
+        mcp_menu.addAction(self.mcp_toggle_action)
+
+        self.follow_agent_action = QAction("Seguir al agente", self)
+        self.follow_agent_action.setCheckable(True)
+        self.follow_agent_action.setChecked(True)
+        self.follow_agent_action.toggled.connect(self.agent_highlighter.set_follow_agent)
+        mcp_menu.addAction(self.follow_agent_action)
+
+        clear_highlights_action = QAction("Limpiar resaltados del agente", self)
+        clear_highlights_action.triggered.connect(lambda: self.agent_highlighter.clear_highlights())
+        mcp_menu.addAction(clear_highlights_action)
+
+        copy_cfg_action = QAction("Copiar configuración JSON para cliente MCP", self)
+        copy_cfg_action.triggered.connect(self._copy_mcp_client_config)
+        mcp_menu.addAction(copy_cfg_action)
+
+        mcp_menu.addSeparator()
+        self.kb_auth_action = QAction("Autenticación Knowledge DB...", self)
+        self.kb_auth_action.triggered.connect(self._open_knowledge_auth_dialog)
+        mcp_menu.addAction(self.kb_auth_action)
+
+        self.kb_logout_action = QAction("Cerrar sesión Knowledge DB", self)
+        self.kb_logout_action.triggered.connect(self._logout_knowledge_db)
+        mcp_menu.addAction(self.kb_logout_action)
+
+        self.kb_status_label = QLabel()
+        self.mcp_status_label = QLabel("MCP: Inactivo")
+        self.statusBar().addPermanentWidget(self.kb_status_label)
+        self.statusBar().addPermanentWidget(self.mcp_status_label)
+
+        self.mcp_bridge.server_state_changed.connect(self._on_mcp_state_changed)
+        self.mcp_bridge.agent_activity.connect(self._on_mcp_agent_activity)
+        self.mcp_bridge.tool_started.connect(self.agent_highlighter.on_tool_started)
+        self.mcp_bridge.tool_finished.connect(self.agent_highlighter.on_tool_finished)
+        self.mcp_bridge.tool_started.connect(self._on_agent_tool_started)
+        self.mcp_bridge.tool_finished.connect(self._on_agent_tool_finished)
+        self._kb_auth_changed_signal.connect(
+            self._apply_kb_auth_snapshot, Qt.ConnectionType.QueuedConnection
+        )
+        self._kb_auth_listener = self._on_knowledge_auth_event
+        self.auth_manager.add_listener(self._kb_auth_listener)
+        self._apply_kb_auth_snapshot(self.auth_manager.get_snapshot())
+
+        if start_mcp:
+            self.mcp_toggle_action.setChecked(True)
 
     def _log(self, message: str) -> None:
         self.log_view.appendPlainText(f"[{datetime.now():%H:%M:%S}] {message}")
@@ -288,6 +403,17 @@ class ScientificRawMainWindow(QMainWindow):
         sec_exp = AccordionSection("8. Salida y Exportación", icon_name="download", expanded=False)
         sec_exp.set_content_widget(self.export_section)
         self.accordion.add_section(sec_exp)
+
+        self._accordion_sections: dict[str, AccordionSection] = {
+            "input": sec_in,
+            "color_wb": sec_color,
+            "tone": sec_tone,
+            "demosaicing": sec_dem,
+            "optics": sec_opt,
+            "noise": sec_noise,
+            "precision": sec_prec,
+            "export": sec_exp,
+        }
 
     def _connect_signals(self) -> None:
         self.chart_controls.place_requested.connect(self._place_chart)
@@ -1043,9 +1169,100 @@ class ScientificRawMainWindow(QMainWindow):
         if self._has_chart_measurements and self._chart_patches:
             self._measure_chart_cfa(switch_tab=False)
 
-    def closeEvent(self, event: object) -> None:
+    def _on_agent_tool_started(self, tool_name: str, stage: str) -> None:
+        key = (tool_name, stage)
+        self._active_agent_tools[key] = self._active_agent_tools.get(key, 0) + 1
+        self._record_agent_tool("Iniciada", tool_name, stage)
+
+    def _on_agent_tool_finished(self, tool_name: str, stage: str, succeeded: bool) -> None:
+        key = (tool_name, stage)
+        count = self._active_agent_tools.get(key, 0)
+        if count > 1:
+            self._active_agent_tools[key] = count - 1
+        else:
+            self._active_agent_tools.pop(key, None)
+        self._record_agent_tool("Finalizada" if succeeded else "Fallida", tool_name, stage)
+
+    def _record_agent_tool(self, status: str, tool_name: str, stage: str) -> None:
+        active = [
+            f"{name} ({task_stage})" + (f" ×{count}" if count > 1 else "")
+            for (name, task_stage), count in self._active_agent_tools.items()
+        ]
+        self.agent_current_label.setText("Tareas activas: " + (", ".join(active) or "ninguna"))
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        self.agent_history_view.appendPlainText(f"[{timestamp}] {status}: {tool_name} ({stage})")
+
+    def _on_toggle_mcp_server(self, enabled: bool) -> None:
+        if enabled:
+            try:
+                self.mcp_bridge.start_server()
+            except Exception as exc:  # noqa: BLE001
+                self._log(f"[MCP Error] No se pudo iniciar el servidor MCP: {exc}")
+                self.mcp_toggle_action.blockSignals(True)
+                self.mcp_toggle_action.setChecked(False)
+                self.mcp_toggle_action.blockSignals(False)
+        else:
+            self.mcp_bridge.stop_server()
+
+    def _on_mcp_state_changed(self, running: bool, url: str) -> None:
+        self.mcp_status_label.setText(f"MCP: Activo ({url})" if running else "MCP: Inactivo")
+
+    def _on_mcp_agent_activity(self, tool_name: str) -> None:
+        if self.mcp_bridge.is_running:
+            self.mcp_status_label.setText(
+                f"MCP: Activo ({self.mcp_bridge.http_url}) · Última acción: {tool_name}"
+            )
+
+    def _open_knowledge_auth_dialog(self) -> None:
+        dlg = KnowledgeAuthDialog(self.auth_manager, parent=self)
+        dlg.exec()
+        self._apply_kb_auth_snapshot(self.auth_manager.get_snapshot())
+
+    def _logout_knowledge_db(self) -> None:
+        snap = self.auth_manager.logout(clear_persisted=True)
+        self._apply_kb_auth_snapshot(snap)
+        self._log("[Knowledge DB] Sesión cerrada.")
+
+    def _on_knowledge_auth_event(self, snap: KnowledgeAuthSnapshot) -> None:
+        self._kb_auth_changed_signal.emit(snap)
+
+    def _apply_kb_auth_snapshot(self, snap: KnowledgeAuthSnapshot) -> None:
+        if snap.authenticated:
+            self.kb_status_label.setText(f"KB: {snap.username} ({snap.default_channel})")
+            self.kb_status_label.setToolTip(
+                f"Servidor: {snap.server_url}\n"
+                f"Rol: {snap.role} | Visibilidades: {', '.join(snap.allowed_visibilities)}\n"
+                f"Expira: {snap.effective_expires_at_utc or 'sin límite'}"
+            )
+            self.kb_logout_action.setEnabled(True)
+        elif snap.status == "expired":
+            self.kb_status_label.setText("KB: Sesión caducada")
+            self.kb_status_label.setToolTip(
+                snap.expired_reason or "El token ha caducado; vuelve a autenticarte."
+            )
+            self.kb_logout_action.setEnabled(True)
+        else:
+            self.kb_status_label.setText("KB: No autenticado")
+            self.kb_status_label.setToolTip(
+                "Inicia sesión desde Agente IA (MCP) -> Autenticación Knowledge DB..."
+            )
+            self.kb_logout_action.setEnabled(False)
+
+    def _copy_mcp_client_config(self) -> None:
+        snippets = self.mcp_bridge.config.build_client_config_snippets(
+            python_executable=sys.executable
+        )
+        text = json.dumps(snippets, indent=2, ensure_ascii=False)
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(text)
+        self._log(f"[MCP] Configuración de cliente copiada al portapapeles:\n{text}")
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self._preview_timer.stop()
-        super().closeEvent(event)  # type: ignore[arg-type]
+        self.auth_manager.remove_listener(self._kb_auth_listener)
+        self.mcp_bridge.stop_server()
+        super().closeEvent(event)
 
     def _on_error(self, message: str) -> None:
         self._warning(f"Error: {message}")

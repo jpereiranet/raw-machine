@@ -90,7 +90,85 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=("strict", "standard"),
         default="strict",
     )
+
+    p_mcp = sub.add_parser("mcp", help="Run or inspect the Scientific RAW MCP agent server")
+    mcp_sub = p_mcp.add_subparsers(dest="mcp_action")
+    mcp_srv = mcp_sub.add_parser("serve", help="Run MCP server over stdio or HTTP")
+    mcp_srv.add_argument("--transport", default="stdio", choices=("stdio", "http"))
+    mcp_srv.add_argument("--mode", default="bridge", choices=("bridge", "standalone"))
+    mcp_srv.add_argument("--host", default="127.0.0.1")
+    mcp_srv.add_argument("--port", type=int, default=8766)
+
+    mcp_cfg = mcp_sub.add_parser("config", help="Print MCP client configuration JSON snippets")
+    mcp_cfg.add_argument("--host", default="127.0.0.1")
+    mcp_cfg.add_argument("--port", type=int, default=8766)
+    mcp_cfg.add_argument("--python", default=None)
+
+    mcp_st = mcp_sub.add_parser("status", help="Query live GUI MCP server health")
+    mcp_st.add_argument("--host", default="127.0.0.1")
+    mcp_st.add_argument("--port", type=int, default=8766)
+
+    p_gui = sub.add_parser("gui", help="Launch the PySide6 + PyQtGraph desktop workbench")
+    p_gui.add_argument(
+        "--mcp",
+        action="store_true",
+        help="Automatically start the local MCP server inside the GUI.",
+    )
+    p_gui.add_argument("--mcp-host", default="127.0.0.1")
+    p_gui.add_argument("--mcp-port", type=int, default=8766)
     return parser
+
+
+def _run_mcp(args: argparse.Namespace) -> int:
+    import time
+
+    from scientific_raw.mcp import (
+        BridgeHttpClient,
+        EmbeddedHttpMcpServer,
+        McpExecutionMode,
+        McpProtocolHandler,
+        McpServerConfig,
+        ScientificRawAgentController,
+        StdioMcpServer,
+        build_default_registry,
+    )
+
+    cfg = McpServerConfig(host=args.host, port=int(args.port))
+    action = args.mcp_action
+    if action == "config":
+        py_exec = args.python or sys.executable
+        print(json.dumps(cfg.build_client_config_snippets(python_executable=py_exec), indent=2))
+        return 0
+    if action == "status":
+        health = BridgeHttpClient(cfg).check_health()
+        print(json.dumps(health, indent=2, ensure_ascii=False))
+        return 0
+    if action == "serve":
+        if args.transport == "stdio":
+            mode = McpExecutionMode(args.mode)
+            return StdioMcpServer(mode=mode, config=cfg).serve_streams()
+        ctrl = ScientificRawAgentController()
+        reg = build_default_registry(ctrl)
+        proto = McpProtocolHandler(reg, cfg)
+        srv = EmbeddedHttpMcpServer(
+            proto,
+            cfg,
+            health_provider=lambda: {
+                "gui_connected": False,
+                "raw_loaded": ctrl.session.raw_path is not None,
+            },
+        )
+        url = srv.start()
+        sys.stderr.write(f"MCP Streamable HTTP server listening on {url}\n")
+        try:
+            while True:
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            srv.stop()
+        return 0
+    raise ValueError(f"Unhandled mcp action: {action!r}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -135,6 +213,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.report.write_text(report_json, encoding="utf-8")
             print(report_json)
             return 0
+
+        if args.command == "mcp":
+            if args.mcp_action is None:
+                parser.error("the 'mcp' command requires serve, config, or status")
+            return _run_mcp(args)
+
+        if args.command == "gui":
+            from scientific_raw.gui.app import launch_gui
+
+            return launch_gui(
+                start_mcp=bool(args.mcp),
+                mcp_host=str(args.mcp_host),
+                mcp_port=int(args.mcp_port),
+            )
     except ScientificRawError as exc:
         print(
             json.dumps({"error": exc.code.value, "message": exc.message, "details": exc.details}),
