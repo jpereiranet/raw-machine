@@ -103,6 +103,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.state = GuiSessionState(self)
         self.pool = QThreadPool.globalInstance()
         self.preview_service = PreviewService()
+        self._closed = False
         self._preview_generation = 0
         self._has_preview_image = False
         self._latest_preview: PreviewResult | None = None
@@ -1259,13 +1260,18 @@ class ScientificRawMainWindow(QMainWindow):
         self._log(f"[MCP] Configuración de cliente copiada al portapapeles:\n{text}")
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        self._closed = True
         self._preview_timer.stop()
         self.auth_manager.remove_listener(self._kb_auth_listener)
         self.mcp_bridge.stop_server()
+        self.pool.waitForDone(2000)
         super().closeEvent(event)
 
     def _on_error(self, message: str) -> None:
+        if self._closed:
+            return
         self._warning(f"Error: {message}")
         first_line = message.strip().splitlines()[0] if message.strip() else "Error desconocido"
         self.statusBar().showMessage(f"Error: {first_line}")
-        QMessageBox.critical(self, "Error en Scientific RAW", first_line)
+        if self.isVisible():
+            QMessageBox.critical(self, "Error en Scientific RAW", first_line)
