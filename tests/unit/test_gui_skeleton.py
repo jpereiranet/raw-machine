@@ -1127,3 +1127,56 @@ def test_histogram_channels_0_255_axis_and_patch_selection_view() -> None:
         assert len(hist._patch_lines) == 0
     finally:
         win.close()
+
+
+def test_histogram_widget_linear_and_trc_modes() -> None:
+    """Verify HistogramWidget switches between linear and gamma/TRC output spaces."""
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        hist = win.histogram
+        gray_lin = np.full((16, 16, 3), 0.18, dtype=np.float32)
+        hist.update_from_rgb(gray_lin, below_zero_fraction=0.0, above_one_fraction=0.0)
+
+        def _peak_x(mode_key: str) -> float:
+            idx = hist.scale_combo.findData(mode_key)
+            assert idx >= 0
+            hist.scale_combo.setCurrentIndex(idx)
+            x, y = hist._curves["luminance"].getData()
+            return float(x[int(np.argmax(y))])
+
+        assert [hist.scale_combo.itemText(i) for i in range(hist.scale_combo.count())] == [
+            "sRGB",
+            "AdobeRGB",
+            "ProphotoRGB",
+            "Gamma 2.2",
+            "Lineal",
+        ]
+
+        x_linear = _peak_x("linear")
+        assert 0.15 * 255.0 <= x_linear <= 0.21 * 255.0
+
+        x_srgb = _peak_x("srgb")
+        assert 0.43 * 255.0 <= x_srgb <= 0.49 * 255.0
+
+        x_adobe = _peak_x("adobe_rgb")
+        assert 0.43 * 255.0 <= x_adobe <= 0.49 * 255.0
+
+        x_prophoto = _peak_x("prophoto")
+        assert 0.36 * 255.0 <= x_prophoto <= 0.42 * 255.0
+
+        x_gamma22 = _peak_x("gamma_2_2")
+        assert 0.43 * 255.0 <= x_gamma22 <= 0.49 * 255.0
+
+        # With XYZ_D50 provided, a saturated green out-of-gamut in sRGB is in-gamut in ProPhoto
+        xyz_wide = np.full((8, 8, 3), [0.15, 0.50, 0.05], dtype=np.float32)
+        lin_srgb = xyz_d50_to_working_rgb(xyz_wide, color_space="srgb", apply_trc=False, dtype="float32")
+        hist.update_from_rgb(lin_srgb, xyz_d50=xyz_wide)
+
+        hist.scale_combo.setCurrentIndex(hist.scale_combo.findData("srgb"))
+        assert "<0: 0.00%" not in hist.range_label.text()
+
+        hist.scale_combo.setCurrentIndex(hist.scale_combo.findData("prophoto"))
+        assert "<0: 0.00%" in hist.range_label.text()
+    finally:
+        win.close()

@@ -7,7 +7,6 @@ import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -16,7 +15,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.color import apply_working_trc, xyz_d50_to_working_rgb
+
 _HIST_BINS = 256
+_SCALE_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("sRGB", "srgb"),
+    ("AdobeRGB", "adobe_rgb"),
+    ("ProphotoRGB", "prophoto"),
+    ("Gamma 2.2", "gamma_2_2"),
+    ("Lineal", "linear"),
+)
 _CHANNEL_COLORS: dict[str, tuple[tuple[int, int, int, int], tuple[int, int, int, int]]] = {
     "r": ((239, 68, 68, 220), (239, 68, 68, 70)),
     "g": ((34, 197, 94, 220), (34, 197, 94, 70)),
@@ -57,6 +65,9 @@ class HistogramWidget(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._last_rgb: NDArray[np.float32] | None = None
+        self._last_xyz_d50: NDArray[np.float32] | None = None
+        self._below_zero_fraction = 0.0
+        self._above_one_fraction = 0.0
         self._patch_samples: NDArray[np.float32] | None = None
         self._patch_means: list[tuple[str, NDArray[np.float64]]] = []
         self._patch_lines: list[pg.InfiniteLine] = []
@@ -68,9 +79,6 @@ class HistogramWidget(QWidget):
         header = QHBoxLayout()
         header.setContentsMargins(2, 0, 2, 0)
         header.setSpacing(6)
-        self.title_label = QLabel("Histograma (Lineal)")
-        self.title_label.setStyleSheet("font-weight: 600; color: #dcdce0;")
-        header.addWidget(self.title_label)
 
         self.channel_combo = QComboBox()
         self.channel_combo.addItem("Luminosidad", "luminance")
@@ -94,11 +102,20 @@ class HistogramWidget(QWidget):
 
         self.range_label = QLabel("<0: 0.00%  |  >1: 0.00%")
         self.range_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
+        self.range_label.setToolTip(
+            "Porcentaje de muestras fuera de rango (<0: fuera de gamut / negativos; >1: recorte en altas luces)"
+        )
         header.addWidget(self.range_label)
 
-        self.log_check = QCheckBox("Log")
-        self.log_check.toggled.connect(self._replot)
-        header.addWidget(self.log_check)
+        self.scale_combo = QComboBox()
+        self.scale_combo.setToolTip(
+            "Espacio / curva tonal del histograma (Lineal o corregido con gamma/TRC de salida)"
+        )
+        for label, key in _SCALE_OPTIONS:
+            self.scale_combo.addItem(label, key)
+        self.scale_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.scale_combo.currentIndexChanged.connect(self._replot)
+        header.addWidget(self.scale_combo)
         layout.addLayout(header)
 
         self.plot = pg.PlotWidget()
@@ -140,12 +157,13 @@ class HistogramWidget(QWidget):
         *,
         below_zero_fraction: float = 0.0,
         above_one_fraction: float = 0.0,
+        xyz_d50: NDArray[np.float32] | None = None,
     ) -> None:
-        """Update histogram curves from a linear RGB image."""
+        """Update histogram curves from linear RGB (and optional XYZ_D50 for exact output spaces)."""
         self._last_rgb = linear_rgb
-        self.range_label.setText(
-            f"<0: {below_zero_fraction * 100:.2f}%  |  >1: {above_one_fraction * 100:.2f}%"
-        )
+        self._last_xyz_d50 = xyz_d50
+        self._below_zero_fraction = below_zero_fraction
+        self._above_one_fraction = above_one_fraction
         self._replot()
 
     def set_measured_patches(
@@ -182,18 +200,29 @@ class HistogramWidget(QWidget):
             self.plot.removeItem(line)
         self._patch_lines.clear()
 
-    def _replot(self) -> None:
-        self._clear_patch_lines()
-        use_selection = self.scope_button.isChecked() and self.scope_button.isEnabled()
-        source = self._patch_samples if use_selection else self._last_rgb
-        if use_selection and (source is None or source.size == 0) and self._patch_means:
-            source = np.asarray([rgb for _, rgb in self._patch_means], dtype=np.float32)
-
-        if source is None or source.size == 0:
-            empty = np.zeros(0, dtype=np.float64)
-            for curve in self._curves.values():
-                curve.setData(empty, empty)
-            return
+    def _prepare_pixels(
+        self,
+        source: NDArray[np.float32],
+        scale_mode: str,
+        *,
+        use_selection: bool,
+    ) -> tuple[NDArray[np.float32], float, float]:
+        if not use_selection and scale_mode in ("srgb", "adobe_rgb", "prophoto") and self._last_xyz_d50 is not None:
+            xyz = self._last_xyz_d50
+            step_y = max(1, xyz.shape[0] // 512)
+            step_x = max(1, xyz.shape[1] // 512)
+            sub_xyz = xyz[::step_y, ::step_x]
+            lin_space = xyz_d50_to_working_rgb(
+                sub_xyz,
+                color_space=scale_mode,
+                apply_trc=False,
+                dtype="float32",
+            )
+            total = int(lin_space.size) if lin_space.size else 1
+            below_zero = float(np.count_nonzero(lin_space < 0.0) / total)
+            above_one = float(np.count_nonzero(lin_space > 1.0) / total)
+            encoded = apply_working_trc(lin_space, scale_mode).astype(np.float32, copy=False)
+            return encoded.reshape(-1, 3), below_zero, above_one
 
         if source.ndim == 3:
             step_y = max(1, source.shape[0] // 512)
@@ -202,15 +231,40 @@ class HistogramWidget(QWidget):
         else:
             pixels = source.reshape(-1, 3)
 
+        if scale_mode != "linear":
+            pixels = apply_working_trc(pixels, scale_mode).astype(np.float32, copy=False)
+        return pixels, self._below_zero_fraction, self._above_one_fraction
+
+    def _replot(self) -> None:
+        self._clear_patch_lines()
+        scale_mode = str(self.scale_combo.currentData() or "srgb")
+
+        use_selection = self.scope_button.isChecked() and self.scope_button.isEnabled()
+        source = self._patch_samples if use_selection else self._last_rgb
+        if use_selection and (source is None or source.size == 0) and self._patch_means:
+            source = np.asarray([rgb for _, rgb in self._patch_means], dtype=np.float32)
+
+        if source is None or source.size == 0:
+            self.range_label.setText("<0: 0.00%  |  >1: 0.00%")
+            empty = np.zeros(0, dtype=np.float64)
+            for curve in self._curves.values():
+                curve.setData(empty, empty)
+            return
+
+        pixels, below_zero, above_one = self._prepare_pixels(
+            source, scale_mode, use_selection=use_selection
+        )
+        self.range_label.setText(
+            f"<0: {below_zero * 100:.2f}%  |  >1: {above_one * 100:.2f}%"
+        )
+
         edges = np.linspace(0.0, 255.0, _HIST_BINS + 1)
         centers = 0.5 * (edges[:-1] + edges[1:])
-        use_log = self.log_check.isChecked()
-        self.title_label.setText("Histograma (Log)" if use_log else "Histograma (Lineal)")
 
         def _compute_heights(channel_data: NDArray[np.float32]) -> NDArray[np.float64]:
             scaled = np.clip(channel_data, 0.0, 1.0) * 255.0
             hist, _ = np.histogram(scaled, bins=edges)
-            vals = np.log1p(hist.astype(np.float64)) if use_log else hist.astype(np.float64)
+            vals = hist.astype(np.float64)
             peak = float(np.max(vals))
             return vals / peak if peak > 0.0 else vals
 
@@ -237,14 +291,19 @@ class HistogramWidget(QWidget):
 
         if use_selection and self._patch_means:
             for _patch_id, rgb in self._patch_means:
+                rgb_plot = (
+                    apply_working_trc(np.asarray(rgb, dtype=np.float64), scale_mode)
+                    if scale_mode != "linear"
+                    else rgb
+                )
                 if mode == "r":
-                    val = float(rgb[0])
+                    val = float(rgb_plot[0])
                 elif mode == "g":
-                    val = float(rgb[1])
+                    val = float(rgb_plot[1])
                 elif mode == "b":
-                    val = float(rgb[2])
+                    val = float(rgb_plot[2])
                 else:
-                    val = float(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
+                    val = float(0.2126 * rgb_plot[0] + 0.7152 * rgb_plot[1] + 0.0722 * rgb_plot[2])
                 pos = float(np.clip(val, 0.0, 1.0) * 255.0)
                 line = pg.InfiniteLine(
                     pos=pos,

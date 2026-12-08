@@ -1,0 +1,96 @@
+# Exportación científica, formatos e informes de procedencia {#export_formats_provenance}
+
+## 1. Propósito y alcance {#panel_overview}
+
+Este manual documenta la etapa final del pipeline (`8. Salida y Exportación`): la escritura de archivos TIFF/BigTIFF científicos o JPEG derivados para visualización, las políticas de cuantización y notificación de clipping, la generación del informe reproducible `*.report.json` con huella SHA-256 canónica de receta y fuentes, y las reglas deterministas que prohíben dobles correcciones o cambios silenciosos de dominio.
+
+Para la configuración de los espacios cromáticos de destino, consúltese [calibración JSON, DCP y color](calibracion_json_dcp_y_color.md); para las opciones de línea de comandos y herramientas MCP de exportación, véase [CLI, servidor MCP y base de conocimiento](cli_mcp_y_base_de_conocimiento.md).
+
+## 2. Prerrequisitos e insumos {#prerequisites}
+
+1. Contar con una imagen RAW Bayer `2×2` cargada y validada conforme al modo activo (`strict` o `standard`).
+2. Para exportar `JPEG`, haber seleccionado en `Espacio de color:` un espacio RGB (`srgb`, `srgb_linear`, `adobe_rgb`, `adobe_rgb_linear`, `prophoto` o `prophoto_linear`), nunca `xyz_d50`.
+3. Disponer de ruta de destino con permisos de escritura. En caso de exportar TIFF superiores a `3.5 GiB`, disponer de espacio en disco suficiente para BigTIFF automático.
+
+## 3. Referencia de controles y parámetros {#ui_controls_reference}
+
+### Sección `8. Salida y Exportación` {#export_section_controls}
+
+| Control | Tipo y opciones | Valor por defecto | Regla y comportamiento |
+|---|---|---|---|
+| `Formato:` | `TIFF Científico (tiff)` / `JPEG Derivado (jpeg)` | `tiff` | Selecciona el escritor final y restringe dinámicamente las codificaciones de bits y espacios válidos |
+| `Espacio de color:` | `XYZ D50 (Científico lineal)` (`xyz_d50`), `sRGB lineal` (`srgb_linear`), `sRGB (TRC display)` (`srgb`), `Adobe RGB lineal` (`adobe_rgb_linear`), `Adobe RGB (TRC)` (`adobe_rgb`), `ProPhoto lineal` (`prophoto_linear`), `ProPhoto (TRC)` (`prophoto`) | `xyz_d50` | En `xyz_d50`, exporta directamente desde `color.dcp_transform`; en los demás ejecuta `color.xyz_to_working_rgb` |
+| `Codificación:` | Para TIFF: `float32 (sin clipping, recomendado)` (`float32`), `uint16 (cuantizado [0..1])` (`uint16`). Para JPEG: `uint8 (8 bits display)` (`uint8`) | `float32` (en TIFF) | Cambiar a `jpeg` fuerza `uint8` y desactiva temporalmente `xyz_d50`; volver a `tiff` restaura `float32`/`uint16` |
+| `Calidad JPEG:` | Entero `1` a `100` | `95` | Habilitado únicamente cuando `Formato` es `jpeg`; se guarda sin submuestreo cromático (`subsampling=0`) |
+| `Guardar informe de receta y calibración (*.report.json)` | Casilla de verificación | Marcado (`True`) | Escribe el informe de procedencia junto al archivo exportado reemplazando la extensión por `.report.json` |
+| `Procesar y Exportar...` | Botón de ejecución | Habilitado tras cargar RAW | Comprueba compatibilidad `JPEG + xyz_d50`, solicita ruta de guardado y ejecuta el revelado completo en hilo secundario |
+
+### Contrato de campos del informe `ProcessingReport` (`*.report.json`) {#processing_report_schema}
+
+| Campo raíz | Significado |
+|---|---|
+| `recipe_sha256` | Hash SHA-256 canónico de la `ProcessingRecipe` completa (orden de claves estable) |
+| `mode` | Modo real de ejecución (`"strict"` o `"standard"`) |
+| `status` | Estado final (`"success"` o `"failed"`) |
+| `steps` | Lista ordenada de pasos ejecutados con `step_id`, `operator_id`, `version`, `input_domain`, `output_domain`, `shape`, `dtype`, `duration_ms`, `resolved_params`, `diagnostics`, `warnings`, `invalid_fraction` y `applied_correction_id` |
+| `applied_corrections` | Tupla de correcciones aplicadas una sola vez (`apply_once=True`) |
+| `manifest_sha256` / `profile_sha256` | Hashes SHA-256 del manifiesto JSON y del perfil DCP cuando existen |
+| `warnings` | Advertencias emitidas por los operadores o políticas durante la ejecución |
+| `chart_calibration` | Bloque con evidencia y metadatos verificados si se aplicó WB o ajuste tonal de carta |
+
+## 4. Flujo operativo paso a paso {#operational_workflow}
+
+1. **Verificación previa de formato y espacio cromático:** comprobar que `Formato` y `Espacio de color` sean compatibles (la GUI advierte y bloquea `JPEG + xyz_d50`; el servicio y la CLI también rechazan esta combinación).
+2. **Construcción declarativa y validación atómica (`RecipeExecutor`):**
+   - Antes de procesar píxeles, el ejecutor construye la receta ordenada (`linearize -> subtract_black -> normalize -> demosaic -> [color.dcp_transform] -> [tone.chart_curve | tone.exposure_gain] -> [color.xyz_to_working_rgb] -> export`).
+   - Si existe evidencia de carta activa (`chart_wb_evidence` o `chart_tone_evidence`), el servicio recalcula el hash canónico de los datos sensibles antes de incorporarlos al grafo para impedir alteraciones no autorizadas entre medición y revelado.
+   - Si `mode == "strict"` y existe candidato de carta activo o resolución de calibración incompatible (`binding_status == "incompatible"`), aborta antes de ejecutar con `[CORRECTION_NOT_AUTHORIZED]`.
+   - `validate_and_plan` comprueba secuencialmente todos los contratos de entrada/salida y la regla `apply_once` simulando toda la cadena antes de tocar datos reales.
+3. **Ejecución del exportador científico TIFF (`export_scientific_tiff`):**
+   - **En `float32`:** convierte sin recorte (`copy=False`) y recorre bloques de 512 filas para medir exactamente las fracciones de muestras `< 0.0` (`out_of_range_below_zero_fraction`) y `> 1.0` (`out_of_range_above_one_fraction`) con `clipped_low_fraction = 0.0` y `clipped_high_fraction = 0.0`.
+   - **En `uint16`:** multiplica por `65535.0` por bloques de 512 filas, mide tanto fracciones fuera de `[0, 1]` como fracciones realmente recortadas al cuantizar y redondea con `np.rint` antes de restringir a `[0, 65535]`.
+   - Determina automáticamente `bigtiff=True` si `out_arr.nbytes >= 3.5 GiB` (`3.5 * 1024^3 bytes`).
+   - Embebe metadatos JSON en la etiqueta TIFF `ImageDescription` declarando dominio, disposición, canales, estado de balance de blancos, codificación, escala `uint16`, métricas de fuera de rango/clipping y lista `applied_operations`, sin etiquetar falsamente espacio sRGB sobre matrices lineales o `XYZ`.
+4. **Ejecución del exportador derivado JPEG (`export_derived_jpeg`):**
+   - Exige búfer RGB de 3 canales `(H, W, 3)` y `quality` en `[1..100]`.
+   - Calcula fracciones `< 0.0` y `> 1.0` previas, cuantiza `arr * 255.0` con `np.rint` y recorte `[0, 255]` a `uint8`, y guarda mediante `Pillow` con `subsampling=0` registrando `derived_display_export: true`.
+5. **Escritura del informe `.report.json`:** si está activado, serializa el `ProcessingReport` completo con sangría de 2 espacios.
+
+## 5. Resultados y visualizaciones {#outputs_and_visualizations}
+
+### Metadatos embebidos y trazabilidad en disco {#embedded_and_disk_outputs}
+
+- **Archivo TIFF:** conserva 3 canales (`photometric="rgb"`) o un canal (`photometric="minisblack"`) con etiqueta `ImageDescription` JSON completa. En `float32`, preserva íntegramente los valores negativos y `> 1.0` generados en el pipeline lineal sin pérdida por cuantización entera.
+- **Archivo JPEG:** marcado explícitamente en metadatos de retorno como artefacto derivado de visualización (`derived_display_export=True`, codificación `uint8`, `subsampling=0`), no apto como salida radiométrica primaria.
+- **Archivo `*.report.json`:** permite auditar posteriormente qué archivo RAW exacto (`sha256`), qué calibración (`manifest_sha256`, `profile_sha256`), qué operadores y versiones, qué tiempo por etapa (`duration_ms`) y qué parámetros efectivos produjeron la imagen.
+- **Consola científica en GUI:** al concluir la exportación, escribe una línea por paso en `Registro de ejecución` indicando operador, versión, transición de dominio, parámetros resueltos y `dtype`, y envía a `Advertencias científicas` los avisos del informe.
+
+## 6. Criterios de decisión e interpretación {#decision_criteria}
+
+1. **Elección de formato y codificación primaria:** utilizar `TIFF` + `float32` + `xyz_d50` (valores por defecto) siempre que el resultado sea un producto científico intermedio o final sujeto a inspección colorimétrica o metrología posterior. Reservar `uint16` para compatibilidad con herramientas que no leen TIFF flotante (verificando `clipped_*` en el informe) y `JPEG` exclusivamente para entrega visual derivada.
+2. **Interpretación de `out_of_range_*` vs `clipped_*`:** en `TIFF float32`, un valor positivo en `out_of_range_below_zero_fraction` confirma que existieron muestras negativas reales (por ejemplo colores fuera de gamut o ruido bajo negro) y que **fueron preservadas** (`clipped_low_fraction == 0.0`). En `uint16` o `JPEG`, cualquier fracción positiva en `clipped_low_fraction` o `clipped_high_fraction` cuantifica el porcentaje exacto de muestras truncadas permanentemente por el formato.
+3. **Diferencia frente a revelado sin perfil (`none`):** si no se cargó manifiesto JSON ni DCP, el pipeline omite `color.dcp_transform` y `color.xyz_to_working_rgb`, exportando directamente el mosaico reconstruido en `linear_camera_rgb` (solo válido en `TIFF`; la exportación `JPEG` sin calibración queda bloqueada o limitada al dominio RGB resultante si se solicita espacio compatible).
+
+## 7. Errores frecuentes y resolución {#troubleshooting}
+
+| Síntoma o error | Causa probable | Solución |
+|---|---|---|
+| Diálogo `Espacio incompatible: JPEG requiere un espacio RGB, no XYZ D50` | Se seleccionó `Formato = JPEG` manteniendo `Espacio de color = xyz_d50` | Elegir `srgb`, `adobe_rgb`, `prophoto` o sus variantes lineales antes de pulsar `Procesar y Exportar...` |
+| Error `[CORRECTION_NOT_AUTHORIZED] Chart adjustment requires mode='standard'` | Se exportó en modo `strict` existiendo `chart_neutral`, `chart_tone_nodes` o `chart_exposure_gain` activos en sesión | Pulsar `Reset WB` / `Reset Tonal` en las secciones `2` y `3` para volver a calibración pura, o cambiar a `standard` |
+| Error `[PROFILE_HASH_MISMATCH]` o discrepancia en evidencia de carta al exportar | Los datos en memoria de `chart_wb_evidence` o `chart_tone_evidence` no coinciden con el SHA-256 calculado al diagnosticar | Repetir `Medir CFA` y la estimación correspondiente para regenerar la evidencia íntegra |
+| Archivo TIFF de salida muy grande no abre en visores básicos antiguos | La imagen superó `3.5 GiB` y activó automáticamente `BigTIFF`, o se guardó en `float32` | Verificar soporte de `float32` / `BigTIFF` en el visor destino, o exportar una copia de revisión en `uint16` / `JPEG` |
+
+## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
+
+### Automatización disponible {#automation_scope}
+
+- **CLI:** `scientific-raw develop <raw> --output <ruta> [--manifest ... --profile ... --demosaicing ... --encoding float32|uint16 --precision float64|float32 --wb evaluator|measured|camera --color-space ... --mode strict|standard --report <report.json>]`.
+- **MCP:** `develop_and_export(output_path=..., report_path=..., save_report_json=...)` ejecuta la cadena completa y devuelve rutas, calibración e informe completo en JSON.
+
+### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
+
+- **Comportamiento verificado:** exportación TIFF `float32` sin clipping y `uint16` cuantizada por bloques, BigTIFF automático a partir de `3.5 GiB`, JPEG `uint8` `subsampling=0` con métricas explícitas de recorte, hashes canónicos SHA-256 de receta y comprobación atómica previa `validate_and_plan` con prevención de dobles correcciones (`apply_once`).
+- **Pendientes y limitaciones conocidas:**
+  - **Parámetros GUI no propagados en la exportación unificada actual:** aunque `DevelopParameters` y el puente MCP almacenan `apply_hue_sat_map`, `apply_look_table`, `apply_tone_curve`, `denoise_*`, `lca_*` y `exposure_authorized` (`3. Tono`), las llamadas actuales de `export_output` en GUI y `develop_and_export` en MCP invocan `develop_raw_service` **sin** activar automáticamente `noise.denoise_cfa`, `optics.lca_*` ni `tone.exposure_gain` por esa casilla (la exposición residual desde carta se controla únicamente mediante `chart_exposure_gain` o `chart_tone_nodes`).
+  - **CLI limitado a TIFF:** la bandera `--encoding` del subcomando CLI actual `scientific-raw develop` admite únicamente `float32` y `uint16` (la exportación a formato `JPEG` está expuesta en GUI, MCP y API `develop_raw_service`, no como subopción separada `--format jpeg` del subcomando CLI actual).
+  - **Restricción de origen:** solo admite entrada RAW Bayer `2×2` en el servicio unificado actual.

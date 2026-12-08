@@ -1160,6 +1160,7 @@ class ScientificRawMainWindow(QMainWindow):
             result.linear_rgb,
             below_zero_fraction=result.below_zero_fraction,
             above_one_fraction=result.above_one_fraction,
+            xyz_d50=result.xyz_d50,
         )
         h, w = result.display_rgb_u8.shape[:2]
         self._log(f"Vista previa completada: {w}×{h} px; "

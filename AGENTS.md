@@ -23,6 +23,7 @@ Estado: primera versión H00, actualizar al completar las especificaciones resta
 3. Incorporar ficha de inventario y origen/licencia por archivo/dependencia. No copiar código GPL, AGPL, NC o sin licencia al núcleo propietario; no utilizar traducción por IA como método para eludir licencia. Mantener avisos y revisar patentes cuando corresponda.
 4. Ejecutar tests relevantes y documentar resultados reales (comando, versión, hardware, tolerancia y fallos). No inventar resultados ni usar un mock como prueba física. Documentar decisiones y actualizar inventario/README.
 5. Entregar cambios pequeños con trazabilidad requisito→implementación→test→evidencia. Preservar datos originales, evitar subir RAW, rutas privadas, seriales o PDFs sin autorización. Mantener fixtures redistribuibles o sintéticos; los archivos privados se referencian mediante hash o rutas de configuración externas.
+6. **Actualización continua de playbooks (`docs/Playbooks/`):** cada vez que se añadan nuevas funciones o se modifiquen controles de GUI, parámetros, algoritmos, comandos CLI, herramientas/recursos MCP o flujos existentes, actualizar en el mismo cambio el playbook correspondiente en `docs/Playbooks/` (sin rutas locales ni IDs reservados CSK) y su trazabilidad en `inventory/playbooks_trazabilidad.md`, separando lo verificado de lo pendiente o limitado.
 
 ## Orden inicial
 

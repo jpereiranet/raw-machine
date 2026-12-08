@@ -1,0 +1,137 @@
+# Interfaz CLI, servidor MCP, puente GUI y base de conocimiento {#cli_mcp_knowledge_db}
+
+## 1. Propósito y alcance {#panel_overview}
+
+Este manual documenta las interfaces programáticas y de agente de Scientific RAW: la herramienta de línea de comandos (`scientific-raw`), el servidor MCP JSON-RPC 2.0 (en transporte Streamable HTTP sobre GUI en vivo o transporte `stdio` en modos `bridge` y `standalone`), el puente seguro sobre hilos Qt (`GuiMcpBridge`) con resaltado visual no destructivo en la ventana, y la integración federada autenticada con la base de conocimiento científica remota Metron CSK.
+
+Para los flujos científicos manipulados por estas interfaces, véanse [espacio de trabajo y previsualización](espacio_de_trabajo_y_previsualizacion.md), [calibración JSON, DCP y color](calibracion_json_dcp_y_color.md) y [medición de cartas, CGATS y ajuste experimental](medicion_cartas_cgats_y_ajuste_experimental.md).
+
+## 2. Prerrequisitos e insumos {#prerequisites}
+
+1. Entorno Python/Conda con el paquete `scientific-raw` instalado ejecutándose en modo CLI o GUI.
+2. Para el modo `bridge` sobre una ventana abierta, haber activado el servidor HTTP local en la GUI (`Agente IA (MCP) -> Activar servidor MCP local` o arranque con `scientific-raw gui --mcp`).
+3. Para consultar las herramientas federadas remotas (`knowledge_*`), disponer de conectividad de red hacia el servidor API Metron CSK (por defecto `https://csk.labs.jpereira.net`) y credenciales válidas introducidas mediante `Agente IA (MCP) -> Autenticación Knowledge DB...`.
+
+## 3. Referencia de controles y parámetros {#ui_controls_reference}
+
+### Subcomandos de línea de comandos (`scientific-raw`) {#cli_subcommands}
+
+| Comando | Parámetros principales (y defecto) | Códigos de salida |
+|---|---|---|
+| `scientific-raw inspect <raw_path>` | Ruta al RAW/DNG | `0`: JSON `RawInspectionReport` completo; `2`: error de lectura/dominio; `1`: error inesperado |
+| `scientific-raw validate` | `--manifest <json>`, `--profile <dcp>`, `--raw <raw>`, `--mode strict|standard` (`strict`) | `0`: `CalibrationResolution` JSON; `2`: error de validación o falta de fuentes |
+| `scientific-raw develop <raw_path> --output <tif>` | `--demosaicing` (`malvar2004`), `--manifest`, `--profile`, `--report`, `--encoding float32|uint16` (`float32`), `--precision float64|float32` (`float64`), `--wb evaluator|measured|camera` (`evaluator`), `--color-space` (`xyz_d50`), `--mode strict|standard` (`strict`) | `0`: resumen JSON + escritura `.report.json` si se indica `--report`; `2`: error científico |
+| `scientific-raw gui` | `--mcp`, `--mcp-host` (`127.0.0.1`), `--mcp-port` (`8766`) | `0` al cerrar ventana |
+| `scientific-raw mcp serve` | `--transport stdio|http` (`stdio`), `--mode bridge|standalone` (`bridge`), `--host` (`127.0.0.1`), `--port` (`8766`) | `0` o `2` |
+| `scientific-raw mcp config` | `--host` (`127.0.0.1`), `--port` (`8766`), `--mode bridge|standalone` (`bridge`) | Imprime bloque JSON `mcpServers` para copiar en clientes MCP |
+| `scientific-raw mcp status` | `--host` (`127.0.0.1`), `--port` (`8766`) | `0` si el servidor GUI HTTP responde en `127.0.0.1:8766`; `1` si no está activo |
+
+### Catálogo completo de herramientas MCP locales (24 herramientas) {#mcp_local_tools}
+
+| Categoría | Herramienta MCP | Tipo | Efecto resumido |
+|---|---|---|---|
+| Sesión y estado | `get_session_overview` | Lectura | Devuelve resumen completo de RAW, calibración, parámetros, preview, carta y Metron CSK |
+| Sesión y estado | `get_parameters` | Lectura | Devuelve parámetros activos `DevelopParameters` y sus dominios válidos |
+| Sesión y estado | `update_parameters` | Escritura | Actualiza parámetros (`mode`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `lca_*`, `exposure_ev`, `exposure_authorized`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `export_report_json`) sincronizando la GUI |
+| Sesión y estado | `list_operators` | Lectura | Lista operadores científicos registrados, versiones, dominios y parámetros |
+| Entrada y calibración | `inspect_raw` | Lectura | Inspecciona un RAW sin alterar la sesión |
+| Entrada y calibración | `load_raw_file` | Escritura | Carga RAW/DNG, revalida calibración y opcionalmente genera preview (`render_preview=True`) |
+| Entrada y calibración | `load_calibration_manifest` | Escritura | Carga y valida manifiesto JSON (`*.calibration.json`) |
+| Entrada y calibración | `load_dcp_profile` | Escritura | Carga y valida binario `.dcp` externo |
+| Entrada y calibración | `clear_calibration_sources` | Escritura | Limpia JSON y/o DCP de la sesión |
+| Entrada y calibración | `validate_calibration` | Lectura | Ejecuta validación formal JSON/DCP/RAW sin exportar |
+| Vista previa y cartas | `render_preview` | Escritura | Recalcula preview rápida `float32` e histograma |
+| Vista previa y cartas | `list_chart_catalog` | Lectura | Devuelve catálogo de 16 cartas disponibles y versión/SHA-256 |
+| Vista previa y cartas | `select_chart_and_place_roi` | Escritura | Selecciona `chart_id` y sitúa, rota (`angle`), aplica `corners` o autodetecta `classic` (`auto_detect=True`) |
+| Vista previa y cartas | `load_cgats_reference` | Escritura | Carga CGATS o restablece referencia del manifiesto (`use_manifest=True`) |
+| Vista previa y cartas | `measure_chart_cfa` | Escritura | Mide DN CFA y RGB/Lab/ΔE00 provisionales de todos los parches |
+| Vista previa y cartas | `get_chart_measurements` | Lectura | Devuelve mediciones actuales por parche y estadísticos ΔE00 |
+| Ajuste experimental | `diagnose_chart_wb` | Escritura | Estima propuesta experimental de neutral WB sobre carta medida |
+| Ajuste experimental | `apply_chart_wb` | Escritura | Activa, desactiva o restablece candidato WB (activar exige modo `standard`) |
+| Ajuste experimental | `diagnose_chart_tone` | Escritura | Estima candidato tonal `pchip` o `scalar_gain` |
+| Ajuste experimental | `apply_chart_tone` | Escritura | Activa, desactiva o restablece ajuste tonal (activar exige modo `standard`) |
+| Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe `.report.json` |
+| Asistencia en GUI | `select_gui_tab` | Lectura/UI | Cambia pestaña (`preview`, `measurements`, `delta_e`, `oecf`, `wb`) o expande sección lateral |
+| Asistencia en GUI | `get_console_logs` | Lectura/UI | Lee últimas líneas (`1..500`, por defecto `80`) de registro y advertencias |
+| Asistencia en GUI | `highlight_ui_elements` / `clear_ui_highlights` | Lectura/UI | Resalta (`review` ámbar, `warning` rojo, `active` cian, `ok` verde, con pulso opcional y nota tooltip) o limpia controles en Qt |
+
+### Recursos de solo lectura (`raw-machine://`) y plantillas de prompt {#mcp_resources_and_prompts}
+
+| Recurso / prompt | Identificador | Propósito |
+|---|---|---|
+| Recurso | `raw-machine://session/overview` | Estado en tiempo real de sesión |
+| Recurso | `raw-machine://session/parameters` | Configuración activa y dominios |
+| Recurso | `raw-machine://catalog/operators` | Catálogo completo de operadores |
+| Recurso | `raw-machine://catalog/charts` | Catálogo de cartas de color/tono |
+| Recurso | `raw-machine://measurements/current` | Mediciones actuales de carta |
+| Recurso | `raw-machine://ui/elements` | Identificadores semánticos (`element_id`) resaltables en Qt |
+| Recurso | `raw-machine://session/logs` | Consola científica y advertencias |
+| Prompt | `scientific_raw_develop_workflow` | Guía paso a paso reproducible para revelar con parámetros (`output_path`, `color_space`, `demosaicing`) |
+| Prompt | `diagnose_chart_and_profile` | Diagnóstico completo de mediciones de carta, ΔE00, OECF y WB |
+
+### Herramientas federadas Metron CSK (9 herramientas `knowledge_*`) y autenticación {#mcp_knowledge_tools}
+
+| Herramienta | Función | Parámetros / comportamiento |
+|---|---|---|
+| `knowledge_auth_status` | Consulta si existe sesión autenticada y vigente | Nunca expone contraseña ni JWT; indica si requiere inicio de sesión en menú GUI |
+| `knowledge_search_scientific` | Búsqueda semántica/RAG científica bilingüe | `query`, `query_language` (`auto`/`es`/`en`), `queries` (máx. 4), `limit` (`1..25`), `channel` (`staging`/`production`) |
+| `knowledge_get_entity_context` | Ficha y grafo de relaciones (1–2 saltos) | `entity_id`, `hops` (`1` o `2`), `channel` |
+| `knowledge_get_document_section` | Recuperación de documento o sección por ancla | `document_id`, `anchor` sin `#`, `language`, `channel` |
+| `knowledge_get_ui_help` | Enlaza un panel/widget Qt con su documentación | `panel_id`, `widget_name`, `app_id="scientific_raw"`, `channel` |
+| `knowledge_recommend_protocol` | Recomendación determinista de protocolos | `app_id`, `conditions`, `channel` |
+| `knowledge_validate_plan` | Validación determinista de plan de ejecución JSON | `plan_json`, `channel` |
+| `knowledge_audit_compliance` | Auditoría normativa (ISO 19264-1 / FADGI / Metamorfoze) | `standard_id`, `metrics`, `metadata`, `validated_plan_hash`, `channel` |
+| `knowledge_infer_diagnostics` | Inferencia diagnóstica a partir de síntomas | `symptoms` (lista), `channel` |
+
+## 4. Flujo operativo paso a paso {#operational_workflow}
+
+### Operación en modo puente con GUI en vivo (`bridge`) {#bridge_workflow}
+
+1. Abrir la GUI de Scientific RAW (`scientific-raw gui --mcp`, o activar `Agente IA (MCP) -> Activar servidor MCP local` dentro de la ventana). El servidor HTTP escucha en `http://127.0.0.1:8766` soportando versiones de protocolo MCP `2025-03-26` y `2024-11-05`.
+2. Usar `Agente IA (MCP) -> Copiar configuración JSON para cliente MCP` (o `scientific-raw mcp config`) e incorporarla al cliente MCP externo; por defecto apunta a `scientific-raw mcp serve --transport stdio --mode bridge --host 127.0.0.1 --port 8766`.
+3. Todas las llamadas mutadoras o de UI despachan de forma segura al hilo principal Qt (`QtMainThreadDispatcher`, timeout `120 s`), actualizan los widgets y la consola (`Registro de ejecución` + `Agente`), y aplican automáticamente el resaltado visual (`active` cian durante ejecución o `ok`/`warning`/`review` según configuración).
+4. Si `Seguir al agente` está activado en el menú, cuando el agente actúa o resalta un control (`input.*`, `color_wb.*`, `tone.*`, `demosaicing.*`, `export.*`, `chart.*`), el acordeón expande automáticamente la sección correspondiente.
+
+### Autenticación contra Metron CSK (`Autenticación Knowledge DB...`) {#knowledge_auth_workflow}
+
+1. Abrir `Agente IA (MCP) -> Autenticación Knowledge DB...`.
+2. Introducir servidor API (`https://csk.labs.jpereira.net`), usuario, contraseña y canal preferido (`Auto`, `staging` o `production`), pudiendo verificar conectividad previa con `Comprobar servidor` (`/v1/health`).
+3. Configurar la política de retención:
+   - Casilla `Mantener token persistente en disco entre sesiones de la aplicación` (activada por defecto).
+   - `Caducidad local opcional`: `Sin límite local (según JWT del servidor)`, `Caducar tras N horas` o `Caducar tras N días` (`0.5` a `3650.0`), modificable posteriormente sobre la sesión activa mediante `Aplicar política de retención a la sesión actual`.
+4. Pulsar `Iniciar sesión`. La sesión muestra usuario, rol, `client_id`, entorno, vista previa enmascarada del token y fecha UTC de caducidad efectiva.
+5. Las consultas `knowledge_*` sanean automáticamente las claves internas de auditoría (`provenance`, `review`, `release_id`) antes de devolver resultados al agente.
+
+## 5. Resultados y visualizaciones {#outputs_and_visualizations}
+
+- **Sobre de respuesta uniforme MCP (`ToolResultEnvelope`):** toda herramienta devuelve `ok`, `action`, `stage`, `summary`, `data`, `warnings` y estado de sesión sincronizado.
+- **Retroalimentación visual en Qt (`AgentUiHighlighter`):** aplica marcos iluminados codificados por color (`active` azul cian, `review` ámbar, `warning` rojo, `ok` verde), animación de halo opcional (`pulse=True`) y notas contextuales añadidas al tooltip del control hasta ser limpiadas por el usuario o mediante `clear_ui_highlights`.
+
+## 6. Criterios de decisión e interpretación {#decision_criteria}
+
+1. **Cuándo usar `bridge` frente a `standalone`:** utilizar `bridge` (por defecto) siempre que el operador desee ver e inspeccionar en vivo los cambios de parámetros, histograma, carta y gráficos en la ventana abierta. Usar `standalone` en automatizaciones por lotes sin interfaz gráfica (`inspect_raw`, `load_raw_file`, `validate_calibration`, `update_parameters`, `develop_and_export`), teniendo en cuenta que `diagnose_chart_*` y `apply_chart_*` nuevos dependen de sesión GUI.
+2. **Regla estricta de no exposición de credenciales y metadatos internos:** nunca leer ni transcribir tokens completos ni contraseñas; respecto a las respuestas devueltas por `knowledge_*`, las referencias internas de la base remota deben utilizarse como soporte de razonamiento técnico sin exponerse innecesariamente fuera de auditorías autorizadas.
+
+## 7. Errores frecuentes y resolución {#troubleshooting}
+
+| Síntoma / código | Causa probable | Solución |
+|---|---|---|
+| `McpBridgeConnectionError` o `scientific-raw mcp status` devuelve código `1` | El puente stdio intentó conectarse a `127.0.0.1:8766` pero la GUI no está abierta o el servidor MCP embebido no está activado | Abrir Scientific RAW y marcar `Agente IA (MCP) -> Activar servidor MCP local` (o lanzar con `--mcp`) |
+| `KNOWLEDGE_AUTH_ERROR` al invocar `knowledge_search_scientific` | No se ha iniciado sesión en Knowledge DB o caducó el JWT / TTL local | Abrir `Agente IA (MCP) -> Autenticación Knowledge DB...`, pulsar `Verificar token` o volver a iniciar sesión |
+| `McpPreconditionError: missing_prerequisite='gui_session'` al usar `diagnose_chart_wb` | Se invocó diagnóstico o activación experimental de carta bajo servidor MCP `standalone` sin ventana GUI | Trabajar conectado en modo `bridge` contra la ventana Qt activa tras ejecutar `measure_chart_cfa` |
+| Error de JSON-RPC `-32602` o `McpParameterError` en `update_parameters` | Se pasó un identificador fuera de dominio (por ejemplo un nombre de demosaicing o `color_space` inexistente) | Consultar `get_parameters` o `raw-machine://session/parameters` para leer los dominios válidos exactos |
+
+## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
+
+### Automatización disponible {#automation_scope}
+
+- **CLI completo:** inspección, validación de compatibilidad, revelado batch TIFF e infraestructura MCP (`serve`, `config`, `status`, `gui --mcp`).
+- **Ecosistema MCP completo:** 33 herramientas registradas (24 locales + 9 federadas a Metron CSK), 7 recursos en tiempo real `raw-machine://` y 2 prompts guiados compatibles con clientes MCP estándar vía `stdio` o Streamable HTTP.
+
+### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
+
+- **Comportamiento verificado:** despacho multihilo seguro hacia Qt con timeout de `120 s`, comunicación HTTP/stdio JSON-RPC 2.0, persistencia y caducidad local TTL del token Knowledge DB, saneamiento de claves de auditoría interna en respuestas remotas y sincronización bidireccional de controles y pestañas GUI.
+- **Pendientes y limitaciones conocidas:**
+  - En modo `standalone` (sin Qt), las herramientas de estimación/aplicación de carta (`diagnose_chart_wb`, `apply_chart_wb(apply=True)`, `diagnose_chart_tone`, `apply_chart_tone(apply=True)`) no operan al depender de los manejadores de pestañas de la ventana principal; únicamente permiten limpiar/desactivar en estado headless.
+  - Al igual que desde la GUI, actualizar `denoise_*`, `lca_*`, `exposure_authorized` o las casillas de capas DCP mediante `update_parameters` actualiza el estado de sesión y la vista Qt, pero `develop_and_export` utiliza actualmente el servicio estándar `develop_raw_service`, que aún no ejecuta esos operadores dentro del revelado unificado.
+  - El servidor HTTP local embebido enlaza por defecto en interfaz local `127.0.0.1` sin capa TLS ni autenticación propia de red local; no debe exponerse a interfaces públicas no confiables.

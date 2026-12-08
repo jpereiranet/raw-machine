@@ -53,6 +53,38 @@ _XYZ_D65_TO_ADOBE_RGB = np.array(
 )
 
 
+def apply_working_trc(rgb: np.ndarray, color_space: str) -> np.ndarray:
+    """Apply the tone response curve (TRC) for sRGB, Adobe RGB, ProPhoto RGB, or Gamma 2.2."""
+    clipped = np.clip(rgb, 0.0, None)
+    if color_space == "srgb":
+        out = np.where(
+            clipped <= 0.0031308,
+            12.92 * clipped,
+            1.055 * np.power(np.maximum(clipped, 0.0031308), 1.0 / 2.4) - 0.055,
+        )
+        return np.asarray(out, dtype=rgb.dtype)
+    if color_space == "adobe_rgb":
+        return np.asarray(np.power(clipped, 256.0 / 563.0), dtype=rgb.dtype)
+    if color_space == "prophoto":
+        # ROMM / ProPhoto RGB TRC (gamma 1.8 with linear toe below 1/512)
+        et = 1.0 / 512.0
+        out = np.where(
+            clipped < et,
+            16.0 * clipped,
+            np.power(np.maximum(clipped, et), 1.0 / 1.8),
+        )
+        return np.asarray(out, dtype=rgb.dtype)
+    if color_space == "gamma_2_2":
+        return np.asarray(np.power(clipped, 1.0 / 2.2), dtype=rgb.dtype)
+    raise ScientificRawError(
+        ErrorCode.INVALID_PARAMETER,
+        (
+            f"Unsupported TRC color_space {color_space!r}; "
+            "expected 'srgb', 'adobe_rgb', 'prophoto', or 'gamma_2_2'"
+        ),
+    )
+
+
 def xyz_d50_to_working_rgb(
     xyz_d50: np.ndarray,
     *,
@@ -101,23 +133,7 @@ def xyz_d50_to_working_rgb(
     rgb = arr @ mat.T
 
     if use_trc:
-        clipped = np.clip(rgb, 0.0, None)
-        if color_space == "srgb":
-            rgb = np.where(
-                clipped <= 0.0031308,
-                12.92 * clipped,
-                1.055 * np.power(np.maximum(clipped, 0.0031308), 1.0 / 2.4) - 0.055,
-            )
-        elif color_space == "adobe_rgb":
-            rgb = np.power(clipped, 256.0 / 563.0)
-        else:
-            # ROMM / ProPhoto RGB TRC (gamma 1.8 with linear toe below 1/512)
-            et = 1.0 / 512.0
-            rgb = np.where(
-                clipped < et,
-                16.0 * clipped,
-                np.power(np.maximum(clipped, et), 1.0 / 1.8),
-            )
+        rgb = apply_working_trc(rgb, color_space)
 
     if dtype == "float32":
         return rgb.astype(np.float32)

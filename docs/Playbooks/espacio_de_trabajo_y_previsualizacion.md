@@ -1,0 +1,128 @@
+# Espacio de trabajo y previsualización {#workspace_preview_overview}
+
+## 1. Propósito y alcance {#panel_overview}
+
+Este documento describe la arquitectura visual, la navegación y los controles globales del entorno de escritorio de Scientific RAW. Su objetivo es permitir al operador cargar archivos RAW sin revelado implícito, inspeccionar el histograma lineal o logarítmico, revisar fracciones de señal fuera del rango `[0, 1]`, alternar entre modos de ejecución `strict` y `standard`, y navegar por el visor de previsualización, las pestañas analíticas, el acordeón lateral de ocho etapas y la consola científica inferior.
+
+Para el detalle de los flujos ejecutados dentro de cada bloque del acordeón lateral o sobre cartas de control, consúltense los manuales de [decodificación RAW y radiometría](decodificacion_raw_y_radiometria.md), [calibración JSON, DCP y color](calibracion_json_dcp_y_color.md), [demosaicing y reconstrucción](demosaicing_y_reconstruccion.md), [medición de cartas, CGATS y ajuste experimental](medicion_cartas_cgats_y_ajuste_experimental.md), [óptica, ruido y ejecución por tiles](optica_ruido_y_ejecucion_por_tiles.md), [exportación, formatos y trazabilidad](exportacion_formatos_y_provenance.md) y [CLI, servidor MCP y base de conocimiento](cli_mcp_y_base_de_conocimiento.md).
+
+## 2. Prerrequisitos e insumos {#prerequisites}
+
+1. Disponer de una instalación del paquete con soporte de interfaz gráfica (`PySide6` y `pyqtgraph`), ejecutable mediante `scientific-raw-gui` o `scientific-raw gui`.
+2. Contar con un archivo RAW o DNG legible por el adaptador de decodificación (`rawpy` / LibRaw) y, opcionalmente, con un manifiesto de calibración JSON (`*.calibration.json`) o un perfil binario DCP (`*.dcp`).
+3. Para aprovechar las capacidades opcionales de agente asistido en la interfaz gráfica, haber iniciado la sesión de servidor MCP local desde la línea de comandos o desde el menú `Agente IA (MCP)`.
+
+## 3. Referencia de controles y parámetros {#ui_controls_reference}
+
+### Distribución principal de la ventana {#layout_areas}
+
+La ventana principal presenta un tamaño inicial de `1360 × 860` píxeles dividido mediante divisores interactivos:
+
+| Zona | Proporción / ubicación | Contenido principal |
+|---|---|---|
+| Área central izquierda | ~75 % del ancho (`3/4`) | Histograma superior, barra de carta de control, pestañas de visualización/análisis y barra de zoom inferior |
+| Panel lateral derecho | ~25 % del ancho (`1/4`) | Área desplazable con el acordeón de 8 secciones numeradas |
+| Panel inferior acoplable | Dock inferior (`Consola científica y advertencias`) | Pestañas `Registro de ejecución`, `Advertencias científicas (N)`, `Agente` y botón `Borrar consola` |
+
+### Barra de menús y consola científica {#menus_and_console}
+
+| Menú / control | Acción / comportamiento | Valores o estado inicial |
+|---|---|---|
+| `Vista` → `Consola científica y advertencias` | Muestra u oculta el dock inferior de consola | Visible por defecto |
+| `Agente IA (MCP)` → `Activar servidor MCP local` | Inicia o detiene el servidor MCP HTTP embebido en la GUI | Desactivado salvo lanzamiento con `--mcp` |
+| `Agente IA (MCP)` → `Seguir al agente` | Expande automáticamente la sección del acordeón enfocada por el agente | Activado (marcado) |
+| `Agente IA (MCP)` → `Limpiar resaltados del agente` | Elimina los halos visuales, bordes de color y notas de tooltip aplicadas por herramientas MCP | Acción puntual |
+| `Agente IA (MCP)` → `Copiar configuración JSON para cliente MCP` | Copia al portapapeles la configuración `mcpServers` (`command`, `args` en modo `bridge`) para clientes externos | Acción puntual |
+| `Agente IA (MCP)` → `Autenticación Knowledge DB...` | Abre el diálogo modal de autenticación remota contra Metron CSK | Desconectado o sesión persistida |
+| `Agente IA (MCP)` → `Cerrar sesión Knowledge DB` | Cierra la sesión autenticada remota si existe token activo | Acción puntual |
+| `Consola científica` → `Registro de ejecución` | Bitácora cronológica `[HH:MM:SS]` de cargas, validaciones, mediciones y exportaciones | Solo lectura |
+| `Consola científica` → `Advertencias científicas (N)` | Lista de avisos sobre compatibilidad, recortes o modos experimentales; el contador `(N)` se actualiza en el título de la pestaña | Contador inicial `0` |
+| `Consola científica` → `Agente` | Registro `[HH:MM:SS]` específico de actividad del servidor MCP y ejecución de herramientas | Solo lectura |
+| `Borrar consola` | Vacía los cuadros de texto de registro, advertencias y actividad de agente y reinicia el contador de advertencias a `0` | Botón en esquina superior derecha del dock |
+
+### Histograma superior y barra de zoom {#histogram_and_zoom}
+
+| Control | Ubicación | Opciones y unidades | Función |
+|---|---|---|---|
+| Selector de canal del histograma | Cabecera del histograma | `Luminosidad`, `RGB`, `R`, `G`, `B` | Selecciona la curva lineal (o multicanal RGB) trazada en 256 bins entre `0` y `255` sobre los datos de vista previa `float32` antes de la compresión visual final |
+| `Imagen completa` / `Solo parches medidos` | Botón conmutable en cabecera del histograma | Desactivado hasta medir una carta; al activarse muestra el subconjunto muestreado en parches y marcadores verticales de media por parche | Alterna el alcance del histograma entre toda la imagen y los parches medidos |
+| Lectura `<0` y `>1` | Etiqueta informativa (`<0: X.XX%  |  >1: Y.YY%`) | Porcentaje de muestras lineales `< 0.0` y `> 1.0` | Advierte si existen valores negativos tras sustracción/matriz o altas luces por encima de `1.0` en vista previa |
+| `Log` | Casilla de verificación en cabecera del histograma | Marcado / Desmarcado (por defecto desmarcado) | Aplica transformación `log10(conteo + 1)` en el eje vertical del histograma |
+| Botón `-` (`Reducir zoom`) | Barra inferior de zoom | Escalones predefinidos (`20%` a `300%`) | Reduce el zoom un paso respecto al porcentaje actual |
+| Selector de zoom | Desplegable en barra inferior | `Ajustar`, `20%`, `30%`, `40%`, `50%`, `60%`, `70%`, `80%`, `90%`, `100%`, `125%`, `150%`, `175%`, `200%`, `250%`, `300%` | Fija el nivel de aumento respecto a píxeles de pantalla (`100%` = relación 1:1) |
+| Botón `+` (`Ampliar zoom`) | Barra inferior de zoom | Escalones predefinidos (`20%` a `300%`) | Incrementa el zoom un paso respecto al porcentaje actual |
+| `100%` | Botón de acceso directo | `100%` | Centra la vista a escala 1:1 |
+| `Ajustar` | Botón de acceso directo | Encuadre completo (`padding = 0.02`) | Ajusta la imagen completa al visor rectangular con proporción bloqueada 1:1 |
+
+### Pestañas centrales y secciones del acordeón lateral {#tabs_and_accordion}
+
+| Elemento | Etiqueta visible | Función principal |
+|---|---|---|
+| Pestaña 1 | `Preview` | Lienzo interactivo con relación de aspecto bloqueada 1:1, eje Y invertido (origen superior izquierdo), zoom con rueda/arrastre, inspección por clic y ROI interactivo de carta |
+| Pestaña 2 | `Mediciones` | Tabla de 13 columnas por parche medido sobre CFA y conversión RGB/Lab/ΔE00 provisional |
+| Pestaña 3 | `Delta-E` | Gráfico de barras CIEDE2000 por parche coloreado con referencia sRGB y resumen estadístico |
+| Pestaña 4 | `OECF` | Curvas tonales experimentales (`L*` medido frente a referencia o `log10 Y`), modelo perceptual y comparación de nodos PCHIP |
+| Pestaña 5 | `WB` | Desviación de cromaticidad `(Δa*, Δb*)` en parches neutros antes y después del candidato WB |
+| Sección 1 | `1. Entrada y Calibración` | Carga de RAW, manifiesto JSON y perfil DCP; modo `strict` / `standard`; validación e inspección |
+| Sección 2 | `2. Balance de Blancos y Color` | Selección de origen WB (`Evaluador del manifiesto`, `WB medido de carta`, `WB de cámara`), capas DCP y ajuste fino WB de carta |
+| Sección 3 | `3. Tono` | Compensación visual de exposición (`EV`), modelo tonal de carta (`PCHIP` o `Ganancia escalar`), autorización de ganancia y ajuste tonal |
+| Sección 4 | `4. Demosaicing` | Selección del algoritmo de interpolación Bayer entre 10 métodos y sus parámetros avanzados dinámicos |
+| Sección 5 | `5. Óptica` | Controles de activación y dominio (`CFA` / `RGB`) para aberración cromática lateral (véase alcance en la sección de limitaciones) |
+| Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
+| Sección 7 | `7. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
+| Sección 8 | `8. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG e informe JSON |
+
+## 4. Flujo operativo paso a paso {#operational_workflow}
+
+1. Abrir la ventana principal ejecutando `scientific-raw-gui` (o `scientific-raw gui`). Por defecto, la aplicación inicia en modo `strict` con demosaicing `malvar2004`, precisión interna `float64`, formato `tiff`, espacio `xyz_d50` y codificación `float32`.
+2. Cargar un archivo RAW desde `1. Entrada y Calibración`. Tras cargar el archivo, el sistema ejecuta automáticamente la inspección RAW, actualiza las validaciones de compatibilidad disponibles y programa la vista previa rápida en un hilo secundario.
+3. Esperar a que finalice el renderizado rápido (aplicado con retardo anti-rebote de `120 ms` al modificar parámetros de vista previa como EV o WB). Comprobar la resolución y el porcentaje de zoom en la parte izquierda de la barra inferior.
+4. Revisar en la cabecera del histograma los indicadores `<0: ...% | >1: ...%` para confirmar si la escena contiene valores negativos (producto de sustracción de negro o transformaciones matriciales) o señales por encima de la unidad antes de la compresión de pantalla.
+5. Si se requiere analizar una carta de color o tonos, utilizar la barra de herramientas de carta situada entre el histograma y las pestañas centrales, alternando entre `Preview`, `Mediciones`, `Delta-E`, `OECF` y `WB`.
+6. Revisar continuamente la pestaña `Advertencias científicas (N)` en la consola inferior para verificar si existen incompatibilidades de cámara/dominio, falta de manifiesto o bloqueos debidos al modo `strict`.
+7. Configurar la salida en `8. Salida y Exportación` y lanzar el revelado completo de producción, que ejecuta el grafo científico completo en segundo plano y genera el informe de procedencia si está marcado.
+
+## 5. Resultados y visualizaciones {#outputs_and_visualizations}
+
+### Vista previa rápida frente a revelado completo {#fast_preview_vs_develop}
+
+| Propiedad | Vista previa rápida en visor (`Preview`) | Revelado completo de exportación |
+|---|---|---|
+| Precisión y algoritmo | `float32` sobre superpíxel Bayer 2×2 (resolución mitad en ancho y alto) | `float64` (por defecto) o `float32`, usando el algoritmo de demosaicing seleccionado |
+| Rango numérico y clipping | Calcula porcentajes reales `< 0.0` y `> 1.0` sobre lineal sRGB antes de recortar para pantalla `uint8` sRGB | Sin clipping interno en pipeline ni en exportación TIFF `float32`; clipping documentado solo en exportación entera (`uint16` / `JPEG uint8`) |
+| Efecto del deslizador `EV` | Multiplica por `2^EV` en la vista previa visual (`Preview` e histograma) | No altera el balance numérico ni la ganancia del revelado científico completo de exportación |
+| Recortes y diagnóstico | Si hay `WB medido` o `Tonal` de carta aplicado en sesión, los aplica en la vista previa en `standard` | Aplica el candidato WB o tonal de carta únicamente si está activo en sesión bajo modo `standard` y supera las comprobaciones SHA-256 |
+
+### Coordenadas e interacción en el visor {#canvas_interaction}
+
+- Al hacer clic izquierdo sobre el lienzo `Preview`, si existe una imagen cargada, la consola registra el píxel pulsado en coordenadas de la vista previa (superpíxel `2×2`).
+- La rueda del ratón y el arrastre permiten desplazarse con relación de aspecto `1:1`; la barra de zoom sincroniza automáticamente el porcentaje real de ampliación calculado sobre el ancho visible del visor.
+
+## 6. Criterios de decisión e interpretación {#decision_criteria}
+
+1. **Interpretación del modo `strict` frente a `standard`:** mantener `strict` cuando se exija reproducibilidad científica conservadora; este modo impide aplicar ajustes experimentales de balance o curva tonal procedentes de carta y rechaza combinaciones de calibración incompatibles en el revelado completo. Cambiar a `standard` solo cuando se autorice de forma consciente evaluar o exportar ajustes experimentales o diagnósticos.
+2. **Lectura de `<0` y `>1` en el histograma:** valores reducidos cercanos a `0.00%` en `<0` pueden deberse al ruido de lectura alrededor del nivel de negro tras sustraer negro sin recorte, o a colores muy saturados fuera del gamut sRGB lineal al transformar desde XYZ D50. Un porcentaje elevado en `>1` puede indicar altas luces sin comprimir en el archivo RAW o una ganancia de previsualización positiva excesiva.
+3. **Verificación del alcance del histograma:** antes de interpretar distribuciones modales tras medir una carta, comprobar si el botón conmutable de la cabecera indica `Imagen completa` o `Solo parches medidos`, pues este último muestra exclusivamente las muestras de los parches válidos junto con líneas verticales correspondientes a su media.
+
+## 7. Errores frecuentes y resolución {#troubleshooting}
+
+| Síntoma observable | Causa probable | Acción de resolución |
+|---|---|---|
+| La pestaña `Preview` muestra imagen vacía o el zoom marca `Sin imagen` | No se ha cargado todavía ningún archivo RAW válido o falló la decodificación inicial | Verificar en `Registro de ejecución` o en el cuadro de advertencias si el formato del archivo es soportado por `rawpy`; recargar en `1. Entrada y Calibración` |
+| El botón `Imagen completa` del histograma está deshabilitado con el mensaje de realizar medición CFA primero | Todavía no se ha ejecutado `Medir CFA` sobre una carta posicionada en la vista previa | Situar o detectar una carta de control y pulsar `Medir CFA` antes de cambiar el alcance del histograma |
+| El visor muestra ruido o color verdoso/sin calibrar pese a haber cargado un RAW | No hay manifiesto JSON ni DCP cargado, por lo que la vista previa muestra RGB de cámara normalizado sin transformación colorimétrica | Cargar el manifiesto `*.calibration.json` o el perfil `.dcp` correspondiente en `1. Entrada y Calibración` |
+| La ventana bloquea o retrasa brevemente la vista previa al mover el control `EV` | Cada cambio reinicia un temporizador anti-rebote de `120 ms` y recalcula el superpíxel en hilo secundario | Esperar `~0.2 s` a que finalice la tarea en segundo plano tras soltar el control |
+
+## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
+
+### Automatización disponible {#automation_scope}
+
+- El lanzamiento desde terminal admite `scientific-raw gui --mcp --mcp-host 127.0.0.1 --mcp-port 8766` para arrancar la interfaz con el puente MCP HTTP activo desde el inicio.
+- Mediante MCP, un cliente conectado puede consultar `raw-machine://ui/elements`, enfocar secciones del acordeón o pestañas de visualización con `select_gui_tab`, leer el registro de consola con `get_console_logs` y resaltar controles concretos mediante `highlight_ui_elements` sin modificar parámetros científicos.
+
+### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
+
+- **Comportamiento verificado:** la vista previa rápida funciona en `float32` por superpíxel `2×2` sin alterar los datos en disco, calcula fracciones `< 0` y `> 1` antes del recorte sRGB `uint8` y sincroniza bidireccionalmente los parámetros con la sesión GUI y el puente MCP cuando está activo.
+- **Limitaciones conocidas:**
+  - Las imágenes en pantalla están limitadas a `8 bits` por canal en sRGB para visualización; las métricas radiométricas exactas deben leerse en `Mediciones`, en los gráficos o en el archivo TIFF exportado.
+  - Los controles visibles en las secciones `5. Óptica` y `6. Ruido` y las casillas de capas DCP opcionales en `2. Balance de Blancos y Color` existen en el modelo de estado GUI/MCP, pero el servicio de revelado completo ejecutado desde la GUI actual no propaga esos parámetros específicos al grafo de exportación (detalle ampliado en los manuales de calibración, óptica/ruido y exportación).

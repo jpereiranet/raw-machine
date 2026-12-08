@@ -9,6 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from scientific_raw.color import (
+    apply_working_trc,
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
     xyz_d50_to_working_rgb,
@@ -39,6 +40,7 @@ class PreviewResult:
         above_one_fraction: float,
         wb_applied: bool,
         calibrated_rgb: bool = False,
+        xyz_d50: NDArray[np.float32] | None = None,
     ) -> None:
         self.display_rgb_u8 = display_rgb_u8
         self.linear_rgb = linear_rgb
@@ -46,6 +48,7 @@ class PreviewResult:
         self.above_one_fraction = above_one_fraction
         self.wb_applied = wb_applied
         self.calibrated_rgb = calibrated_rgb
+        self.xyz_d50 = xyz_d50
 
 
 class PreviewService:
@@ -146,6 +149,7 @@ class PreviewService:
         cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
         wb_applied = False
         calibrated_rgb = False
+        xyz_d50: NDArray[np.float32] | None = None
 
         if manifest_path is not None or profile_path is not None:
             manifest, _, profile, _ = _resolve_profile_inputs(
@@ -182,8 +186,9 @@ class PreviewService:
                     if not np.isfinite(gain) or gain <= 0.0:
                         raise ValueError("La ganancia tonal debe ser finita y positiva")
                     xyz = (xyz.astype(np.float64) * gain).astype(np.float32)
+                xyz_d50 = xyz
                 rgb = xyz_d50_to_working_rgb(
-                    xyz,
+                    xyz_d50,
                     color_space="srgb",
                     apply_srgb_trc=False,
                     dtype="float32",
@@ -210,18 +215,16 @@ class PreviewService:
                 wb_applied = True
 
         if exposure_ev != 0.0:
-            rgb = rgb * np.float32(2.0**exposure_ev)
+            ev_scale = np.float32(2.0**exposure_ev)
+            rgb = rgb * ev_scale
+            if xyz_d50 is not None:
+                xyz_d50 = xyz_d50 * ev_scale
 
         total = int(rgb.size) if rgb.size else 1
         below_zero = float(np.count_nonzero(rgb < 0.0) / total)
         above_one = float(np.count_nonzero(rgb > 1.0) / total)
 
-        clipped = np.clip(rgb, 0.0, 1.0)
-        srgb = np.where(
-            clipped <= 0.0031308,
-            12.92 * clipped,
-            1.055 * np.power(np.maximum(clipped, 0.0031308), 1.0 / 2.4) - 0.055,
-        )
+        srgb = apply_working_trc(np.clip(rgb, 0.0, 1.0), "srgb")
         u8 = np.clip(np.rint(srgb * 255.0), 0.0, 255.0).astype(np.uint8)
         return PreviewResult(
             display_rgb_u8=u8,
@@ -230,4 +233,5 @@ class PreviewService:
             above_one_fraction=above_one,
             wb_applied=wb_applied,
             calibrated_rgb=calibrated_rgb,
+            xyz_d50=xyz_d50.astype(np.float32, copy=False) if xyz_d50 is not None else None,
         )
