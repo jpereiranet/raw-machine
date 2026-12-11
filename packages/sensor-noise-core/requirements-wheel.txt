@@ -1,1 +1,1 @@
-sensor-noise-core==0.4.0.dev0 --hash=sha256:d88c8bef780a39be8a68548796639112d815688ea70f7168c497e1b9f8e7c065
+sensor-noise-core==0.5.0.dev0 --hash=sha256:6687e8f43d6f52d1b08418b580ee789e6fea491cbc31dac49dae56fba502ef0c

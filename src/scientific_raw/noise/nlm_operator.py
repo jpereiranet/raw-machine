@@ -142,19 +142,38 @@ class CfaNlmOperator:
             raise ScientificRawError(code, f"CFA noise processing failed: {exc}") from exc
         except RuntimeError as exc:
             raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, f"CFA GPU backend unavailable: {exc}") from exc
-        attempts = [{k: attempt[k] for k in ("source", "status", "reasons")}
-                    for attempt in selected["source_attempts"]]
+        attempts = []
+        for attempt in selected["source_attempts"]:
+            record = {k: attempt[k] for k in ("source", "status", "reasons")}
+            diagnostic = attempt.get("diagnostic")
+            if isinstance(diagnostic, dict):
+                summary = {}
+                for phase, channel in diagnostic.get("channels", {}).items():
+                    entry = {k: channel[k] for k in ("status", "reason", "a", "b", "variance",
+                                                      "observed_range", "levels") if k in channel}
+                    if "points" in channel:
+                        entry["points"] = [{k: point[k] for k in ("patch_id", "mean", "variance")}
+                                           for point in channel["points"]]
+                    summary[phase] = entry
+                record["diagnostic"] = {"channels": summary, "warnings": diagnostic.get("warnings", [])}
+            attempts.append(record)
         diagnostics = {"status": outcome["status"], "reason": outcome["reason"],
                        "source": selected.get("source"), "source_attempts": attempts,
                        "filtered_pixels": outcome["filtered_pixels"],
                        "requested_strength": requested_strength, "effective_strength": config.strength,
                        "backend": params.get("backend", "cpu"),
                        "model_sha256": outcome.get("model_sha256"), "configuration": outcome["configuration"]}
+        if selected.get("status") == "usable":
+            selected_model = selected["model"]
+            diagnostics["resolved_model"] = {"model_type": selected_model["model_type"],
+                "channels": selected_model["channels"], "domain_id": raw.domain.domain_id,
+                "capture_scope": "current_capture" if selected["source"] == "user_supplied" else selected_model["applicability"]["transfer_scope"]}
         if "gpu_pool_allocated_bytes" in outcome:
             diagnostics["gpu_pool_allocated_bytes"] = outcome["gpu_pool_allocated_bytes"]
         if chart_error:
             diagnostics["chart_input_error"] = chart_error
         if rois:
+            diagnostics["chart_capture_sha256"] = raw.capture_sha256
             try:
                 diagnostics["chart_comparison"] = compare_noise(raw, outcome["image"], rois, cancelled=cancelled)
             except InterruptedError as exc:

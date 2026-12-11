@@ -58,6 +58,14 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
         p: {"variance": 0.0004, "usable_range": [0.01, 0.9]} for p in ("R", "G1", "G2", "B")}}
     patch = PatchRegion("P1", Region(4, 4, 28, 28), Region(8, 8, 56, 56),
                         raw_selection=np.ones((48, 48), dtype=bool))
+    _, chart_report, _ = develop_frame_service(
+        raw, "GBRG", output_path=tmp_path/"chart-auto.tif", manifest_path=FIXTURE,
+        noise_options={"enabled": True, "authorized": True, "source": "CHART"},
+        noise_chart_regions=(patch,), noise_chart_capture_sha256="a"*64)
+    chart_step = next(s for s in chart_report.steps if s.operator_id == "noise.cfa_nlm")
+    assert chart_step.diagnostics["status"] == "bypass"
+    assert chart_step.diagnostics["source_attempts"][0]["source"] == "chart_current"
+    assert "R" in chart_step.diagnostics["source_attempts"][0]["diagnostic"]["channels"]
     out, report, _ = develop_frame_service(
         raw, "GBRG", output_path=tmp_path/"manual.tif", manifest_path=FIXTURE,
         noise_chart_regions=(patch,), noise_chart_capture_sha256="a"*64,

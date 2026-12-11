@@ -53,6 +53,29 @@ def test_gpu_budget_and_cancel_fail_explicitly():
         denoise_cfa_gpu(raw, model, cancelled=lambda: True)
 
 
+@pytest.mark.parametrize("grid", [(("R", "G1"), ("G2", "B")), (("B", "G1"), ("G2", "R")),
+                                 (("G1", "R"), ("B", "G2")), (("G1", "B"), ("R", "G2"))])
+def test_gpu_poisson_gaussian_four_bayer_patterns(grid):
+    rng = np.random.default_rng(20261212)
+    means = {"R": 0.2, "G1": 0.35, "G2": 0.5, "B": 0.7}
+    image = np.empty((33, 35))
+    for row in range(2):
+        for col in range(2):
+            data = image[row::2, col::2]
+            data[:] = means[grid[row][col]] + rng.normal(0, 0.01, data.shape)
+    domain = RawDomain("gpu-synthetic", CfaLayout(grid), (1.,)*4, (0.,)*4, (1, 1))
+    raw = RawNoiseInput(image, domain, AcquisitionMetadata(), np.ones(image.shape, bool),
+                        np.zeros(image.shape, bool), "a"*64)
+    model = {"model_type": "poisson_gaussian", "channels": {
+        phase: {"a": 0.0001*(i+1), "b": 0.00002*(i+1), "usable_range": [0.01, 0.95]}
+        for i, phase in enumerate(("R", "G1", "G2", "B"))}}
+    selected = resolve_noise_model(raw, manual_model=model, options=ResolveOptions(source="MANUAL"))
+    config = NlmConfig(search_radius_raw=4, strength=0.5)
+    cpu = denoise_cfa(raw, selected, config)
+    gpu = denoise_cfa_gpu(raw, selected, config)
+    np.testing.assert_allclose(gpu["image"], cpu["image"], atol=2e-6, rtol=1e-5)
+
+
 def test_gpu_does_not_expand_signal_range_by_float32_rounding():
     raw, model = make_input()
     image = np.full(raw.mosaic.shape, 0.50000001, dtype=np.float64)

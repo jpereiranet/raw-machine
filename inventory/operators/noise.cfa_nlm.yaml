@@ -20,7 +20,7 @@ contracts:
   correction_id: cfa_denoising
 validation:
   requirement_ids: [N-05, T01, T02, T10, T11]
-  evidence_ids: [packages/sensor-noise-core/tests/test_restoration.py, tests/integration/test_noise_nlm_pipeline.py]
+  evidence_ids: [packages/sensor-noise-core/tests/test_restoration.py, tests/integration/test_noise_nlm_pipeline.py, tests/numerical/test_noise_gpu.py, docs/analysis/ruido_e6_e7_evidencia.md]
 limitations:
-  - No physical validation, GPU, tile execution, or GUI integration.
+  - CPU float64 and optional GPU float32 with tiled execution have synthetic evidence only; physical validation remains pending.
   - Chart and blind estimates remain diagnostic; explicit authorization is required.

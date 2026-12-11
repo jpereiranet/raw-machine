@@ -1,6 +1,6 @@
 schema_version: '0.1.0'
 component_id: noise.sensor_noise_core
-implementation_version: '0.4.0.dev0'
+implementation_version: '0.5.0.dev0'
 status: experimental_chart_blind_resolver_and_reference_nlm
 implementation:
   path: packages/sensor-noise-core/src/sensor_noise_core
@@ -14,6 +14,14 @@ dependencies:
   - name: scipy
     requirement: '>=1.11'
     license_review: pending_distribution_review
+  - name: cupy-cuda12x
+    requirement: '==14.0.1 (optional GPU)'
+    license_spdx: MIT
+    license_review: native_cuda_distribution_review_pending
+  - name: cuda-pathfinder
+    requirement: 'transitive, optional GPU'
+    license_spdx: Apache-2.0
+    license_review: native_cuda_distribution_review_pending
 requirements: [N-01, T02, T03]
 evidence:
   - packages/sensor-noise-core/tests/test_e1.py
@@ -24,8 +32,10 @@ evidence:
   - docs/analysis/ruido_e1_evidencia.md
   - docs/analysis/ruido_e2_evidencia.md
   - docs/analysis/ruido_e5_evidencia.md
+  - docs/analysis/ruido_e6_e7_evidencia.md
+  - tests/numerical/test_noise_gpu.py
 limitations:
-  - Chart and blind estimators are diagnostic only; CFA-NLM is a bounded float64 CPU reference with no physical validation.
+  - Chart and blind estimators are diagnostic only; CFA-NLM includes bounded CPU float64, tiled execution and optional GPU float32; physical validation is pending.
   - Structural rejection requires calibration; black clipping detection requires an explicit mask.
   - Real-image rasterization equivalence remains unverified; synthetic producer masks are checked.
   - Synthetic tests do not establish physical accuracy or independent validation.

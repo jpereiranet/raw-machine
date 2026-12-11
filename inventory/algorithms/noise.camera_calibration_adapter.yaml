@@ -10,7 +10,7 @@ implementation:
   external_code_copied: false
 dependencies:
   - name: sensor-noise-core
-    requirement: '==0.4.0.dev0'
+    requirement: '==0.5.0.dev0'
     license: LicenseRef-Proprietary
   - name: numpy
     license_review: pending_distribution_review

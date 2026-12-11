@@ -9,7 +9,7 @@ implementation:
   external_code_copied: false
 dependencies:
   - name: sensor-noise-core
-    requirement: '==0.4.0.dev0'
+    requirement: '==0.5.0.dev0'
     license_spdx: LicenseRef-Proprietary
 requirements: [N-04, T07, T08, T09]
 evidence:
@@ -17,5 +17,5 @@ evidence:
   - packages/sensor-noise-core/tests/test_resolve.py
   - docs/analysis/ruido_e4_evidencia.md
 limitations:
-  - GUI and current-chart detection are not connected to the develop pipeline; unvalidated estimates cannot auto-apply.
+  - GUI and current-chart ROIs are connected to the develop pipeline; unvalidated estimates cannot auto-apply.
   - Spatial black-level deltas and CFA remapping between different crops are unsupported.

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import numpy as np
+import pyqtgraph as pg
+
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -137,6 +140,37 @@ class NoiseSection(QWidget):
         dialog.setWindowTitle("Ruido CFA: diagnóstico espacial")
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel(f"Estado: {info.get('status', 'sin datos')} · origen: {info.get('source') or 'no disponible'}"))
+        attempts = info.get("source_attempts", [])
+        if attempts:
+            details = QLabel("\n".join(f"{a.get('source')}: {a.get('status')} — {', '.join(a.get('reasons', [])) or 'sin rechazo'}"
+                                       for a in attempts))
+            details.setWordWrap(True)
+            layout.addWidget(details)
+        plot = pg.PlotWidget()
+        plot.setLabel("bottom", "Señal CFA normalizada")
+        plot.setLabel("left", "Varianza espacial")
+        plot.addLegend()
+        colors = {"R": "r", "G1": "g", "G2": "c", "B": "b"}
+        for attempt in attempts:
+            for phase, channel in attempt.get("diagnostic", {}).get("channels", {}).items():
+                color = colors.get(phase, "w")
+                points = channel.get("points", [])
+                if points:
+                    plot.plot([p["mean"] for p in points], [p["variance"] for p in points],
+                              pen=None, symbol="o", symbolSize=5, symbolBrush=color,
+                              name=f"{attempt['source']} {phase}")
+                if "a" in channel and "b" in channel and channel.get("observed_range"):
+                    x = np.asarray(channel["observed_range"], dtype=np.float64)
+                    plot.plot(x, channel["a"]*x+channel["b"], pen=pg.mkPen(color, width=2))
+        model = info.get("resolved_model") or {}
+        for phase, channel in model.get("channels", {}).items():
+            if not channel.get("usable_range"):
+                continue
+            x = np.asarray(channel["usable_range"], dtype=np.float64)
+            variance = (channel["a"]*x+channel["b"] if model.get("model_type") == "poisson_gaussian"
+                        else np.full_like(x, channel.get("variance", 0.0)))
+            plot.plot(x, variance, pen=pg.mkPen(colors.get(phase, "w"), width=2), name=f"Modelo {phase}")
+        layout.addWidget(plot)
         comparison = info.get("chart_comparison") or {}
         rows = [(p["patch_id"], phase, data) for p in comparison.get("patches", [])
                 for phase, data in p["channels"].items()]
