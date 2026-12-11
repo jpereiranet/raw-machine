@@ -1,5 +1,7 @@
 # Exportación científica, formatos e informes de procedencia {#export_formats_provenance}
 
+La exportación TIFF o JPEG no escribe una imagen auxiliar de máscara. El informe registra `invalid_fraction` y `invalid_mask_exported=false`; el TIFF incluye estos datos en su descripción. Se advierte si existen píxeles inválidos. La fracción no identifica sus posiciones; la máscara se mantiene durante el procesamiento. Véase [óptica](optica_ruido_y_ejecucion_por_tiles.md#lca).
+
 ## 1. Propósito y alcance {#panel_overview}
 
 Este manual documenta la etapa final del pipeline (`8. Salida y Exportación`): la escritura de archivos TIFF/BigTIFF científicos o JPEG derivados para visualización, las políticas de cuantización y notificación de clipping, la generación del informe reproducible `*.report.json` con huella SHA-256 canónica de receta y fuentes, y las reglas deterministas que prohíben dobles correcciones o cambios silenciosos de dominio.
@@ -11,6 +13,8 @@ Para la configuración de los espacios cromáticos de destino, consúltese [cali
 1. Contar con una imagen RAW Bayer `2×2` cargada y validada conforme al modo activo (`strict` o `standard`).
 2. Para exportar `JPEG`, haber seleccionado en `Espacio de color:` un espacio RGB (`srgb`, `srgb_linear`, `adobe_rgb`, `adobe_rgb_linear`, `prophoto` o `prophoto_linear`), nunca `xyz_d50`.
 3. Disponer de ruta de destino con permisos de escritura. En caso de exportar TIFF superiores a `3.5 GiB`, disponer de espacio en disco suficiente para BigTIFF automático.
+
+En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP. Si no se ha seleccionado ninguno, la exportación se detiene antes de pedir el destino y muestra una advertencia sin traza. Para exportar un TIFF sin calibración se puede seleccionar `XYZ D50`: en ese caso el resultado permanece en RGB de cámara sin calibrar, no en XYZ calibrado. La presencia de un archivo no garantiza que el perfil sea válido o compatible; el servicio sigue verificándolo.
 
 ## 3. Referencia de controles y parámetros {#ui_controls_reference}
 

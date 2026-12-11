@@ -1,0 +1,195 @@
+"""Deterministic source selection and conservative model compatibility."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import copy
+import math
+from collections.abc import Callable
+from typing import Any, Literal
+
+from sensor_noise_core.blind import BlindConfig, estimate_blind
+from sensor_noise_core.chart import ChartConfig, characterize_chart
+from sensor_noise_core.contract import NoiseContractError, canonical_model_hash, validate_noise_block
+from sensor_noise_core.domain import PHASES
+from sensor_noise_core.types import PatchROI, RawNoiseInput
+
+
+@dataclass(frozen=True)
+class ResolveOptions:
+    enabled: bool = True
+    strength: float = 1.0
+    source: Literal["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"] = "AUTO"
+    trusted_evidence_sha256: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool:
+            raise ValueError("enabled must be boolean")
+        if (isinstance(self.strength, bool) or not isinstance(self.strength, (int, float))
+                or not math.isfinite(self.strength) or self.strength < 0):
+            raise ValueError("strength must be finite and non-negative")
+        if self.source not in ("AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"):
+            raise ValueError("invalid noise source")
+        import re
+        if not isinstance(self.trusted_evidence_sha256, tuple) or any(
+            not isinstance(v, str) or re.fullmatch(r"[a-f0-9]{64}", v) is None
+            for v in self.trusted_evidence_sha256
+        ):
+            raise ValueError("trusted evidence identifiers must be SHA-256 values")
+
+
+def manifest_compatibility(raw: RawNoiseInput, block: Any, *,
+                           trusted_evidence_sha256: tuple[str, ...] = ()) -> tuple[bool, list[str]]:
+    """Check applicability; a matching hash is not independent validation."""
+    try:
+        validate_noise_block(block)
+    except (NoiseContractError, TypeError, OverflowError):
+        return False, ["INVALID_NOISE_CONTRACT"]
+    if block["status"] != "spatial_usable" or block["application_policy"] != "auto_conservative":
+        return False, ["NO_AUTOMATIC_USE_AUTHORIZATION"]
+    model = block["model"]
+    domain = model["domain"]
+    reasons = []
+    if all(model["channels"][phase]["a"] == 0 and model["channels"][phase]["b"] == 0 for phase in PHASES):
+        reasons.append("ZERO_VARIANCE")
+    validation = model["validation"]
+    if (validation["status"] != "validated" or validation["independent_evidence_sha256"] is None
+            or validation["independent_evidence_sha256"] not in trusted_evidence_sha256):
+        reasons.append("INDEPENDENT_EVIDENCE_NOT_VERIFIED")
+    if domain["domain_id"] != raw.domain.domain_id:
+        reasons.append("DOMAIN_ID_MISMATCH")
+    if domain["pattern"] != [list(row) for row in raw.domain.layout.pattern]:
+        reasons.append("CFA_PHASE_MISMATCH")
+    if domain["visible_origin"] != list(raw.domain.visible_origin):
+        reasons.append("CFA_ORIGIN_MISMATCH")
+    for i, phase in enumerate(PHASES):
+        if domain["black_levels_dn"][phase] != raw.domain.black_levels_dn[i]:
+            reasons.append("BLACK_LEVEL_MISMATCH")
+            break
+    for i, phase in enumerate(PHASES):
+        if domain["denominators_dn"][phase] != raw.domain.denominators[i]:
+            reasons.append("NORMALIZATION_MISMATCH")
+            break
+    same_capture = model["measurement"]["source_capture_sha256"] == raw.capture_sha256
+    if not same_capture:
+        app = model["applicability"]
+        evidence = model["validation"]["independent_evidence_sha256"]
+        if app["transfer_scope"] != "same_conditions":
+            reasons.append("SAME_CAPTURE_ONLY")
+        if evidence is None or evidence not in trusted_evidence_sha256:
+            reasons.append("INDEPENDENT_EVIDENCE_NOT_VERIFIED")
+        reference = model["acquisition"]
+        actual = raw.acquisition
+        for field in ("camera_make", "camera_model", "unit_id", "iso", "readout_mode",
+                      "raw_bit_depth", "raw_compression", "exposure_time_s"):
+            left, right = reference[field], getattr(actual, field)
+            if left is None or right is None:
+                reasons.append(f"CONDITION_UNKNOWN_{field.upper()}")
+            elif left != right:
+                reasons.append(f"CONDITION_MISMATCH_{field.upper()}")
+    return not reasons, list(dict.fromkeys(reasons))
+
+
+def _validate_manual(model: Any) -> None:
+    if not isinstance(model, dict) or set(model) != {"model_type", "channels"}:
+        raise ValueError("manual model must specify model_type and channels")
+    if model["model_type"] not in ("gaussian_constant", "poisson_gaussian"):
+        raise ValueError("unsupported manual model type")
+    channels = model["channels"]
+    if not isinstance(channels, dict) or set(channels) != set(PHASES):
+        raise ValueError("manual model must specify all four phases")
+    for phase in PHASES:
+        channel = channels[phase]
+        names = {"variance", "usable_range"} if model["model_type"] == "gaussian_constant" else {"a", "b", "usable_range"}
+        if not isinstance(channel, dict) or set(channel) != names:
+            raise ValueError("invalid manual phase")
+        for field in names - {"usable_range"}:
+            value = channel[field]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError("manual variance parameters must be finite and non-negative")
+        interval = channel["usable_range"]
+        if (not isinstance(interval, list) or len(interval) != 2 or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in interval)
+                or interval[0] < 0 or interval[0] >= interval[1]):
+            raise ValueError("manual usable range must be finite, non-negative and increasing")
+
+
+def resolve_noise_model(raw: RawNoiseInput, *, manifest: dict | None = None,
+                        current_rois: list[PatchROI] | None = None,
+                        manual_model: dict | None = None,
+                        options: ResolveOptions = ResolveOptions(),
+                        chart_config: ChartConfig = ChartConfig(),
+                        blind_config: BlindConfig = BlindConfig(),
+                        cancelled: Callable[[], bool] | None = None) -> dict:
+    """Select source in priority order, retaining every attempt and bypass reason."""
+    if not isinstance(options, ResolveOptions):
+        raise ValueError("validated ResolveOptions required")
+    if not options.enabled or options.strength == 0:
+        return {"status": "bypass", "reason": "DISABLED", "source": None,
+                "model": None, "source_attempts": []}
+    if not isinstance(raw, RawNoiseInput):
+        raise ValueError("validated raw input required")
+    order = ("MANIFEST", "CHART", "BLIND") if options.source == "AUTO" else (options.source,)
+    attempts: list[dict] = []
+    for source in order:
+        if source == "MANUAL":
+            try:
+                _validate_manual(manual_model)
+            except (ValueError, OverflowError):
+                attempts.append({"source": "user_supplied", "status": "rejected", "reasons": ["INVALID_MANUAL_MODEL"]})
+                continue
+            if all((channel.get("variance", 0) == 0 and channel.get("a", 0) == 0 and channel.get("b", 0) == 0)
+                   for channel in manual_model["channels"].values()):
+                attempts.append({"source": "user_supplied", "status": "rejected", "reasons": ["ZERO_VARIANCE"]})
+                continue
+            attempts.append({"source": "user_supplied", "status": "usable", "reasons": ["USER_SUPPLIED_NOT_VALIDATED"]})
+            return {"status": "usable", "reason": None, "source": "user_supplied",
+                    "model": copy.deepcopy(manual_model), "model_sha256": canonical_model_hash(manual_model),
+                    "source_attempts": attempts}
+        if source == "MANIFEST":
+            block = manifest.get("noise_statistics") if isinstance(manifest, dict) else None
+            if block is None:
+                attempts.append({"source": "manifest", "status": "unavailable", "reasons": ["NO_NOISE_BLOCK"]})
+                continue
+            compatible, reasons = manifest_compatibility(raw, block,
+                                                         trusted_evidence_sha256=options.trusted_evidence_sha256)
+            if compatible:
+                attempts.append({"source": "manifest", "status": "usable", "reasons": []})
+                return {"status": "usable", "reason": None, "source": "manifest",
+                        "model": copy.deepcopy(block["model"]), "model_sha256": block["model_sha256"],
+                        "source_attempts": attempts}
+            attempts.append({"source": "manifest", "status": "rejected", "reasons": reasons})
+        elif source == "CHART":
+            if not current_rois:
+                attempts.append({"source": "chart_current", "status": "unavailable", "reasons": ["NO_CURRENT_ROIS"]})
+                continue
+            if any(roi.capture_sha256 != raw.capture_sha256 for roi in current_rois):
+                attempts.append({"source": "chart_current", "status": "rejected", "reasons": ["ROI_CAPTURE_UNVERIFIED"]})
+                continue
+            try:
+                candidate = characterize_chart(raw, current_rois, chart_config, cancelled=cancelled)
+            except InterruptedError:
+                raise
+            except MemoryError:
+                raise
+            except Exception as exc:
+                attempts.append({"source": "chart_current", "status": "error",
+                                 "reasons": ["ESTIMATOR_ERROR_" + type(exc).__name__.upper()]})
+                continue
+            attempts.append({"source": "chart_current", "status": candidate["status"],
+                             "reasons": ["MODEL_DIAGNOSTIC_ONLY"], "diagnostic": candidate})
+        else:
+            try:
+                candidate = estimate_blind(raw, blind_config, cancelled=cancelled)
+            except InterruptedError:
+                raise
+            except MemoryError:
+                raise
+            except Exception as exc:
+                attempts.append({"source": "blind", "status": "error",
+                                 "reasons": ["ESTIMATOR_ERROR_" + type(exc).__name__.upper()]})
+                continue
+            attempts.append({"source": "blind", "status": candidate["status"],
+                             "reasons": ["MODEL_DIAGNOSTIC_ONLY"], "diagnostic": candidate})
+    return {"status": "bypass", "reason": "NO_RELIABLE_NOISE_MODEL", "source": None,
+            "model": None, "source_attempts": attempts}

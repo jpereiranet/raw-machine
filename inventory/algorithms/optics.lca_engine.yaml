@@ -1,0 +1,77 @@
+schema_version: '0.1.0'
+algorithm_id: optics.lca_engine
+method_id: lateral_chromatic_registration.cfa
+implementation_version: '0.1.0'
+status: implemented
+category: optics
+family: radial_registration
+sources:
+  - source_id: petersson_2021
+    role: conceptual_background
+    doi: '10.1109/ACCESS.2021.3096201'
+implementation:
+  origin: research/reference_implementations/raw_lca_0.1.0
+  license_spdx: LicenseRef-Proprietary
+  audit_status: pending
+  modifications: [internal_package_copy, image_buffer_adapter, registered_operator, pipeline_integration, limited_radial_coverage_warning]
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: NORMALIZED_LINEAR_CFA
+  layouts: [BAYER]
+  patterns: [RGGB, BGGR, GRBG, GBRG]
+  deterministic: true
+  internal_clipping: false
+backends:
+  - id: numpy_cpu
+    status: implemented
+  - id: numba_cpu
+    status: unverified
+  - id: cuda
+    status: unverified
+validation:
+  evidence_ids: [docs/analysis/analisis_integracion_lca_0.1.0.md]
+limitations:
+  - 'Real RAW, GPU and downstream invalid-mask propagation outside bilinear and Malvar remain unverified.'
+  - 'Automatic global mode only in GUI; memory budget and cancellation for estimation are pending.'
+  - 'User identified the prototype as their own development; dependency audit pending.'
+files:
+  - path: src/scientific_raw/optics/lca_engine/__init__.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/__init__.py
+    sha256: 3dd99ec227ffd92ee0989274f23c5d2f220aaecb4975f3eeabc430ec3db2bb17
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/api.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/api.py
+    sha256: 00ec297df3e24171022270ecf065c796a5cad3da5448714b7845ede3e1346a7f
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/core.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/core.py
+    sha256: fb7edc235868f58e5989d0ee967ca7340713f8e6ef2c49efed6592d68e01cacb
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/estimate.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/estimate.py
+    sha256: 8da4397460b411caae347a605b1020b7ac7e0e2ca87d0841a0d88ba6d90acf50
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/measure.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/measure.py
+    sha256: 199446dfd2342068c014875b0fc8f33a6790085e794b4dbabeac8cedfd913882
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/numba_backend.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/numba_backend.py
+    sha256: 330c827a6fb676730db8a715e1fc87f9958768c818ca6aa5873876fbc84b0ff5
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/profiles.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/profiles.py
+    sha256: 5352e7bbcfe2d568ee8027671cc441e734fc4dcfbecbbaa875aa3e0f641df777
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/report.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/report.py
+    sha256: 43c54fa678bdf28f0aa7f6c82bf948f6326876fd00431d9c4330542c659bfe2d
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/resample.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/resample.py
+    sha256: 41cc0438f3bacb0c58fdf500ad2accb58925590a665661da989175db4e50a975
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lca_engine/synthetic.py
+    origin: research/reference_implementations/raw_lca_0.1.0/raw_lca/synthetic.py
+    sha256: c2538eebe30e8687c22fb90b5e31b9ede6a5d8385a052f313fc7f52f37d7791c
+    license_spdx: LicenseRef-Proprietary

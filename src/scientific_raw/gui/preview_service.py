@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Literal
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -41,6 +42,7 @@ class PreviewResult:
         wb_applied: bool,
         calibrated_rgb: bool = False,
         xyz_d50: NDArray[np.float32] | None = None,
+        lca_diagnostics: dict[str, Any] | None = None,
     ) -> None:
         self.display_rgb_u8 = display_rgb_u8
         self.linear_rgb = linear_rgb
@@ -49,6 +51,7 @@ class PreviewResult:
         self.wb_applied = wb_applied
         self.calibrated_rgb = calibrated_rgb
         self.xyz_d50 = xyz_d50
+        self.lca_diagnostics = lca_diagnostics
 
 
 class PreviewService:
@@ -90,6 +93,24 @@ class PreviewService:
         self._cached_pattern = resolve_bayer_pattern(pattern)
         return frame, insp, self._cached_pattern
 
+    @staticmethod
+    def normalized_cfa(frame: RawFrame, pattern: tuple, *, dtype: str = "float32", require_levels: bool = False) -> ImageBuffer:
+        """Prepare the visible CFA with the same radiometric operations as preview."""
+        if require_levels and (frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None):
+            raise ValueError("LCA requiere niveles negros y blancos explícitos para cada plano")
+        black = frame.sensor.black_level_per_plane or {k: 0.0 for k in ("R", "G1", "G2", "B")}
+        white = frame.sensor.white_level_per_plane or {k: 65535.0 for k in ("R", "G1", "G2", "B")}
+        ctx = ProcessingContext(mode="standard", reference_dtype=dtype)
+        buf = LinearizeTableOperator().execute(frame.buffer, {"already_linear": True}, ctx).buffer
+        buf = SubtractBlackOperator().execute(buf, {
+            "visible_pattern": pattern, "black_per_plane": black,
+            "white_per_plane": white, "target_dtype": dtype,
+        }, ctx).buffer
+        return NormalizePerPlaneOperator().execute(buf, {
+            "visible_pattern": pattern, "white_per_plane": white,
+            "b_max_per_plane": {k: float(v) for k, v in black.items()}, "target_dtype": dtype,
+        }, ctx).buffer
+
     def render_fast_preview(
         self,
         raw_path: Path,
@@ -101,49 +122,18 @@ class PreviewService:
         chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
         chart_exposure_gain: float | None = None,
         exposure_ev: float = 0.0,
+        lca_enabled: bool = False,
     ) -> PreviewResult:
         """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
         frame, insp, pattern = self._load_frame(raw_path)
-        black = frame.sensor.black_level_per_plane or {"R": 0.0, "G1": 0.0, "G2": 0.0, "B": 0.0}
-        white = frame.sensor.white_level_per_plane or {
-            "R": 65535.0,
-            "G1": 65535.0,
-            "G2": 65535.0,
-            "B": 65535.0,
-        }
-        b_max = {k: float(v) for k, v in black.items()}
+        buf = self.normalized_cfa(frame, pattern, require_levels=lca_enabled)
 
-        ctx = ProcessingContext(mode="standard", reference_dtype="float32")
-        buf: ImageBuffer = frame.buffer
-        buf = LinearizeTableOperator().execute(buf, {"already_linear": True}, ctx).buffer
-        buf = (
-            SubtractBlackOperator()
-            .execute(
-                buf,
-                {
-                    "visible_pattern": pattern,
-                    "black_per_plane": black,
-                    "white_per_plane": white,
-                    "target_dtype": "float32",
-                },
-                ctx,
-            )
-            .buffer
-        )
-        buf = (
-            NormalizePerPlaneOperator()
-            .execute(
-                buf,
-                {
-                    "visible_pattern": pattern,
-                    "white_per_plane": white,
-                    "b_max_per_plane": b_max,
-                    "target_dtype": "float32",
-                },
-                ctx,
-            )
-            .buffer
-        )
+        lca_diagnostics = None
+        if lca_enabled:
+            from scientific_raw.optics.lca_adapter import analyze_lca
+
+            buf, lca_result = analyze_lca(buf, pattern)
+            lca_diagnostics = lca_result.to_dict()
 
         # Fast 2x2 superpixel demosaic in float32
         cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
@@ -234,4 +224,5 @@ class PreviewService:
             wb_applied=wb_applied,
             calibrated_rgb=calibrated_rgb,
             xyz_d50=xyz_d50.astype(np.float32, copy=False) if xyz_d50 is not None else None,
+            lca_diagnostics=lca_diagnostics,
         )

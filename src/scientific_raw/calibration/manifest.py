@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -91,10 +92,10 @@ def load_manifest_json(
         )
 
     schema_ver = str(data.get("schema_version", ""))
-    if not schema_ver.startswith("1.0."):
+    if re.fullmatch(r"1\.(?:0|1)\.\d+", schema_ver) is None:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
-            f"Unsupported manifest schema_version {schema_ver!r}; expected '1.0.x'",
+            f"Unsupported manifest schema_version {schema_ver!r}; expected '1.0.x' or '1.1.x'",
         )
 
     return data, sha256_hex(raw_bytes)

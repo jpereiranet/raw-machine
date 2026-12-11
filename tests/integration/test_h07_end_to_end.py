@@ -64,6 +64,56 @@ def _synthetic_d90_raw_frame() -> RawFrame:
     return RawFrame(buffer=buf, sensor=sensor, source_sha256="synthetic-test")
 
 
+def test_lca_pipeline_reports_automatic_result_without_mask_file(tmp_path: Path) -> None:
+    from scientific_raw.optics.lca_engine.synthetic import edge_scene
+
+    synthetic, _ = edge_scene(cfa="GBRG")
+    h, w = synthetic.mosaic.shape
+    original = _synthetic_d90_raw_frame()
+    descriptor = original.buffer.descriptor.model_copy(update={"geometry": Geometry(visible_size=(w, h))})
+    data = synthetic.mosaic.astype(np.float64) * 3827.0
+    frame = RawFrame(ImageBuffer(data, descriptor), original.sensor, source_sha256="synthetic-lca")
+    path = tmp_path / "lca.tif"
+    out, report, _ = develop_frame_service(
+        frame, "GBRG", output_path=path, manifest_path=FIXTURE_PATH,
+        demosaicing="malvar2004", lca_enabled=True,
+    )
+    step = next(s for s in report.steps if s.operator_id == "optics.lca_cfa")
+    assert step.version == "2.0.0"
+    assert step.diagnostics["status"] == "CORRECTION_APPLIED"
+    assert not (tmp_path / "lca.tif.invalid.tif").exists()
+    assert out.masks is not None and out.masks.invalid is not None
+    with tifffile.TiffFile(path) as image:
+        metadata = json.loads(image.pages[0].description)
+    assert metadata["invalid_fraction"] == pytest.approx(out.masks.invalid_fraction())
+    assert metadata["invalid_mask_exported"] is False
+    assert any("máscara espacial" in warning for warning in report.warnings)
+
+
+def test_lca_rejects_unverified_demosaicing(tmp_path: Path) -> None:
+    with pytest.raises(ScientificRawError, match="LCA requires bilinear or Malvar"):
+        develop_frame_service(
+            _synthetic_d90_raw_frame(), "GBRG", output_path=tmp_path / "no.tif",
+            manifest_path=FIXTURE_PATH, demosaicing="menon2007", lca_enabled=True,
+        )
+    assert not (tmp_path / "no.tif").exists()
+
+
+def test_lca_profile_options_apply_explicit_profile(tmp_path: Path) -> None:
+    from scientific_raw.optics.lca_engine import Geometry as LcaGeometry, manual_profile
+
+    profile = manual_profile(LcaGeometry(16, 16, "GBRG"), red_xy=(2.0, 0.0))
+    path = tmp_path / "manual.tif"
+    _, report, _ = develop_frame_service(
+        _synthetic_d90_raw_frame(), "GBRG", output_path=path, manifest_path=FIXTURE_PATH,
+        demosaicing="malvar2004", lca_enabled=True,
+        lca_options={"mode": "profile", "profile": profile.to_dict()},
+    )
+    step = next(s for s in report.steps if s.operator_id == "optics.lca_cfa")
+    assert step.diagnostics["status"] == "CORRECTION_APPLIED_UNVERIFIED"
+    assert not (tmp_path / "manual.tif.invalid.tif").exists()
+
+
 def test_h07_end_to_end_develop_float32_and_uint16_tiff(tmp_path: Path) -> None:
     frame = _synthetic_d90_raw_frame()
     out_f32 = tmp_path / "master_f32.tiff"

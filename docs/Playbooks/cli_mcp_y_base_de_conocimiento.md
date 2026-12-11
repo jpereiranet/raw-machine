@@ -1,5 +1,7 @@
 # Interfaz CLI, servidor MCP, puente GUI y base de conocimiento {#cli_mcp_knowledge_db}
 
+LCA: `get_lca_diagnostics` devuelve el resultado completo de la última preview; `analyze_lca` analiza el RAW sin modificar la sesión, admite `auto`, `auto_roi`, `manual`, `profile`, ROI, perfil, configuración, interpolador y precisión; `develop_and_export` acepta `lca_options` para aplicar esos parámetros en una exportación concreta. `select_gui_tab` admite `lca`. Los avisos y la extrapolación se describen en [óptica](optica_ruido_y_ejecucion_por_tiles.md#lca).
+
 ## 1. Propósito y alcance {#panel_overview}
 
 Este manual documenta las interfaces programáticas y de agente de Scientific RAW: la herramienta de línea de comandos (`scientific-raw`), el servidor MCP JSON-RPC 2.0 (en transporte Streamable HTTP sobre GUI en vivo o transporte `stdio` en modos `bridge` y `standalone`), el puente seguro sobre hilos Qt (`GuiMcpBridge`) con resaltado visual no destructivo en la ventana, y la integración federada autenticada con la base de conocimiento científica remota Metron CSK.
@@ -20,11 +22,13 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 |---|---|---|
 | `scientific-raw inspect <raw_path>` | Ruta al RAW/DNG | `0`: JSON `RawInspectionReport` completo; `2`: error de lectura/dominio; `1`: error inesperado |
 | `scientific-raw validate` | `--manifest <json>`, `--profile <dcp>`, `--raw <raw>`, `--mode strict|standard` (`strict`) | `0`: `CalibrationResolution` JSON; `2`: error de validación o falta de fuentes |
-| `scientific-raw develop <raw_path> --output <tif>` | `--demosaicing` (`malvar2004`), `--manifest`, `--profile`, `--report`, `--encoding float32|uint16` (`float32`), `--precision float64|float32` (`float64`), `--wb evaluator|measured|camera` (`evaluator`), `--color-space` (`xyz_d50`), `--mode strict|standard` (`strict`) | `0`: resumen JSON + escritura `.report.json` si se indica `--report`; `2`: error científico |
+| `scientific-raw develop <raw_path> --output <tif>` | `--demosaicing` (`malvar2004`), `--manifest`, `--profile`, `--report`, `--encoding float32|uint16` (`float32`), `--precision float64|float32` (`float64`), `--denoise`, `--denoise-strength` (`0.3`), `--wb evaluator|measured|camera` (`evaluator`), `--color-space` (`xyz_d50`), `--mode strict|standard` (`strict`) | `0`: resumen JSON + escritura `.report.json` si se indica `--report`; `2`: error científico |
 | `scientific-raw gui` | `--mcp`, `--mcp-host` (`127.0.0.1`), `--mcp-port` (`8766`) | `0` al cerrar ventana |
 | `scientific-raw mcp serve` | `--transport stdio|http` (`stdio`), `--mode bridge|standalone` (`bridge`), `--host` (`127.0.0.1`), `--port` (`8766`) | `0` o `2` |
 | `scientific-raw mcp config` | `--host` (`127.0.0.1`), `--port` (`8766`), `--mode bridge|standalone` (`bridge`) | Imprime bloque JSON `mcpServers` para copiar en clientes MCP |
 | `scientific-raw mcp status` | `--host` (`127.0.0.1`), `--port` (`8766`) | `0` si el servidor GUI HTTP responde en `127.0.0.1:8766`; `1` si no está activo |
+
+`--denoise` autoriza explícitamente CFA-NLM en CPU float64 y usa resolución automática; el informe identifica aplicación o bypass. En esta versión la CLI siempre obtiene bypass: no transmite evidencia independiente verificada ni un modelo manual, y los estimadores de carta y ciegos son diagnósticos. El modelo manual y la evidencia verificada están disponibles por API, no por estos argumentos CLI.
 
 ### Catálogo completo de herramientas MCP locales (24 herramientas) {#mcp_local_tools}
 
@@ -133,5 +137,5 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 - **Comportamiento verificado:** despacho multihilo seguro hacia Qt con timeout de `120 s`, comunicación HTTP/stdio JSON-RPC 2.0, persistencia y caducidad local TTL del token Knowledge DB, saneamiento de claves de auditoría interna en respuestas remotas y sincronización bidireccional de controles y pestañas GUI.
 - **Pendientes y limitaciones conocidas:**
   - En modo `standalone` (sin Qt), las herramientas de estimación/aplicación de carta (`diagnose_chart_wb`, `apply_chart_wb(apply=True)`, `diagnose_chart_tone`, `apply_chart_tone(apply=True)`) no operan al depender de los manejadores de pestañas de la ventana principal; únicamente permiten limpiar/desactivar en estado headless.
-  - Al igual que desde la GUI, actualizar `denoise_*`, `lca_*`, `exposure_authorized` o las casillas de capas DCP mediante `update_parameters` actualiza el estado de sesión y la vista Qt, pero `develop_and_export` utiliza actualmente el servicio estándar `develop_raw_service`, que aún no ejecuta esos operadores dentro del revelado unificado.
+  - `lca_enabled` se transmite a `develop_and_export` y admite únicamente `lca_domain="cfa"`; con LCA se requiere demosaicing bilineal o Malvar. Los controles `denoise_*`, `exposure_authorized` y las casillas de capas DCP actualizan el estado, pero esos ajustes no se conectan por esta vía al revelado unificado.
   - El servidor HTTP local embebido enlaza por defecto en interfaz local `127.0.0.1` sin capa TLS ni autenticación propia de red local; no debe exponerse a interfaces públicas no confiables.

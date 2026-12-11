@@ -26,11 +26,19 @@ class DevelopParameters:
     demosaicing_params: dict[str, Any] = field(default_factory=dict)
 
     denoise_enabled: bool = False
-    denoise_radius: int = 1
-    denoise_strength: float = 1.0
+    denoise_radius: int = 10
+    denoise_strength: float = 0.3
+    denoise_source: Literal["AUTO", "MANUAL"] = "AUTO"
+    denoise_backend: Literal["cpu", "gpu"] = "cpu"
+    denoise_sigma_r: float = 0.0
+    denoise_sigma_g1: float = 0.0
+    denoise_sigma_g2: float = 0.0
+    denoise_sigma_b: float = 0.0
+    denoise_signal_min: float = 0.0
+    denoise_signal_max: float = 1.0
 
     lca_enabled: bool = False
-    lca_domain: Literal["cfa", "rgb"] = "cfa"
+    lca_domain: Literal["cfa"] = "cfa"
 
     exposure_ev: float = 0.0
     exposure_authorized: bool = False
@@ -52,6 +60,33 @@ class DevelopParameters:
     export_report_json: bool = True
 
 
+def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
+    """Convert explicit GUI settings to a serializable noise request."""
+    if not params.denoise_enabled:
+        return None
+    if params.denoise_radius < 0 or params.denoise_radius % 2:
+        raise ValueError("El radio CFA debe ser un entero par no negativo")
+    if params.denoise_source not in ("AUTO", "MANUAL"):
+        raise ValueError("Origen de ruido no válido")
+    if params.denoise_backend not in ("cpu", "gpu"):
+        raise ValueError("Backend de ruido no válido")
+    opts: dict[str, Any] = {"enabled": True, "authorized": True,
+                            "source": params.denoise_source, "strength": params.denoise_strength,
+                            "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend}
+    if params.denoise_source == "MANUAL":
+        if not 0 <= params.denoise_signal_min < params.denoise_signal_max:
+            raise ValueError("El rango manual de señal debe ser creciente y no negativo")
+        sigmas = (params.denoise_sigma_r, params.denoise_sigma_g1,
+                  params.denoise_sigma_g2, params.denoise_sigma_b)
+        if any(not isinstance(s, (int, float)) or not 0 <= s <= 1 for s in sigmas):
+            raise ValueError("Cada sigma manual debe estar entre 0 y 1")
+        opts["manual_model"] = {"model_type": "gaussian_constant", "channels": {
+            p: {"variance": float(sigma)**2,
+                "usable_range": [float(params.denoise_signal_min), float(params.denoise_signal_max)]}
+            for p, sigma in zip(("R", "G1", "G2", "B"), sigmas, strict=True)}}
+    return opts
+
+
 class GuiSessionState(QObject):
     """Centralized Qt state container emitting granular change signals."""
 
@@ -62,6 +97,7 @@ class GuiSessionState(QObject):
     status_message = Signal(str)
     warning_occurred = Signal(str)
     error_occurred = Signal(str)
+    noise_diagnostics_ready = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -75,23 +111,35 @@ class GuiSessionState(QObject):
         self.chart_exposure_gain: float | None = None
         self.chart_wb_evidence: dict[str, Any] | None = None
         self.chart_tone_evidence: dict[str, Any] | None = None
+        self.noise_chart_regions: tuple[Any, ...] = ()
+        self.noise_chart_capture_sha256: str | None = None
+        self.noise_revision = 0
         self.params = DevelopParameters()
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""
         self.raw_path = path
         self.inspection = report
+        self.noise_chart_regions = ()
+        self.noise_chart_capture_sha256 = None
+        self.invalidate_noise_diagnostics()
         self.raw_loaded.emit(report)
         self.preview_requested.emit()
 
     def set_calibration(self, resolution: CalibrationResolution | None) -> None:
         """Store validated calibration resolution."""
         self.calibration = resolution
+        self.invalidate_noise_diagnostics()
         self.calibration_updated.emit(resolution)
         self.preview_requested.emit()
 
     def notify_params_changed(self, *, refresh_preview: bool = True) -> None:
         """Notify listeners that processing parameters changed."""
+        self.invalidate_noise_diagnostics()
         self.params_changed.emit()
         if refresh_preview:
             self.preview_requested.emit()
+
+    def invalidate_noise_diagnostics(self) -> None:
+        self.noise_revision += 1
+        self.noise_diagnostics_ready.emit(None)

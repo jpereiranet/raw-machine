@@ -13,6 +13,7 @@ from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.export.validity import invalidity_summary, invalidity_warnings
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -95,6 +96,7 @@ def export_scientific_tiff(
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    metadata.update(invalidity_summary(buffer))
     photometric = "rgb" if out_arr.ndim == 3 and out_arr.shape[2] == 3 else "minisblack"
     tifffile.imwrite(
         str(output_path),
@@ -206,4 +208,4 @@ class ExportTiffOperator:
             ),
             warnings=buffer.warnings,
         )
-        return OperatorResult(buffer=out_buf, diagnostics=meta)
+        return OperatorResult(buffer=out_buf, diagnostics=meta, warnings=invalidity_warnings(buffer))

@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sensor-noise-core"
+version = "0.4.0.dev0"
+description = "Shared CFA sensor noise domain and contract"
+requires-python = ">=3.11"
+license = {text = "Proprietary"}
+dependencies = ["numpy>=1.26", "scipy>=1.11"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

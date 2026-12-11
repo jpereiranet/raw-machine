@@ -155,7 +155,7 @@ class FineTuningControls(QWidget):
                     self.action_button.setToolTip(self._apply_tooltip)
                 else:
                     self.action_button.setToolTip(
-                        "Candidato listo; cambie Modo a «standard» en 1. Entrada y Calibración para aplicarlo."
+                        "Candidato listo; cambie Modo a «calibrated» en 1. Entrada y Calibración para aplicarlo."
                     )
                 self.reset_button.setEnabled(True)
                 self.reset_button.setToolTip("Borrar el cambio y restablecer la imagen")

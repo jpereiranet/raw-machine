@@ -42,6 +42,153 @@ def _get_app() -> QApplication:
     return QApplication([])
 
 
+def test_lca_tab_follows_wb_and_shows_measured_shifts() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        assert win.preview_tabs.tabText(5) == "LCA"
+        button = win.optics_section.lca_check
+        assert button.text() == "Corrección LCA Automatica"
+        assert button.isCheckable()
+        assert not hasattr(win.optics_section, "lca_domain_combo")
+        button.click()
+        assert win.state.params.lca_enabled
+        assert win.state.params.lca_domain == "cfa"
+        button.click()
+        assert not win.state.params.lca_enabled
+        win.lca_tab.show_diagnostics({
+            "status": "CORRECTION_APPLIED", "observations": [
+                {"accepted": True, "shift": {"R": 0.4, "B": -0.3}}
+            ],
+            "statistics": {"verification": {
+                "R": {"before_projected_rms_px": 0.4, "after_projected_rms_px": 0.1},
+                "B": {"before_projected_rms_px": 0.3, "after_projected_rms_px": 0.1},
+            }},
+        })
+        assert win.lca_tab.cards[0].value_label.text() == "CORRECTION_APPLIED"
+        assert win.lca_tab.cards[1].value_label.text() == "1"
+        assert "0.400" in win.lca_tab.cards[2].value_label.text()
+        zero_lines = [item for item in win.lca_tab.plot.getPlotItem().items
+                      if isinstance(item, pg.InfiniteLine) and item.value() == 0]
+        assert len(zero_lines) == 1
+    finally:
+        win.close()
+
+
+def test_preview_reports_whether_lca_was_applied() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        img = np.zeros((8, 8, 3), dtype=np.uint8)
+        linear = np.zeros((8, 8, 3), dtype=np.float32)
+        result = PreviewResult(img, linear, 0, 0, False, lca_diagnostics={
+            "status": "CORRECTION_APPLIED_LOCAL_EVIDENCE", "applied": True,
+            "statistics": {}, "observations": [], "after": [],
+        })
+        win._on_preview_ready(win._preview_generation, result)
+        assert "LCA aplicada (evidencia local)" in win.statusBar().currentMessage()
+        result.lca_diagnostics = {"status": "INSUFFICIENT_FEATURES", "applied": False,
+                                  "statistics": {}, "observations": [], "after": []}
+        win._on_preview_ready(win._preview_generation, result)
+        assert "LCA no aplicada (INSUFFICIENT_FEATURES)" in win.statusBar().currentMessage()
+    finally:
+        win.close()
+
+
+@pytest.mark.parametrize("verification", [{}, {
+    "R": {"before_projected_rms_px": 0.4, "after_projected_rms_px": 0.1},
+    "B": {"before_projected_rms_px": 0.3, "after_projected_rms_px": 0.2},
+}])
+def test_lca_coverage_diagnostic_handles_both_channels(verification: dict) -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        win.lca_tab.show_diagnostics({
+            "status": "INSUFFICIENT_COVERAGE",
+            "observations": [{"accepted": True, "x": 1, "y": 2,
+                              "shift": {"R": 0.4, "B": -0.3}}],
+            "after": [{"accepted": True, "x": 1, "y": 2,
+                        "shift": {"R": 0.1, "B": -0.2}}],
+            "statistics": {"accepted": 20, "sectors": 2, "radial_max": 0.4,
+                           "max_projected_leverage": 0.2, "verification": verification},
+        })
+        text = win.lca_tab.detail_label.text()
+        assert "20 (mínimo 12)" in text
+        assert "2 de 8" in text
+        assert "0.400 (referencia de cobertura 0.65)" in text
+        assert "no se ha aplicado corrección" in text
+    finally:
+        win.close()
+
+
+def test_worker_finishes_after_signal_parent_is_destroyed() -> None:
+    from PySide6.QtCore import QObject
+    import shiboken6
+    from scientific_raw.gui.workers import FunctionWorker
+
+    _get_app()
+    parent = QObject()
+    worker = FunctionWorker(lambda: "ok", signals_parent=parent)
+    shiboken6.delete(parent)
+    worker.run()
+
+
+@pytest.mark.parametrize("color_space", ["srgb", "srgb_linear", "adobe_rgb", "adobe_rgb_linear", "prophoto", "prophoto_linear"])
+def test_export_without_profile_warns_before_save_dialog(monkeypatch, color_space: str) -> None:
+    from PySide6.QtCore import QThreadPool
+    from scientific_raw.gui.sections.export_output import ExportOutputSection
+    from scientific_raw.gui.state import GuiSessionState
+
+    _get_app()
+    state = GuiSessionState()
+    state.raw_path = Path("image.raw")
+    state.params.color_space = color_space
+    warnings = []
+    state.warning_occurred.connect(warnings.append)
+    dialogs = []
+    monkeypatch.setattr("scientific_raw.gui.sections.export_output.QMessageBox.warning", lambda *args: dialogs.append(args))
+    monkeypatch.setattr("scientific_raw.gui.sections.export_output.QFileDialog.getSaveFileName", lambda *args: pytest.fail("No debe abrirse el diálogo de guardado"))
+    section = ExportOutputSection(state, QThreadPool.globalInstance())
+    section._on_export_clicked()
+    assert len(warnings) == len(dialogs) == 1
+    assert "perfil de calibración" in warnings[0]
+    assert "Traceback" not in warnings[0]
+    assert section.export_btn.isEnabled()
+
+
+@pytest.mark.parametrize("source", ["manifest_path", "profile_path", "uncalibrated_tiff"])
+def test_export_preflight_allows_available_source_or_uncalibrated_tiff(monkeypatch, source: str) -> None:
+    from PySide6.QtCore import QThreadPool
+    from scientific_raw.gui.sections.export_output import ExportOutputSection
+    from scientific_raw.gui.state import GuiSessionState
+
+    _get_app()
+    state = GuiSessionState()
+    state.raw_path = Path("image.raw")
+    if source != "uncalibrated_tiff":
+        setattr(state, source, Path("profile"))
+        state.params.color_space = "adobe_rgb"
+    dialogs = []
+    monkeypatch.setattr("scientific_raw.gui.sections.export_output.QFileDialog.getSaveFileName", lambda *args: (dialogs.append(True) or ("", "")))
+    section = ExportOutputSection(state, QThreadPool.globalInstance())
+    section._on_export_clicked()
+    assert dialogs == [True]
+
+
+def test_calibrated_mode_label_preserves_internal_value() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        combo = win.input_section.mode_combo
+        index = combo.findData("standard")
+        assert index >= 0
+        assert combo.itemText(index) == "calibrated"
+        combo.setCurrentIndex(index)
+        assert win.state.params.mode == "standard"
+    finally:
+        win.close()
+
+
 def test_chart_roi_is_invalidated_on_chart_change() -> None:
     _get_app()
     win = ScientificRawMainWindow()

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "raw-lca"
+version = "0.1.0"
+description = "Deterministic Bayer CFA lateral chromatic registration prototype"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+[project.optional-dependencies]
+fast = ["numba>=0.58"]
+plots = ["matplotlib>=3.7"]
+test = ["pytest>=7", "matplotlib>=3.7"]
+[tool.setuptools.packages.find]
+include = ["raw_lca*"]

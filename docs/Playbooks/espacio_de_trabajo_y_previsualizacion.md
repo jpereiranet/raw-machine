@@ -1,5 +1,9 @@
 # Espacio de trabajo y previsualización {#workspace_preview_overview}
 
+La pestaña **LCA**, después de WB, muestra el diagnóstico automático CFA de la previsualización cuando se activa en `5. Óptica`; sus limitaciones y estadísticas de validez se describen en [óptica](optica_ruido_y_ejecucion_por_tiles.md#lca).
+
+Al cambiar el botón LCA se recalcula la vista rápida desde el RAW original; la barra de estado indica si la corrección se aplicó antes de superpixel o si fue rechazada. La gráfica destaca la referencia de desplazamiento proyectado cero.
+
 ## 1. Propósito y alcance {#panel_overview}
 
 Este documento describe la arquitectura visual, la navegación y los controles globales del entorno de escritorio de Scientific RAW. Su objetivo es permitir al operador cargar archivos RAW sin revelado implícito, inspeccionar el histograma lineal o logarítmico, revisar fracciones de señal fuera del rango `[0, 1]`, alternar entre modos de ejecución `strict` y `standard`, y navegar por el visor de previsualización, las pestañas analíticas, el acordeón lateral de ocho etapas y la consola científica inferior.

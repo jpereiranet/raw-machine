@@ -1,6 +1,7 @@
 """Unit tests for H06 manifest loading, embedded DCP verification, and compatibility."""
 
 import copy
+import json
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,21 @@ from scientific_raw.core import ErrorCode, ScientificRawError, SensorMetadata
 FIXTURE_PATH = (
     Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
 )
+
+
+def test_noise_contract_revision_does_not_change_color_profile() -> None:
+    old, _ = load_manifest_json(FIXTURE_PATH)
+    revised = copy.deepcopy(old)
+    revised["schema_version"] = "1.1.0"
+    revised["noise_statistics"] = {
+        "schema_version": "1.0.0", "status": "unavailable", "application_policy": "diagnostic_only",
+        "issues": ["NOISE_INSUFFICIENT_DATA"], "temporal_noise_isolated": False,
+        "model": None, "model_sha256": None,
+    }
+    parsed, _ = load_manifest_json(raw_text=json.dumps(revised))
+    assert ManifestProfileAdapter.from_manifest(parsed) == ManifestProfileAdapter.from_manifest(old)
+    with pytest.raises(ScientificRawError):
+        load_manifest_json(raw_text='{"schema_version":"1.2.0"}')
 
 
 def test_cal_t07_rejects_nan_in_manifest() -> None:

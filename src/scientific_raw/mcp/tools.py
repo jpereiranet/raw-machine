@@ -14,6 +14,15 @@ class _EmptyArgs(BaseModel):
     pass
 
 
+class _AnalyzeLcaArgs(BaseModel):
+    mode: Literal["auto", "auto_roi", "manual", "profile"] = "auto"
+    roi: tuple[int, int, int, int] | None = Field(default=None, description="ROI CFA (x0,y0,x1,y1), extremos finales exclusivos.")
+    profile: dict[str, Any] | None = Field(default=None, description="Perfil LCA completo y geometría explícita para manual/profile.")
+    config: dict[str, Any] | None = Field(default=None, description="Configuración explícita Config; extrapolación ROI requiere autorización en allow_roi_extrapolation.")
+    interpolation: Literal["bilinear", "catmull_rom", "lanczos3"] = "catmull_rom"
+    dtype: Literal["float64", "float32"] = "float64"
+
+
 class _InspectRawArgs(BaseModel):
     raw_path: str | None = Field(
         default=None,
@@ -69,12 +78,20 @@ class _UpdateParametersArgs(BaseModel):
         default=None, description="Parámetros específicos del algoritmo de demosaicing."
     )
     denoise_enabled: bool | None = Field(default=None, description="Activar reducción de ruido CFA.")
-    denoise_radius: int | None = Field(default=None, ge=1, le=5, description="Radio de ruido [1..5].")
+    denoise_radius: int | None = Field(default=None, ge=0, le=18, description="Radio RAW par de búsqueda [0..18].")
     denoise_strength: float | None = Field(
-        default=None, ge=0.1, le=5.0, description="Fuerza de ruido [0.1..5.0]."
+        default=None, ge=0.0, le=1.0, description="Intensidad de mezcla [0..1]."
     )
+    denoise_source: Literal["AUTO", "MANUAL"] | None = Field(default=None, description="Fuente del modelo de ruido.")
+    denoise_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Backend de ruido; GPU usa float32 experimental.")
+    denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
+    denoise_sigma_g1: float | None = Field(default=None, ge=0, le=1)
+    denoise_sigma_g2: float | None = Field(default=None, ge=0, le=1)
+    denoise_sigma_b: float | None = Field(default=None, ge=0, le=1)
+    denoise_signal_min: float | None = Field(default=None, ge=0, le=16)
+    denoise_signal_max: float | None = Field(default=None, ge=0, le=16)
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
-    lca_domain: Literal["cfa", "rgb"] | None = Field(default=None, description="Dominio LCA.")
+    lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
     exposure_ev: float | None = Field(
         default=None, ge=-4.0, le=4.0, description="Exposición de vista previa [-4..4 EV]."
     )
@@ -164,10 +181,13 @@ class _DevelopExportArgs(BaseModel):
     save_report_json: bool | None = Field(
         default=None, description="Sobrescribir exportación del informe JSON."
     )
+    lca_options: dict[str, Any] | None = Field(
+        default=None, description="Opciones LCA explícitas para esta exportación: mode, roi, profile, config e interpolation; activa LCA sin alterar la sesión."
+    )
 
 
 class _SelectGuiTabArgs(BaseModel):
-    preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb"] | None = Field(
+    preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca"] | None = Field(
         default=None, description="Pestaña principal del área de previsualización/análisis."
     )
     accordion_section: str | None = Field(
@@ -325,6 +345,21 @@ def register_default_tools(
         stage="preview",
         read_only=False,
         tags=("preview",),
+    )
+
+    registry.register_tool(
+        name="get_lca_diagnostics",
+        description="Lee el diagnóstico completo LCA de la última vista previa disponible, incluidos perfil y observaciones.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.get_lca_diagnostics(),
+        stage="optics", read_only=True, tags=("optics", "lca", "diagnostics"),
+    )
+
+    registry.register_tool(
+        name="analyze_lca",
+        description="Analiza el RAW cargado sin modificar la sesión ni exportar: modos auto, auto_roi, manual o profile; devuelve observaciones, perfil y verificación.",
+        args_model=_AnalyzeLcaArgs, handler=lambda args: controller.analyze_lca(**args),
+        stage="optics", read_only=True, tags=("optics", "lca", "analysis"),
+        run_on_main_thread=False,
     )
 
     registry.register_tool(

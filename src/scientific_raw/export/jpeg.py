@@ -12,6 +12,7 @@ from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.export.validity import invalidity_summary, invalidity_warnings
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -67,6 +68,7 @@ def export_derived_jpeg(
         "clipped_low_fraction": clipped_low,
         "clipped_high_fraction": clipped_high,
         "path": str(output_path),
+        **invalidity_summary(buffer),
     }
 
 
@@ -153,4 +155,4 @@ class ExportJpegOperator:
         out_path = Path(str(plan.resolved_params["output_path"]))
         quality = int(plan.resolved_params["quality"])
         meta = export_derived_jpeg(buffer, out_path, quality=quality)
-        return OperatorResult(buffer=buffer, diagnostics=meta)
+        return OperatorResult(buffer=buffer, diagnostics=meta, warnings=invalidity_warnings(buffer))

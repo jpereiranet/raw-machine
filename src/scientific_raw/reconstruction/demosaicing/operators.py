@@ -150,7 +150,9 @@ class _BaseBayerDemosaicOperator:
         return OperatorResult(buffer=out_buf, diagnostics=diagnostics)
 
 
-def _propagate_fullres_masks(masks: MaskSet | None, rgb: np.ndarray) -> MaskSet | None:
+def _propagate_fullres_masks(
+    masks: MaskSet | None, rgb: np.ndarray, *, invalid_radius: int = 0
+) -> MaskSet | None:
     """Propagate spatial masks to full-resolution RGB output without large temp arrays."""
     if masks is None:
         return None
@@ -159,10 +161,15 @@ def _propagate_fullres_masks(masks: MaskSet | None, rgb: np.ndarray) -> MaskSet 
     for y0 in range(0, h, 512):
         y1 = min(y0 + 512, h)
         neg[y0:y1] = np.any(rgb[y0:y1] < 0.0, axis=-1)
+    invalid = masks.invalid
+    if invalid is not None and invalid_radius:
+        from scipy.ndimage import maximum_filter
+
+        invalid = maximum_filter(invalid, size=2 * invalid_radius + 1, mode="nearest")
     return MaskSet(
         saturated=masks.saturated,
         negative=neg,
-        invalid=masks.invalid,
+        invalid=invalid,
         near_saturated=masks.near_saturated,
     )
 
@@ -234,7 +241,7 @@ class BilinearDemosaicOperator(_BaseBayerDemosaicOperator):
         target_dtype: str,
     ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
         rgb = demosaic_bilinear(arr, pattern, dtype=target_dtype)
-        return rgb, _propagate_fullres_masks(buffer.masks, rgb), {"scale": 1.0}
+        return rgb, _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=1), {"scale": 1.0}
 
 
 class Malvar2004DemosaicOperator(_BaseBayerDemosaicOperator):
@@ -279,11 +286,11 @@ class Malvar2004DemosaicOperator(_BaseBayerDemosaicOperator):
             )
             return (
                 rgb,
-                _propagate_fullres_masks(buffer.masks, rgb),
+                _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=2),
                 {"scale": 1.0, "halo_px": 2, "tiled": True, "tile_count": metrics.tile_count},
             )
         rgb = demosaic_malvar2004(arr, pattern, dtype=target_dtype)
-        return rgb, _propagate_fullres_masks(buffer.masks, rgb), {"scale": 1.0, "halo_px": 2}
+        return rgb, _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=2), {"scale": 1.0, "halo_px": 2}
 
 
 class Menon2007DemosaicOperator(_BaseBayerDemosaicOperator):

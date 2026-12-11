@@ -54,7 +54,7 @@ from scientific_raw.gui.widgets import (
     PreviewCanvas,
     ZoomBar,
 )
-from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, OecfTab, WbTab
+from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, LcaTab, OecfTab, WbTab
 from scientific_raw.gui.widgets.chart_controls import ChartControls
 from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
 from scientific_raw.gui.workers import FunctionWorker
@@ -156,11 +156,13 @@ class ScientificRawMainWindow(QMainWindow):
         self.delta_tab = DeltaETab()
         self.oecf_tab = OecfTab()
         self.wb_tab = WbTab()
+        self.lca_tab = LcaTab()
         self.preview_tabs.addTab(image_tab, "Preview")
         self.preview_tabs.addTab(self.measurements_table, "Mediciones")
         self.preview_tabs.addTab(self.delta_tab, "Delta-E")
         self.preview_tabs.addTab(self.oecf_tab, "OECF")
         self.preview_tabs.addTab(self.wb_tab, "WB")
+        self.preview_tabs.addTab(self.lca_tab, "LCA")
         preview_layout.addWidget(self.preview_tabs, 1)
         splitter.addWidget(preview_panel)
 
@@ -509,10 +511,14 @@ class ScientificRawMainWindow(QMainWindow):
         self._drop_chart_wb()
         self._calibration_inputs = None
         self._chart_patches = ()
+        self.state.noise_chart_regions = ()
+        self.state.noise_chart_capture_sha256 = None
+        self.state.invalidate_noise_diagnostics()
         self.measurements_table.clear_measurements()
         self.delta_tab.clear_plot()
         self.oecf_tab.clear_plot()
         self.wb_tab.clear_plot()
+        self.lca_tab.clear_plot()
         self.preview_canvas.clear_chart_roi()
         self.histogram.clear_measured_patches()
 
@@ -523,6 +529,9 @@ class ScientificRawMainWindow(QMainWindow):
         self._drop_chart_wb()
         self._calibration_inputs = None
         self._chart_patches = ()
+        self.state.noise_chart_regions = ()
+        self.state.noise_chart_capture_sha256 = None
+        self.state.invalidate_noise_diagnostics()
         self.measurements_table.clear_measurements("La ROI ha cambiado; vuelva a medir.")
         self.delta_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
         self.oecf_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
@@ -614,6 +623,9 @@ class ScientificRawMainWindow(QMainWindow):
 
     def _update_chart_regions(self, bounds: object) -> None:
         self._chart_patches = ()
+        self.state.noise_chart_regions = ()
+        self.state.noise_chart_capture_sha256 = None
+        self.state.invalidate_noise_diagnostics()
         self.preview_canvas.set_patch_regions(())
         if bounds is None or self.chart_controls.catalog is None or self.preview_canvas._image_shape is None:
             return
@@ -627,6 +639,11 @@ class ScientificRawMainWindow(QMainWindow):
             self.chart_controls.status.setText(str(exc))
             return
         self.preview_canvas.set_patch_regions(self._chart_patches)
+        if (self.state.inspection is not None and self.preview_service._cached_path == self.state.raw_path
+                and self.preview_service._cached_frame is not None
+                and self.preview_service._cached_frame.source_sha256 == self.state.inspection.file_sha256):
+            self.state.noise_chart_regions = self._chart_patches
+            self.state.noise_chart_capture_sha256 = self.state.inspection.file_sha256
         self.chart_controls.status.setText(f"{len(self._chart_patches)} parches; amarillo: lectura (60 % por lado). Sin verificar.")
 
     def _measure_chart_cfa(self, *, switch_tab: bool = True) -> None:
@@ -773,7 +790,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.oecf_tab.set_applied(tone_applied)
 
     def _notify_strict_apply_blocked(self) -> None:
-        msg = "Modo «strict» activo: cambie Modo a «standard» en 1. Entrada y Calibración para aplicar."
+        msg = "Modo «strict» activo: cambie Modo a «calibrated» en 1. Entrada y Calibración para aplicar."
         self.chart_controls.status.setText(msg)
         self.statusBar().showMessage(msg)
         self._warning(msg)
@@ -800,7 +817,7 @@ class ScientificRawMainWindow(QMainWindow):
     def _apply_chart_wb(self, checked: bool) -> None:
         if checked and (self._wb_candidate is None or self._wb_evidence is None or self.state.params.mode != "standard"):
             self._sync_chart_apply_controls()
-            self.chart_controls.status.setText("El WB de carta requiere un candidato y modo standard")
+            self.chart_controls.status.setText("El WB de carta requiere un candidato y modo calibrated")
             return
         self._drop_chart_tone()
         self.state.chart_neutral = self._wb_candidate if checked else None
@@ -830,7 +847,7 @@ class ScientificRawMainWindow(QMainWindow):
     def _apply_chart_tone(self, checked: bool) -> None:
         if checked and (self._tone_candidate is None or self._tone_evidence is None or self.state.params.mode != "standard"):
             self._sync_chart_apply_controls()
-            self.chart_controls.status.setText("La curva o ganancia tonal requiere un candidato y modo standard")
+            self.chart_controls.status.setText("La curva o ganancia tonal requiere un candidato y modo calibrated")
             return
         if not checked:
             self.state.chart_tone_nodes = None
@@ -921,9 +938,9 @@ class ScientificRawMainWindow(QMainWindow):
                 "No aplicada; saturación excluida y revelado final sin verificar."
             )
             apply_hint = (
-                "active «Aplicar Tonal» en modo standard."
+                "active «Aplicar Tonal» en modo calibrated."
                 if self.state.params.mode == "standard"
-                else "cambie Modo a «standard» en 1. Entrada y Calibración para poder aplicar."
+                else "cambie Modo a «calibrated» en 1. Entrada y Calibración para poder aplicar."
             )
             if tone_model == "scalar_gain":
                 evidence = self._chart_evidence(list(used))
@@ -1093,9 +1110,9 @@ class ScientificRawMainWindow(QMainWindow):
             self._wb_evidence = evidence
             self._sync_chart_apply_controls()
             apply_hint = (
-                "active «Aplicar WB» para aplicar en modo standard."
+                "active «Aplicar WB» para aplicar en modo calibrated."
                 if self.state.params.mode == "standard"
-                else "cambie Modo a «standard» en 1. Entrada y Calibración para poder aplicar."
+                else "cambie Modo a «calibrated» en 1. Entrada y Calibración para poder aplicar."
             )
             summary += (f"Neutral candidato {candidate.neutral}; {len(used)} parches utilizados, "
                         f"{len(rejected)} excluidos; límites de búsqueda 0,1×–10× el neutral inicial; "
@@ -1167,6 +1184,7 @@ class ScientificRawMainWindow(QMainWindow):
             self.oecf_tab.clear_plot(msg, drop_diagnosis=True)
             self.wb_tab.clear_plot(msg, drop_diagnosis=True)
         if self.state.raw_path is not None:
+            self.statusBar().showMessage("Actualizando vista previa…")
             self._preview_timer.start()
 
     def _run_fast_preview(self) -> None:
@@ -1191,6 +1209,7 @@ class ScientificRawMainWindow(QMainWindow):
             camera_neutral_override=self.state.chart_neutral,
             chart_tone_nodes=self.state.chart_tone_nodes,
             chart_exposure_gain=self.state.chart_exposure_gain,
+            lca_enabled=p.lca_enabled,
             signals_parent=self,
         )
         worker.signals.finished.connect(lambda res: self._on_preview_ready(gen, res))
@@ -1201,6 +1220,7 @@ class ScientificRawMainWindow(QMainWindow):
         if generation != self._preview_generation:
             return
         self._latest_preview = result
+        self.lca_tab.show_diagnostics(result.lca_diagnostics)
         reset_zoom = not self._has_preview_image
         self._has_preview_image = True
         self.preview_canvas.set_image(result.display_rgb_u8, reset_zoom=reset_zoom)
@@ -1211,12 +1231,21 @@ class ScientificRawMainWindow(QMainWindow):
             xyz_d50=result.xyz_d50,
         )
         h, w = result.display_rgb_u8.shape[:2]
+        lca = result.lca_diagnostics
+        if lca is None:
+            lca_label = "LCA desactivada"
+        elif lca.get("applied"):
+            lca_label = "LCA aplicada"
+            if lca.get("status") == "CORRECTION_APPLIED_LOCAL_EVIDENCE":
+                lca_label += " (evidencia local)"
+        else:
+            lca_label = f"LCA no aplicada ({lca.get('status', 'sin diagnóstico')})"
         self._log(f"Vista previa completada: {w}×{h} px; "
                   f"fracción < 0: {result.below_zero_fraction:.6g}, "
-                  f"fracción > 1: {result.above_one_fraction:.6g}")
-        self.zoom_bar.set_status_text(f"Preview rápida (superpixel): {w}×{h} px")
+                  f"fracción > 1: {result.above_one_fraction:.6g}; {lca_label}")
+        self.zoom_bar.set_status_text(f"Preview rápida (superpixel): {w}×{h} px · {lca_label}")
         self.zoom_bar.set_low_quality_warning(True)
-        self.statusBar().showMessage("Vista previa actualizada.")
+        self.statusBar().showMessage(f"Vista previa actualizada: {lca_label}.")
         if self._has_chart_measurements and self._chart_patches:
             self._measure_chart_cfa(switch_tab=False)
 

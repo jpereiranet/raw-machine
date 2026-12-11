@@ -54,6 +54,29 @@ def _get_app() -> QApplication:
     return QApplication([])
 
 
+def test_mcp_lca_tools_expose_diagnostics_and_independent_analysis(monkeypatch) -> None:
+    from scientific_raw.gui.preview_service import PreviewService
+
+    controller = ScientificRawAgentController()
+    controller.session.raw_path = Path("synthetic.raw")
+    data = np.full((64, 64), 0.3, dtype=np.float64)
+    desc = SignalDescriptor(
+        domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+        white_balance_state=WhiteBalanceState.UNBALANCED,
+        geometry=Geometry(visible_size=(64, 64)), dtype="float64",
+    )
+    monkeypatch.setattr(PreviewService, "_load_frame", lambda self, path: (object(), None, BAYER_PATTERNS["RGGB"]))
+    monkeypatch.setattr(PreviewService, "normalized_cfa", staticmethod(lambda frame, pattern, **kw: ImageBuffer(data, desc)))
+    registry = build_default_registry(controller)
+    assert registry.get_tool("analyze_lca").read_only
+    result = registry.call_tool("analyze_lca", {"mode": "auto", "dtype": "float64"})
+    assert result["data"]["diagnostics"]["status"] == "INSUFFICIENT_FEATURES"
+    assert result["data"]["session_modified"] is False
+    controller._headless_preview = SimpleNamespace(lca_diagnostics={"status": "IDENTITY", "statistics": {}})
+    assert registry.call_tool("get_lca_diagnostics", {})["data"]["diagnostics"]["status"] == "IDENTITY"
+
+
 _T = TypeVar("_T")
 
 

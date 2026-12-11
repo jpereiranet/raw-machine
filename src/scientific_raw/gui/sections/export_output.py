@@ -19,10 +19,11 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.gui.resources.icons import lucide_icon
-from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.provenance.recipe import ProcessingReport
 from scientific_raw.workflows import develop_raw_service
+from scientific_raw.execution.cancellation import CancellationToken
 
 
 class ExportOutputSection(QWidget):
@@ -82,6 +83,11 @@ class ExportOutputSection(QWidget):
             "QPushButton:disabled { background-color: #3a3a40; color: #7a7a82; }"
         )
         layout.addRow(self.export_btn)
+        self.cancel_noise_btn = QPushButton("Solicitar cancelación de ruido")
+        self.cancel_noise_btn.setEnabled(False)
+        self.cancel_noise_btn.clicked.connect(self._cancel_noise)
+        layout.addRow(self.cancel_noise_btn)
+        self._noise_cancel_token: CancellationToken | None = None
 
         self.format_combo.currentIndexChanged.connect(self._on_format_changed)
         self.cs_combo.currentIndexChanged.connect(self._sync_to_state)
@@ -117,6 +123,25 @@ class ExportOutputSection(QWidget):
             return
 
         p = replace(self._state.params, demosaicing_params=deepcopy(self._state.params.demosaicing_params))
+        try:
+            noise_options = noise_options_from_parameters(p)
+            if noise_options and p.target_dtype != "float64" and p.denoise_strength > 0:
+                raise ValueError("CFA-NLM requiere precisión float64")
+        except ValueError as exc:
+            self._state.warning_occurred.emit(str(exc))
+            QMessageBox.warning(self, "Configuración de ruido", str(exc))
+            return
+        if (p.color_space != "xyz_d50" and self._state.manifest_path is None
+                and self._state.profile_path is None):
+            message = (
+                "El espacio de color seleccionado requiere un perfil de calibración. "
+                "Carga un archivo JSON de calibración o un perfil DCP antes de exportar. "
+                "Para un TIFF sin calibrar, selecciona XYZ D50; sus datos permanecen "
+                "en RGB de cámara sin calibrar."
+            )
+            self._state.warning_occurred.emit(message)
+            QMessageBox.warning(self, "Falta el perfil de calibración", message)
+            return
         if p.output_format == "jpeg" and p.color_space == "xyz_d50":
             self._state.warning_occurred.emit("JPEG requiere un espacio RGB, no XYZ D50.")
             QMessageBox.warning(
@@ -147,10 +172,17 @@ class ExportOutputSection(QWidget):
         chart_exposure_gain = self._state.chart_exposure_gain
         chart_evidence = {"wb": deepcopy(self._state.chart_wb_evidence),
                           "tone": deepcopy(self._state.chart_tone_evidence)}
+        noise_chart_regions = deepcopy(self._state.noise_chart_regions)
+        noise_chart_sha256 = self._state.noise_chart_capture_sha256
         if not any(chart_evidence.values()):
             chart_evidence = None
 
         self.export_btn.setEnabled(False)
+        self._noise_cancel_token = CancellationToken() if noise_options else None
+        self.cancel_noise_btn.setEnabled(self._noise_cancel_token is not None)
+        noise_cancel_token = self._noise_cancel_token
+        self._state.noise_diagnostics_ready.emit(None)
+        self._noise_run_revision = self._state.noise_revision
         self._state.status_message.emit(f"Procesando y exportando {out_path.name}...")
 
         def _run_develop() -> tuple[str, ProcessingReport]:
@@ -161,6 +193,11 @@ class ExportOutputSection(QWidget):
                 profile_path=profile_path,
                 demosaicing=p.demosaicing,
                 demosaicing_params=p.demosaicing_params,
+                lca_enabled=p.lca_enabled,
+                noise_options=noise_options,
+                noise_chart_regions=noise_chart_regions,
+                noise_chart_capture_sha256=noise_chart_sha256,
+                noise_cancellation_token=noise_cancel_token,
                 encoding=p.encoding,
                 mode=p.mode,
                 wb_mode=p.wb_mode,
@@ -189,6 +226,13 @@ class ExportOutputSection(QWidget):
     def _on_export_done(self, result: tuple[str, ProcessingReport]) -> None:
         path_str, report = result
         self.export_btn.setEnabled(True)
+        self.cancel_noise_btn.setEnabled(False)
+        self._noise_cancel_token = None
+        noise_step = next((step for step in report.steps if step.operator_id == "noise.cfa_nlm"), None)
+        if getattr(self, "_noise_run_revision", None) == self._state.noise_revision:
+            self._state.noise_diagnostics_ready.emit(noise_step.diagnostics if noise_step is not None else None)
+        else:
+            self._state.noise_diagnostics_ready.emit(None)
         for step in report.steps:
             self._state.status_message.emit(
                 f"Paso {step.step_id}: {step.operator_id} v{step.version}; "
@@ -201,4 +245,12 @@ class ExportOutputSection(QWidget):
 
     def _on_export_error(self, err: str) -> None:
         self.export_btn.setEnabled(True)
+        self.cancel_noise_btn.setEnabled(False)
+        self._noise_cancel_token = None
         self._state.error_occurred.emit(err)
+
+    def _cancel_noise(self) -> None:
+        if self._noise_cancel_token is not None:
+            self._noise_cancel_token.cancel()
+            self.cancel_noise_btn.setEnabled(False)
+            self._state.status_message.emit("Cancelación solicitada; se comprueba durante el análisis o filtrado de ruido.")

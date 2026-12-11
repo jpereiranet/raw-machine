@@ -1,18 +1,5 @@
-"""Optical corrections: lateral chromatic aberration on CFA and RGB (H09.1)."""
+"""Bayer lateral chromatic aberration correction."""
 
-from scientific_raw.optics.lca import (
-    ChannelCaModel,
-    LateralCaParameters,
-    correct_lca_cfa,
-    correct_lca_rgb,
-)
-from scientific_raw.optics.operators import LateralCaCfaOperator, LateralCaRgbOperator
+from scientific_raw.optics.lca_operator import LcaCfaOperator
 
-__all__ = [
-    "ChannelCaModel",
-    "LateralCaCfaOperator",
-    "LateralCaParameters",
-    "LateralCaRgbOperator",
-    "correct_lca_cfa",
-    "correct_lca_rgb",
-]
+__all__ = ["LcaCfaOperator"]

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
+import json
 from typing import Any, Literal
 
 import numpy as np
@@ -25,8 +27,8 @@ from scientific_raw.core.metadata import CalibrationContext, ProcessingContext, 
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
 from scientific_raw.export import ExportJpegOperator, ExportTiffOperator
-from scientific_raw.noise import CfaNoiseAwareDenoiseOperator
-from scientific_raw.optics import LateralCaCfaOperator, LateralCaRgbOperator
+from scientific_raw.noise.nlm_operator import CfaNlmOperator
+from scientific_raw.optics.lca_operator import LcaCfaOperator
 from scientific_raw.provenance import (
     ProcessingRecipe,
     ProcessingReport,
@@ -57,11 +59,10 @@ def build_default_registry() -> OperatorRegistry:
     registry.register(LinearizeTableOperator())
     registry.register(SubtractBlackOperator())
     registry.register(NormalizePerPlaneOperator())
-    registry.register(LateralCaCfaOperator())
-    registry.register(CfaNoiseAwareDenoiseOperator())
+    registry.register(LcaCfaOperator())
+    registry.register(CfaNlmOperator())
     register_all_demosaicing(registry)
     registry.register(PixelShiftOperator())
-    registry.register(LateralCaRgbOperator())
     registry.register(DcpTransformOperator())
     registry.register(XyzToWorkingRgbOperator())
     registry.register(ExposureGainOperator())
@@ -201,6 +202,12 @@ def develop_frame_service(
     profile_path: Path | None = None,
     demosaicing: str = "malvar2004",
     demosaicing_params: dict[str, Any] | None = None,
+    lca_enabled: bool = False,
+    lca_options: dict[str, Any] | None = None,
+    noise_options: dict[str, Any] | None = None,
+    noise_chart_regions: tuple[Any, ...] | None = None,
+    noise_chart_capture_sha256: str | None = None,
+    noise_cancellation_token: Any | None = None,
     encoding: str = "float32",
     mode: Literal["strict", "standard"] = "strict",
     target_dtype: Literal["float64", "float32"] = "float64",
@@ -277,6 +284,11 @@ def develop_frame_service(
         if demosaicing.startswith("reconstruction.")
         else f"reconstruction.{demosaicing}"
     )
+    if lca_enabled and demosaic_op not in ("reconstruction.bilinear", "reconstruction.malvar2004"):
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            "LCA requires bilinear or Malvar demosaicing until invalid-mask support is verified for other methods",
+        )
 
     demosaic_params: dict[str, Any] = {
         "visible_pattern": pattern,
@@ -319,6 +331,47 @@ def develop_frame_service(
             params=demosaic_params,
         ),
     ]
+    if noise_options is not None:
+        noise_params = dict(noise_options)
+        enabled = noise_params.pop("enabled", False)
+        if type(enabled) is not bool:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise enabled must be boolean")
+        allowed = {"source", "strength", "h", "patch_size_raw", "search_radius_raw", "max_pixels",
+                   "manual_model", "trusted_evidence_sha256", "authorized", "tile_size_raw",
+                   "max_output_bytes", "force_tiles", "backend", "max_vram_bytes"}
+        if noise_params.keys() - allowed:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Unsupported noise options")
+        strength = noise_params.get("strength", 0.3)
+        if enabled and (isinstance(strength, bool) or not isinstance(strength, (int, float))
+                        or not np.isfinite(strength) or not 0 <= strength <= 1):
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Noise strength must be finite and between 0 and 1")
+        if enabled and strength != 0:
+            if noise_params.get("authorized") is not True:
+                raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED, "CFA denoising requires explicit authorization")
+            noise_params["visible_pattern"] = pattern
+            noise_params["denominators_dn"] = {p: float(white[p]) - float(black[p]) for p in ("R", "G1", "G2", "B")}
+            if noise_chart_regions:
+                payload = []
+                for patch in noise_chart_regions:
+                    region = patch.raw
+                    selection = patch.raw_selection
+                    payload.append({"patch_id": patch.patch_id, "region": [region.x0, region.y0, region.x1, region.y1],
+                                    "mask_sha256": None if selection is None else hashlib.sha256(
+                                        np.ascontiguousarray(selection).tobytes()).hexdigest()})
+                encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                noise_params["chart_roi_sha256"] = hashlib.sha256(encoded).hexdigest()
+            steps.insert(-1, RecipeStep(id="noise", operator="noise.cfa_nlm", version="1.0.0", params=noise_params))
+    if lca_enabled:
+        options = dict(lca_options or {})
+        if "visible_pattern" in options:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La fase CFA se obtiene de la captura")
+        options.setdefault("mode", "auto")
+        steps.insert(-1, RecipeStep(
+            id="lca", operator="optics.lca_cfa", version="2.0.0",
+            params={"visible_pattern": pattern, **options},
+        ))
+    elif lca_options is not None:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lca_options requiere lca_enabled=True")
 
     if profile is not None:
         resolved_neutral = None if camera_neutral_override is not None else _resolve_wb_neutral(
@@ -432,6 +485,10 @@ def develop_frame_service(
             profile_sha256=profile.profile_sha256 if profile else None,
             authorized_corrections=resolution.authorized_corrections,
         ),
+        metadata={"noise_frame": frame, "noise_manifest": manifest,
+                  "noise_chart_regions": noise_chart_regions,
+                  "noise_chart_capture_sha256": noise_chart_capture_sha256,
+                  "noise_cancellation_token": noise_cancellation_token},
     )
 
     # Note: execute() validates full recipe; compute recipe hash without non-JSON ProfileDefinition
@@ -462,6 +519,12 @@ def develop_raw_service(
     profile_path: Path | None = None,
     demosaicing: str = "malvar2004",
     demosaicing_params: dict[str, Any] | None = None,
+    lca_enabled: bool = False,
+    lca_options: dict[str, Any] | None = None,
+    noise_options: dict[str, Any] | None = None,
+    noise_chart_regions: tuple[Any, ...] | None = None,
+    noise_chart_capture_sha256: str | None = None,
+    noise_cancellation_token: Any | None = None,
     encoding: str = "float32",
     mode: Literal["strict", "standard"] = "strict",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
@@ -506,6 +569,12 @@ def develop_raw_service(
         profile_path=profile_path,
         demosaicing=demosaicing,
         demosaicing_params=demosaicing_params,
+        lca_enabled=lca_enabled,
+        lca_options=lca_options,
+        noise_options=noise_options,
+        noise_chart_regions=noise_chart_regions,
+        noise_chart_capture_sha256=noise_chart_capture_sha256,
+        noise_cancellation_token=noise_cancellation_token,
         encoding=encoding,
         mode=mode,
         target_dtype=target_dtype,

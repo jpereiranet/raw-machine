@@ -22,6 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+noise = ["sensor-noise-core==0.4.0.dev0"]
 gui = [
     "PySide6>=6.6",
     "pyqtgraph>=0.13.7",

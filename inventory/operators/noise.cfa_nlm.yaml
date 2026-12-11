@@ -1,0 +1,26 @@
+schema_version: '0.1.0'
+operator_id: noise.cfa_nlm
+method_id: noise.cfa_nlm_01
+implementation_version: '1.0.0'
+status: experimental_synthetic_only
+category: noise
+family: cfa_noise_reduction
+implementation:
+  origin: internal_new_implementation
+  license_spdx: LicenseRef-Proprietary
+  external_code_copied: false
+contracts:
+  input_domain: NORMALIZED_LINEAR_CFA
+  output_domain: NORMALIZED_LINEAR_CFA
+  layouts: [BAYER]
+  reference_dtype: float64
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: cfa_denoising
+validation:
+  requirement_ids: [N-05, T01, T02, T10, T11]
+  evidence_ids: [packages/sensor-noise-core/tests/test_restoration.py, tests/integration/test_noise_nlm_pipeline.py]
+limitations:
+  - No physical validation, GPU, tile execution, or GUI integration.
+  - Chart and blind estimates remain diagnostic; explicit authorization is required.

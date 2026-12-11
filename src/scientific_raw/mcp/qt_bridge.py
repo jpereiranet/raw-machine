@@ -217,10 +217,14 @@ class GuiMcpBridge(QObject):
             w.demosaic_section.vng_k1,
             w.demosaic_section.vng_k2,
             w.optics_section.lca_check,
-            w.optics_section.lca_domain_combo,
             w.noise_section.denoise_check,
             w.noise_section.denoise_radius,
             w.noise_section.denoise_strength,
+            w.noise_section.source,
+            w.noise_section.backend,
+            *w.noise_section.sigmas.values(),
+            w.noise_section.signal_min,
+            w.noise_section.signal_max,
             w.precision_section.precision_combo,
             w.export_section.format_combo,
             w.export_section.cs_combo,
@@ -271,10 +275,18 @@ class GuiMcpBridge(QObject):
                     w.demosaic_section.vng_k2.setValue(float(dp["k2"]))
 
             w.optics_section.lca_check.setChecked(p.lca_enabled)
-            _set_combo_by_data(w.optics_section.lca_domain_combo, p.lca_domain)
             w.noise_section.denoise_check.setChecked(p.denoise_enabled)
             w.noise_section.denoise_radius.setValue(p.denoise_radius)
             w.noise_section.denoise_strength.setValue(p.denoise_strength)
+            _set_combo_by_data(w.noise_section.source, p.denoise_source)
+            _set_combo_by_data(w.noise_section.backend, p.denoise_backend)
+            for phase, spin in w.noise_section.sigmas.items():
+                spin.setValue(getattr(p, f"denoise_sigma_{phase.lower()}"))
+                spin.setEnabled(p.denoise_source == "MANUAL")
+            w.noise_section.signal_min.setValue(p.denoise_signal_min)
+            w.noise_section.signal_max.setValue(p.denoise_signal_max)
+            w.noise_section.signal_min.setEnabled(p.denoise_source == "MANUAL")
+            w.noise_section.signal_max.setEnabled(p.denoise_source == "MANUAL")
             _set_combo_by_data(w.precision_section.precision_combo, p.target_dtype)
 
             _set_combo_by_data(w.export_section.format_combo, p.output_format)
@@ -305,14 +317,17 @@ class GuiMcpBridge(QObject):
             w.state.raw_loaded.emit(report)
             w.input_section._refresh_summary()
         elif action == "manifest_loaded":
+            w.state.invalidate_noise_diagnostics()
             path = Path(str(payload["path"]))
             w.input_section.manifest_edit.setText(path.name)
             w.input_section.calibration_source_changed.emit()
         elif action == "profile_loaded":
+            w.state.invalidate_noise_diagnostics()
             path = Path(str(payload["path"]))
             w.input_section.dcp_edit.setText(path.name)
             w.input_section.calibration_source_changed.emit()
         elif action == "calibration_cleared":
+            w.state.invalidate_noise_diagnostics()
             if payload.get("clear_manifest"):
                 w.input_section.manifest_edit.clear()
             if payload.get("clear_profile"):
@@ -327,4 +342,5 @@ class GuiMcpBridge(QObject):
             w._preview_generation += 1
             w._on_preview_ready(w._preview_generation, result)
         elif action == "export_completed":
+            w.export_section._noise_run_revision = payload.get("noise_revision")
             w.export_section._on_export_done((str(payload["output_path"]), payload["report"]))

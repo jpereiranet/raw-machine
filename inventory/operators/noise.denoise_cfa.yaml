@@ -2,7 +2,7 @@ schema_version: '0.1.0'
 operator_id: noise.denoise_cfa
 method_id: noise.cfa_same_phase_bilateral
 implementation_version: '1.0.0'
-status: numerically_verified
+status: deprecated_unregistered_prototype
 category: noise
 family: cfa_noise_reduction
 sources: []
@@ -25,3 +25,4 @@ validation:
   evidence_ids: [tests/numerical/test_optics_and_noise.py]
 limitations:
   - 'Desactivado por defecto en modo científico estricto; exige autorización explícita.'
+  - 'El registro predeterminado ya no incluye el prototipo bilateral; no es el nuevo CFA-NLM.'

@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0.0",
+  "status": "spatial_usable",
+  "application_policy": "auto_conservative",
+  "issues": [],
+  "temporal_noise_isolated": false,
+  "model": {
+    "model_type": "poisson_gaussian",
+    "domain": {
+      "domain_id": "example-v1",
+      "unit": "normalized_linear",
+      "pattern": [
+        [
+          "R",
+          "G1"
+        ],
+        [
+          "G2",
+          "B"
+        ]
+      ],
+      "visible_origin": [
+        0,
+        0
+      ],
+      "black_levels_dn": {
+        "R": 512,
+        "G1": 512,
+        "G2": 512,
+        "B": 512
+      },
+      "denominators_dn": {
+        "R": 4000,
+        "G1": 4000,
+        "G2": 4000,
+        "B": 4000
+      },
+      "black_corrected": true,
+      "white_balance_applied": false,
+      "demosaicing_applied": false
+    },
+    "measurement": {
+      "method": "synthetic",
+      "algorithm_version": "1.0.0",
+      "source_capture_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "acquisition": {
+      "camera_make": null,
+      "camera_model": null,
+      "unit_id": null,
+      "iso": 200,
+      "readout_mode": null,
+      "raw_bit_depth": null,
+      "raw_compression": null,
+      "exposure_time_s": null
+    },
+    "channels": {
+      "R": {
+        "a": 0.0001,
+        "b": 2e-06,
+        "observed_range": [
+          0.01,
+          0.8
+        ],
+        "usable_range": [
+          0.02,
+          0.7
+        ]
+      },
+      "G1": {
+        "a": 0.0001,
+        "b": 2e-06,
+        "observed_range": [
+          0.01,
+          0.8
+        ],
+        "usable_range": [
+          0.02,
+          0.7
+        ]
+      },
+      "G2": {
+        "a": 0.0001,
+        "b": 2e-06,
+        "observed_range": [
+          0.01,
+          0.8
+        ],
+        "usable_range": [
+          0.02,
+          0.7
+        ]
+      },
+      "B": {
+        "a": 0.0001,
+        "b": 2e-06,
+        "observed_range": [
+          0.01,
+          0.8
+        ],
+        "usable_range": [
+          0.02,
+          0.7
+        ]
+      }
+    },
+    "validation": {
+      "status": "provisional",
+      "warnings": [
+        "TEMPORAL_NOISE_NOT_ISOLATED"
+      ],
+      "independent_evidence_sha256": null
+    },
+    "applicability": {
+      "transfer_scope": "same_capture_only",
+      "iso_policy": "exact_match",
+      "unknown_condition_policy": "do_not_auto_apply",
+      "extrapolation_policy": "do_not_filter"
+    }
+  },
+  "model_sha256": "62d132a36b2fceb6b880595d4429d6885953ba438ab5cd12f67b6673e428fabb"
+}

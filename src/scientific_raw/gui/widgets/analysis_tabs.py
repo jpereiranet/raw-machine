@@ -124,6 +124,79 @@ class _TwoColumnAnalysisTab(QWidget):
         root.addWidget(right, 1)
 
 
+class LcaTab(_TwoColumnAnalysisTab):
+    """Display projected chromatic edge shifts measured on the preview CFA."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("LCA: desplazamiento proyectado", ("Estado", "Bordes aceptados", "R RMS antes → después", "B RMS antes → después"), parent)
+        self.plot.setLabel("left", "Desplazamiento proyectado", units="px")
+        self.plot.setLabel("bottom", "Índice de borde")
+        self.clear_plot()
+
+    def clear_plot(self) -> None:
+        self.plot.clear()
+        self.legend.clear()
+        zero_line = pg.InfiniteLine(pos=0, angle=0, pen=pg.mkPen("#f8fafc", width=2))
+        zero_line.setZValue(5)
+        self.plot.addItem(zero_line)
+        self.state_label.setText("LCA — sin análisis")
+        for card, title in zip(self.cards, ("Estado", "Bordes aceptados", "R RMS antes → después", "B RMS antes → después"), strict=True):
+            card.set_metric(title, "—")
+        self.detail_label.setText("Active LCA en Óptica para analizar la imagen CFA de previsualización.")
+
+    def show_diagnostics(self, result: dict[str, Any] | None) -> None:
+        self.clear_plot()
+        if result is None:
+            return
+        stats = result.get("statistics", {})
+        rows = [o for o in result.get("observations", []) if o.get("accepted")]
+        self.state_label.setText("LCA — diagnóstico de previsualización")
+        self.cards[0].set_metric("Estado", str(result.get("status", "—")))
+        self.cards[1].set_metric("Bordes aceptados", str(len(rows)))
+        after_by_position = {(o["x"], o["y"]): o for o in result.get("after", []) if o.get("accepted")}
+        for channel, color, index in (("R", "#ef4444", 2), ("B", "#60a5fa", 3)):
+            values = [o["shift"][channel] for o in rows]
+            if values:
+                self.plot.plot(np.arange(len(values)), values, pen=None, symbol="o", symbolSize=5,
+                               symbolBrush=color, name=f"{channel} antes")
+            pairs = [(i, after_by_position[(o["x"], o["y"])]["shift"][channel])
+                     for i, o in enumerate(rows) if "x" in o and "y" in o and (o["x"], o["y"]) in after_by_position]
+            if pairs:
+                self.plot.plot([p[0] for p in pairs], [p[1] for p in pairs], pen=None,
+                               symbol="x", symbolSize=8, symbolPen=color, name=f"{channel} después")
+            verified = stats.get("verification", {}).get(channel, {})
+            before, after_rms = verified.get("before_projected_rms_px"), verified.get("after_projected_rms_px")
+            label = f"{channel} RMS antes → después"
+            self.cards[index].set_metric(label, f"{before:.3f} → {after_rms:.3f} px" if before is not None and after_rms is not None else "—")
+        detail = (
+            "Desplazamientos proyectados sobre las normales de bordes aceptados. "
+            "El RMS usa solo las regiones verificadas; no es una validación física independiente. "
+            "La vista previa utiliza float32; la exportación vuelve a calcular el ajuste."
+        )
+        if result.get("status") == "INSUFFICIENT_COVERAGE":
+            count = stats.get("accepted", len(rows))
+            minimum = stats.get("config", {}).get("min_rois", 12)
+            sectors = stats.get("sectors")
+            radius = stats.get("radial_max")
+            leverage = stats.get("max_projected_leverage")
+            detail = (
+                "Cobertura insuficiente para ajustar el campo completo; no se ha aplicado corrección. "
+                f"Bordes: {count} (mínimo {minimum}); sectores: {sectors if sectors is not None else '—'} de 8 (mínimo 4); "
+                f"radio máximo: {radius:.3f} (referencia de cobertura 0.65); sensibilidad radial máxima: {leverage:.3f} (mínimo 0.12). "
+                "El radio se normaliza a la esquina más alejada. Muchos bordes concentrados en una zona "
+                "no garantizan cobertura espacial; una carta central puede ser insuficiente. "
+                "La sensibilidad depende también de la orientación de los bordes."
+            ) if radius is not None and leverage is not None else detail
+        elif "LOW_RADIAL_COVERAGE" in stats.get("coverage_warnings", []):
+            radius = stats.get("radial_max")
+            detail = (
+                f"Cobertura radial limitada (radio máximo {radius:.3f}, referencia 0.65). "
+                "El ajuste lineal se extrapola fuera de las zonas medidas; el resultado solo "
+                "tiene evidencia local, no garantiza precisión en las esquinas. " + detail
+            ) if radius is not None else detail
+        self.detail_label.setText(detail)
+
+
 class DeltaETab(_TwoColumnAnalysisTab):
     """Per-patch ΔE00 comparison with overlaid hatched bars for before vs. after."""
 

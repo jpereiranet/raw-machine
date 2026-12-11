@@ -58,6 +58,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_develop.add_argument("--manifest", type=Path, default=None, help="Path to calibration JSON")
     p_develop.add_argument("--profile", type=Path, default=None, help="Path to external DCP")
     p_develop.add_argument("--report", type=Path, default=None, help="Optional report JSON path")
+    p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution")
+    p_develop.add_argument("--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1")
+    p_develop.add_argument("--denoise-backend", choices=("cpu", "gpu"), default="cpu", help="CFA-NLM backend (GPU is experimental float32)")
     p_develop.add_argument("--encoding", choices=("float32", "uint16"), default="float32")
     p_develop.add_argument(
         "--precision",
@@ -199,6 +202,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 manifest_path=args.manifest,
                 profile_path=args.profile,
                 demosaicing=args.demosaicing,
+                noise_options=({"enabled": True, "authorized": True, "strength": args.denoise_strength,
+                                "backend": args.denoise_backend}
+                               if args.denoise else None),
                 encoding=args.encoding,
                 mode=args.mode,
                 wb_mode=args.wb,

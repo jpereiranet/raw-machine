@@ -60,7 +60,7 @@ VALID_DEMOSAICING: tuple[str, ...] = (
     "ahd",
     "vng4",
 )
-VALID_LCA_DOMAINS: tuple[str, ...] = ("cfa", "rgb")
+VALID_LCA_DOMAINS: tuple[str, ...] = ("cfa",)
 VALID_DTYPES: tuple[str, ...] = ("float64", "float32")
 VALID_OUTPUT_FORMATS: tuple[str, ...] = ("tiff", "jpeg")
 VALID_COLOR_SPACES: tuple[str, ...] = (
@@ -401,21 +401,36 @@ class ScientificRawAgentController:
             clean["exposure_ev"] = ev
 
         if "denoise_radius" in clean:
-            rad = int(clean["denoise_radius"])
-            if not 1 <= rad <= 5:
+            rad = clean["denoise_radius"]
+            if type(rad) is not int or not 0 <= rad <= 18 or rad % 2:
                 raise McpParameterError(
-                    "denoise_radius debe estar entre 1 y 5.", parameter="denoise_radius"
+                    "denoise_radius debe ser par entre 0 y 18.", parameter="denoise_radius"
                 )
             clean["denoise_radius"] = rad
 
         if "denoise_strength" in clean:
             st = float(clean["denoise_strength"])
-            if not 0.1 <= st <= 5.0:
+            if not np.isfinite(st) or not 0 <= st <= 1:
                 raise McpParameterError(
-                    "denoise_strength debe estar entre 0.1 y 5.0.",
+                    "denoise_strength debe estar entre 0 y 1.",
                     parameter="denoise_strength",
                 )
             clean["denoise_strength"] = st
+
+        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANUAL"):
+            raise McpParameterError("denoise_source inválido.", parameter="denoise_source")
+        if "denoise_backend" in clean and clean["denoise_backend"] not in ("cpu", "gpu"):
+            raise McpParameterError("denoise_backend inválido.", parameter="denoise_backend")
+        for key in ("denoise_sigma_r", "denoise_sigma_g1", "denoise_sigma_g2", "denoise_sigma_b",
+                    "denoise_signal_min", "denoise_signal_max"):
+            if key in clean:
+                value = float(clean[key])
+                upper = 16.0 if key.startswith("denoise_signal_") else 1.0
+                if not np.isfinite(value) or not 0 <= value <= upper:
+                    raise McpParameterError(f"{key} fuera de rango.", parameter=key)
+                clean[key] = value
+        if clean.get("denoise_signal_min", p.denoise_signal_min) >= clean.get("denoise_signal_max", p.denoise_signal_max):
+            raise McpParameterError("El rango de señal debe ser creciente.", parameter="denoise_signal_min")
 
         for k, v in clean.items():
             setattr(p, k, v)
@@ -654,6 +669,7 @@ class ScientificRawAgentController:
                 camera_neutral_override=self.session.chart_neutral,
                 chart_tone_nodes=self.session.chart_tone_nodes,
                 chart_exposure_gain=self.session.chart_exposure_gain,
+                lca_enabled=p.lca_enabled,
             )
         except (ScientificRawError, OSError, ValueError) as exc:
             raise ScientificRawMcpError(
@@ -675,6 +691,53 @@ class ScientificRawAgentController:
                 "wb_applied": bool(result.wb_applied),
                 "calibrated_rgb": bool(result.calibrated_rgb),
             },
+        )
+
+    def get_lca_diagnostics(self) -> dict[str, Any]:
+        """Return the most recently completed preview diagnostics."""
+        win = self._window()
+        preview = win._latest_preview if win is not None else self._headless_preview
+        diagnostics = getattr(preview, "lca_diagnostics", None) if preview is not None else None
+        if diagnostics is None:
+            raise McpPreconditionError(
+                "No hay diagnóstico LCA en la última vista previa; active LCA y genere una vista previa.",
+                stage="optics", missing_prerequisite="lca_preview",
+            )
+        return self._envelope(
+            action="get_lca_diagnostics", stage="optics",
+            summary=f"Diagnóstico LCA de la última vista previa: {diagnostics['status']}.",
+            data={"diagnostics": deepcopy(diagnostics), "source": "last_completed_preview", "dtype": "float32"},
+            warnings=("LOW_RADIAL_COVERAGE",) if "LOW_RADIAL_COVERAGE" in diagnostics.get("statistics", {}).get("coverage_warnings", []) else (),
+        )
+
+    def analyze_lca(
+        self, *, mode: str = "auto", roi: tuple[int, int, int, int] | None = None,
+        profile: dict[str, Any] | None = None, config: dict[str, Any] | None = None,
+        interpolation: str = "catmull_rom", dtype: str = "float64",
+    ) -> dict[str, Any]:
+        """Independently analyze the loaded RAW without mutating session or exporting."""
+        raw_path = self.session.raw_path
+        if raw_path is None:
+            raise McpPreconditionError("Carga primero una imagen RAW.", stage="optics", missing_prerequisite="raw_path")
+        from scientific_raw.gui.preview_service import PreviewService
+        from scientific_raw.optics.lca_adapter import analyze_lca
+        from scientific_raw.optics.lca_engine import Config, Profile
+
+        try:
+            service = PreviewService()
+            frame, _, pattern = service._load_frame(raw_path)
+            buf = service.normalized_cfa(frame, pattern, dtype=dtype, require_levels=True)
+            _, result = analyze_lca(
+                buf, pattern, mode=mode, roi=roi, config=Config(**(config or {})),
+                profile=Profile.from_dict(profile) if profile is not None else None,
+                interpolation=interpolation,
+            )
+        except (ScientificRawError, OSError, TypeError, ValueError, KeyError) as exc:
+            raise ScientificRawMcpError(f"Error analizando LCA: {exc}", code="LCA_ANALYSIS_ERROR", stage="optics") from exc
+        warnings = ("LOW_RADIAL_COVERAGE",) if "LOW_RADIAL_COVERAGE" in result.statistics.get("coverage_warnings", []) else ()
+        return self._envelope(
+            action="analyze_lca", stage="optics", summary=f"Análisis LCA: {result.status}.",
+            data={"diagnostics": result.to_dict(), "dtype": dtype, "session_modified": False}, warnings=warnings,
         )
 
     def list_chart_catalog(self) -> dict[str, Any]:
@@ -1226,6 +1289,7 @@ class ScientificRawAgentController:
         output_path: str,
         report_path: str | None = None,
         save_report_json: bool | None = None,
+        lca_options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run the full scientific develop pipeline using current session parameters."""
         raw_path = self.session.raw_path
@@ -1237,6 +1301,7 @@ class ScientificRawAgentController:
             )
 
         p = self.session.params
+        noise_revision = getattr(self.session, "noise_revision", None)
         out_path = Path(output_path)
         chart_evidence_raw: dict[str, Any] = {
             "wb": deepcopy(self.session.chart_wb_evidence),
@@ -1247,6 +1312,18 @@ class ScientificRawAgentController:
         )
 
         try:
+            from scientific_raw.gui.state import noise_options_from_parameters
+
+            noise_options = noise_options_from_parameters(p)
+            noise_regions = getattr(self.session, "noise_chart_regions", ())
+            noise_capture = getattr(self.session, "noise_chart_capture_sha256", None)
+            if not noise_regions and self._headless_patches:
+                cached = getattr(self.preview_service, "_cached_frame", None)
+                if (cached is not None and getattr(self.preview_service, "_cached_path", None) == raw_path
+                        and self.session.inspection is not None
+                        and cached.source_sha256 == self.session.inspection.file_sha256):
+                    noise_regions = self._headless_patches
+                    noise_capture = cached.source_sha256
             _, report, resolution = develop_raw_service(
                 raw_path,
                 output_path=out_path,
@@ -1254,6 +1331,11 @@ class ScientificRawAgentController:
                 profile_path=self.session.profile_path,
                 demosaicing=p.demosaicing,
                 demosaicing_params=deepcopy(p.demosaicing_params),
+                lca_enabled=p.lca_enabled or lca_options is not None,
+                lca_options=lca_options,
+                noise_options=noise_options,
+                noise_chart_regions=deepcopy(noise_regions),
+                noise_chart_capture_sha256=noise_capture,
                 encoding=p.encoding,
                 mode=p.mode,
                 wb_mode=p.wb_mode,
@@ -1282,7 +1364,8 @@ class ScientificRawAgentController:
 
         report_dict = report.model_dump(mode="json")
         self._last_export_report = report_dict
-        self._notify_ui("export_completed", {"output_path": str(out_path), "report": report})
+        self._notify_ui("export_completed", {"output_path": str(out_path), "report": report,
+                                              "noise_revision": noise_revision})
         self._record_log(f"Exportación completada: {out_path.name}")
         return self._envelope(
             action="develop_and_export",
@@ -1300,7 +1383,7 @@ class ScientificRawAgentController:
     def select_gui_tab(
         self,
         *,
-        preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb"] | None = None,
+        preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca"] | None = None,
         accordion_section: str | None = None,
     ) -> dict[str, Any]:
         """Switch the active preview/analysis tab or expand an accordion section in the GUI."""
@@ -1318,6 +1401,7 @@ class ScientificRawAgentController:
             "delta_e": 2,
             "oecf": 3,
             "wb": 4,
+            "lca": 5,
         }
         if preview_tab is not None:
             if preview_tab not in tab_map:

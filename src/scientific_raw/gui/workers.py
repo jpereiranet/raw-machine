@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, Signal
+import shiboken6
 
 
 class WorkerSignals(QObject):
@@ -38,6 +39,16 @@ class FunctionWorker(QRunnable):
             result = self.fn(*self.args, **self.kwargs)
         except Exception as exc:  # noqa: BLE001
             tb = traceback.format_exc()
-            self.signals.error.emit(f"{exc}\n{tb}")
+            self._emit("error", f"{exc}\n{tb}")
         else:
-            self.signals.finished.emit(result)
+            self._emit("finished", result)
+
+    def _emit(self, name: str, value: Any) -> None:
+        """The owning window may have been destroyed while work was running."""
+        if not shiboken6.isValid(self.signals):
+            return
+        try:
+            getattr(self.signals, name).emit(value)
+        except RuntimeError:
+            if shiboken6.isValid(self.signals):
+                raise

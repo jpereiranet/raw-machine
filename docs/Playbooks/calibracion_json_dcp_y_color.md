@@ -10,7 +10,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 
 1. Imagen RAW cargada (o ruta de archivo RAW cuando se valide mediante CLI o MCP).
 2. Al menos una fuente colorimétrica de entre las siguientes:
-   - **Manifiesto JSON de calibración (`schema_version` `1.0.x`):** vía preferida del flujo científico; puede contener el DCP embebido en Base64 (`profile.storage == "embedded_base64"`), ir acompañado de un archivo `.dcp` externo verificable o evaluarse de forma autónoma mediante sus matrices y `evaluator_context`.
+   - **Manifiesto JSON de calibración (`schema_version` `1.0.x` o `1.1.x`):** vía preferida del flujo científico; puede contener el DCP embebido en Base64 (`profile.storage == "embedded_base64"`), ir acompañado de un archivo `.dcp` externo verificable o evaluarse de forma autónoma mediante sus matrices y `evaluator_context`. La versión 1.1 incorpora diagnóstico de ruido, que todavía no se aplica en el revelado.
    - **Perfil binario `.dcp` externo (modo `dcp_only`):** admitido como perfil estándar DNG, aunque sin evidencia declarada de transferencia ni comprobación del identificador de dominio de cámara del manifiesto.
 3. Conocer si el flujo exige modo `strict` (bloquea incompatibilidades o modificaciones experimentales no autorizadas) o `standard`.
 
@@ -23,7 +23,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 | `Cargar JSON de calibración...` | Selector de archivo (`*.json`) | Sin archivo | Carga y valida el manifiesto JSON, decodifica en memoria cualquier DCP embebido y comprueba coherencia interna de hashes y etiquetas |
 | `Cargar perfil DCP opcional...` | Selector de archivo (`*.dcp`) | Sin archivo | Carga un binario `.dcp` en memoria; si hay JSON cargado, verifica igualdad de SHA-256 y equivalencia semántica matricial |
 | `Limpiar` | Botones individuales junto a JSON / DCP | — | Descarga el manifiesto JSON o el perfil `.dcp` de la sesión activa y reevalúa la compatibilidad |
-| `Modo:` | `Strict Científico (strict)` / `Estándar (standard)` | `strict` | En `strict`, cualquier incompatibilidad de modelo o `raw_domain.id` bloquea el revelado completo |
+| `Modo:` | `strict (científico)` / `calibrated` (valor interno `standard`) | `strict` | En `strict`, cualquier incompatibilidad de modelo o `raw_domain.id` bloquea el revelado completo |
 | `Validar compatibilidad` | Botón de ejecución manual | — | Ejecuta la comprobación formal entre RAW, manifiesto y DCP y muestra un resumen en el diálogo y en la consola |
 | Tarjeta `Estado de calibración` | Resumen dinámico | `Sin archivo RAW` | Resume fuente (`manifest`, `dcp_only`, `none`), estado de vinculación e integridad binaria |
 
@@ -99,7 +99,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 |---|---|---|
 | `[PROFILE_HASH_MISMATCH]` | El archivo `.dcp` externo no corresponde al SHA-256 declarado en `profile.sha256`, o el JSON presenta hashes contradictorios internos | Comprobar que JSON y `.dcp` pertenecen exactamente a la misma exportación de calibración; si el JSON incluye DCP embebido (`embedded_base64`), retirar el `.dcp` externo redundante o incompatible |
 | `[PROFILE_SEMANTIC_MISMATCH]` | Una matriz (`ColorMatrix1`, `ForwardMatrix1`), nombre, iluminante, tono o presencia de tablas del `.dcp` binario difiere de lo serializado en el JSON | Regenerar el par manifiesto + DCP desde el mismo proceso origen sin editar manualmente matrices en el JSON |
-| `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o cambiar explícitamente a `standard` únicamente para pruebas exploratorias |
+| `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `calibrated` únicamente para pruebas exploratorias |
 | `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | El perfil contiene tablas `HueSatMap` activas con payload o, en modo estricto de especificación, `LookTable` o curva tonal no identidad | Utilizar perfiles matriciales puros o manifiestos cuya sección `hue_sat_map` indique ausencia de tabla activa hasta que se incorpore el evaluador HSV 3D |
 | `[DUPLICATE_CORRECTION]` | El búfer ya recibió balance de blancos previo antes de entrar en `color.dcp_transform` | Asegurar un único punto de suministro de `camera_neutral` en el evaluador sin multiplicar previamente los canales |
 

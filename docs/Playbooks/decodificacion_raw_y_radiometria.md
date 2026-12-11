@@ -19,7 +19,7 @@ Para conocer cómo el perfil JSON/DCP consume el dominio normalizado resultante,
 | Control / campo | Ubicación en GUI / CLI | Valores posibles y valor por defecto | Efecto sobre decodificación y radiometría |
 |---|---|---|---|
 | `Cargar RAW...` | Sección `1. Entrada y Calibración` (o argumento posicional en CLI) | Ruta a RAW/DNG legible por LibRaw | Ejecuta inspección inmediata (`unpack`) extrayendo mosaico visible `RAW_VISIBLE`, patrón CFA 2×2 y niveles por plano |
-| `Modo:` | Desplegable en `1. Entrada y Calibración` (`--mode` en CLI) | `strict` (Strict Científico, por defecto) / `standard` (Estándar) | Regula la autorización de correcciones y el rechazo ante incompatibilidades; no altera las ecuaciones base de sustracción y normalización |
+| `Modo:` | Desplegable en `1. Entrada y Calibración` (`--mode` en CLI) | `strict (científico)` (por defecto) / `calibrated` (valor interno y CLI: `standard`) | Regula la autorización de correcciones y el rechazo ante incompatibilidades; no altera las ecuaciones base de sustracción y normalización |
 | `Inspección RAW` / `scientific-raw inspect` | Botón de inspección y salida JSON en CLI | Solo lectura (`raw_path`) | Reporta SHA-256 del archivo, versiones `rawpy`/`LibRaw`, tipo de mosaico (`layout`), `color_desc`, geometría visible y completa, y niveles por plano |
 
 ### Operadores y parámetros del núcleo radiométrico {#radiometry_operators}

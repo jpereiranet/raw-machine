@@ -394,8 +394,7 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
 
     sec = getattr(window, "optics_section", None)
     if sec is not None:
-        _reg(sec, "lca_check", "optics.lca_check", "optics", "Corrección LCA", "checkbox")
-        _reg(sec, "lca_domain_combo", "optics.lca_domain_combo", "optics", "Dominio LCA", "combo")
+        _reg(sec, "lca_check", "optics.lca_check", "optics", "Corrección LCA Automatica", "button")
 
     sec = getattr(window, "noise_section", None)
     if sec is not None:

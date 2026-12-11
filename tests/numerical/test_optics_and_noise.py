@@ -27,15 +27,7 @@ from scientific_raw.noise import (
     propagate_diagonal_rgb_variance,
     propagate_linear_transform_covariance,
 )
-from scientific_raw.optics import (
-    ChannelCaModel,
-    LateralCaCfaOperator,
-    LateralCaParameters,
-    LateralCaRgbOperator,
-)
-from scientific_raw.provenance import ProcessingRecipe, RecipeExecutor, RecipeStep
-from scientific_raw.reconstruction.demosaicing import BAYER_PATTERNS, remosaic_rgb_to_bayer
-from scientific_raw.workflows import build_default_registry
+from scientific_raw.reconstruction.demosaicing import BAYER_PATTERNS
 
 FIXTURE_PATH = (
     Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
@@ -58,103 +50,6 @@ def _cfa_buffer(cfa: np.ndarray) -> ImageBuffer:
             dtype=cfa.dtype.name,
         ),
     )
-
-
-def test_h09_lca_cfa_recovers_shift_preserves_green_and_blocks_duplicate() -> None:
-    pattern = BAYER_PATTERNS["GBRG"]
-    h, w = 32, 32
-    yy, xx = np.meshgrid(
-        np.arange(h, dtype=np.float64), np.arange(w, dtype=np.float64), indexing="ij"
-    )
-    # Smooth Gaussian spot centered at (16, 16)
-    g_true = np.exp(-((xx - 16.0) ** 2 + (yy - 16.0) ** 2) / 18.0)
-    # Chromatic aberration shifted R by dx=-2.0 (at xx+2) and B by dy=+2.0 (at yy-2)
-    r_shifted = np.exp(-((xx - 14.0) ** 2 + (yy - 16.0) ** 2) / 18.0)
-    b_shifted = np.exp(-((xx - 16.0) ** 2 + (yy - 18.0) ** 2) / 18.0)
-
-    rgb_aberrated = np.stack((r_shifted, g_true, b_shifted), axis=-1)
-    cfa_aberrated = remosaic_rgb_to_bayer(rgb_aberrated, pattern)
-
-    lca_op = LateralCaCfaOperator()
-    lca_params = LateralCaParameters(
-        r_model=ChannelCaModel(dx=-2.0, dy=0.0),
-        b_model=ChannelCaModel(dx=0.0, dy=2.0),
-        interpolation_order=3,
-    )
-    res = lca_op.execute(
-        _cfa_buffer(cfa_aberrated),
-        {"visible_pattern": pattern, "lca_params": lca_params},
-        ProcessingContext(),
-    )
-
-    cfa_gt = remosaic_rgb_to_bayer(np.stack((g_true, g_true, g_true), axis=-1), pattern)
-    # Interior should match aligned target with very low error, while G1/G2 are untouched
-    err_before = float(np.sqrt(np.mean((cfa_aberrated[4:-4, 4:-4] - cfa_gt[4:-4, 4:-4]) ** 2)))
-    err_after = float(np.sqrt(np.mean((res.buffer.data[4:-4, 4:-4] - cfa_gt[4:-4, 4:-4]) ** 2)))
-    assert err_after < err_before * 0.1
-
-    # Applying LCA on CFA then again on RGB in the same recipe must be blocked!
-    executor = RecipeExecutor(build_default_registry())
-    bad_recipe = ProcessingRecipe(
-        steps=(
-            RecipeStep(
-                id="lca1",
-                operator="optics.lca_cfa",
-                params={"visible_pattern": pattern, "lca_params": lca_params},
-            ),
-            RecipeStep(
-                id="demosaic",
-                operator="reconstruction.malvar2004",
-                params={"visible_pattern": pattern},
-            ),
-            RecipeStep(
-                id="lca2",
-                operator="optics.lca_rgb",
-                params={"lca_params": lca_params},
-            ),
-        )
-    )
-    with pytest.raises(ScientificRawError) as exc_info:
-        executor.execute(bad_recipe, _cfa_buffer(cfa_aberrated), ProcessingContext())
-    assert exc_info.value.code == ErrorCode.DUPLICATE_CORRECTION
-
-
-def test_h09_lca_rgb_subpixel_alignment() -> None:
-    h, w = 24, 24
-    yy, xx = np.meshgrid(
-        np.arange(h, dtype=np.float64), np.arange(w, dtype=np.float64), indexing="ij"
-    )
-    g = np.exp(-((xx - 12.0) ** 2 + (yy - 12.0) ** 2) / 16.0)
-    r = np.exp(-((xx - 11.25) ** 2 + (yy - 12.0) ** 2) / 16.0)
-    b = np.exp(-((xx - 12.0) ** 2 + (yy - 12.75) ** 2) / 16.0)
-    rgb = np.stack((r, g, b), axis=-1)
-
-    buf = ImageBuffer(
-        data=rgb,
-        descriptor=SignalDescriptor(
-            domain=Domain.LINEAR_CAMERA_RGB,
-            layout=Layout.LINEAR_RGB,
-            channels=("R", "G", "B"),
-            unit="dimensionless",
-            encoding="linear",
-            white_balance_state=WhiteBalanceState.UNBALANCED,
-            dtype="float64",
-        ),
-    )
-    op = LateralCaRgbOperator()
-    res = op.execute(
-        buf,
-        {
-            "lca_params": LateralCaParameters(
-                r_model=ChannelCaModel(dx=-0.75, dy=0.0),
-                b_model=ChannelCaModel(dx=0.0, dy=0.75),
-                interpolation_order=3,
-            )
-        },
-        ProcessingContext(),
-    )
-    np.testing.assert_allclose(res.buffer.data[3:-3, 3:-3, 0], g[3:-3, 3:-3], atol=1e-3)
-    np.testing.assert_allclose(res.buffer.data[3:-3, 3:-3, 2], g[3:-3, 3:-3], atol=1e-3)
 
 
 def test_h09_poisson_gaussian_scaling_manifest_and_covariance() -> None:
