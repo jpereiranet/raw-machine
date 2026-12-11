@@ -8,6 +8,8 @@
 
 ## 1. Mapa de playbooks y cobertura de código fuente
 
+Actualización de controles de carta, muestreo puntual Lab, advertencia de preview rápida y altura de la franja superior: `chart_controls.py`, `preview_canvas.py`, `zoom_bar.py`, `main_window.py` y `mcp/controller.py`; pruebas previstas en `test_gui_skeleton.py`. Verificación de ejecución pendiente por indisponibilidad del entorno Conda en este equipo.
+
 | Playbook (`docs/Playbooks/`) | Subsistemas / paneles cubiertos | Módulos fuente verificados | Especificaciones, políticas y contratos contrastados |
 |---|---|---|---|
 | [espacio_de_trabajo_y_previsualizacion.md](../docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md) | Ventana principal (`1360×860`), histograma lineal/log (`<0`/`>1`, alcance de parches), visor `PreviewCanvas` 1:1, `ZoomBar`, `AccordionContainer`, consola inferior y menús `Vista` / `Agente IA (MCP)` | `src/scientific_raw/gui/main_window.py`, `src/scientific_raw/gui/state.py`, `src/scientific_raw/gui/preview_service.py`, `src/scientific_raw/gui/widgets/{preview_canvas,zoom_bar,histogram_widget,accordion}.py`, `src/scientific_raw/gui/agent_highlighter.py` | `README.md`, `ARCHITECTURE.md` |

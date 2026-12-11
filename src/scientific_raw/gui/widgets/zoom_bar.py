@@ -40,6 +40,12 @@ class ZoomBar(QWidget):
         layout.setContentsMargins(0, 2, 0, 0)
         layout.setSpacing(6)
 
+        self.preview_warning = QLabel("⚠")
+        self.preview_warning.setStyleSheet("color: #facc15; font-weight: bold;")
+        self.preview_warning.setToolTip("Atención: previsualización de baja calidad con ajustes mínimos")
+        self.preview_warning.hide()
+        layout.addWidget(self.preview_warning)
+
         self.info_label = QLabel("Sin imagen")
         self.info_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
         layout.addWidget(self.info_label)
@@ -83,6 +89,10 @@ class ZoomBar(QWidget):
     def set_status_text(self, text: str) -> None:
         """Update left status summary (resolution / zoom info)."""
         self.info_label.setText(text)
+
+    def set_low_quality_warning(self, visible: bool) -> None:
+        """Indicate when the displayed image is the approximate fast preview."""
+        self.preview_warning.setVisible(visible)
 
     def sync_zoom_percent(self, percent: float) -> None:
         """Update displayed zoom value without re-emitting selection signals."""

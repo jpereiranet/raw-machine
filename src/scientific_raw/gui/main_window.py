@@ -62,7 +62,7 @@ from scientific_raw.mcp.qt_bridge import GuiMcpBridge
 from scientific_raw.mcp.schemas import McpServerConfig
 from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
-from scientific_raw.measurement.chart_geometry import rotated_chart_regions
+from scientific_raw.measurement.chart_geometry import PatchRegion, rotated_chart_regions
 from scientific_raw.measurement.color_readings import preview_patch_color
 from scientific_raw.measurement.plot_data import (
     graph_data,
@@ -76,7 +76,7 @@ from scientific_raw.measurement.reference_color import (
     manifest_reference,
     xyz_to_lab,
 )
-from scientific_raw.measurement.regions import measure_cfa
+from scientific_raw.measurement.regions import Region, measure_cfa
 from scientific_raw.measurement.tonal import ExposureDiagnostic, fit_perceptual_exposure
 from scientific_raw.measurement.tone_chart import estimate_chart_tone
 from scientific_raw.measurement.wb_chart import estimate_chart_wb, predict_wb_delta_e_impact
@@ -129,18 +129,23 @@ class ScientificRawMainWindow(QMainWindow):
         preview_panel = QWidget()
         preview_layout = QVBoxLayout(preview_panel)
         preview_layout.setContentsMargins(6, 6, 6, 6)
-        preview_layout.setSpacing(6)
+        preview_layout.setSpacing(4)
 
         self.histogram = HistogramWidget()
         self.preview_canvas = PreviewCanvas()
         self.zoom_bar = ZoomBar()
 
         self.chart_controls = ChartControls(self.state)
+        self._point_samples: list[str] = []
         self._chart_patches = ()
-        top_row = QHBoxLayout()
+        self.top_panel = QWidget()
+        top_row = QHBoxLayout(self.top_panel)
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(4)
         top_row.addWidget(self.histogram, 1)
         top_row.addWidget(self.chart_controls, 1)
-        preview_layout.addLayout(top_row)
+        self.top_panel.setFixedHeight(self.top_panel.sizeHint().height())
+        preview_layout.addWidget(self.top_panel)
         self.preview_tabs = QTabWidget()
         image_tab = QWidget()
         image_layout = QVBoxLayout(image_tab)
@@ -417,6 +422,9 @@ class ScientificRawMainWindow(QMainWindow):
         }
 
     def _connect_signals(self) -> None:
+        self.chart_controls.visibility_changed.connect(self.preview_canvas.set_chart_visible)
+        self.chart_controls.sampling_changed.connect(self._sampling_changed)
+        self.preview_canvas.pixel_clicked.connect(self._sample_pixel)
         self.chart_controls.place_requested.connect(self._place_chart)
         self.chart_controls.auto_requested.connect(self._auto_detect_chart)
         self.chart_controls.measure_requested.connect(self._measure_chart_cfa)
@@ -452,8 +460,47 @@ class ScientificRawMainWindow(QMainWindow):
     def _on_new_raw_selected(self) -> None:
         self._clear_chart()
         self._has_preview_image = False
+        self.zoom_bar.set_low_quality_warning(False)
         self.preview_service.invalidate()
         self._schedule_preview()
+
+    def _sampling_changed(self, active: bool) -> None:
+        if not active:
+            self._clear_point_samples()
+
+    def _clear_point_samples(self) -> None:
+        self._point_samples.clear()
+        self.preview_canvas.set_sample_text("")
+
+    def _sample_pixel(self, x: int, y: int) -> None:
+        if not self.chart_controls.sample_button.isChecked():
+            return
+        frame = self.preview_service._cached_frame
+        result = self._latest_preview
+        if frame is None or result is None or self.preview_service._cached_path != self.state.raw_path:
+            self.chart_controls.status.setText("Cargue una preview actualizada para muestrear")
+            return
+        if not result.calibrated_rgb:
+            self.chart_controls.status.setText("Sin perfil calibrado: Lab no disponible")
+            return
+        if len(self._point_samples) >= 20:
+            self.chart_controls.status.setText("Límite de 20 muestras; borre las muestras para continuar")
+            return
+        region = Region(x, y, x + 1, y + 1)
+        patch = PatchRegion("punto", region, region.raw_support(), raw_selection=np.ones((2, 2), dtype=bool))
+        invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
+        try:
+            color = preview_patch_color(result.linear_rgb, patch, calibrated_rgb=True,
+                                        color_space="srgb", invalid_mask=invalid)
+        except ValueError as exc:
+            self.chart_controls.status.setText(f"No se puede medir la muestra: {exc}")
+            return
+        lab = color["lab"]
+        if lab is None:
+            self.chart_controls.status.setText("Muestra sin celdas CFA válidas")
+            return
+        self._point_samples.append(f"{len(self._point_samples) + 1:02d}  {lab[0]:.2f}  {lab[1]:.2f}  {lab[2]:.2f}")
+        self.preview_canvas.set_sample_text("Lab D50 · preview\nNº       L*       a*       b*\n" + "\n".join(self._point_samples))
 
     def _clear_chart(self, *_args: object) -> None:
         self._has_chart_measurements = False
@@ -1107,6 +1154,7 @@ class ScientificRawMainWindow(QMainWindow):
                             for p in self._chart_patches if p.patch_id in wanted]}
 
     def _schedule_preview(self) -> None:
+        self._clear_point_samples()
         self._calibration_inputs = None
         self._preview_generation += 1
         self._latest_preview = None
@@ -1167,6 +1215,7 @@ class ScientificRawMainWindow(QMainWindow):
                   f"fracción < 0: {result.below_zero_fraction:.6g}, "
                   f"fracción > 1: {result.above_one_fraction:.6g}")
         self.zoom_bar.set_status_text(f"Preview rápida (superpixel): {w}×{h} px")
+        self.zoom_bar.set_low_quality_warning(True)
         self.statusBar().showMessage("Vista previa actualizada.")
         if self._has_chart_measurements and self._chart_patches:
             self._measure_chart_cfa(switch_tab=False)

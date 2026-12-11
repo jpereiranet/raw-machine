@@ -20,10 +20,12 @@ La configuración general del visor y del histograma de parches se describe en [
 | Control | Ubicación / opciones | Comportamiento |
 |---|---|---|
 | `Carta:` | Desplegable de selección (16 cartas del catálogo interno) | Define la rejilla, relación de aspecto, permiso de rotación, margen de recorte (`inset`) y análisis elegibles |
-| `Situar ROI carta` | Botón en barra de carta | Inserta sobre la pestaña `Preview` un ROI ámbar proporcional (con tiradores de escala y rotación si la carta la admite) |
-| `Detectar carta` | Botón en barra de carta | Ejecuta segmentación automática exclusivamente para `ColorChecker Classic` (`classic`) vía `colour-checker-detection` y alinea el ROI con las 4 esquinas detectadas (`TL, TR, BR, BL`) |
-| `Cargar CGATS` | Selector (`*.txt`, `*.cgats`, `*.ti3`, `*.it8`) | Lee una tabla CGATS (`<= 8.000.000 bytes`) exigiendo `ILLUMINATION_NAME D50`, `OBSERVER_ANGLE 2` y columnas `LAB_L`, `LAB_A`, `LAB_B` |
-| `Referencia JSON` | Botón en barra de carta | Restablece como referencia colorimétrica el bloque `reference_target` del manifiesto JSON cargado |
+| `Situar carta` | Botón en barra de carta | Inserta sobre la pestaña `Preview` un ROI ámbar proporcional (con tiradores de escala y rotación si la carta la admite) |
+| `Auto` | Botón en barra de carta | Ejecuta segmentación automática exclusivamente para `ColorChecker Classic` (`classic`) vía `colour-checker-detection` y alinea el ROI con las 4 esquinas detectadas (`TL, TR, BR, BL`) |
+| `CGATS…` | Selector (`*.txt`, `*.cgats`, `*.ti3`, `*.it8`) | Lee una tabla CGATS (`<= 8.000.000 bytes`); para utilizar Lab exige D50, observador 2° y columnas `LAB_L`, `LAB_A`, `LAB_B` |
+| `Usar JSON` | Botón en barra de carta | Restablece como referencia colorimétrica el bloque `reference_target` del manifiesto JSON cargado |
+| `Ocultar carta` / `Mostrar carta` | Botón conmutador | Oculta o muestra el marco y los contornos sin borrar la geometría |
+| `Muestra` / `Borrar muestras` | Botón conmutador junto a la visibilidad | Activa el muestreo puntual o borra la lista y desactiva el modo |
 | `Medir CFA` | Botón de medición | Transforma cada ROI de parche a soporte CFA entero (`raw_support()`), calcula medias y desviaciones por plano `R/G1/G2/B` y actualiza tablas y gráficos |
 | `Borrar ROI` | Botón de limpieza | Elimina el ROI y los contornos de parches en `Preview`, vaciando mediciones y gráficos asociados |
 | Selector de espacio en `Mediciones` | Desplegable superior en pestaña `Mediciones` (`srgb`, `adobe_rgb`, `prophoto`) | Elige el espacio RGB lineal provisional mostrado en las columnas `RGB` de la tabla |
@@ -59,6 +61,10 @@ La configuración general del visor y del histograma de parches se describe en [
 | `3. Tono` | `Autorizar ajuste de ganancia en exportación` | Casilla (por defecto desmarcada) | Control de autorización en estado GUI/MCP (véase alcance en el manual de exportación) |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
+
+Los controles de carta ocupan la columna izquierda del bloque: selector, acciones, referencia y conmutador de visibilidad. `Ocultar carta` esconde el marco y los contornos de parches; `Mostrar carta` los recupera conservando su geometría. El botón azul indica la referencia seleccionada: `Usar JSON` cuando hay un manifiesto activo y no se ha seleccionado CGATS, o `CGATS` cuando se carga una referencia externa. Sin manifiesto ni CGATS, ningún botón aparece activo. La visibilidad no modifica las mediciones.
+
+Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mide una celda CFA de 2 × 2 píxeles RAW mediante la misma conversión Lab D50 provisional de la preview que las mediciones de carta. Requiere una preview calibrada y rechaza celdas inválidas. La lista flotante admite hasta 20 muestras; `Borrar muestras` la elimina y sale del modo. Los cambios que solicitan una nueva preview eliminan la lista para evitar valores obsoletos. La validación interactiva y con capturas reales queda pendiente.
 
 1. **Situar o detectar la carta sobre `Preview`:**
    - Seleccionar la carta adecuada en `Carta:`. Si es `ColorChecker Classic`, puede pulsarse `Detectar carta` (si la detección devuelve exactamente un candidato, coloca y gira automáticamente el ROI ámbar ajustado a las 4 esquinas); para cualquier carta o ajuste manual, pulsar `Situar ROI carta` y arrastrar/rotar el rectángulo sobre los parches.

@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 from importlib.resources import files
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFormLayout,
     QHBoxLayout,
+    QVBoxLayout,
     QLabel,
     QPushButton,
     QWidget,
@@ -21,6 +21,14 @@ from scientific_raw.measurement.catalog import load_catalog
 from scientific_raw.measurement.cgats import read_cgats
 
 
+class StatusLabel(QLabel):
+    """Keep the complete status available when its reserved space is exceeded."""
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+
 class ChartControls(QWidget):
     """Select an external chart catalogue and a reference; analysis remains pending."""
 
@@ -28,6 +36,8 @@ class ChartControls(QWidget):
     auto_requested = Signal()
     measure_requested = Signal()
     reference_changed = Signal()
+    visibility_changed = Signal(bool)
+    sampling_changed = Signal(bool)
 
     def __init__(self, state: GuiSessionState, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -35,28 +45,52 @@ class ChartControls(QWidget):
         self.catalog = None
         self.cgats_path: Path | None = None
         self.cgats_table = None
-        form = QFormLayout(self)
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(4)
+        left = QVBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(2)
         self.chart_combo = QComboBox()
         self.place_button = QPushButton("Situar carta")
         self.auto_button = QPushButton("Auto")
         self.measure_button = QPushButton("Medir CFA")
+        chart_row = QHBoxLayout()
+        chart_row.addWidget(QLabel("Carta:"))
+        chart_row.addWidget(self.chart_combo, 1)
+        left.addLayout(chart_row)
         row = QHBoxLayout()
-        row.addWidget(self.chart_combo, 1)
         row.addWidget(self.place_button)
         row.addWidget(self.auto_button)
         row.addWidget(self.measure_button)
-        form.addRow("Carta:", row)
-        self.reference_label = QLabel("Referencia: JSON de calibración")
-        self.cgats_button = QPushButton("Seleccionar CGATS…")
+        left.addLayout(row)
+        self.reference_label = QLabel("Referencia:")
+        self.cgats_button = QPushButton("CGATS…")
         self.reset_button = QPushButton("Usar JSON")
         row_ref = QHBoxLayout()
-        row_ref.addWidget(self.reference_label, 1)
+        row_ref.addWidget(self.reference_label)
         row_ref.addWidget(self.cgats_button)
         row_ref.addWidget(self.reset_button)
-        form.addRow(row_ref)
-        self.status = QLabel("ROI, análisis y aplicación pendientes de implementación")
+        left.addLayout(row_ref)
+        self.visibility_button = QPushButton("Ocultar carta")
+        self.visibility_button.setCheckable(True)
+        self.visibility_button.toggled.connect(self._visibility_toggled)
+        self.sample_button = QPushButton("Muestra")
+        self.sample_button.setCheckable(True)
+        self.sample_button.toggled.connect(self._sampling_toggled)
+        sample_row = QHBoxLayout()
+        sample_row.addWidget(self.visibility_button)
+        sample_row.addWidget(self.sample_button)
+        left.addLayout(sample_row)
+        self.status = StatusLabel("ROI, análisis y aplicación pendientes de implementación")
         self.status.setWordWrap(True)
-        form.addRow(self.status)
+        self.status.setFixedHeight(self.status.fontMetrics().lineSpacing() * 2)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        left.addWidget(self.status)
+        left.addStretch()
+        outer.addLayout(left, 1)
+        outer.addStretch(1)
+        self._update_reference_style()
         self.place_button.clicked.connect(self.place_requested.emit)
         self.auto_button.clicked.connect(self.auto_requested.emit)
         self.measure_button.clicked.connect(self.measure_requested.emit)
@@ -79,6 +113,7 @@ class ChartControls(QWidget):
         self._sync_manifest()
 
     def _sync_manifest(self, *_args: object) -> None:
+        self._update_reference_style()
         path = self.state.manifest_path
         if path is None or self.catalog is None:
             return
@@ -106,11 +141,24 @@ class ChartControls(QWidget):
                 return
             self.cgats_path = Path(path)
             self.cgats_table = table
-            self.reference_label.setText(f"CGATS: {self.cgats_path.name} ({len(table.rows)} filas)")
+            self._update_reference_style()
             self.reference_changed.emit()
 
     def _use_manifest(self) -> None:
         self.cgats_path = None
         self.cgats_table = None
-        self.reference_label.setText("Referencia: JSON de calibración")
+        self._update_reference_style()
         self.reference_changed.emit()
+
+    def _visibility_toggled(self, hidden: bool) -> None:
+        self.visibility_button.setText("Mostrar carta" if hidden else "Ocultar carta")
+        self.visibility_changed.emit(not hidden)
+
+    def _sampling_toggled(self, active: bool) -> None:
+        self.sample_button.setText("Borrar muestras" if active else "Muestra")
+        self.sampling_changed.emit(active)
+
+    def _update_reference_style(self) -> None:
+        active = "background-color: #1d4ed8; color: white;"
+        self.cgats_button.setStyleSheet(active if self.cgats_path is not None else "")
+        self.reset_button.setStyleSheet(active if self.cgats_path is None and self.state.manifest_path is not None else "")

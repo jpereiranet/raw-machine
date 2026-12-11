@@ -859,9 +859,7 @@ class ScientificRawAgentController:
         if win is not None:
             win.chart_controls.cgats_path = path
             win.chart_controls.cgats_table = table
-            win.chart_controls.reference_label.setText(
-                f"CGATS: {path.name} ({len(table.rows)} filas)"
-            )
+            win.chart_controls._update_reference_style()
             win.chart_controls.reference_changed.emit()
 
         return self._envelope(

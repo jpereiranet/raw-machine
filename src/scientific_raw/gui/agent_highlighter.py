@@ -424,3 +424,4 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(cc, "measure_button", "chart.measure_button", "chart", "Medir CFA", "button")
         _reg(cc, "cgats_button", "chart.cgats_button", "chart", "Seleccionar CGATS", "button")
         _reg(cc, "reset_button", "chart.reset_button", "chart", "Usar JSON", "button")
+        _reg(cc, "visibility_button", "chart.visibility_button", "chart", "Ocultar o mostrar carta", "button")

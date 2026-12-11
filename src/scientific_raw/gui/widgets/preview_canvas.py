@@ -11,7 +11,7 @@ import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPen
-from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QWidget
+from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QLabel, QWidget
 
 
 class PreviewCanvas(QWidget):
@@ -39,15 +39,26 @@ class PreviewCanvas(QWidget):
         self.image_item = pg.ImageItem(axisOrder="row-major")
         self.plot_widget.addItem(self.image_item)
         self.chart_roi = None
+        self._chart_visible = True
         self._patch_overlays: list[Any] = []
         self._overlay_normalized: list[tuple[Any, np.ndarray]] = []
 
         layout = QGridLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.plot_widget, 0, 0)
-
+        self.sample_label = QLabel(self)
+        self.sample_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.sample_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.sample_label.setStyleSheet("color: white; background-color: rgba(0, 0, 0, 130); padding: 5px;")
+        self.sample_label.hide()
+        self.sample_label.move(8, 8)
         self.plot_widget.getViewBox().sigRangeChanged.connect(self._on_view_range_changed)
         self.plot_widget.scene().sigMouseClicked.connect(self._on_mouse_clicked)
+
+    def set_sample_text(self, text: str) -> None:
+        self.sample_label.setText(text)
+        self.sample_label.adjustSize()
+        self.sample_label.setVisible(bool(text))
 
     def set_image(self, rgb_u8: NDArray[np.uint8], *, reset_zoom: bool = True) -> None:
         """Display an (H, W, 3) uint8 image in the square viewport."""
@@ -69,6 +80,14 @@ class PreviewCanvas(QWidget):
             self.chart_roi = None
             self.chart_roi_changed.emit(None)
 
+    def set_chart_visible(self, visible: bool) -> None:
+        """Show or hide chart graphics without changing their geometry."""
+        self._chart_visible = visible
+        if self.chart_roi is not None:
+            self.chart_roi.setVisible(visible)
+        for item in self._patch_overlays:
+            item.setVisible(visible)
+
     def set_patch_regions(self, patches: Any) -> None:
         for item in self._patch_overlays:
             self.plot_widget.removeItem(item)
@@ -83,6 +102,7 @@ class PreviewCanvas(QWidget):
                 xs, ys = [r.x0, r.x1, r.x1, r.x0, r.x0], [r.y0, r.y0, r.y1, r.y1, r.y0]
             item = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pg.mkPen((255, 255, 255, 165), width=1))
             self.plot_widget.addItem(item)
+            item.setVisible(self._chart_visible)
             self._patch_overlays.append(item)
             self._remember_overlay(item, xs, ys)
             if patch.sampling_polygon:
@@ -90,6 +110,7 @@ class PreviewCanvas(QWidget):
                 xs, ys = zip(*points)
                 inner = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pg.mkPen('#ffd600', width=1.5))
                 self.plot_widget.addItem(inner)
+                inner.setVisible(self._chart_visible)
                 self._patch_overlays.append(inner)
                 self._remember_overlay(inner, xs, ys)
 
@@ -150,6 +171,7 @@ class PreviewCanvas(QWidget):
         self.chart_roi.sigRegionChanged.connect(self._move_chart_overlay)
         self.chart_roi.sigRegionChangeFinished.connect(self._emit_chart_roi)
         self.plot_widget.addItem(self.chart_roi)
+        self.chart_roi.setVisible(self._chart_visible)
         self._emit_chart_roi()
 
     def place_chart_roi(self, aspect_ratio: float | None = None, rotation_allowed: bool = True) -> None:

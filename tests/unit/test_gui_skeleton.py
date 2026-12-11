@@ -395,15 +395,85 @@ def test_chart_corner_drag_preserves_aspect(card_id: str, ratio: float, angle: i
         win.close()
 
 
-def test_chart_controls_share_first_row() -> None:
+def test_chart_controls_visibility_and_reference_state(tmp_path) -> None:
     _get_app()
     win = ScientificRawMainWindow()
     try:
         controls = win.chart_controls
-        row = controls.layout().itemAt(0, controls.layout().ItemRole.FieldRole).layout()
-        assert [row.itemAt(i).widget() for i in range(row.count())] == [
-            controls.chart_combo, controls.place_button, controls.auto_button, controls.measure_button
-        ]
+        canvas = win.preview_canvas
+        canvas.set_image(np.zeros((100, 100, 3), dtype=np.uint8))
+        canvas.place_chart_roi()
+        roi = canvas.chart_roi
+        controls.visibility_button.click()
+        assert controls.visibility_button.text() == "Mostrar carta"
+        assert not roi.isVisible()
+        controls.visibility_button.click()
+        assert controls.visibility_button.text() == "Ocultar carta"
+        assert roi.isVisible()
+        controls.cgats_path = tmp_path / "reference.txt"
+        controls._update_reference_style()
+        assert "#1d4ed8" in controls.cgats_button.styleSheet()
+        assert not controls.reset_button.styleSheet()
+        controls._use_manifest()
+        assert not controls.cgats_button.styleSheet()
+    finally:
+        win.close()
+
+
+def test_top_panel_height_stays_fixed_with_status_changes() -> None:
+    app = _get_app()
+    win = ScientificRawMainWindow()
+    win.show()
+    try:
+        app.processEvents()
+        height = win.top_panel.height()
+        status_height = win.chart_controls.status.height()
+        win.chart_controls.status.setText("Mensaje largo de prueba " * 30)
+        app.processEvents()
+        assert win.top_panel.height() == height
+        assert win.chart_controls.status.height() == status_height
+        assert win.chart_controls.status.toolTip() == win.chart_controls.status.text()
+    finally:
+        win.close()
+
+
+def test_fast_preview_warning_is_explicit() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        warning = win.zoom_bar.preview_warning
+        assert warning.isHidden()
+        win.zoom_bar.set_low_quality_warning(True)
+        assert not warning.isHidden()
+        assert "baja calidad" in warning.toolTip()
+        win.zoom_bar.set_low_quality_warning(False)
+        assert warning.isHidden()
+    finally:
+        win.close()
+
+
+def test_point_sampling_uses_preview_lab_and_clears() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        win.state.raw_path = Path("synthetic.raw")
+        win.preview_service._cached_path = win.state.raw_path
+        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(masks=None))
+        win._latest_preview = SimpleNamespace(linear_rgb=np.ones((2, 2, 3)), calibrated_rgb=True)
+        win.chart_controls.sample_button.click()
+        win._sample_pixel(0, 0)
+        assert len(win._point_samples) == 1
+        assert "Lab D50" in win.preview_canvas.sample_label.text()
+        win._sample_pixel(1, 1)
+        assert len(win._point_samples) == 2
+        win.chart_controls.sample_button.click()
+        assert not win._point_samples
+        assert win.preview_canvas.sample_label.text() == ""
+        win._latest_preview.calibrated_rgb = False
+        win.chart_controls.sample_button.click()
+        win._sample_pixel(0, 0)
+        assert not win._point_samples
+        assert "Lab no disponible" in win.chart_controls.status.text()
     finally:
         win.close()
 

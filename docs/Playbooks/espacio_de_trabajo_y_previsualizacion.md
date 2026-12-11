@@ -42,6 +42,10 @@ La ventana principal presenta un tamaño inicial de `1360 × 860` píxeles divid
 
 ### Histograma superior y barra de zoom {#histogram_and_zoom}
 
+La vista rápida superpixel muestra una advertencia amarilla junto a su rótulo inferior; al mantener el cursor sobre ella se indica que utiliza ajustes mínimos. Validación interactiva pendiente.
+
+La franja superior del histograma y los controles de carta mantiene una altura fija. El mensaje de carta reserva dos líneas; si el texto queda recortado, puede leerse completo al mantener el cursor sobre él.
+
 | Control | Ubicación | Opciones y unidades | Función |
 |---|---|---|---|
 | Selector de canal del histograma | Cabecera del histograma | `Luminosidad`, `RGB`, `R`, `G`, `B` | Selecciona la curva lineal (o multicanal RGB) trazada en 256 bins entre `0` y `255` sobre los datos de vista previa `float32` antes de la compresión visual final |
