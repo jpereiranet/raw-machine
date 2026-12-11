@@ -31,7 +31,7 @@ class DevelopParameters:
     denoise_strength: float = 0.3
     denoise_h: float = 0.8
     denoise_patch_size: int = 5
-    denoise_source: Literal["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"] = "AUTO"
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL"] = "AUTO"
     denoise_backend: Literal["cpu", "gpu"] = "cpu"
     denoise_sigma_r: float = 0.0
     denoise_sigma_g1: float = 0.0
@@ -76,7 +76,7 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
         raise ValueError("La selectividad h debe estar entre 0.1 y 4")
     if type(params.denoise_patch_size) is not int or not 1 <= params.denoise_patch_size <= 31 or params.denoise_patch_size % 2 != 1:
         raise ValueError("El tamaño del bloque RAW debe ser impar entre 1 y 31")
-    if params.denoise_source not in ("AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"):
+    if params.denoise_source not in ("AUTO", "MANIFEST", "MANUAL"):
         raise ValueError("Origen de ruido no válido")
     if params.denoise_backend not in ("cpu", "gpu"):
         raise ValueError("Backend de ruido no válido")
@@ -126,6 +126,12 @@ class GuiSessionState(QObject):
         self.noise_chart_regions: tuple[Any, ...] = ()
         self.noise_chart_capture_sha256: str | None = None
         self.noise_revision = 0
+        self.noise_analysis: dict[str, Any] | None = None
+        self.noise_analysis_status = "unavailable"
+        self.noise_analysis_error: str | None = None
+        self.noise_analysis_context: dict[str, Any] | None = None
+        self.last_export_report: dict[str, Any] | None = None
+        self.last_export_context: dict[str, Any] | None = None
         self.params = DevelopParameters()
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
@@ -134,6 +140,8 @@ class GuiSessionState(QObject):
         self.inspection = report
         self.noise_chart_regions = ()
         self.noise_chart_capture_sha256 = None
+        self.last_export_report = None
+        self.last_export_context = None
         self.invalidate_noise_diagnostics()
         self.raw_loaded.emit(report)
         self.preview_requested.emit()
@@ -154,4 +162,8 @@ class GuiSessionState(QObject):
 
     def invalidate_noise_diagnostics(self) -> None:
         self.noise_revision += 1
+        self.noise_analysis = None
+        self.noise_analysis_status = "stale"
+        self.noise_analysis_error = None
+        self.noise_analysis_context = None
         self.noise_diagnostics_ready.emit(None)

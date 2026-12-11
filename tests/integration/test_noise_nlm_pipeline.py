@@ -36,7 +36,7 @@ def frame() -> RawFrame:
     sensor = SensorMetadata(camera_model="NIKON CORPORATION NIKON D90", cfa_pattern="GBRG",
                             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.0),
                             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 3827.0))
-    return RawFrame(ImageBuffer(data, desc), sensor, source_sha256="a"*64)
+    return RawFrame(ImageBuffer(data, desc), sensor, source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053")
 
 
 def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
@@ -53,7 +53,7 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     np.testing.assert_array_equal(auto.data, baseline.data)
     auto_step = next(step for step in report_auto.steps if step.operator_id == "noise.cfa_nlm")
     assert auto_step.diagnostics["status"] == "bypass"
-    assert [a["source"] for a in auto_step.diagnostics["source_attempts"]] == ["manifest", "chart_current", "blind"]
+    assert [a["source"] for a in auto_step.diagnostics["source_attempts"]] == ["manifest"]
     manual = {"model_type": "gaussian_constant", "channels": {
         p: {"variance": 0.0004, "usable_range": [0.01, 0.9]} for p in ("R", "G1", "G2", "B")}}
     patch = PatchRegion("P1", Region(4, 4, 28, 28), Region(8, 8, 56, 56),
@@ -61,14 +61,14 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     _, chart_report, _ = develop_frame_service(
         raw, "GBRG", output_path=tmp_path/"chart-auto.tif", manifest_path=FIXTURE,
         noise_options={"enabled": True, "authorized": True, "source": "CHART"},
-        noise_chart_regions=(patch,), noise_chart_capture_sha256="a"*64)
+        noise_chart_regions=(patch,), noise_chart_capture_sha256=raw.source_sha256)
     chart_step = next(s for s in chart_report.steps if s.operator_id == "noise.cfa_nlm")
     assert chart_step.diagnostics["status"] == "bypass"
     assert chart_step.diagnostics["source_attempts"][0]["source"] == "chart_current"
     assert "R" in chart_step.diagnostics["source_attempts"][0]["diagnostic"]["channels"]
     out, report, _ = develop_frame_service(
         raw, "GBRG", output_path=tmp_path/"manual.tif", manifest_path=FIXTURE,
-        noise_chart_regions=(patch,), noise_chart_capture_sha256="a"*64,
+        noise_chart_regions=(patch,), noise_chart_capture_sha256=raw.source_sha256,
         noise_options={"enabled": True, "authorized": True, "source": "MANUAL", "manual_model": manual,
                        "strength": 0.5, "search_radius_raw": 4})
     step = next(s for s in report.steps if s.operator_id == "noise.cfa_nlm")

@@ -10,6 +10,7 @@ from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication, QFileDialog, QTableWidget
 
 from scientific_raw.gui.sections.noise import NoiseSection
+from scientific_raw.gui.widgets.analysis_tabs import NoiseTab
 from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.mcp.controller import ScientificRawAgentController
 from scientific_raw.mcp.exceptions import McpParameterError
@@ -35,21 +36,14 @@ def test_noise_gui_manual_settings_and_diagnostic_table():
         opts = noise_options_from_parameters(state.params)
         assert opts["authorized"] is True and opts["source"] == "MANUAL"
         assert opts["manual_model"]["channels"]["G2"]["variance"] == pytest.approx(0.0004)
-        state.noise_diagnostics_ready.emit({"status": "applied", "source": "user_supplied",
-            "chart_comparison": {"patches": [{"patch_id": "P1", "channels": {
-                "R": {"count": 100, "mean_before": 0.3, "mean_after": 0.3,
-                      "variance_reduction": 0.5, "delta_snr_db": 3.0}}}]}})
-        assert section.diagnostics_button.isEnabled()
-        section._show_diagnostics()
-        assert section._dialog.findChild(QTableWidget).rowCount() == 1
+        calls = []
+        section.evaluate_requested.connect(lambda: calls.append(True))
+        section.evaluate_button.click()
+        assert calls == [True]
         section.denoise_radius.setValue(3)
-        assert not section.diagnostics_button.isEnabled()
-        assert section._dialog is None
         with pytest.raises(ValueError, match="entero par"):
             noise_options_from_parameters(state.params)
     finally:
-        if section._dialog is not None:
-            section._dialog.close()
         section.close()
         assert qt_app is not None
 
@@ -66,6 +60,23 @@ def test_mcp_noise_options_validate_new_ranges():
         controller.update_parameters(denoise_signal_min=2.0, denoise_signal_max=1.0)
 
 
+def test_noise_tab_displays_neutral_phase_measurements():
+    qt_app = app()
+    tab = NoiseTab()
+    try:
+        tab.show_noise({"status": "usable", "source": "manifest", "patches": [{"patch_id": "G1",
+            "channels": {"R": {"count": 100, "mean_before": .3, "mean_after": .3,
+                "variance_before": .0004, "variance_after": .0001, "delta_snr_db": 6.02}}}]})
+        assert tab.table.rowCount() == 1
+        assert tab.table.item(0, 0).text() == "G1"
+        assert "Ensayo local" in tab.state_label.text()
+        tab.clear_noise()
+        assert tab.table.rowCount() == 0
+    finally:
+        tab.close()
+        assert qt_app is not None
+
+
 def test_export_diagnostics_do_not_survive_parameter_changes():
     qt_app = app()
     state = GuiSessionState()
@@ -77,12 +88,15 @@ def test_export_diagnostics_do_not_survive_parameter_changes():
     report = ProcessingReport(recipe_sha256="a"*64, mode="strict", status="success", steps=(step,))
     try:
         export._noise_run_revision = state.noise_revision
+        export._export_capture_sha256 = "a"*64
         export._on_export_done(("result.tif", report))
-        assert section.diagnostics_button.isEnabled()
+        assert state.last_export_report["status"] == "success"
+        assert state.last_export_context["capture_sha256"] == "a"*64
+        assert section.evaluate_button.isEnabled()
         state.notify_params_changed(refresh_preview=False)
-        assert not section.diagnostics_button.isEnabled()
+        assert section.evaluate_button.isEnabled()
         export._on_export_done(("old-result.tif", report))
-        assert not section.diagnostics_button.isEnabled()
+        assert section.evaluate_button.isEnabled()
     finally:
         section.close()
         export.close()

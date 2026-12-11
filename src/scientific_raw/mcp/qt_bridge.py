@@ -347,4 +347,5 @@ class GuiMcpBridge(QObject):
             w._on_preview_ready(w._preview_generation, result)
         elif action == "export_completed":
             w.export_section._noise_run_revision = payload.get("noise_revision")
+            w.export_section._export_capture_sha256 = payload.get("capture_sha256")
             w.export_section._on_export_done((str(payload["output_path"]), payload["report"]))

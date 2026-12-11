@@ -95,7 +95,7 @@ def denoise_cfa(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmConfig 
             channel = channels[phase]
             if not isinstance(channel, dict):
                 raise ValueError("invalid phase model")
-            interval = channel.get("usable_range")
+            interval = channel.get("usable_range") or channel.get("observed_range")
             if (not isinstance(interval, list) or len(interval) != 2 or any(
                     isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in interval)
                     or interval[0] < 0 or interval[0] >= interval[1]):

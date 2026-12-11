@@ -32,7 +32,7 @@ def test_noise_contract_revision_does_not_change_color_profile() -> None:
     parsed, _ = load_manifest_json(raw_text=json.dumps(revised))
     assert ManifestProfileAdapter.from_manifest(parsed) == ManifestProfileAdapter.from_manifest(old)
     with pytest.raises(ScientificRawError):
-        load_manifest_json(raw_text='{"schema_version":"1.2.0"}')
+        load_manifest_json(raw_text='{"schema_version":"1.3.0"}')
 
 
 def test_cal_t07_rejects_nan_in_manifest() -> None:

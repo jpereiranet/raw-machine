@@ -183,6 +183,7 @@ class ExportOutputSection(QWidget):
         noise_cancel_token = self._noise_cancel_token
         self._state.noise_diagnostics_ready.emit(None)
         self._noise_run_revision = self._state.noise_revision
+        self._export_capture_sha256 = self._state.inspection.file_sha256 if self._state.inspection else None
         self._state.status_message.emit(f"Procesando y exportando {out_path.name}...")
 
         def _run_develop() -> tuple[str, ProcessingReport]:
@@ -225,6 +226,9 @@ class ExportOutputSection(QWidget):
 
     def _on_export_done(self, result: tuple[str, ProcessingReport]) -> None:
         path_str, report = result
+        self._state.last_export_report = report.model_dump(mode="json")
+        self._state.last_export_context = {"capture_sha256": getattr(self, "_export_capture_sha256", None),
+                                           "output_path": path_str, "noise_revision": getattr(self, "_noise_run_revision", None)}
         self.export_btn.setEnabled(True)
         self.cancel_noise_btn.setEnabled(False)
         self._noise_cancel_token = None

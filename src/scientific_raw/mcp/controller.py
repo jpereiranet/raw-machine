@@ -6,6 +6,10 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from importlib.resources import files
+import hashlib
+import base64
+import io
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -98,6 +102,13 @@ class HeadlessSessionState:
     params: DevelopParameters = field(default_factory=_default_develop_parameters)
     logs: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    noise_analysis: dict[str, Any] | None = None
+    noise_analysis_status: str = "unavailable"
+    noise_analysis_error: str | None = None
+    noise_analysis_context: dict[str, Any] | None = None
+    noise_revision: int = 0
+    last_export_report: dict[str, Any] | None = None
+    last_export_context: dict[str, Any] | None = None
 
 
 def _default_catalog_path() -> Path:
@@ -154,6 +165,22 @@ class ScientificRawAgentController:
         self._headless_tone_model: Literal["pchip", "scalar_gain"] = "pchip"
         self._headless_color_space: Literal["srgb", "adobe_rgb", "prophoto"] = "srgb"
         self._last_export_report: dict[str, Any] | None = None
+        self._headless_noise_token: Any = None
+        self._headless_noise_generation = 0
+        self._noise_lock = threading.RLock()
+
+    def _invalidate_headless_noise(self) -> None:
+        if self._window() is not None:
+            return
+        with self._noise_lock:
+            if self._headless_noise_token is not None:
+                self._headless_noise_token.cancel()
+            self._headless_noise_generation += 1
+            self.session.noise_revision += 1
+            self.session.noise_analysis = None
+            self.session.noise_analysis_status = "stale"
+            self.session.noise_analysis_error = None
+            self.session.noise_analysis_context = None
 
     def _window(self) -> Any | None:
         if self._ui_window_provider is not None:
@@ -283,7 +310,9 @@ class ScientificRawAgentController:
                     else 0
                 ),
             },
-            "last_export_report": self._last_export_report,
+            "last_export_report": getattr(self.session, "last_export_report", self._last_export_report),
+            "noise_analysis": {"status": getattr(self.session, "noise_analysis_status", "unavailable"),
+                               "context": deepcopy(getattr(self.session, "noise_analysis_context", None))},
             "knowledge_auth": kb_auth,
         }
         raw_desc = self.session.raw_path.name if self.session.raw_path else "sin RAW"
@@ -307,11 +336,21 @@ class ScientificRawAgentController:
             summary="Parámetros activos de procesado y exportación.",
             data={
                 "parameters": asdict(self.session.params),
+                "parameter_effects": {
+                    "exposure_ev": {"preview": True, "export": False},
+                    "exposure_authorized": {"preview": False, "export": False},
+                    "apply_hue_sat_map": {"preview": False, "export": False},
+                    "apply_look_table": {"preview": False, "export": False},
+                    "apply_tone_curve": {"preview": False, "export": False},
+                    "denoise_enabled": {"preview": False, "chart_evaluation": True, "export": True},
+                    "lca_enabled": {"preview": True, "export": True},
+                    "note": "Las capas DCP se rigen por el contexto del perfil; estas casillas no se transmiten al revelado actual.",
+                },
                 "allowed_domains": {
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
                     "demosaicing": list(VALID_DEMOSAICING),
-                    "denoise_source": ["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"],
+                    "denoise_source": ["AUTO", "MANIFEST", "MANUAL"],
                     "denoise_backend": ["cpu", "gpu"],
                     "lca_domain": list(VALID_LCA_DOMAINS),
                     "target_dtype": list(VALID_DTYPES),
@@ -419,7 +458,7 @@ class ScientificRawAgentController:
                 )
             clean["denoise_strength"] = st
 
-        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"):
+        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "MANUAL"):
             raise McpParameterError("denoise_source inválido.", parameter="denoise_source")
         if "denoise_backend" in clean and clean["denoise_backend"] not in ("cpu", "gpu"):
             raise McpParameterError("denoise_backend inválido.", parameter="denoise_backend")
@@ -445,6 +484,8 @@ class ScientificRawAgentController:
 
         for k, v in clean.items():
             setattr(p, k, v)
+        if clean:
+            self._invalidate_headless_noise()
 
         refresh_preview = bool({"wb_mode", "exposure_ev"} & set(clean))
         self._notify_ui("params_updated", {"changed": sorted(clean), "refresh_preview": refresh_preview})
@@ -525,6 +566,11 @@ class ScientificRawAgentController:
 
         self.session.raw_path = path
         self.session.inspection = report
+        self._invalidate_headless_noise()
+        self._last_export_report = None
+        if hasattr(self.session, "last_export_report"):
+            self.session.last_export_report = None
+            self.session.last_export_context = None
         self._headless_preview = None
         self._headless_patches = ()
         self._headless_measurements = None
@@ -560,6 +606,11 @@ class ScientificRawAgentController:
                 parameter="manifest_path",
             )
         self.session.manifest_path = path
+        self._invalidate_headless_noise()
+        if self._window() is None:
+            self._headless_measurements = None
+            self._headless_reference = None
+            self._headless_neutral_ids = ()
         self._notify_ui("manifest_loaded", {"path": str(path)})
         res = self._revalidate_calibration()
         assert res is not None
@@ -586,6 +637,11 @@ class ScientificRawAgentController:
                 parameter="profile_path",
             )
         self.session.profile_path = path
+        self._invalidate_headless_noise()
+        if self._window() is None:
+            self._headless_measurements = None
+            self._headless_reference = None
+            self._headless_neutral_ids = ()
         self._notify_ui("profile_loaded", {"path": str(path)})
         res = self._revalidate_calibration()
         assert res is not None
@@ -610,6 +666,11 @@ class ScientificRawAgentController:
             self.session.manifest_path = None
         if clear_profile:
             self.session.profile_path = None
+        self._invalidate_headless_noise()
+        if self._window() is None:
+            self._headless_measurements = None
+            self._headless_reference = None
+            self._headless_neutral_ids = ()
         self._notify_ui(
             "calibration_cleared",
             {"clear_manifest": clear_manifest, "clear_profile": clear_profile},
@@ -703,6 +764,305 @@ class ScientificRawAgentController:
                 "calibrated_rgb": bool(result.calibrated_rgb),
             },
         )
+
+    def get_preview_data(self, *, include_image: bool = False, max_dimension: int = 1024) -> dict[str, Any]:
+        """Return preview statistics, visible histogram curves and an optional bounded PNG."""
+        if type(max_dimension) is not int or not 1 <= max_dimension <= 4096:
+            raise McpParameterError("max_dimension debe estar entre 1 y 4096.", parameter="max_dimension")
+        win = self._window()
+        preview = win._latest_preview if win is not None else self._headless_preview
+        if preview is None:
+            raise McpPreconditionError("No hay preview disponible.", stage="preview", missing_prerequisite="preview")
+        data: dict[str, Any] = {"shape": list(preview.display_rgb_u8.shape),
+            "below_zero_fraction": float(preview.below_zero_fraction),
+            "above_one_fraction": float(preview.above_one_fraction),
+            "wb_applied": bool(preview.wb_applied), "calibrated_rgb": bool(preview.calibrated_rgb),
+            "representation": "display_preview_superpixel", "histogram": None, "image": None}
+        if win is not None:
+            hist = win.histogram
+            curves = {}
+            for name, curve in hist._curves.items():
+                x, y = curve.getData()
+                if x is not None and y is not None and len(x):
+                    curves[name] = {"x": np.asarray(x).tolist(), "y": np.asarray(y).tolist()}
+            data["histogram"] = {"channel": hist.channel_combo.currentData(),
+                "scale": hist.scale_combo.currentData(), "selected_patches": hist.scope_button.isChecked(),
+                "curves": curves, "values": "display_heights_normalized_to_peak"}
+            data["view"] = {"zoom_percent": win.preview_canvas.current_zoom_percent(),
+                "chart_hidden": win.chart_controls.visibility_button.isChecked(),
+                "point_samples": list(win._point_samples)}
+        if include_image:
+            from PIL import Image
+            image = Image.fromarray(preview.display_rgb_u8)
+            image.thumbnail((max_dimension, max_dimension))
+            output = io.BytesIO()
+            image.save(output, format="PNG")
+            data["image"] = {"mime_type": "image/png", "width": image.width, "height": image.height,
+                             "base64": base64.b64encode(output.getvalue()).decode("ascii")}
+        return self._envelope(action="get_preview_data", stage="preview", summary="Datos de preview.", data=data)
+
+    def set_preview_view(self, *, histogram_channel: str | None = None, histogram_scale: str | None = None,
+                         selected_patches: bool | None = None, zoom_percent: float | None = None,
+                         fit: bool = False, chart_hidden: bool | None = None) -> dict[str, Any]:
+        win = self._window()
+        if win is None:
+            raise McpPreconditionError("Los controles visuales requieren GUI.", stage="preview", missing_prerequisite="gui_session")
+        hist = win.histogram
+        channel_index = hist.channel_combo.findData(histogram_channel) if histogram_channel is not None else -1
+        scale_index = hist.scale_combo.findData(histogram_scale) if histogram_scale is not None else -1
+        if histogram_channel is not None and channel_index < 0:
+            raise McpParameterError("Canal de histograma inválido.", parameter="histogram_channel")
+        if histogram_scale is not None and scale_index < 0:
+            raise McpParameterError("Escala de histograma inválida.", parameter="histogram_scale")
+        if selected_patches and not hist.scope_button.isEnabled():
+            raise McpPreconditionError("Primero mide los parches de la carta.", stage="preview", missing_prerequisite="chart_measurements")
+        if zoom_percent is not None and (not np.isfinite(zoom_percent) or not 20 <= zoom_percent <= 300):
+            raise McpParameterError("El zoom debe estar entre 20 y 300 por ciento.", parameter="zoom_percent")
+        if fit and zoom_percent is not None:
+            raise McpParameterError("Usa fit o zoom_percent, no ambos.", parameter="zoom_percent")
+        if channel_index >= 0:
+            hist.channel_combo.setCurrentIndex(channel_index)
+        if scale_index >= 0:
+            hist.scale_combo.setCurrentIndex(scale_index)
+        if selected_patches is not None:
+            hist.scope_button.setChecked(selected_patches)
+        if chart_hidden is not None:
+            win.chart_controls.visibility_button.setChecked(chart_hidden)
+        if fit:
+            win.preview_canvas.fit_to_view()
+        elif zoom_percent is not None:
+            win.preview_canvas.set_zoom_percent(float(zoom_percent))
+        return self._envelope(action="set_preview_view", stage="preview", summary="Vista actualizada.", data={
+            "histogram_channel": hist.channel_combo.currentData(), "histogram_scale": hist.scale_combo.currentData(),
+            "selected_patches": hist.scope_button.isChecked(), "zoom_percent": win.preview_canvas.current_zoom_percent(),
+            "chart_hidden": win.chart_controls.visibility_button.isChecked()})
+
+    def measure_preview_point(self, *, x: int, y: int, color_space: str = "srgb") -> dict[str, Any]:
+        """Measure one superpixel and its corresponding native 2×2 CFA support."""
+        from scientific_raw.measurement.regions import Region
+        if type(x) is not int or type(y) is not int or x < 0 or y < 0:
+            raise McpParameterError("Las coordenadas deben ser enteros no negativos.", parameter="x")
+        if color_space not in ("srgb", "adobe_rgb", "prophoto"):
+            raise McpParameterError("Espacio de color inválido.", parameter="color_space")
+        win = self._window()
+        preview = win._latest_preview if win is not None else self._headless_preview
+        frame, pattern = self.preview_service._cached_frame, self.preview_service._cached_pattern
+        if preview is None or frame is None or pattern is None:
+            raise McpPreconditionError("Se requiere RAW y preview actuales.", stage="preview", missing_prerequisite="preview")
+        if y >= preview.linear_rgb.shape[0] or x >= preview.linear_rgb.shape[1]:
+            raise McpParameterError("El punto está fuera de la preview.", parameter="x")
+        region = Region(x, y, x + 1, y + 1)
+        patch = PatchRegion("point", region, region.raw_support(), raw_selection=np.ones((2, 2), dtype=bool))
+        invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
+        raw = measure_cfa(frame.buffer.data, pattern, patch.raw, invalid, patch.raw_selection)
+        color = preview_patch_color(preview.linear_rgb, patch, calibrated_rgb=preview.calibrated_rgb,
+                                    color_space=color_space, invalid_mask=invalid)
+        result_color = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in color.items()}
+        return self._envelope(action="measure_preview_point", stage="preview", summary="Muestra de preview.", data={
+            "preview_xy": [x, y], "raw_bounds": [patch.raw.x0, patch.raw.y0, patch.raw.x1, patch.raw.y1],
+            "capture_sha256": frame.source_sha256, "cfa_statistics": raw, "preview_color": result_color,
+            "qualification": "Una celda superpixel; no constituye una medición de ruido."})
+
+    def get_chart_analysis(self) -> dict[str, Any]:
+        """Return structured current and baseline chart series used by OECF and WB."""
+        from scientific_raw.measurement.plot_data import graph_data, wb_calibration_plot_data
+        def safe(value: Any) -> Any:
+            if isinstance(value, np.ndarray):
+                return safe(value.tolist())
+            if isinstance(value, np.generic):
+                return safe(value.item())
+            if isinstance(value, float) and not np.isfinite(value):
+                return None
+            if isinstance(value, dict):
+                return {str(k): safe(v) for k, v in value.items()}
+            if isinstance(value, (tuple, list)):
+                return [safe(v) for v in value]
+            return value
+        win = self._window()
+        inputs = win._calibration_inputs if win is not None else (
+            (self._headless_measurements, self._headless_reference, self._headless_neutral_ids)
+            if self._headless_measurements is not None else None)
+        if inputs is None:
+            raise McpPreconditionError("No hay mediciones de carta.", stage="chart", missing_prerequisite="chart_measurements")
+        measurements, reference, neutral_ids = inputs
+        bars, points = graph_data(measurements, reference, neutral_ids)
+        for bar in bars:
+            bar["color"] = [int(value) for value in bar["color"]]
+        wb = wb_calibration_plot_data(measurements, reference, neutral_ids) if reference is not None else None
+        if wb is not None:
+            wb = {k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in wb.items()}
+        baseline = getattr(win, "_wb_baseline_measurements", None) if win is not None else None
+        baseline_wb = wb_calibration_plot_data(baseline, reference, neutral_ids) if baseline is not None and reference is not None else None
+        if baseline_wb is not None:
+            baseline_wb = {k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in baseline_wb.items()}
+        return self._envelope(action="get_chart_analysis", stage="chart", summary="Series de carta.", data={
+            "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
+            "manifest_sha256": self.session.calibration.manifest_sha256 if self.session.calibration else None,
+            "chart_id": win.chart_controls.chart_combo.currentData() if win is not None else self._headless_chart_id,
+            "reference": reference.description if reference is not None else None,
+            "reference_white_xyz": safe(reference.white_xyz) if reference is not None else None,
+            "reference_labs": safe(reference.labs) if reference is not None else None,
+            "neutral_sequence": list(neutral_ids), "delta_e_bars": bars, "oecf_current": points,
+            "oecf_baseline": deepcopy(getattr(win, "_tone_baseline_points", None)) if win is not None else None,
+            "wb_current": wb, "wb_baseline": baseline_wb,
+            "oecf_diagnosis": safe(win.oecf_tab._last_diagnosis) if win is not None else None,
+            "wb_diagnosis": safe(win.wb_tab._last_diagnosis) if win is not None else None,
+            "display_cards": ({key: [{"label": c.title_label.text(), "value": c.value_label.text()}
+                for c in tab.cards] for key, tab in (("delta_e", win.delta_tab), ("oecf", win.oecf_tab),
+                                                     ("wb", win.wb_tab), ("lca", win.lca_tab))}
+                if win is not None else None),
+            "wb_evidence": deepcopy(self.session.chart_wb_evidence),
+            "tone_evidence": deepcopy(self.session.chart_tone_evidence),
+            "wb_applied": self.session.chart_neutral is not None,
+            "tone_applied": self.session.chart_tone_nodes is not None or self.session.chart_exposure_gain is not None,
+            "chart_tone_nodes": deepcopy(self.session.chart_tone_nodes),
+            "chart_exposure_gain": self.session.chart_exposure_gain,
+            "qualification": "preview_superpixel; ausencia de referencia se expresa como null"})
+
+    def get_chart_regions(self, *, include_masks: bool = False) -> dict[str, Any]:
+        """Return current chart geometry; masks are optional bounded packed bits."""
+        win = self._window()
+        regions = win._chart_patches if win is not None else self._headless_patches
+        if not regions:
+            raise McpPreconditionError("No hay una carta situada.", stage="chart", missing_prerequisite="chart_roi")
+        total = sum(p.raw_selection.size for p in regions if p.raw_selection is not None)
+        if include_masks and total > 4_000_000:
+            raise McpParameterError("Las máscaras superan el presupuesto de 4 millones de muestras.", parameter="include_masks")
+        items = []
+        for p in regions:
+            mask = p.raw_selection
+            data = {"patch_id": p.patch_id,
+                "raw_bounds": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
+                "preview_bounds": [p.preview.x0, p.preview.y0, p.preview.x1, p.preview.y1],
+                "polygon_preview": [list(point) for point in p.polygon],
+                "sampling_polygon_preview": [list(point) for point in p.sampling_polygon],
+                "mask_shape": list(mask.shape) if mask is not None else None,
+                "mask_sha256": hashlib.sha256(np.ascontiguousarray(mask).tobytes()).hexdigest() if mask is not None else None}
+            if include_masks and mask is not None:
+                data["mask_packed_base64"] = base64.b64encode(np.packbits(mask.ravel(), bitorder="big").tobytes()).decode("ascii")
+                data["mask_encoding"] = "numpy.packbits_row_major_big"
+            items.append(data)
+        return self._envelope(action="get_chart_regions", stage="chart", summary="Geometría de carta.", data={
+            "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
+            "raw_coordinate_system": "RAW_VISIBLE", "preview_coordinate_system": "SUPERPIXEL_PREVIEW", "regions": items})
+
+    def evaluate_noise_chart(self, *, baseline_only: bool = False) -> dict[str, Any]:
+        """Start the same asynchronous local chart evaluation used by the GUI."""
+        with self._noise_lock:
+            return self._evaluate_noise_chart_locked(baseline_only=baseline_only)
+
+    def _evaluate_noise_chart_locked(self, *, baseline_only: bool = False) -> dict[str, Any]:
+        win = self._window()
+        if win is None:
+            from scientific_raw.execution.cancellation import CancellationToken
+            from scientific_raw.gui.state import noise_options_from_parameters
+            from scientific_raw.noise.chart_evaluation import evaluate_chart_frame
+            frame, pattern = self.preview_service._cached_frame, self.preview_service._cached_pattern
+            if self._headless_measurements is None or not self._headless_neutral_ids or frame is None or pattern is None:
+                raise McpPreconditionError("Primero sitúa y mide una carta con escala neutral.",
+                                           stage="noise", missing_prerequisite="neutral_chart_measurements")
+            options = None if baseline_only else noise_options_from_parameters(self.session.params)
+            if not baseline_only and options is None:
+                raise McpPreconditionError("Activa la reducción de ruido antes de evaluarla.",
+                                           stage="noise", missing_prerequisite="denoise_enabled")
+            self._invalidate_headless_noise()
+            generation = self._headless_noise_generation
+            token = self._headless_noise_token = CancellationToken()
+            by_id = {p.patch_id: p for p in self._headless_patches}
+            regions = tuple(deepcopy(by_id[i]) for i in self._headless_neutral_ids if i in by_id)
+            manifest_path = self.session.manifest_path
+            self.session.noise_analysis_status = "running"
+            self.session.noise_analysis_context = {
+                "capture_sha256": frame.source_sha256, "manifest_sha256": (
+                    self.session.calibration.manifest_sha256 if self.session.calibration else None),
+                "chart_id": self._headless_chart_id, "neutral_sequence": list(self._headless_neutral_ids),
+                "noise_revision": self.session.noise_revision, "baseline_only": baseline_only, "options": deepcopy(options),
+                "regions": [{"patch_id": p.patch_id, "bounds_raw": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
+                    "mask_sha256": hashlib.sha256(np.ascontiguousarray(p.raw_selection).tobytes()).hexdigest()
+                    if p.raw_selection is not None else None} for p in regions]}
+
+            def work() -> None:
+                try:
+                    result = evaluate_chart_frame(frame, pattern, regions, manifest_path, options, cancelled=token.is_cancelled)
+                except Exception as exc:
+                    with self._noise_lock:
+                        if generation == self._headless_noise_generation and not token.is_cancelled():
+                            self.session.noise_analysis_error = str(exc)
+                            self.session.noise_analysis_status = "error"
+                else:
+                    with self._noise_lock:
+                        if generation == self._headless_noise_generation and not token.is_cancelled():
+                            self.session.noise_analysis = result
+                            self.session.noise_analysis_status = "completed"
+            threading.Thread(target=work, daemon=True, name="mcp-noise-chart").start()
+            return self.get_noise_diagnostics()
+        if not win._has_chart_measurements or not getattr(win, "_noise_neutral_ids", ()):
+            raise McpPreconditionError("Primero sitúa y mide una carta con escala neutral.",
+                                       stage="noise", missing_prerequisite="neutral_chart_measurements")
+        win._evaluate_noise_chart(baseline_only=baseline_only)
+        return self.get_noise_diagnostics()
+
+    def get_noise_diagnostics(self) -> dict[str, Any]:
+        """Return the unrounded shared result, context and asynchronous status."""
+        with self._noise_lock:
+            status = getattr(self.session, "noise_analysis_status", "unavailable")
+            error = getattr(self.session, "noise_analysis_error", None)
+            context = deepcopy(getattr(self.session, "noise_analysis_context", None))
+            result = deepcopy(getattr(self.session, "noise_analysis", None))
+        return self._envelope(action="get_noise_diagnostics", stage="noise",
+            summary=f"Evaluación de ruido: {status}.", data={
+                "status": status, "error": error, "context": context, "result": result,
+            })
+
+    def cancel_noise_chart(self) -> dict[str, Any]:
+        win = self._window()
+        if win is None:
+            with self._noise_lock:
+                running = self.session.noise_analysis_status == "running"
+                if running and self._headless_noise_token is not None:
+                    self._headless_noise_token.cancel()
+                    self._headless_noise_generation += 1
+                    self.session.noise_analysis_status = "cancelled"
+                    self.session.noise_analysis = None
+            return self._envelope(action="cancel_noise_chart", stage="noise", summary="Cancelación de ruido.",
+                                  data={"cancelled": running, "status": self.session.noise_analysis_status})
+        running = self.session.noise_analysis_status == "running"
+        if running and win._noise_token is not None:
+            win._noise_token.cancel()
+            win._noise_generation += 1
+            self.session.noise_analysis_status = "cancelled"
+            self.session.noise_analysis = None
+            win.noise_tab.clear_noise("Evaluación de ruido cancelada.")
+        return self._envelope(action="cancel_noise_chart", stage="noise", summary="Cancelación de ruido.",
+                              data={"cancelled": running, "status": self.session.noise_analysis_status})
+
+    def get_export_status(self) -> dict[str, Any]:
+        win = self._window()
+        running = bool(win is not None and not win.export_section.export_btn.isEnabled())
+        token = win.export_section._noise_cancel_token if win is not None else None
+        context = getattr(self.session, "last_export_context", None)
+        current_hash = self.session.inspection.file_sha256 if self.session.inspection else None
+        same_capture = (context.get("capture_sha256") == current_hash
+                        if context and context.get("capture_sha256") and current_hash else None)
+        return self._envelope(action="get_export_status", stage="export", summary="Estado de exportación.", data={
+            "gui_export_running": running, "noise_cancellation_available": token is not None,
+            "noise_cancellation_requested": bool(token is not None and token.is_cancelled()),
+            "last_report": deepcopy(getattr(self.session, "last_export_report", self._last_export_report)),
+            "last_report_context": deepcopy(context), "matches_current_capture": same_capture,
+            "progress": None, "progress_reason": "El pipeline no publica progreso cuantitativo.",
+        })
+
+    def cancel_export_noise(self) -> dict[str, Any]:
+        win = self._window()
+        if win is None:
+            raise McpPreconditionError("La cancelación requiere una exportación iniciada en la GUI.",
+                                       stage="export", missing_prerequisite="gui_session")
+        token = win.export_section._noise_cancel_token
+        available = token is not None and not token.is_cancelled()
+        if available:
+            win.export_section._cancel_noise()
+        return self._envelope(action="cancel_export_noise", stage="export", summary="Cancelación solicitada.",
+                              data={"requested": available, "scope": "noise_stage_only"})
 
     def get_lca_diagnostics(self) -> dict[str, Any]:
         """Return the most recently completed preview diagnostics."""
@@ -884,6 +1244,10 @@ class ScientificRawAgentController:
                 }
             patches = rotated_chart_regions(chart.sample_pattern, bounds_obj, img_shape)
             self._headless_patches = patches
+            self._headless_measurements = None
+            self._headless_reference = None
+            self._headless_neutral_ids = ()
+            self._invalidate_headless_noise()
 
         return self._envelope(
             action="select_chart_and_place_roi",
@@ -907,6 +1271,11 @@ class ScientificRawAgentController:
             self._headless_cgats_table = None
             if win is not None:
                 win.chart_controls._use_manifest()
+            else:
+                self._headless_measurements = None
+                self._headless_reference = None
+                self._headless_neutral_ids = ()
+                self._invalidate_headless_noise()
             return self._envelope(
                 action="load_cgats_reference",
                 stage="chart",
@@ -935,6 +1304,11 @@ class ScientificRawAgentController:
             win.chart_controls.cgats_table = table
             win.chart_controls._update_reference_style()
             win.chart_controls.reference_changed.emit()
+        else:
+            self._headless_measurements = None
+            self._headless_reference = None
+            self._headless_neutral_ids = ()
+            self._invalidate_headless_noise()
 
         return self._envelope(
             action="load_cgats_reference",
@@ -1026,6 +1400,7 @@ class ScientificRawAgentController:
             neutral_patch_ids(chart, tuple(p.patch_id for p in patches)) if chart else ()
         )
         self._headless_measurements = measurements
+        self._invalidate_headless_noise()
         self._headless_reference = reference
         self._headless_neutral_ids = neutral_ids
         return self.get_chart_measurements()
@@ -1055,6 +1430,7 @@ class ScientificRawAgentController:
 
         rows: list[dict[str, Any]] = []
         errors: list[float] = []
+        patch_regions = {p.patch_id: p for p in (win._chart_patches if win is not None else self._headless_patches)}
         for ident, raw_stats, color in measurements:
             de = color.get("delta_e")
             if de is not None:
@@ -1066,8 +1442,21 @@ class ScientificRawAgentController:
                 {
                     "patch_id": ident,
                     "dn_means": {
-                        c: float(raw_stats[c]["mean"]) for c in ("R", "G1", "G2", "B") if c in raw_stats
+                        c: (float(raw_stats[c]["mean"]) if raw_stats[c]["mean"] is not None else None)
+                        for c in ("R", "G1", "G2", "B") if c in raw_stats
                     },
+                    "cfa_statistics": {c: {"mean_dn": float(raw_stats[c]["mean"]) if raw_stats[c]["mean"] is not None else None,
+                        "std_dn": float(raw_stats[c]["std"]) if raw_stats[c]["std"] is not None else None,
+                        "count_total": int(raw_stats[c]["count_total"]), "count_valid": int(raw_stats[c]["count_valid"]),
+                        "count_excluded": int(raw_stats[c]["count_total"] - raw_stats[c]["count_valid"]),
+                        "saturated_count": None}
+                        for c in ("R", "G1", "G2", "B") if c in raw_stats},
+                    "is_neutral": ident in neutral_ids,
+                    "raw_region": ([patch_regions[ident].raw.x0, patch_regions[ident].raw.y0,
+                                    patch_regions[ident].raw.x1, patch_regions[ident].raw.y1]
+                                   if ident in patch_regions else None),
+                    "raw_selection_sha256": (hashlib.sha256(np.ascontiguousarray(patch_regions[ident].raw_selection).tobytes()).hexdigest()
+                        if ident in patch_regions and patch_regions[ident].raw_selection is not None else None),
                     "rgb": [float(v) for v in rgb_val] if rgb_val is not None else None,
                     "xyz_d50": [float(v) for v in xyz_val] if xyz_val is not None else None,
                     "lab": [float(v) for v in lab_val] if lab_val is not None else None,
@@ -1098,8 +1487,11 @@ class ScientificRawAgentController:
             ),
             data={
                 "patch_count": len(rows),
+                "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
+                "manifest_sha256": self.session.calibration.manifest_sha256 if self.session.calibration else None,
                 "neutral_sequence": list(neutral_ids),
                 "reference_description": reference.description if reference is not None else None,
+                "cfa_statistics_note": "Muestras inválidas excluidas; saturación no contabilizada por esta medición.",
                 "delta_e_summary": de_summary,
                 "patches": rows,
             },
@@ -1375,8 +1767,12 @@ class ScientificRawAgentController:
 
         report_dict = report.model_dump(mode="json")
         self._last_export_report = report_dict
+        self.session.last_export_report = report_dict
+        self.session.last_export_context = {"capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
+                                            "output_path": str(out_path), "noise_revision": noise_revision}
         self._notify_ui("export_completed", {"output_path": str(out_path), "report": report,
-                                              "noise_revision": noise_revision})
+                                              "noise_revision": noise_revision,
+                                              "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None})
         self._record_log(f"Exportación completada: {out_path.name}")
         return self._envelope(
             action="develop_and_export",
@@ -1394,7 +1790,7 @@ class ScientificRawAgentController:
     def select_gui_tab(
         self,
         *,
-        preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca"] | None = None,
+        preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = None,
         accordion_section: str | None = None,
     ) -> dict[str, Any]:
         """Switch the active preview/analysis tab or expand an accordion section in the GUI."""
@@ -1413,6 +1809,7 @@ class ScientificRawAgentController:
             "oecf": 3,
             "wb": 4,
             "lca": 5,
+            "noise": 6,
         }
         if preview_tab is not None:
             if preview_tab not in tab_map:

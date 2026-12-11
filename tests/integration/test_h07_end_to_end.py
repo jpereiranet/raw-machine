@@ -61,7 +61,7 @@ def _synthetic_d90_raw_frame() -> RawFrame:
         black_level_per_plane={"R": 0.0, "G1": 0.0, "G2": 0.0, "B": 0.0},
         white_level_per_plane={"R": 3827.0, "G1": 3827.0, "G2": 3827.0, "B": 3827.0},
     )
-    return RawFrame(buffer=buf, sensor=sensor, source_sha256="synthetic-test")
+    return RawFrame(buffer=buf, sensor=sensor, source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053")
 
 
 def test_lca_pipeline_reports_automatic_result_without_mask_file(tmp_path: Path) -> None:
@@ -72,7 +72,7 @@ def test_lca_pipeline_reports_automatic_result_without_mask_file(tmp_path: Path)
     original = _synthetic_d90_raw_frame()
     descriptor = original.buffer.descriptor.model_copy(update={"geometry": Geometry(visible_size=(w, h))})
     data = synthetic.mosaic.astype(np.float64) * 3827.0
-    frame = RawFrame(ImageBuffer(data, descriptor), original.sensor, source_sha256="synthetic-lca")
+    frame = RawFrame(ImageBuffer(data, descriptor), original.sensor, source_sha256=original.source_sha256)
     path = tmp_path / "lca.tif"
     out, report, _ = develop_frame_service(
         frame, "GBRG", output_path=path, manifest_path=FIXTURE_PATH,

@@ -28,6 +28,32 @@ def manifest_and_raw():
 
 
 class ResolutionTests(unittest.TestCase):
+    def test_same_capture_measured_manifest_requires_no_evidence_hash(self):
+        manifest, raw = manifest_and_raw()
+        noise = manifest["noise_statistics"]
+        noise["schema_version"] = "1.1.0"
+        noise["model"]["validation"] = {"status": "measured", "warnings": [],
+                                        "independent_evidence_sha256": None}
+        noise["model_sha256"] = canonical_model_hash(noise)
+        result = resolve_noise_model(raw, manifest=manifest)
+        self.assertEqual(result["source"], "manifest")
+        self.assertEqual(result["status"], "usable")
+
+    def test_existing_estimated_model_is_used_only_for_matching_capture(self):
+        manifest, raw = manifest_and_raw()
+        noise = manifest["noise_statistics"]
+        noise["status"] = "estimated"
+        noise["application_policy"] = "diagnostic_only"
+        noise["model"]["validation"] = {"status": "provisional", "warnings": [],
+                                        "independent_evidence_sha256": None}
+        for channel in noise["model"]["channels"].values():
+            channel["usable_range"] = None
+        noise["model_sha256"] = canonical_model_hash(noise)
+        result = resolve_noise_model(raw, manifest=manifest)
+        self.assertEqual(result["source"], "manifest")
+        self.assertEqual(result["status"], "usable")
+        other = replace(raw, capture_sha256="e"*64)
+        self.assertIn("CAPTURE_SHA256_MISMATCH", manifest_compatibility(other, noise)[1])
     def test_off_and_zero_are_exact_bypass_without_model(self):
         for options in (ResolveOptions(enabled=False), ResolveOptions(strength=0)):
             result = resolve_noise_model(None, options=options)
@@ -36,29 +62,26 @@ class ResolutionTests(unittest.TestCase):
 
     def test_manifest_verified_same_capture_and_phase_mismatch(self):
         manifest, raw = manifest_and_raw()
-        options = ResolveOptions(trusted_evidence_sha256=("c"*64,))
+        options = ResolveOptions()
         result = resolve_noise_model(raw, manifest=manifest, options=options)
         self.assertEqual(result["source"], "manifest")
         self.assertEqual(result["status"], "usable")
         changed = copy.deepcopy(manifest)
         changed["noise_statistics"]["model"]["domain"]["pattern"] = [["B", "G2"], ["G1", "R"]]
         changed["noise_statistics"]["model_sha256"] = canonical_model_hash(changed["noise_statistics"])
-        valid, reasons = manifest_compatibility(raw, changed["noise_statistics"], trusted_evidence_sha256=("c"*64,))
+        valid, reasons = manifest_compatibility(raw, changed["noise_statistics"])
         self.assertFalse(valid)
         self.assertIn("CFA_PHASE_MISMATCH", reasons)
         valid, reasons = manifest_compatibility(raw, manifest["noise_statistics"])
-        self.assertFalse(valid)
-        self.assertIn("INDEPENDENT_EVIDENCE_NOT_VERIFIED", reasons)
+        self.assertTrue(valid)
 
     def test_fallback_order_and_no_implicit_explicit_fallback(self):
         raw, rois, _ = synthetic_chart()
         result = resolve_noise_model(raw, manifest={"noise_statistics": {"broken": True}},
                                      current_rois=rois, chart_config=ChartConfig(bootstrap_replicates=0))
         self.assertEqual(result["status"], "bypass")
-        self.assertEqual([x["source"] for x in result["source_attempts"]],
-                         ["manifest", "chart_current", "blind"])
+        self.assertEqual([x["source"] for x in result["source_attempts"]], ["manifest"])
         self.assertEqual(result["source_attempts"][0]["reasons"], ["INVALID_NOISE_CONTRACT"])
-        self.assertEqual(result["source_attempts"][1]["status"], "estimated")
         single = resolve_noise_model(raw, options=ResolveOptions(source="MANIFEST"))
         self.assertEqual(len(single["source_attempts"]), 1)
 
@@ -68,10 +91,9 @@ class ResolutionTests(unittest.TestCase):
         block_data["model"]["applicability"]["transfer_scope"] = "same_conditions"
         block_data["model"]["measurement"]["source_capture_sha256"] = "d"*64
         block_data["model_sha256"] = canonical_model_hash(block_data)
-        valid, reasons = manifest_compatibility(raw, block_data, trusted_evidence_sha256=("c"*64,))
+        valid, reasons = manifest_compatibility(raw, block_data)
         self.assertFalse(valid)
-        self.assertIn("CONDITION_UNKNOWN_ISO", reasons)
-        self.assertIn("CONDITION_UNKNOWN_UNIT_ID", reasons)
+        self.assertIn("CAPTURE_SHA256_MISMATCH", reasons)
 
     def test_transfer_requires_exact_known_conditions_and_trusted_evidence(self):
         manifest, raw = manifest_and_raw()
@@ -84,11 +106,11 @@ class ResolutionTests(unittest.TestCase):
         noise["model"]["applicability"]["transfer_scope"] = "same_conditions"
         noise["model"]["measurement"]["source_capture_sha256"] = "d"*64
         noise["model_sha256"] = canonical_model_hash(noise)
-        self.assertTrue(manifest_compatibility(raw, noise, trusted_evidence_sha256=("c"*64,))[0])
+        self.assertFalse(manifest_compatibility(raw, noise)[0])
         raw = replace(raw, acquisition=replace(raw.acquisition, iso=400))
-        compatible, reasons = manifest_compatibility(raw, noise, trusted_evidence_sha256=("c"*64,))
+        compatible, reasons = manifest_compatibility(raw, noise)
         self.assertFalse(compatible)
-        self.assertIn("CONDITION_MISMATCH_ISO", reasons)
+        self.assertIn("CAPTURE_SHA256_MISMATCH", reasons)
 
     def test_explicit_manual_needs_four_phases_ranges_and_nonzero_variance(self):
         raw, _, _ = synthetic_chart()

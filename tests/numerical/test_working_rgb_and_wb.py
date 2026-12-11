@@ -36,7 +36,7 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
         coordinate_system=CoordinateSystem.RAW_VISIBLE, geometry=Geometry(visible_size=(12, 12)), dtype="float64")),
         sensor=SensorMetadata(camera_model="NIKON CORPORATION NIKON D90", cfa_pattern="GBRG",
             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.),
-            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 3827.)), source_sha256="synthetic-test-hash")
+            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 3827.)), source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053")
     path = tmp_path / "out.tif"
     first, report1, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
         mode="standard", wb_mode="camera", camera_neutral_override=(.8, 1., 1.2))
@@ -50,7 +50,7 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
         mode="standard", demosaicing="menon2007", demosaicing_params={"refining": False})
     step_menon = next(s for s in report_menon.steps if s.operator_id == "reconstruction.menon2007")
     assert step_menon.diagnostics["refining"] is False
-    evidence = {"wb": {"capture_sha256": "synthetic-test-hash", "manifest_sha256": report1.manifest_sha256,
+    evidence = {"wb": {"capture_sha256": frame.source_sha256, "manifest_sha256": report1.manifest_sha256,
                         "profile_sha256": report1.profile_sha256, "neutral": [.8, 1., 1.2]}}
     _, report_ev, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
         mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
@@ -66,7 +66,7 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
     step = next(s for s in report3.steps if s.operator_id == "tone.chart_curve")
     assert step.resolved_params["extrapolation"] == "proportional_endpoints"
     assert report1.recipe_sha256 != report3.recipe_sha256
-    tone_evidence = {"tone": {"capture_sha256": "synthetic-test-hash", "manifest_sha256": report3.manifest_sha256,
+    tone_evidence = {"tone": {"capture_sha256": frame.source_sha256, "manifest_sha256": report3.manifest_sha256,
                               "profile_sha256": report3.profile_sha256,
                               "nodes": [list(nodes[0]), list(nodes[1])]}}
     _, recorded, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
@@ -79,7 +79,7 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
     _, report4, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
         mode="standard", chart_tone_nodes=nodes)
     assert any(step.operator_id == "tone.chart_curve" for step in report4.steps)
-    gain_ev = {"tone": {"capture_sha256": "synthetic-test-hash", "manifest_sha256": report3.manifest_sha256,
+    gain_ev = {"tone": {"capture_sha256": frame.source_sha256, "manifest_sha256": report3.manifest_sha256,
                         "profile_sha256": report3.profile_sha256, "model": "scalar_gain", "gain": 2.0}}
     gained, report5, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
         mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_exposure_gain=2.0, chart_evidence=gain_ev)
@@ -106,7 +106,8 @@ def test_preview_and_final_share_explicit_neutral_on_constant_field(tmp_path: Pa
         coordinate_system=CoordinateSystem.RAW_VISIBLE, geometry=Geometry(visible_size=(16, 16)), dtype="float64")),
         sensor=SensorMetadata(camera_model="NIKON CORPORATION NIKON D90", cfa_pattern="GBRG",
             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.),
-            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 3827.)))
+            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 3827.)),
+        source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053")
     neutral = (.8, 1., 1.2)
     service = PreviewService()
     monkeypatch.setattr(service, "_load_frame", lambda _: (frame, SimpleNamespace(camera_whitebalance=None), pattern))
@@ -166,6 +167,7 @@ def test_develop_with_wb_measured_and_srgb_linear(tmp_path: Path) -> None:
             black_level_per_plane={"R": 0.0, "G1": 0.0, "G2": 0.0, "B": 0.0},
             white_level_per_plane={"R": 3827.0, "G1": 3827.0, "G2": 3827.0, "B": 3827.0},
         ),
+        source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053",
     )
 
     out_srgb = tmp_path / "measured_srgb.tiff"

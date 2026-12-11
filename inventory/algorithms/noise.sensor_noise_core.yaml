@@ -1,6 +1,6 @@
 schema_version: '0.1.0'
 component_id: noise.sensor_noise_core
-implementation_version: '0.5.0.dev0'
+implementation_version: '0.6.1.dev0'
 status: experimental_chart_blind_resolver_and_reference_nlm
 implementation:
   path: packages/sensor-noise-core/src/sensor_noise_core

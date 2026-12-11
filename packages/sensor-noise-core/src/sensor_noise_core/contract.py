@@ -66,7 +66,7 @@ def validate_noise_block(block: Any) -> None:
     """
     root = _object(block, {"schema_version", "status", "application_policy", "issues",
                            "temporal_noise_isolated", "model", "model_sha256"}, "noise_statistics")
-    if root["schema_version"] != "1.0.0":
+    if root["schema_version"] not in ("1.0.0", "1.1.0"):
         raise NoiseContractError("unsupported noise schema version")
     status = root["status"]
     policy = root["application_policy"]
@@ -150,7 +150,7 @@ def validate_noise_block(block: Any) -> None:
             raise NoiseContractError(f"{phase}: usable range is required")
 
     validation = _object(model["validation"], {"status", "warnings", "independent_evidence_sha256"}, "validation")
-    if validation["status"] not in ("provisional", "validated"):
+    if validation["status"] not in ("measured", "provisional", "validated") or (validation["status"] == "measured" and root["schema_version"] != "1.1.0"):
         raise NoiseContractError("invalid validation status")
     if not isinstance(validation["warnings"], list) or any(not isinstance(w, str) or not w for w in validation["warnings"]):
         raise NoiseContractError("warnings must be a list of non-empty strings")

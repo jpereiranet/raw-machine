@@ -92,10 +92,10 @@ def load_manifest_json(
         )
 
     schema_ver = str(data.get("schema_version", ""))
-    if re.fullmatch(r"1\.(?:0|1)\.\d+", schema_ver) is None:
+    if re.fullmatch(r"1\.(?:0|1|2)\.\d+", schema_ver) is None:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
-            f"Unsupported manifest schema_version {schema_ver!r}; expected '1.0.x' or '1.1.x'",
+            f"Unsupported manifest schema_version {schema_ver!r}; expected '1.0.x', '1.1.x' or '1.2.x'",
         )
 
     return data, sha256_hex(raw_bytes)

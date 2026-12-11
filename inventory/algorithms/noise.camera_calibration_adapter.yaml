@@ -1,7 +1,7 @@
 schema_version: '0.1.0'
 component_id: noise.camera_calibration_adapter
 implementation_version: '0.1.0'
-status: experimental_diagnostic
+status: measured_same_capture
 implementation:
   project: camera-calibrations
   path: src/camera_calibration/characterization_manifest/noise_chart.py
@@ -10,7 +10,7 @@ implementation:
   external_code_copied: false
 dependencies:
   - name: sensor-noise-core
-    requirement: '==0.5.0.dev0'
+    requirement: '==0.6.1.dev0'
     license: LicenseRef-Proprietary
   - name: numpy
     license_review: pending_distribution_review
@@ -20,6 +20,6 @@ requirements: [N-01, N-02, N-03, T09, T15]
 evidence:
   - docs/analysis/ruido_e3_evidencia.md
 limitations:
-  - Only diagnostic use; no independent physical validation or noise panel.
+  - The measured model is used only for the same capture; independent physical validation and producer noise panel remain pending.
   - RAW Bayer, known scalar or 2x2 levels, no spatial black deltas.
   - Current visible image memory guard is 25000000 pixels.

@@ -20,7 +20,6 @@ class ResolveOptions:
     enabled: bool = True
     strength: float = 1.0
     source: Literal["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"] = "AUTO"
-    trusted_evidence_sha256: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.enabled) is not bool:
@@ -30,37 +29,28 @@ class ResolveOptions:
             raise ValueError("strength must be finite and non-negative")
         if self.source not in ("AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"):
             raise ValueError("invalid noise source")
-        import re
-        if not isinstance(self.trusted_evidence_sha256, tuple) or any(
-            not isinstance(v, str) or re.fullmatch(r"[a-f0-9]{64}", v) is None
-            for v in self.trusted_evidence_sha256
-        ):
-            raise ValueError("trusted evidence identifiers must be SHA-256 values")
 
 
-def manifest_compatibility(raw: RawNoiseInput, block: Any, *,
-                           trusted_evidence_sha256: tuple[str, ...] = ()) -> tuple[bool, list[str]]:
-    """Check applicability; a matching hash is not independent validation."""
+def manifest_compatibility(raw: RawNoiseInput, block: Any) -> tuple[bool, list[str]]:
+    """Check structure, capture identity and CFA domain."""
     try:
         validate_noise_block(block)
     except (NoiseContractError, TypeError, OverflowError):
         return False, ["INVALID_NOISE_CONTRACT"]
-    if block["status"] != "spatial_usable" or block["application_policy"] != "auto_conservative":
-        return False, ["NO_AUTOMATIC_USE_AUTHORIZATION"]
+    if block["model"] is None or block["status"] not in ("estimated", "spatial_usable"):
+        return False, ["NO_NOISE_MODEL"]
     model = block["model"]
     domain = model["domain"]
     reasons = []
     if all(model["channels"][phase]["a"] == 0 and model["channels"][phase]["b"] == 0 for phase in PHASES):
         reasons.append("ZERO_VARIANCE")
-    validation = model["validation"]
-    if (validation["status"] != "validated" or validation["independent_evidence_sha256"] is None
-            or validation["independent_evidence_sha256"] not in trusted_evidence_sha256):
-        reasons.append("INDEPENDENT_EVIDENCE_NOT_VERIFIED")
+    if model["measurement"]["source_capture_sha256"] != raw.capture_sha256:
+        reasons.append("CAPTURE_SHA256_MISMATCH")
     if domain["domain_id"] != raw.domain.domain_id:
         reasons.append("DOMAIN_ID_MISMATCH")
     if domain["pattern"] != [list(row) for row in raw.domain.layout.pattern]:
         reasons.append("CFA_PHASE_MISMATCH")
-    if domain["visible_origin"] != list(raw.domain.visible_origin):
+    if any((domain["visible_origin"][i] - raw.domain.visible_origin[i]) % 2 for i in range(2)):
         reasons.append("CFA_ORIGIN_MISMATCH")
     for i, phase in enumerate(PHASES):
         if domain["black_levels_dn"][phase] != raw.domain.black_levels_dn[i]:
@@ -70,23 +60,6 @@ def manifest_compatibility(raw: RawNoiseInput, block: Any, *,
         if domain["denominators_dn"][phase] != raw.domain.denominators[i]:
             reasons.append("NORMALIZATION_MISMATCH")
             break
-    same_capture = model["measurement"]["source_capture_sha256"] == raw.capture_sha256
-    if not same_capture:
-        app = model["applicability"]
-        evidence = model["validation"]["independent_evidence_sha256"]
-        if app["transfer_scope"] != "same_conditions":
-            reasons.append("SAME_CAPTURE_ONLY")
-        if evidence is None or evidence not in trusted_evidence_sha256:
-            reasons.append("INDEPENDENT_EVIDENCE_NOT_VERIFIED")
-        reference = model["acquisition"]
-        actual = raw.acquisition
-        for field in ("camera_make", "camera_model", "unit_id", "iso", "readout_mode",
-                      "raw_bit_depth", "raw_compression", "exposure_time_s"):
-            left, right = reference[field], getattr(actual, field)
-            if left is None or right is None:
-                reasons.append(f"CONDITION_UNKNOWN_{field.upper()}")
-            elif left != right:
-                reasons.append(f"CONDITION_MISMATCH_{field.upper()}")
     return not reasons, list(dict.fromkeys(reasons))
 
 
@@ -129,7 +102,7 @@ def resolve_noise_model(raw: RawNoiseInput, *, manifest: dict | None = None,
                 "model": None, "source_attempts": []}
     if not isinstance(raw, RawNoiseInput):
         raise ValueError("validated raw input required")
-    order = ("MANIFEST", "CHART", "BLIND") if options.source == "AUTO" else (options.source,)
+    order = ("MANIFEST",) if options.source == "AUTO" else (options.source,)
     attempts: list[dict] = []
     for source in order:
         if source == "MANUAL":
@@ -151,10 +124,10 @@ def resolve_noise_model(raw: RawNoiseInput, *, manifest: dict | None = None,
             if block is None:
                 attempts.append({"source": "manifest", "status": "unavailable", "reasons": ["NO_NOISE_BLOCK"]})
                 continue
-            compatible, reasons = manifest_compatibility(raw, block,
-                                                         trusted_evidence_sha256=options.trusted_evidence_sha256)
+            compatible, reasons = manifest_compatibility(raw, block)
             if compatible:
-                attempts.append({"source": "manifest", "status": "usable", "reasons": []})
+                reasons = ["OBSERVED_RANGE_USED"] if block["status"] == "estimated" else []
+                attempts.append({"source": "manifest", "status": "usable", "reasons": reasons})
                 return {"status": "usable", "reason": None, "source": "manifest",
                         "model": copy.deepcopy(block["model"]), "model_sha256": block["model_sha256"],
                         "source_attempts": attempts}

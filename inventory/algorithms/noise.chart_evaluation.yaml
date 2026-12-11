@@ -1,0 +1,21 @@
+schema_version: '0.1.0'
+component_id: noise.chart_evaluation
+implementation_version: '0.1.0'
+status: synthetic_validation
+implementation:
+  path: src/scientific_raw/noise/chart_evaluation.py
+  origin: internal_new_implementation
+  license_spdx: LicenseRef-Proprietary
+  external_code_copied: false
+dependencies:
+  - name: sensor-noise-core
+    requirement: '==0.6.1.dev0'
+    license_spdx: LicenseRef-Proprietary
+requirements: [N-06, T12]
+evidence:
+  - tests/unit/test_noise_chart_evaluation.py
+  - docs/adr/ruido_manifiesto_misma_captura.md
+limitations:
+  - Synthetic local-to-full equivalence only; real captures and physical accuracy remain unverified.
+  - The bounding rectangle of the neutral scale has a four-million-pixel budget.
+  - Spatial dispersion does not isolate temporal noise or establish dynamic range or texture preservation.

@@ -66,6 +66,13 @@ def test_rejects_processed_or_unverified_cfa():
                             (*buffer.applied_operations, "noise.denoise_cfa@1.0.0"))
     with pytest.raises(ValueError, match="prior to other corrections"):
         adapt_noise_input(processed, *args, denominators_dn=den)
+    decoded = ImageBuffer(buffer.data, buffer.descriptor, buffer.masks,
+                          ("raw.decode@1.0.0", *buffer.applied_operations))
+    assert adapt_noise_input(decoded, *args, denominators_dn=den).capture_sha256 == frame.source_sha256
+    decoded_processed = ImageBuffer(buffer.data, buffer.descriptor, buffer.masks,
+                                    ("raw.decode@1.0.0", *buffer.applied_operations, "optics.lca_cfa@2.0.0"))
+    with pytest.raises(ValueError, match="prior to other corrections"):
+        adapt_noise_input(decoded_processed, *args, denominators_dn=den)
     missing_sat = ImageBuffer(buffer.data, buffer.descriptor, MaskSet(), buffer.applied_operations)
     with pytest.raises(ValueError, match="saturation mask"):
         adapt_noise_input(missing_sat, *args, denominators_dn=den)

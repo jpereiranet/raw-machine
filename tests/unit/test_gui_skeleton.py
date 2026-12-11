@@ -728,6 +728,7 @@ def test_adobe_rgb_and_jpeg_export_end_to_end(tmp_path: Path) -> None:
             black_level_per_plane={"R": 0.0, "G1": 0.0, "G2": 0.0, "B": 0.0},
             white_level_per_plane={"R": 3827.0, "G1": 3827.0, "G2": 3827.0, "B": 3827.0},
         ),
+        source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053",
     )
 
     out_jpg = tmp_path / "out.jpg"

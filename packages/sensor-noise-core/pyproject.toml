@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sensor-noise-core"
-version = "0.5.0.dev0"
+version = "0.6.1.dev0"
 description = "Shared CFA sensor noise domain and contract"
 requires-python = ">=3.11"
 license = {text = "Proprietary"}

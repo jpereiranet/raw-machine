@@ -1,5 +1,7 @@
 # Calibración JSON, perfil DCP y evaluación de color {#calibration_json_dcp_color}
 
+El manifiesto corresponde exclusivamente al RAW que lo produjo. Antes de previsualizar o revelar se comprueba que `source_capture.sha256` coincide con la huella de la captura; una huella ausente o distinta impide el uso del manifiesto. El uso de ajustes como receta para otras imágenes necesitará un contrato independiente.
+
 ## 1. Propósito y alcance {#panel_overview}
 
 Este manual explica cómo Scientific RAW valida e integra fuentes de calibración de cámara: manifiestos estructurados en JSON (`*.calibration.json`, con DCP embebido en Base64 o matrices independientes) y perfiles binarios DNG Camera Profile (`*.dcp`), garantizando compatibilidad geométrica y radiométrica y aplicando la conversión común `Camera RGB -> XYZ D50` y `XYZ D50 -> Espacio de trabajo RGB` en `float64` sin clipping ni dobles correcciones de balance de blancos.

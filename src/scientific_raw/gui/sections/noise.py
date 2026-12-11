@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-import numpy as np
-import pyqtgraph as pg
+from PySide6.QtCore import Signal
 
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDoubleSpinBox,
     QFormLayout,
     QLabel,
     QPushButton,
     QSpinBox,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -25,6 +20,8 @@ from scientific_raw.gui.state import GuiSessionState
 
 class NoiseSection(QWidget):
     """Experimental CFA-NLM export controls and measured ROI diagnostics."""
+
+    evaluate_requested = Signal()
 
     def __init__(self, state: GuiSessionState, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -38,8 +35,6 @@ class NoiseSection(QWidget):
         self.source = QComboBox()
         self.source.addItem("Automático (puede quedar en bypass)", "AUTO")
         self.source.addItem("Manifiesto compatible", "MANIFEST")
-        self.source.addItem("Carta actual (diagnóstico)", "CHART")
-        self.source.addItem("Estimación ciega (diagnóstico)", "BLIND")
         self.source.addItem("Manual: sigma por fase", "MANUAL")
         self.backend = QComboBox()
         self.backend.addItem("CPU float64 (referencia)", "cpu")
@@ -83,15 +78,11 @@ class NoiseSection(QWidget):
         self.signal_max.setValue(1.0)
         layout.addRow("Señal mínima:", self.signal_min)
         layout.addRow("Señal máxima:", self.signal_max)
-        self.diagnostics_button = QPushButton("Ver diagnóstico antes/después")
-        self.diagnostics_button.setEnabled(False)
-        layout.addRow(self.diagnostics_button)
-        self._last_diagnostics: dict | None = None
-        self._dialog: QDialog | None = None
-        self.diagnostics_button.clicked.connect(self._show_diagnostics)
-        state.noise_diagnostics_ready.connect(self._set_diagnostics)
-        note = QLabel("La vista previa no incluye denoise. El informe de exportación indica aplicación o bypass. "
-                      "El modo automático puede quedar en bypass; los valores manuales no están validados.")
+        self.evaluate_button = QPushButton("Evaluar reducción en carta")
+        layout.addRow(self.evaluate_button)
+        self.evaluate_button.clicked.connect(self.evaluate_requested.emit)
+        note = QLabel("La vista previa no incluye denoise. La pestaña Ruido muestra el ensayo local de carta; "
+                      "el revelado aplica la corrección a la imagen completa.")
         note.setWordWrap(True)
         note.setStyleSheet("color: #9ca3af; font-size: 11px;")
         layout.addRow(note)
@@ -126,66 +117,3 @@ class NoiseSection(QWidget):
         self.signal_min.setEnabled(p.denoise_source == "MANUAL")
         self.signal_max.setEnabled(p.denoise_source == "MANUAL")
         self._state.notify_params_changed(refresh_preview=refresh_preview)
-
-    def _set_diagnostics(self, diagnostics: object) -> None:
-        self._last_diagnostics = diagnostics if isinstance(diagnostics, dict) else None
-        self.diagnostics_button.setEnabled(self._last_diagnostics is not None)
-        if self._last_diagnostics is None and self._dialog is not None:
-            self._dialog.close()
-            self._dialog = None
-
-    def _show_diagnostics(self) -> None:
-        info = self._last_diagnostics or {}
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Ruido CFA: diagnóstico espacial")
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel(f"Estado: {info.get('status', 'sin datos')} · origen: {info.get('source') or 'no disponible'}"))
-        attempts = info.get("source_attempts", [])
-        if attempts:
-            details = QLabel("\n".join(f"{a.get('source')}: {a.get('status')} — {', '.join(a.get('reasons', [])) or 'sin rechazo'}"
-                                       for a in attempts))
-            details.setWordWrap(True)
-            layout.addWidget(details)
-        plot = pg.PlotWidget()
-        plot.setLabel("bottom", "Señal CFA normalizada")
-        plot.setLabel("left", "Varianza espacial")
-        plot.addLegend()
-        colors = {"R": "r", "G1": "g", "G2": "c", "B": "b"}
-        for attempt in attempts:
-            for phase, channel in attempt.get("diagnostic", {}).get("channels", {}).items():
-                color = colors.get(phase, "w")
-                points = channel.get("points", [])
-                if points:
-                    plot.plot([p["mean"] for p in points], [p["variance"] for p in points],
-                              pen=None, symbol="o", symbolSize=5, symbolBrush=color,
-                              name=f"{attempt['source']} {phase}")
-                if "a" in channel and "b" in channel and channel.get("observed_range"):
-                    x = np.asarray(channel["observed_range"], dtype=np.float64)
-                    plot.plot(x, channel["a"]*x+channel["b"], pen=pg.mkPen(color, width=2))
-        model = info.get("resolved_model") or {}
-        for phase, channel in model.get("channels", {}).items():
-            if not channel.get("usable_range"):
-                continue
-            x = np.asarray(channel["usable_range"], dtype=np.float64)
-            variance = (channel["a"]*x+channel["b"] if model.get("model_type") == "poisson_gaussian"
-                        else np.full_like(x, channel.get("variance", 0.0)))
-            plot.plot(x, variance, pen=pg.mkPen(colors.get(phase, "w"), width=2), name=f"Modelo {phase}")
-        layout.addWidget(plot)
-        comparison = info.get("chart_comparison") or {}
-        rows = [(p["patch_id"], phase, data) for p in comparison.get("patches", [])
-                for phase, data in p["channels"].items()]
-        table = QTableWidget(len(rows), 7)
-        table.setHorizontalHeaderLabels(["Parche", "Fase", "N", "Media antes", "Media después", "Reducción var.", "Δ SNR dB"])
-        for row, (patch, phase, data) in enumerate(rows):
-            values = [patch, phase, data.get("count"), data.get("mean_before"), data.get("mean_after"),
-                      data.get("variance_reduction"), data.get("delta_snr_db")]
-            for col, value in enumerate(values):
-                text = "—" if value is None else (f"{value:.6g}" if isinstance(value, float) else str(value))
-                table.setItem(row, col, QTableWidgetItem(text))
-        layout.addWidget(table)
-        if not rows:
-            layout.addWidget(QLabel("Sin ROI de carta vinculada o comparación disponible."))
-        layout.addWidget(QLabel("Dispersión espacial; no mide ruido temporal aislado ni preservación de textura."))
-        dialog.resize(780, 400)
-        self._dialog = dialog
-        dialog.show()

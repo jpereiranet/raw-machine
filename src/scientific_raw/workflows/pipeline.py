@@ -77,6 +77,17 @@ def inspect_raw_service(raw_path: Path) -> RawInspectionReport:
     return RawPyDecoder().inspect(raw_path)
 
 
+def require_manifest_capture(manifest: dict[str, Any] | None, capture_sha256: str | None) -> None:
+    """A calibration manifest applies solely to its source RAW capture."""
+    if manifest is None:
+        return
+    source = manifest.get("source_capture")
+    expected = source.get("sha256") if isinstance(source, dict) else None
+    if not expected or not capture_sha256 or expected != capture_sha256:
+        raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+                                 "El manifiesto no está vinculado a esta captura RAW por SHA-256")
+
+
 def _resolve_profile_inputs(
     manifest_path: Path | None,
     profile_path: Path | None,
@@ -130,9 +141,11 @@ def validate_calibration_service(
             black_level_per_plane=insp.black_level_per_plane,
             white_level_per_plane=insp.white_level_per_plane,
         )
-    _, _, _, resolution = _resolve_profile_inputs(
+    manifest, _, _, resolution = _resolve_profile_inputs(
         manifest_path, profile_path, sensor=sensor, mode=mode
     )
+    if raw_path is not None:
+        require_manifest_capture(manifest, insp.file_sha256)
     return resolution
 
 
@@ -244,6 +257,7 @@ def develop_frame_service(
     manifest, _, profile, resolution = _resolve_profile_inputs(
         manifest_path, profile_path, sensor=frame.sensor, mode=mode
     )
+    require_manifest_capture(manifest, frame.source_sha256)
     if chart_tone_nodes is not None and chart_exposure_gain is not None:
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER,
@@ -337,7 +351,7 @@ def develop_frame_service(
         if type(enabled) is not bool:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise enabled must be boolean")
         allowed = {"source", "strength", "h", "patch_size_raw", "search_radius_raw", "max_pixels",
-                   "manual_model", "trusted_evidence_sha256", "authorized", "tile_size_raw",
+                   "manual_model", "authorized", "tile_size_raw",
                    "max_output_bytes", "force_tiles", "backend", "max_vram_bytes"}
         if noise_params.keys() - allowed:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Unsupported noise options")

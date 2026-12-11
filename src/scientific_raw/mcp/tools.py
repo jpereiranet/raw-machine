@@ -60,6 +60,34 @@ class _ValidateCalibrationArgs(BaseModel):
     )
 
 
+class _EvaluateNoiseArgs(BaseModel):
+    baseline_only: bool = Field(default=False, description="Medir la carta sin aplicar reducción.")
+
+
+class _GetPreviewDataArgs(BaseModel):
+    include_image: bool = Field(default=False, description="Incluir PNG de preview codificado en base64.")
+    max_dimension: int = Field(default=1024, ge=1, le=4096, description="Dimensión máxima de la imagen devuelta.")
+
+
+class _GetChartRegionsArgs(BaseModel):
+    include_masks: bool = Field(default=False, description="Incluir máscaras binarias empaquetadas en base64.")
+
+
+class _MeasurePreviewPointArgs(BaseModel):
+    x: int = Field(ge=0, description="Coordenada X en la preview superpixel.")
+    y: int = Field(ge=0, description="Coordenada Y en la preview superpixel.")
+    color_space: Literal["srgb", "adobe_rgb", "prophoto"] = "srgb"
+
+
+class _SetPreviewViewArgs(BaseModel):
+    histogram_channel: Literal["luminance", "rgb", "r", "g", "b"] | None = None
+    histogram_scale: Literal["srgb", "adobe_rgb", "prophoto", "gamma_2_2", "linear"] | None = None
+    selected_patches: bool | None = None
+    zoom_percent: float | None = Field(default=None, ge=20, le=300)
+    fit: bool = False
+    chart_hidden: bool | None = None
+
+
 class _UpdateParametersArgs(BaseModel):
     mode: Literal["strict", "standard"] | None = Field(
         default=None, description="Modo de ejecución ('strict' o 'standard')."
@@ -84,7 +112,7 @@ class _UpdateParametersArgs(BaseModel):
     )
     denoise_h: float | None = Field(default=None, ge=0.1, le=4, description="Selectividad CFA-NLM.")
     denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Tamaño RAW impar del bloque.")
-    denoise_source: Literal["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"] | None = Field(default=None, description="Fuente del modelo de ruido.")
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL"] | None = Field(default=None, description="Fuente del modelo de ruido.")
     denoise_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Backend de ruido; GPU usa float32 experimental.")
     denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_g1: float | None = Field(default=None, ge=0, le=1)
@@ -189,7 +217,7 @@ class _DevelopExportArgs(BaseModel):
 
 
 class _SelectGuiTabArgs(BaseModel):
-    preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca"] | None = Field(
+    preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = Field(
         default=None, description="Pestaña principal del área de previsualización/análisis."
     )
     accordion_section: str | None = Field(
@@ -350,6 +378,47 @@ def register_default_tools(
     )
 
     registry.register_tool(
+        name="measure_preview_point", description="Mide un punto de preview y su celda CFA nativa.",
+        args_model=_MeasurePreviewPointArgs, handler=lambda args: controller.measure_preview_point(**args),
+        stage="preview", read_only=True, tags=("preview", "measurement"),
+    )
+    registry.register_tool(
+        name="set_preview_view", description="Configura histograma, zoom y visibilidad de carta en la GUI.",
+        args_model=_SetPreviewViewArgs, handler=lambda args: controller.set_preview_view(**args),
+        stage="preview", read_only=False, tags=("preview", "histogram", "ui"),
+    )
+    registry.register_tool(
+        name="get_preview_data", description="Consulta las estadísticas, histograma y PNG opcional de preview.",
+        args_model=_GetPreviewDataArgs, handler=lambda args: controller.get_preview_data(**args),
+        stage="preview", read_only=True, tags=("preview", "histogram"),
+    )
+    registry.register_tool(
+        name="get_chart_regions", description="Consulta ROI, polígonos y máscaras opcionales de la carta.",
+        args_model=_GetChartRegionsArgs, handler=lambda args: controller.get_chart_regions(**args),
+        stage="chart", read_only=True, tags=("chart", "roi", "masks"),
+    )
+    registry.register_tool(
+        name="get_chart_analysis", description="Consulta las series OECF, WB y ΔE de la carta medida.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.get_chart_analysis(),
+        stage="chart", read_only=True, tags=("chart", "oecf", "wb"),
+    )
+    registry.register_tool(
+        name="evaluate_noise_chart", description="Inicia el ensayo local de ruido sobre la carta neutral.",
+        args_model=_EvaluateNoiseArgs, handler=lambda args: controller.evaluate_noise_chart(**args),
+        stage="noise", read_only=False, tags=("noise", "chart", "analysis"),
+    )
+    registry.register_tool(
+        name="get_noise_diagnostics", description="Obtiene el estado y los resultados completos del ensayo de ruido.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.get_noise_diagnostics(),
+        stage="noise", read_only=True, tags=("noise", "diagnostics"),
+    )
+    registry.register_tool(
+        name="cancel_noise_chart", description="Cancela el ensayo local de ruido en curso.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.cancel_noise_chart(),
+        stage="noise", read_only=False, tags=("noise", "cancellation"),
+    )
+
+    registry.register_tool(
         name="get_lca_diagnostics",
         description="Lee el diagnóstico completo LCA de la última vista previa disponible, incluidos perfil y observaciones.",
         args_model=_EmptyArgs, handler=lambda _args: controller.get_lca_diagnostics(),
@@ -455,6 +524,16 @@ def register_default_tools(
         tags=("chart", "tone"),
     )
 
+    registry.register_tool(
+        name="get_export_status", description="Consulta estado e informe de la última exportación de GUI o MCP.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.get_export_status(),
+        stage="export", read_only=True, tags=("export", "status"),
+    )
+    registry.register_tool(
+        name="cancel_export_noise", description="Solicita cancelar la etapa de ruido de una exportación GUI.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.cancel_export_noise(),
+        stage="export", read_only=False, tags=("export", "noise", "cancellation"),
+    )
     registry.register_tool(
         name="develop_and_export",
         description=(

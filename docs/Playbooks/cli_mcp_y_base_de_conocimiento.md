@@ -28,9 +28,11 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 | `scientific-raw mcp config` | `--host` (`127.0.0.1`), `--port` (`8766`), `--mode bridge|standalone` (`bridge`) | Imprime bloque JSON `mcpServers` para copiar en clientes MCP |
 | `scientific-raw mcp status` | `--host` (`127.0.0.1`), `--port` (`8766`) | `0` si el servidor GUI HTTP responde en `127.0.0.1:8766`; `1` si no está activo |
 
-`--denoise` autoriza explícitamente CFA-NLM con backend CPU float64 o GPU CUDA explícito y usa resolución automática; el informe identifica aplicación o bypass. En esta versión la CLI siempre obtiene bypass: no transmite evidencia independiente verificada ni un modelo manual, y los estimadores de carta y ciegos son diagnósticos. El modelo manual y la evidencia verificada están disponibles por API, no por estos argumentos CLI.
+`--denoise` autoriza explícitamente CFA-NLM con backend CPU float64 o GPU CUDA explícito. La resolución automática utiliza el modelo del manifiesto de la misma captura y el informe identifica aplicación o bypass; la CLI no acepta modelo manual. Un manifiesto con huella RAW ausente o distinta se rechaza.
 
-### Catálogo completo de herramientas MCP locales (24 herramientas) {#mcp_local_tools}
+El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `get_noise_diagnostics` hasta `completed`, `error`, `cancelled` o `stale`. La respuesta conserva valores sin redondear, máscara y huella de captura, opciones y revisión; no equivale a validación física. `get_parameters.parameter_effects` identifica ajustes de preview y casillas que el revelado todavía no consume. `get_export_status` no inventa progreso; la cancelación de ruido no promete cancelar el resto del flujo y no cubre `develop_and_export` síncrono iniciado por MCP.
+
+### Catálogo de herramientas MCP locales {#mcp_local_tools}
 
 | Categoría | Herramienta MCP | Tipo | Efecto resumido |
 |---|---|---|---|
@@ -45,17 +47,24 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 | Entrada y calibración | `clear_calibration_sources` | Escritura | Limpia JSON y/o DCP de la sesión |
 | Entrada y calibración | `validate_calibration` | Lectura | Ejecuta validación formal JSON/DCP/RAW sin exportar |
 | Vista previa y cartas | `render_preview` | Escritura | Recalcula preview rápida `float32` e histograma |
+| Vista previa y cartas | `get_preview_data` | Lectura | Devuelve estadísticas, curvas visibles del histograma y, opcionalmente, PNG de preview con límite de dimensión |
+| Vista previa y cartas | `set_preview_view` | Escritura/UI | Configura canal y escala del histograma, ámbito, zoom y visibilidad de carta; requiere GUI |
+| Vista previa y cartas | `measure_preview_point` | Lectura | Mide una celda superpixel y su soporte CFA de 2×2, con coordenadas de preview |
 | Vista previa y cartas | `list_chart_catalog` | Lectura | Devuelve catálogo de 16 cartas disponibles y versión/SHA-256 |
 | Vista previa y cartas | `select_chart_and_place_roi` | Escritura | Selecciona `chart_id` y sitúa, rota (`angle`), aplica `corners` o autodetecta `classic` (`auto_detect=True`) |
 | Vista previa y cartas | `load_cgats_reference` | Escritura | Carga CGATS o restablece referencia del manifiesto (`use_manifest=True`) |
 | Vista previa y cartas | `measure_chart_cfa` | Escritura | Mide DN CFA y RGB/Lab/ΔE00 provisionales de todos los parches |
 | Vista previa y cartas | `get_chart_measurements` | Lectura | Devuelve mediciones actuales por parche y estadísticos ΔE00 |
+| Vista previa y cartas | `get_chart_regions` | Lectura | Devuelve límites, polígonos y huellas; `include_masks` añade máscaras empaquetadas con presupuesto explícito |
+| Vista previa y cartas | `get_chart_analysis` | Lectura | Devuelve series actuales y base de OECF/WB/ΔE y diagnósticos candidatos disponibles |
+| Ruido | `evaluate_noise_chart` / `get_noise_diagnostics` / `cancel_noise_chart` | Escritura/lectura | Inicia, consulta y cancela el ensayo local; resultado numérico completo y procedencia, también en modo sin GUI |
 | Ajuste experimental | `diagnose_chart_wb` | Escritura | Estima propuesta experimental de neutral WB sobre carta medida |
 | Ajuste experimental | `apply_chart_wb` | Escritura | Activa, desactiva o restablece candidato WB (activar exige modo `standard`) |
 | Ajuste experimental | `diagnose_chart_tone` | Escritura | Estima candidato tonal `pchip` o `scalar_gain` |
 | Ajuste experimental | `apply_chart_tone` | Escritura | Activa, desactiva o restablece ajuste tonal (activar exige modo `standard`) |
 | Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe `.report.json` |
-| Asistencia en GUI | `select_gui_tab` | Lectura/UI | Cambia pestaña (`preview`, `measurements`, `delta_e`, `oecf`, `wb`) o expande sección lateral |
+| Exportación | `get_export_status` / `cancel_export_noise` | Lectura/escritura | Consulta informe y estado GUI; solicita cancelar únicamente la etapa de ruido de una exportación iniciada en GUI |
+| Asistencia en GUI | `select_gui_tab` | Lectura/UI | Cambia pestaña (`preview`, `measurements`, `delta_e`, `oecf`, `wb`, `lca`, `noise`) o expande sección lateral |
 | Asistencia en GUI | `get_console_logs` | Lectura/UI | Lee últimas líneas (`1..500`, por defecto `80`) de registro y advertencias |
 | Asistencia en GUI | `highlight_ui_elements` / `clear_ui_highlights` | Lectura/UI | Resalta (`review` ámbar, `warning` rojo, `active` cian, `ok` verde, con pulso opcional y nota tooltip) o limpia controles en Qt |
 
@@ -68,6 +77,8 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 | Recurso | `raw-machine://catalog/operators` | Catálogo completo de operadores |
 | Recurso | `raw-machine://catalog/charts` | Catálogo de cartas de color/tono |
 | Recurso | `raw-machine://measurements/current` | Mediciones actuales de carta |
+| Recurso | `raw-machine://measurements/noise` | Estado y estadísticas de la evaluación local CFA |
+| Recurso | `raw-machine://measurements/chart-analysis` | Series y métricas de carta, OECF y WB |
 | Recurso | `raw-machine://ui/elements` | Identificadores semánticos (`element_id`) resaltables en Qt |
 | Recurso | `raw-machine://session/logs` | Consola científica y advertencias |
 | Prompt | `scientific_raw_develop_workflow` | Guía paso a paso reproducible para revelar con parámetros (`output_path`, `color_space`, `demosaicing`) |

@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -108,6 +110,7 @@ class _TwoColumnAnalysisTab(QWidget):
 
         bottom_box = QWidget()
         bottom_layout = QVBoxLayout(bottom_box)
+        self.detail_layout = bottom_layout
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(4)
         self.detail_title = QLabel("Explicación y diagnóstico")
@@ -122,6 +125,71 @@ class _TwoColumnAnalysisTab(QWidget):
         right_layout.addWidget(divider)
         right_layout.addWidget(bottom_box, 1)
         root.addWidget(right, 1)
+
+
+class NoiseTab(_TwoColumnAnalysisTab):
+    """Noise model and local neutral-patch measurements in native CFA."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("Ruido: varianza frente a señal", ("Estado", "Parches", "Δ SNR", "Origen"), parent)
+        self.table = QTableWidget(0, 9)
+        self.table.setHorizontalHeaderLabels(["Parche", "Fase", "N", "Media antes", "Media después", "Δ media",
+                                              "σ antes", "σ después", "Δ SNR dB"])
+        self.detail_layout.addWidget(self.table)
+        self.clear_noise()
+
+    def clear_noise(self, message: str = "Sitúe una carta y pulse Medir CFA.") -> None:
+        self.plot.clear()
+        self.table.setRowCount(0)
+        self.state_label.setText("Ruido — sin medición")
+        self.detail_label.setText(message)
+        for card in self.cards:
+            card.set_metric(card.title_label.text(), "—")
+
+    def show_noise(self, result: dict) -> None:
+        self.plot.clear()
+        self.legend.clear()
+        self.plot.setLabel("bottom", "Señal CFA normalizada")
+        self.plot.setLabel("left", "Varianza espacial")
+        colors = {"R": "r", "G1": "g", "G2": "c", "B": "b"}
+        deltas = []
+        for phase, color in colors.items():
+            samples = [p["channels"].get(phase, {}) for p in result.get("patches", [])]
+            samples = [s for s in samples if s.get("variance_before") is not None]
+            if samples:
+                self.plot.plot([s["mean_before"] for s in samples], [s["variance_before"] for s in samples],
+                               pen=None, symbol="o", symbolBrush=color, name=f"{phase} antes")
+                if result.get("status") == "usable":
+                    self.plot.plot([s["mean_after"] for s in samples], [s["variance_after"] for s in samples],
+                                   pen=None, symbol="t", symbolBrush=color, name=f"{phase} después")
+                deltas.extend(s["delta_snr_db"] for s in samples if s.get("delta_snr_db") is not None)
+            channel = (result.get("model") or {}).get("channels", {}).get(phase, {})
+            interval = channel.get("usable_range") or channel.get("observed_range")
+            if interval:
+                x = np.asarray(interval, dtype=float)
+                y = channel.get("a", 0) * x + channel.get("b", channel.get("variance", 0))
+                self.plot.plot(x, y, pen=pg.mkPen(color, width=2), name=f"Modelo {phase}")
+        status = "Ensayo local" if result.get("status") == "usable" else "Medición base"
+        rows = [(p["patch_id"], phase, data) for p in result.get("patches", [])
+                for phase, data in p["channels"].items()]
+        self.table.setRowCount(len(rows))
+        for row, (patch, phase, data) in enumerate(rows):
+            before, after = data.get("variance_before"), data.get("variance_after")
+            values = (patch, phase, data.get("count"), data.get("mean_before"),
+                      data.get("mean_after") if result.get("status") == "usable" else None,
+                      data.get("mean_shift") if result.get("status") == "usable" else None,
+                      np.sqrt(before) if before is not None else None,
+                      np.sqrt(after) if after is not None and result.get("status") == "usable" else None,
+                      data.get("delta_snr_db") if result.get("status") == "usable" else None)
+            for col, value in enumerate(values):
+                self.table.setItem(row, col, QTableWidgetItem("—" if value is None else
+                    f"{value:.5g}" if isinstance(value, (float, np.floating)) else str(value)))
+        self.state_label.setText(f"Ruido — {status}")
+        self.cards[0].set_metric("Estado", status)
+        self.cards[1].set_metric("Parches", str(len(result.get("patches", []))))
+        self.cards[2].set_metric("Δ SNR", f"{np.mean(deltas):+.2f} dB" if deltas and result.get("status") == "usable" else "—")
+        self.cards[3].set_metric("Origen", str(result.get("source") or "sin aplicar"))
+        self.detail_label.setText("Mismas máscaras CFA en parches neutrales. Dispersión espacial; no mide ruido temporal ni preservación de textura. " + str(result.get("reason") or ""))
 
 
 class LcaTab(_TwoColumnAnalysisTab):

@@ -1,0 +1,9 @@
+# Manifiesto ligado a una captura y ruido de la escala neutral
+
+Decisión: un manifiesto de calibración se aplica únicamente al RAW identificado por `source_capture.sha256`. Si falta o difiere la huella, la aplicación se detiene; no se infiere identidad por cámara o ISO. Una futura receta para otras imágenes necesita un contrato separado para condiciones idénticas y no se implementa aquí.
+
+El productor emite manifiesto 1.2 y bloque de ruido 1.1. Cuando hay modelo medido, publica `spatial_usable` y `auto_conservative`, el rango medido como rango utilizable y `validation.status=measured`. También se admiten modelos `estimated` de la misma captura: se registra `OBSERVED_RANGE_USED` y se utiliza su rango observado cuando no hay rango utilizable. La selección y uso autorizado no exigen una lista de huellas de evidencia independiente. El hash del bloque, las fases, geometría, unidades y captura se comprueban; no se extrapola fuera del rango. La ausencia de evidencia física independiente sigue siendo una limitación de validación del software, no una descalificación automática del modelo.
+
+La medición en GUI utiliza los identificadores `neutral_sequence` del catálogo y las máscaras RAW originales. El ensayo local incluye halo y no modifica la imagen de preview. El revelado aplica la corrección a la imagen completa solo si se autoriza. Las estadísticas espaciales no equivalen a ruido temporal aislado ni prueban conservación de detalle o rango dinámico físico.
+
+La normalización del productor con blanco escalar y negros por fase puede usar un denominador común, mientras que el dominio del manifiesto y del consumidor registra denominadores por fase. Para el análisis de ruido el adaptador convierte cada muestra multiplicando por `D_común / D_fase` y registra `D_fase`; conserva las mismas ROI, máscaras y captura. El caso sintético con origen CFA impar y blancos escalares o por fase se prueba en el productor. No se copian niveles de otra captura.

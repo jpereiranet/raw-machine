@@ -26,7 +26,7 @@ from scientific_raw.radiometry import (
 )
 from scientific_raw.reconstruction.demosaicing import resolve_bayer_pattern
 from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
-from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
+from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral, require_manifest_capture
 from scientific_raw.measurement.tone_curve import apply_proportional_tail_curve, build_tone_candidate
 
 
@@ -148,6 +148,7 @@ class PreviewService:
                 sensor=frame.sensor,
                 mode="standard",
             )
+            require_manifest_capture(manifest, frame.source_sha256)
             if profile is not None:
                 neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(
                     wb_mode, manifest=manifest, profile=profile, camera_whitebalance=insp.camera_whitebalance,

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from scientific_raw.auth import KnowledgeAuthManager, KnowledgeAuthSnapshot
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.gui.agent_highlighter import (
     AGENT_HIGHLIGHT_QSS,
     AgentUiHighlighter,
@@ -46,7 +47,7 @@ from scientific_raw.gui.sections import (
     PrecisionExecSection,
     ToneSection,
 )
-from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.gui.widgets import (
     AccordionContainer,
     AccordionSection,
@@ -54,7 +55,7 @@ from scientific_raw.gui.widgets import (
     PreviewCanvas,
     ZoomBar,
 )
-from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, LcaTab, OecfTab, WbTab
+from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, LcaTab, NoiseTab, OecfTab, WbTab
 from scientific_raw.gui.widgets.chart_controls import ChartControls
 from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
 from scientific_raw.gui.workers import FunctionWorker
@@ -105,6 +106,8 @@ class ScientificRawMainWindow(QMainWindow):
         self.preview_service = PreviewService()
         self._closed = False
         self._preview_generation = 0
+        self._noise_generation = 0
+        self._noise_token: CancellationToken | None = None
         self._has_preview_image = False
         self._latest_preview: PreviewResult | None = None
         self._calibration_inputs = None
@@ -157,12 +160,14 @@ class ScientificRawMainWindow(QMainWindow):
         self.oecf_tab = OecfTab()
         self.wb_tab = WbTab()
         self.lca_tab = LcaTab()
+        self.noise_tab = NoiseTab()
         self.preview_tabs.addTab(image_tab, "Preview")
         self.preview_tabs.addTab(self.measurements_table, "Mediciones")
         self.preview_tabs.addTab(self.delta_tab, "Delta-E")
         self.preview_tabs.addTab(self.oecf_tab, "OECF")
         self.preview_tabs.addTab(self.wb_tab, "WB")
         self.preview_tabs.addTab(self.lca_tab, "LCA")
+        self.preview_tabs.addTab(self.noise_tab, "Ruido")
         preview_layout.addWidget(self.preview_tabs, 1)
         splitter.addWidget(preview_panel)
 
@@ -170,6 +175,8 @@ class ScientificRawMainWindow(QMainWindow):
         self.accordion = AccordionContainer()
         self.accordion.setMinimumWidth(330)
         self._build_sidebar()
+        self.noise_section.evaluate_requested.connect(self._evaluate_noise_chart)
+        self.state.noise_diagnostics_ready.connect(self._invalidate_noise_chart)
         splitter.addWidget(self.accordion)
 
         splitter.setStretchFactor(0, 3)
@@ -352,6 +359,18 @@ class ScientificRawMainWindow(QMainWindow):
             self._drop_chart_wb()
         else:
             self._sync_chart_apply_controls()
+        if resolution is not None and self.state.manifest_path is not None:
+            try:
+                document = json.loads(self.state.manifest_path.read_text(encoding="utf-8-sig"))
+                block = document.get("noise_statistics", {})
+                if isinstance(block.get("model"), dict):
+                    from sensor_noise_core import validate_noise_block
+                    validate_noise_block(block)
+                    self.noise_section.source.setCurrentIndex(self.noise_section.source.findData("MANIFEST"))
+                    self.noise_tab.show_noise({"status": "measured", "source": "manifest",
+                                               "model": block["model"], "patches": []})
+            except (OSError, ValueError, AttributeError):
+                pass
 
     def _log_calibration(self, resolution: CalibrationResolution | None) -> None:
         if resolution is None:
@@ -690,6 +709,8 @@ class ScientificRawMainWindow(QMainWindow):
         catalog = self.chart_controls.catalog
         chart = next((c for c in catalog.charts if c.id == self.chart_controls.chart_combo.currentData()), None) if catalog else None
         neutral_ids = neutral_patch_ids(chart, tuple(p.patch_id for p in self._chart_patches)) if chart else ()
+        self._noise_neutral_ids = neutral_ids
+        self._evaluate_noise_chart(baseline_only=True)
         tone_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
         if self.state.chart_neutral is None and not tone_applied:
             self._wb_baseline_measurements = measurements
@@ -741,6 +762,88 @@ class ScientificRawMainWindow(QMainWindow):
         self._log(f"{len(measurements)} parches medidos; DN y color provisional de preview, sin excluir saturación.")
         detail = "RGB y Lab provisionales de preview" if result.calibrated_rgb else "RGB de cámara provisional; Lab no disponible"
         self.chart_controls.status.setText(f"{len(measurements)} parches medidos; {detail}.")
+
+    def _invalidate_noise_chart(self, value: object) -> None:
+        if value is None:
+            if self._noise_token is not None:
+                self._noise_token.cancel()
+            self.state.noise_analysis = None
+            self.state.noise_analysis_context = None
+            self.state.noise_analysis_error = None
+            self.state.noise_analysis_status = "stale"
+            self.noise_tab.clear_noise()
+
+    def _evaluate_noise_chart(self, baseline_only: bool = False) -> None:
+        from copy import deepcopy
+        from scientific_raw.noise.chart_evaluation import evaluate_chart_frame
+
+        self._noise_generation += 1
+        generation = self._noise_generation
+        if self._noise_token is not None:
+            self._noise_token.cancel()
+        token = self._noise_token = CancellationToken()
+        self.state.noise_analysis = None
+        self.state.noise_analysis_context = None
+        self.state.noise_analysis_error = None
+        frame = self.preview_service._cached_frame
+        pattern = self.preview_service._cached_pattern
+        ids = getattr(self, "_noise_neutral_ids", ())
+        if frame is None or pattern is None or not ids or not self._chart_patches:
+            message = "Sitúe y mida una carta con secuencia neutral identificada."
+            self.state.noise_analysis_status, self.state.noise_analysis_error = "error", message
+            self.noise_tab.clear_noise(message)
+            return
+        try:
+            options = None if baseline_only else noise_options_from_parameters(self.state.params)
+        except ValueError as exc:
+            self.state.noise_analysis_status, self.state.noise_analysis_error = "error", str(exc)
+            self.noise_tab.clear_noise(str(exc))
+            return
+        if not baseline_only and options is None:
+            message = "Active la reducción de ruido antes de evaluar la carta."
+            self.state.noise_analysis_status, self.state.noise_analysis_error = "error", message
+            self.noise_tab.clear_noise(message)
+            return
+        options = deepcopy(options)
+        by_id = {p.patch_id: p for p in self._chart_patches}
+        regions = tuple(deepcopy(by_id[i]) for i in ids if i in by_id)
+        revision = self.state.noise_revision
+        manifest_path = self.state.manifest_path
+        self.state.noise_analysis = None
+        self.state.noise_analysis_status = "running"
+        self.state.noise_analysis_error = None
+        self.state.noise_analysis_context = {
+            "capture_sha256": getattr(frame, "source_sha256", None), "manifest_sha256": (
+                self.state.calibration.manifest_sha256 if self.state.calibration else None),
+            "chart_id": self.chart_controls.chart_combo.currentData(), "neutral_sequence": list(ids),
+            "noise_revision": revision, "baseline_only": baseline_only, "options": deepcopy(options),
+            "regions": [{"patch_id": p.patch_id, "bounds_raw": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
+                         "mask_sha256": hashlib.sha256(np.ascontiguousarray(p.raw_selection).tobytes()).hexdigest()
+                         if p.raw_selection is not None else None} for p in regions],
+        }
+        self.noise_tab.clear_noise("Calculando estadísticas CFA de la escala neutral…")
+
+        def evaluate() -> dict:
+            return evaluate_chart_frame(frame, pattern, regions, manifest_path, options, cancelled=token.is_cancelled)
+
+        worker = FunctionWorker(evaluate, signals_parent=self)
+        def finished(result: dict) -> None:
+            if revision != self.state.noise_revision or generation != self._noise_generation or token.is_cancelled():
+                return
+            self.state.noise_analysis = result
+            self.state.noise_analysis_status = "completed"
+            self.noise_tab.show_noise(result)
+
+        def failed(error: str) -> None:
+            if revision != self.state.noise_revision or generation != self._noise_generation or token.is_cancelled():
+                return
+            self.state.noise_analysis_status = "error"
+            self.state.noise_analysis_error = error.splitlines()[0]
+            self.noise_tab.clear_noise(self.state.noise_analysis_error)
+
+        worker.signals.finished.connect(finished)
+        worker.signals.error.connect(failed)
+        self.pool.start(worker)
 
     def _refresh_measurement_color(self) -> None:
         if self.measurements_table.table.rowCount():

@@ -99,7 +99,7 @@ def _denoise_cfa_gpu_impl(raw: RawNoiseInput, resolved: dict[str, Any], config: 
             if not values.size:
                 continue
             channel = channels[phase]
-            interval = channel.get("usable_range") if isinstance(channel, dict) else None
+            interval = (channel.get("usable_range") or channel.get("observed_range")) if isinstance(channel, dict) else None
             if (not isinstance(interval, list) or len(interval) != 2 or any(
                     isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in interval)
                     or interval[0] < 0 or interval[0] >= interval[1]):

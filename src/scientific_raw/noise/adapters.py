@@ -21,7 +21,8 @@ def adapt_noise_input(buffer: ImageBuffer, frame: RawFrame, visible_pattern: tup
             or descriptor.geometry is None):
         raise ValueError("unsupported or unverified noise signal domain")
     expected = ("raw.linearize_table", "raw.subtract_black", "raw.normalize_per_plane")
-    if tuple(operation.split("@", 1)[0] for operation in buffer.applied_operations) != expected:
+    operations = tuple(operation.split("@", 1)[0] for operation in buffer.applied_operations)
+    if operations not in (expected, ("raw.decode", *expected)):
         raise ValueError("noise analysis requires documented normalization prior to other corrections")
     if buffer.masks is None or buffer.masks.saturated is None:
         raise ValueError("saturation mask is required")

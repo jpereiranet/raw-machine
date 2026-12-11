@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 from scientific_raw.core.buffers import ImageBuffer, MaskSet, RawFrame
@@ -22,7 +21,7 @@ class CfaNlmOperator:
         input_domains=(Domain.NORMALIZED_LINEAR_CFA,), output_domain=Domain.NORMALIZED_LINEAR_CFA,
         supported_layouts=(Layout.BAYER,), allowed_params=("visible_pattern", "denominators_dn",
             "source", "strength", "h", "patch_size_raw", "search_radius_raw", "max_pixels",
-            "manual_model", "trusted_evidence_sha256", "authorized", "tile_size_raw",
+            "manual_model", "authorized", "tile_size_raw",
             "max_output_bytes", "force_tiles", "chart_roi_sha256", "backend", "max_vram_bytes"),
         linear_operator=False, deterministic=True, internal_clipping=False, modifies_samples=True,
         resamples=False, correction_id="cfa_denoising", apply_once=True,
@@ -52,8 +51,7 @@ class CfaNlmOperator:
                       patch_size_raw=params.get("patch_size_raw", 5),
                       search_radius_raw=params.get("search_radius_raw", 10),
                       max_pixels=params.get("max_pixels", 4_000_000))
-            ResolveOptions(source=params.get("source", "AUTO"), strength=params.get("strength", 0.3),
-                           trusted_evidence_sha256=tuple(params.get("trusted_evidence_sha256", ())))
+            ResolveOptions(source=params.get("source", "AUTO"), strength=params.get("strength", 0.3))
             tile = params.get("tile_size_raw", (1024, 1024))
             if (not isinstance(tile, (tuple, list)) or len(tile) != 2
                     or any(type(v) is not int or v <= 0 or v % 2 for v in tile)):
@@ -95,8 +93,7 @@ class CfaNlmOperator:
                            patch_size_raw=params.get("patch_size_raw", 5),
                            search_radius_raw=params.get("search_radius_raw", 10),
                            max_pixels=params.get("max_pixels", 4_000_000))
-        options = ResolveOptions(source=params.get("source", "AUTO"), strength=config.strength,
-                                 trusted_evidence_sha256=tuple(params.get("trusted_evidence_sha256", ())))
+        options = ResolveOptions(source=params.get("source", "AUTO"), strength=config.strength)
         regions = context.metadata.get("noise_chart_regions")
         rois = None
         chart_error = None
@@ -114,8 +111,6 @@ class CfaNlmOperator:
                                            current_rois=rois, manual_model=params.get("manual_model"), options=options,
                                            cancelled=cancelled)
             requested_strength = config.strength
-            if selected.get("source") == "manifest" and config.strength > 0.5:
-                config = replace(config, strength=0.5)
             needs_gpu_tiles = (params.get("backend", "cpu") == "gpu"
                                and buffer.data.size * 160 > params.get("max_vram_bytes", 536_870_912))
             if buffer.data.size > config.max_pixels or params.get("force_tiles", False) or needs_gpu_tiles:

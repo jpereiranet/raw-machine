@@ -401,6 +401,16 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(sec, "denoise_check", "noise.denoise_check", "noise", "Reducción de ruido CFA", "checkbox")
         _reg(sec, "denoise_radius", "noise.denoise_radius", "noise", "Radio ruido", "spin")
         _reg(sec, "denoise_strength", "noise.denoise_strength", "noise", "Fuerza ruido", "spin")
+        _reg(sec, "source", "noise.source", "noise", "Origen ruido", "combo")
+        _reg(sec, "backend", "noise.backend", "noise", "Backend ruido", "combo")
+        _reg(sec, "selectivity", "noise.selectivity", "noise", "Selectividad ruido", "spin")
+        _reg(sec, "patch_size", "noise.patch_size", "noise", "Bloque ruido", "spin")
+        _reg(sec, "signal_min", "noise.signal_min", "noise", "Señal mínima", "spin")
+        _reg(sec, "signal_max", "noise.signal_max", "noise", "Señal máxima", "spin")
+        _reg(sec, "evaluate_button", "noise.evaluate_button", "noise", "Evaluar ruido", "button")
+        for phase, spin in sec.sigmas.items():
+            highlighter.register_widget(f"noise.sigma_{phase.lower()}", spin, section_key="noise",
+                                        label=f"Sigma {phase}", kind="spin")
 
     sec = getattr(window, "precision_section", None)
     if sec is not None:
@@ -414,6 +424,7 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(sec, "quality_spin", "export.quality_spin", "export", "Calidad JPEG", "spin")
         _reg(sec, "report_check", "export.report_check", "export", "Guardar informe JSON", "checkbox")
         _reg(sec, "export_btn", "export.export_btn", "export", "Revelar y exportar", "button")
+        _reg(sec, "cancel_noise_btn", "export.cancel_noise_btn", "export", "Cancelar ruido", "button")
 
     cc = getattr(window, "chart_controls", None)
     if cc is not None:

@@ -47,6 +47,16 @@ def register_default_resources(
     )
 
     registry.register_resource(
+        uri="raw-machine://measurements/noise", name="Diagnóstico de ruido CFA",
+        description="Estado, procedencia y estadísticas de la evaluación local de ruido.",
+        reader=controller.get_noise_diagnostics,
+    )
+    registry.register_resource(
+        uri="raw-machine://measurements/chart-analysis", name="Series de carta",
+        description="Curvas OECF, WB y errores de color de la sesión.", reader=controller.get_chart_analysis,
+    )
+
+    registry.register_resource(
         uri="raw-machine://ui/elements",
         name="Elementos visuales de la GUI",
         description="Identificadores semánticos (element_id) de controles resaltables en PySide6.",
