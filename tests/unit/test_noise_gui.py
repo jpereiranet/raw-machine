@@ -5,12 +5,16 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication, QTableWidget
 
 from scientific_raw.gui.sections.noise import NoiseSection
 from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.mcp.controller import ScientificRawAgentController
 from scientific_raw.mcp.exceptions import McpParameterError
+from scientific_raw.gui.sections.export_output import ExportOutputSection
+from scientific_raw.core.domains import Domain
+from scientific_raw.provenance.recipe import ProcessingReport, StepExecutionRecord
 
 
 def app():
@@ -59,3 +63,26 @@ def test_mcp_noise_options_validate_new_ranges():
         controller.update_parameters(denoise_radius=3)
     with pytest.raises(McpParameterError):
         controller.update_parameters(denoise_signal_min=2.0, denoise_signal_max=1.0)
+
+
+def test_export_diagnostics_do_not_survive_parameter_changes():
+    qt_app = app()
+    state = GuiSessionState()
+    section = NoiseSection(state)
+    export = ExportOutputSection(state, QThreadPool.globalInstance())
+    step = StepExecutionRecord(step_id="noise", operator_id="noise.cfa_nlm", version="1.0.0",
+        input_domain=Domain.NORMALIZED_LINEAR_CFA, output_domain=Domain.NORMALIZED_LINEAR_CFA,
+        shape=(8, 8), dtype="float64", duration_ms=0, resolved_params={}, diagnostics={"status": "bypass"})
+    report = ProcessingReport(recipe_sha256="a"*64, mode="strict", status="success", steps=(step,))
+    try:
+        export._noise_run_revision = state.noise_revision
+        export._on_export_done(("result.tif", report))
+        assert section.diagnostics_button.isEnabled()
+        state.notify_params_changed(refresh_preview=False)
+        assert not section.diagnostics_button.isEnabled()
+        export._on_export_done(("old-result.tif", report))
+        assert not section.diagnostics_button.isEnabled()
+    finally:
+        section.close()
+        export.close()
+        assert qt_app is not None

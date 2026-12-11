@@ -311,6 +311,8 @@ class ScientificRawAgentController:
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
                     "demosaicing": list(VALID_DEMOSAICING),
+                    "denoise_source": ["AUTO", "MANUAL"],
+                    "denoise_backend": ["cpu", "gpu"],
                     "lca_domain": list(VALID_LCA_DOMAINS),
                     "target_dtype": list(VALID_DTYPES),
                     "output_format": list(VALID_OUTPUT_FORMATS),

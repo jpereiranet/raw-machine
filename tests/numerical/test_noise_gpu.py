@@ -63,3 +63,33 @@ def test_gpu_does_not_expand_signal_range_by_float32_rounding():
     result = denoise_cfa_gpu(raw, model, NlmConfig(search_radius_raw=4))
     assert result["status"] == "bypass"
     np.testing.assert_array_equal(result["image"], image)
+
+
+def test_gpu_operator_executes_with_explicit_backend_and_reports_precision():
+    from scientific_raw.core.buffers import ImageBuffer, MaskSet, RawFrame
+    from scientific_raw.core.domains import CoordinateSystem, Domain, Layout, WhiteBalanceState
+    from scientific_raw.core.metadata import Geometry, ProcessingContext, SensorMetadata, SignalDescriptor
+    from scientific_raw.noise.nlm_operator import CfaNlmOperator
+
+    raw, model = make_input()
+    height, width = raw.mosaic.shape
+    geometry = Geometry(visible_size=(width, height))
+    desc = SignalDescriptor(domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
+                            channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+                            white_balance_state=WhiteBalanceState.UNBALANCED,
+                            coordinate_system=CoordinateSystem.RAW_VISIBLE, geometry=geometry,
+                            normalization_id=raw.domain.domain_id, dtype="float64")
+    masks = MaskSet(saturated=raw.saturation_mask, invalid=~raw.valid_mask)
+    buf = ImageBuffer(raw.mosaic, desc, masks, ("raw.linearize_table@1", "raw.subtract_black@1", "raw.normalize_per_plane@1"))
+    sensor = SensorMetadata(black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.),
+                            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1.))
+    frame = RawFrame(buf, sensor, source_sha256=raw.capture_sha256)
+    params = {"authorized": True, "source": "MANUAL", "manual_model": model["model"],
+              "visible_pattern": (("R", "G1"), ("G2", "B")),
+              "denominators_dn": dict.fromkeys(("R", "G1", "G2", "B"), 1.),
+              "backend": "gpu", "search_radius_raw": 4, "strength": 0.5}
+    out = CfaNlmOperator().execute(buf, params, ProcessingContext(metadata={"noise_frame": frame}))
+    assert out.diagnostics["backend"] == "gpu"
+    assert "NOISE_GPU_FLOAT32_SYNTHETIC_VALIDATION_ONLY" in out.warnings
+    cpu = denoise_cfa(raw, model, NlmConfig(search_radius_raw=4, strength=0.5))
+    np.testing.assert_allclose(out.buffer.data, cpu["image"], atol=2e-6, rtol=1e-5)

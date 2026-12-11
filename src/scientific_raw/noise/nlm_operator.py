@@ -116,7 +116,9 @@ class CfaNlmOperator:
             requested_strength = config.strength
             if selected.get("source") == "manifest" and config.strength > 0.5:
                 config = replace(config, strength=0.5)
-            if buffer.data.size > config.max_pixels or params.get("force_tiles", False):
+            needs_gpu_tiles = (params.get("backend", "cpu") == "gpu"
+                               and buffer.data.size * 160 > params.get("max_vram_bytes", 536_870_912))
+            if buffer.data.size > config.max_pixels or params.get("force_tiles", False) or needs_gpu_tiles:
                 outcome = denoise_cfa_tiled(raw, selected, config,
                     tile_size_raw=tuple(params.get("tile_size_raw", (1024, 1024))),
                     max_output_bytes=params.get("max_output_bytes", 1_073_741_824),
@@ -148,6 +150,8 @@ class CfaNlmOperator:
                        "requested_strength": requested_strength, "effective_strength": config.strength,
                        "backend": params.get("backend", "cpu"),
                        "model_sha256": outcome.get("model_sha256"), "configuration": outcome["configuration"]}
+        if "gpu_pool_allocated_bytes" in outcome:
+            diagnostics["gpu_pool_allocated_bytes"] = outcome["gpu_pool_allocated_bytes"]
         if chart_error:
             diagnostics["chart_input_error"] = chart_error
         if rois:

@@ -18,6 +18,33 @@ from sensor_noise_core.types import RawNoiseInput
 def denoise_cfa_gpu(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmConfig = NlmConfig(), *,
                     max_vram_bytes: int = 536_870_912,
                     cancelled: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """Use a per-call CuPy allocator with a hard allocation-pool limit."""
+    if (not isinstance(raw, RawNoiseInput) or not isinstance(config, NlmConfig)
+            or config.strength == 0 or config.search_radius_raw == 0
+            or not isinstance(resolved, dict) or resolved.get("status") != "usable"):
+        return _denoise_cfa_gpu_impl(raw, resolved, config, max_vram_bytes=max_vram_bytes, cancelled=cancelled)
+    if type(max_vram_bytes) is not int or max_vram_bytes <= 0:
+        raise ValueError("max_vram_bytes must be a positive integer")
+    try:
+        import cupy as cp
+    except ImportError as exc:
+        raise RuntimeError("CuPy CUDA backend is unavailable") from exc
+    pool = cp.cuda.MemoryPool()
+    pool.set_limit(size=max_vram_bytes)
+    with cp.cuda.using_allocator(pool.malloc):
+        try:
+            result = _denoise_cfa_gpu_impl(raw, resolved, config,
+                                           max_vram_bytes=max_vram_bytes, cancelled=cancelled)
+            result["gpu_pool_allocated_bytes"] = int(pool.total_bytes())
+            return result
+        finally:
+            cp.cuda.get_current_stream().synchronize()
+            pool.free_all_blocks()
+
+
+def _denoise_cfa_gpu_impl(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmConfig = NlmConfig(), *,
+                          max_vram_bytes: int = 536_870_912,
+                          cancelled: Callable[[], bool] | None = None) -> dict[str, Any]:
     """Compute on CUDA float32; fails explicitly if CUDA, budget or output is invalid."""
     if not isinstance(raw, RawNoiseInput) or not isinstance(config, NlmConfig):
         raise ValueError("validated raw input and NLM configuration required")

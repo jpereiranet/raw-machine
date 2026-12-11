@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 from typing import Any, Literal
 
@@ -64,8 +65,11 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
     """Convert explicit GUI settings to a serializable noise request."""
     if not params.denoise_enabled:
         return None
-    if params.denoise_radius < 0 or params.denoise_radius % 2:
+    if type(params.denoise_radius) is not int or not 0 <= params.denoise_radius <= 18 or params.denoise_radius % 2:
         raise ValueError("El radio CFA debe ser un entero par no negativo")
+    if (isinstance(params.denoise_strength, bool) or not isinstance(params.denoise_strength, (int, float))
+            or not math.isfinite(params.denoise_strength) or not 0 <= params.denoise_strength <= 1):
+        raise ValueError("La intensidad debe estar entre 0 y 1")
     if params.denoise_source not in ("AUTO", "MANUAL"):
         raise ValueError("Origen de ruido no válido")
     if params.denoise_backend not in ("cpu", "gpu"):
@@ -74,11 +78,12 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
                             "source": params.denoise_source, "strength": params.denoise_strength,
                             "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend}
     if params.denoise_source == "MANUAL":
-        if not 0 <= params.denoise_signal_min < params.denoise_signal_max:
+        if (not math.isfinite(params.denoise_signal_min) or not math.isfinite(params.denoise_signal_max)
+                or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16):
             raise ValueError("El rango manual de señal debe ser creciente y no negativo")
         sigmas = (params.denoise_sigma_r, params.denoise_sigma_g1,
                   params.denoise_sigma_g2, params.denoise_sigma_b)
-        if any(not isinstance(s, (int, float)) or not 0 <= s <= 1 for s in sigmas):
+        if any(isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s) or not 0 <= s <= 1 for s in sigmas):
             raise ValueError("Cada sigma manual debe estar entre 0 y 1")
         opts["manual_model"] = {"model_type": "gaussian_constant", "channels": {
             p: {"variance": float(sigma)**2,

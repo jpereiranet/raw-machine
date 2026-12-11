@@ -208,6 +208,7 @@ def denoise_cfa_tiled(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmC
     output = np.empty((height, width), dtype=np.float64)
     changed = 0
     tile_count = 0
+    gpu_pool_peak = 0
     for y in range(0, height, tile_h):
         for x in range(0, width, tile_w):
             if cancelled is not None and cancelled():
@@ -230,6 +231,7 @@ def denoise_cfa_tiled(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmC
                 tile = denoise_cfa_gpu(crop, resolved, config, max_vram_bytes=max_vram_bytes, cancelled=cancelled)
             else:
                 tile = denoise_cfa(crop, resolved, config, cancelled=cancelled)
+            gpu_pool_peak = max(gpu_pool_peak, tile.get("gpu_pool_allocated_bytes", 0))
             interior = tile["image"][y-y0h:y1-y0h, x-x0h:x1-x0h]
             output[y:y1, x:x1] = interior
             changed += int(np.count_nonzero(interior != raw.mosaic[y:y1, x:x1]))
@@ -239,4 +241,5 @@ def denoise_cfa_tiled(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmC
             "source": resolved.get("source"), "model_sha256": resolved.get("model_sha256"),
             "tiling": {"tile_size_raw": list(tile_size_raw), "halo_raw": halo,
                        "tile_count": tile_count, "max_output_bytes": max_output_bytes,
-                       "backend": backend, "max_vram_bytes": max_vram_bytes if backend == "gpu" else None}}
+                       "backend": backend, "max_vram_bytes": max_vram_bytes if backend == "gpu" else None,
+                       "max_gpu_pool_allocated_bytes": gpu_pool_peak if backend == "gpu" else None}}
