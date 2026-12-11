@@ -29,7 +29,9 @@ class DevelopParameters:
     denoise_enabled: bool = False
     denoise_radius: int = 10
     denoise_strength: float = 0.3
-    denoise_source: Literal["AUTO", "MANUAL"] = "AUTO"
+    denoise_h: float = 0.8
+    denoise_patch_size: int = 5
+    denoise_source: Literal["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"] = "AUTO"
     denoise_backend: Literal["cpu", "gpu"] = "cpu"
     denoise_sigma_r: float = 0.0
     denoise_sigma_g1: float = 0.0
@@ -70,13 +72,18 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
     if (isinstance(params.denoise_strength, bool) or not isinstance(params.denoise_strength, (int, float))
             or not math.isfinite(params.denoise_strength) or not 0 <= params.denoise_strength <= 1):
         raise ValueError("La intensidad debe estar entre 0 y 1")
-    if params.denoise_source not in ("AUTO", "MANUAL"):
+    if not math.isfinite(params.denoise_h) or not 0.1 <= params.denoise_h <= 4:
+        raise ValueError("La selectividad h debe estar entre 0.1 y 4")
+    if type(params.denoise_patch_size) is not int or not 1 <= params.denoise_patch_size <= 31 or params.denoise_patch_size % 2 != 1:
+        raise ValueError("El tamaño del bloque RAW debe ser impar entre 1 y 31")
+    if params.denoise_source not in ("AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"):
         raise ValueError("Origen de ruido no válido")
     if params.denoise_backend not in ("cpu", "gpu"):
         raise ValueError("Backend de ruido no válido")
     opts: dict[str, Any] = {"enabled": True, "authorized": True,
                             "source": params.denoise_source, "strength": params.denoise_strength,
-                            "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend}
+                            "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend,
+                            "h": params.denoise_h, "patch_size_raw": params.denoise_patch_size}
     if params.denoise_source == "MANUAL":
         if (not math.isfinite(params.denoise_signal_min) or not math.isfinite(params.denoise_signal_max)
                 or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16):

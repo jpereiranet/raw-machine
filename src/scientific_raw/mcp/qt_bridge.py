@@ -220,6 +220,8 @@ class GuiMcpBridge(QObject):
             w.noise_section.denoise_check,
             w.noise_section.denoise_radius,
             w.noise_section.denoise_strength,
+            w.noise_section.selectivity,
+            w.noise_section.patch_size,
             w.noise_section.source,
             w.noise_section.backend,
             *w.noise_section.sigmas.values(),
@@ -278,6 +280,8 @@ class GuiMcpBridge(QObject):
             w.noise_section.denoise_check.setChecked(p.denoise_enabled)
             w.noise_section.denoise_radius.setValue(p.denoise_radius)
             w.noise_section.denoise_strength.setValue(p.denoise_strength)
+            w.noise_section.selectivity.setValue(p.denoise_h)
+            w.noise_section.patch_size.setValue(p.denoise_patch_size)
             _set_combo_by_data(w.noise_section.source, p.denoise_source)
             _set_combo_by_data(w.noise_section.backend, p.denoise_backend)
             for phase, spin in w.noise_section.sigmas.items():

@@ -82,7 +82,9 @@ class _UpdateParametersArgs(BaseModel):
     denoise_strength: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Intensidad de mezcla [0..1]."
     )
-    denoise_source: Literal["AUTO", "MANUAL"] | None = Field(default=None, description="Fuente del modelo de ruido.")
+    denoise_h: float | None = Field(default=None, ge=0.1, le=4, description="Selectividad CFA-NLM.")
+    denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Tamaño RAW impar del bloque.")
+    denoise_source: Literal["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"] | None = Field(default=None, description="Fuente del modelo de ruido.")
     denoise_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Backend de ruido; GPU usa float32 experimental.")
     denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_g1: float | None = Field(default=None, ge=0, le=1)

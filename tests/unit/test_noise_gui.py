@@ -1,12 +1,13 @@
 """E6 noise control, report display and MCP parameter checks."""
 
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QThreadPool
-from PySide6.QtWidgets import QApplication, QTableWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QTableWidget
 
 from scientific_raw.gui.sections.noise import NoiseSection
 from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
@@ -84,5 +85,45 @@ def test_export_diagnostics_do_not_survive_parameter_changes():
         assert not section.diagnostics_button.isEnabled()
     finally:
         section.close()
+        export.close()
+        assert qt_app is not None
+
+
+def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tmp_path):
+    import scientific_raw.gui.sections.export_output as module
+
+    qt_app = app()
+    state = GuiSessionState()
+    state.raw_path = Path("input.nef")
+    state.params.export_report_json = False
+    state.params.denoise_enabled = True
+    state.params.denoise_source = "MANUAL"
+    state.params.denoise_sigma_r = 0.02
+    state.noise_chart_regions = ("test-region",)
+    state.noise_chart_capture_sha256 = "a"*64
+    step = StepExecutionRecord(step_id="noise", operator_id="noise.cfa_nlm", version="1.0.0",
+        input_domain=Domain.NORMALIZED_LINEAR_CFA, output_domain=Domain.NORMALIZED_LINEAR_CFA,
+        shape=(8, 8), dtype="float64", duration_ms=0, resolved_params={}, diagnostics={"status": "bypass"})
+    report = ProcessingReport(recipe_sha256="a"*64, mode="strict", status="success", steps=(step,))
+    captured = {}
+
+    def fake_develop(*args, **kwargs):
+        captured.update(kwargs)
+        return None, report, None
+
+    class ImmediatePool:
+        def start(self, worker):
+            worker.run()
+
+    monkeypatch.setattr(module, "develop_raw_service", fake_develop)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(tmp_path / "out.tif"), ""))
+    export = ExportOutputSection(state, ImmediatePool())
+    try:
+        export._on_export_clicked()
+        assert captured["noise_options"]["source"] == "MANUAL"
+        assert captured["noise_chart_regions"] == ("test-region",)
+        assert captured["noise_chart_capture_sha256"] == "a"*64
+        assert captured["noise_cancellation_token"] is not None
+    finally:
         export.close()
         assert qt_app is not None

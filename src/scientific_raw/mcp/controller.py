@@ -311,7 +311,7 @@ class ScientificRawAgentController:
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
                     "demosaicing": list(VALID_DEMOSAICING),
-                    "denoise_source": ["AUTO", "MANUAL"],
+                    "denoise_source": ["AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"],
                     "denoise_backend": ["cpu", "gpu"],
                     "lca_domain": list(VALID_LCA_DOMAINS),
                     "target_dtype": list(VALID_DTYPES),
@@ -419,10 +419,19 @@ class ScientificRawAgentController:
                 )
             clean["denoise_strength"] = st
 
-        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANUAL"):
+        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "CHART", "BLIND", "MANUAL"):
             raise McpParameterError("denoise_source inválido.", parameter="denoise_source")
         if "denoise_backend" in clean and clean["denoise_backend"] not in ("cpu", "gpu"):
             raise McpParameterError("denoise_backend inválido.", parameter="denoise_backend")
+        if "denoise_h" in clean:
+            value = float(clean["denoise_h"])
+            if not np.isfinite(value) or not 0.1 <= value <= 4:
+                raise McpParameterError("denoise_h fuera de rango.", parameter="denoise_h")
+            clean["denoise_h"] = value
+        if "denoise_patch_size" in clean:
+            value = clean["denoise_patch_size"]
+            if type(value) is not int or not 1 <= value <= 31 or value % 2 != 1:
+                raise McpParameterError("denoise_patch_size debe ser impar entre 1 y 31.", parameter="denoise_patch_size")
         for key in ("denoise_sigma_r", "denoise_sigma_g1", "denoise_sigma_g2", "denoise_sigma_b",
                     "denoise_signal_min", "denoise_signal_max"):
             if key in clean:
