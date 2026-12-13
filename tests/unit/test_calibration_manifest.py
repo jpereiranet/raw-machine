@@ -112,6 +112,18 @@ def test_cal_t03_t04_t12_compatibility_and_dcp_only_policies() -> None:
     assert skipped_ids["tone_correction"] == "forbidden"
     assert skipped_ids["green_balance"] == "diagnostic_only"
 
+    alias = resolve_calibration(
+        manifest, manifest_sha, profile=profile,
+        sensor=SensorMetadata(camera_make="NIKON CORPORATION", camera_model="NIKON D90"),
+        mode="strict",
+    )
+    assert alias.binding_status == "conditional"
+    assert any(c.reason == "CAMERA_MODEL_REGISTERED_ALIAS_MATCH" for c in alias.checks)
+    assert alias.claims["domain_equivalence"] is False
+    no_make = resolve_calibration(manifest, manifest_sha, profile=profile,
+                                  sensor=SensorMetadata(camera_model="NIKON D90"), mode="strict")
+    assert no_make.binding_status == "incompatible"
+
     # Mismatched camera (Fujifilm GFX100 II) -> incompatible
     res_mismatch = resolve_calibration(
         manifest,

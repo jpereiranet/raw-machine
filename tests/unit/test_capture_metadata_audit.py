@@ -8,6 +8,9 @@ from scientific_raw.core.domains import Layout
 from scientific_raw.core.metadata import Geometry
 from scientific_raw.decoders.capture_metadata import read_capture_metadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
+from scientific_raw.calibration import load_manifest_json
+from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.workflows.pipeline import validate_calibration_service
 
 
 def test_capture_exif_fallback_and_libraw_precedence(monkeypatch, tmp_path):
@@ -56,3 +59,40 @@ def test_audit_distinguishes_mismatch_and_unknown():
     assert result["requires_confirmation"] and not result["illumination_verified"]
     with pytest.raises(ValueError):
         audit_capture({}, report)
+
+
+def test_validate_calibration_reports_capture_identity_and_metadata(monkeypatch):
+    from PySide6.QtCore import QThreadPool
+    from PySide6.QtWidgets import QApplication
+    from scientific_raw.gui.sections.input_calibration import InputCalibrationSection
+    from scientific_raw.gui.state import GuiSessionState
+
+    app = QApplication.instance() or QApplication([])
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    manifest, _ = load_manifest_json(fixture)
+    report = RawInspectionReport(
+        file_name="synthetic", file_sha256=manifest["source_capture"]["sha256"],
+        rawpy_version="test", libraw_version="test", raw_type="test", layout=Layout.BAYER,
+        color_desc="RGBG", num_colors=3, geometry=Geometry(visible_size=(2, 2)),
+        camera_make="NIKON CORPORATION", camera_model="NIKON D90",
+    )
+    monkeypatch.setattr("scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: report)
+    result = validate_calibration_service(manifest_path=fixture, raw_path=Path("synthetic.nef"))
+    checks = {c.id: c.status for c in result.checks}
+    assert result.binding_status == "conditional"
+    assert checks["source_capture_sha256"] == "compatible"
+    assert checks["capture_metadata.camera_model"] == "compatible"
+    assert checks["capture_metadata.iso"] == "unverified"
+    assert not result.claims["domain_equivalence"]
+    state = GuiSessionState()
+    state.inspection = report
+    state.manifest_path = fixture
+    panel = InputCalibrationSection(state, QThreadPool())
+    state.set_calibration(result)
+    assert "CAL de esta captura (SHA-256)" in panel.info_label.text()
+    assert "Metadatos: 2 coinciden · 0 difieren · 3 sin verificar" in panel.info_label.text()
+    assert "modelo coincidente (condicional)" in panel.info_label.text()
+    panel.close()
+    report = report.model_copy(update={"file_sha256": "f" * 64})
+    with pytest.raises(ScientificRawError, match="SHA-256"):
+        validate_calibration_service(manifest_path=fixture, raw_path=Path("other.nef"))

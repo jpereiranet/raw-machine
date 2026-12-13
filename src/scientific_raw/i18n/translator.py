@@ -1,0 +1,148 @@
+"""Runtime Qt Linguist translator management and canonical ui_id translation helpers."""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import QCoreApplication, QSettings, QTranslator
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_LANG = "en"
+SUPPORTED_LANGS: tuple[str, ...] = ("en", "es")
+LANGUAGE_LABELS: dict[str, str] = {
+    "en": "English",
+    "es": "Español",
+}
+
+_SETTINGS_ORG = "MetronLab"
+_SETTINGS_APP = "ScientificRaw"
+_SETTINGS_KEY = "ui/language"
+_ENV_VAR = "SCIENTIFIC_RAW_LANG"
+
+_PKG_QM_DIR = Path(__file__).resolve().parents[1] / "resources" / "i18n"
+_REPO_QM_DIR = Path(__file__).resolve().parents[3] / "resources" / "i18n"
+
+
+def normalize_lang(lang: str | None) -> str:
+    """Normalize a requested language tag to a supported language code."""
+    if not lang:
+        return DEFAULT_LANG
+    cleaned = lang.strip().lower().replace("_", "-")
+    base = cleaned.split("-", 1)[0]
+    if base in SUPPORTED_LANGS:
+        return base
+    raise ValueError(
+        f"Unsupported language '{lang}'. Supported languages: {', '.join(SUPPORTED_LANGS)}"
+    )
+
+
+def tr_ui(context: str, ui_id: str, en_text: str, /, **kwargs: Any) -> str:
+    """Translate canonical English UI text keyed by its unambiguous ``ui_id``."""
+    translated = QCoreApplication.translate(context, en_text, ui_id)
+    if not kwargs:
+        return translated
+    try:
+        return translated.format(**kwargs)
+    except (KeyError, IndexError, ValueError):
+        return en_text.format(**kwargs)
+
+
+def bind_ui_id(widget: Any, ui_id: str) -> Any:
+    """Attach a canonical ``ui_id`` Qt dynamic property onto a widget or QAction."""
+    if hasattr(widget, "setProperty"):
+        widget.setProperty("ui_id", ui_id)
+    return widget
+
+
+def resolve_qm_path(lang: str, qm_dir: Path | None = None) -> Path | None:
+    """Find the compiled Qt ``.qm`` catalog for ``lang`` if present on disk."""
+    norm = normalize_lang(lang)
+    if norm == DEFAULT_LANG:
+        return None
+    filename = f"scientific_raw_{norm}.qm"
+    candidates = (
+        [qm_dir / filename]
+        if qm_dir is not None
+        else [_PKG_QM_DIR / filename, _REPO_QM_DIR / filename]
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+class TranslationManager:
+    """Coordinates active QTranslator installation and persisted language preference."""
+
+    def __init__(self, *, qm_dir: Path | None = None) -> None:
+        self._qm_dir = qm_dir
+        self._current_lang: str = DEFAULT_LANG
+        self._translator: QTranslator | None = None
+
+    @property
+    def current_lang(self) -> str:
+        return self._current_lang
+
+    def resolve_initial_language(self, cli_lang: str | None = None) -> str:
+        """Determine startup language from CLI flag, environment variable, or QSettings."""
+        if cli_lang is not None and cli_lang.strip():
+            return normalize_lang(cli_lang)
+        env_val = os.environ.get(_ENV_VAR)
+        if env_val is not None and env_val.strip():
+            return normalize_lang(env_val)
+        settings = QSettings(_SETTINGS_ORG, _SETTINGS_APP)
+        saved = settings.value(_SETTINGS_KEY, DEFAULT_LANG)
+        try:
+            return normalize_lang(str(saved) if saved is not None else DEFAULT_LANG)
+        except ValueError:
+            return DEFAULT_LANG
+
+    def apply_language(
+        self,
+        lang: str,
+        app: QCoreApplication | None = None,
+        *,
+        persist: bool = True,
+        require_qm: bool = True,
+    ) -> str:
+        """Install or clear the QTranslator for ``lang``, triggering LanguageChange."""
+        target = normalize_lang(lang)
+        qt_app = app if app is not None else QCoreApplication.instance()
+
+        if qt_app is not None and self._translator is not None:
+            qt_app.removeTranslator(self._translator)
+            self._translator = None
+
+        if target != DEFAULT_LANG:
+            qm_path = resolve_qm_path(target, qm_dir=self._qm_dir)
+            if qm_path is None:
+                msg = f"Missing compiled Qt translation catalog for '{target}'"
+                if require_qm:
+                    raise FileNotFoundError(msg)
+                logger.warning("%s; falling back to canonical '%s'", msg, DEFAULT_LANG)
+            elif qt_app is not None:
+                translator = QTranslator(qt_app)
+                if not translator.load(str(qm_path)):
+                    raise RuntimeError(f"Failed to load Qt translation file: {qm_path}")
+                if not qt_app.installTranslator(translator):
+                    raise RuntimeError(f"Failed to install Qt translator for '{target}'")
+                self._translator = translator
+
+        self._current_lang = target
+        if persist:
+            settings = QSettings(_SETTINGS_ORG, _SETTINGS_APP)
+            settings.setValue(_SETTINGS_KEY, target)
+            settings.sync()
+        return target
+
+
+_GLOBAL_MANAGER = TranslationManager()
+
+
+def get_translation_manager() -> TranslationManager:
+    """Return the process-wide TranslationManager singleton."""
+    return _GLOBAL_MANAGER

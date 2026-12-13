@@ -14,6 +14,7 @@ from scientific_raw import scratch
 from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp
 from scientific_raw.gui.main_window import ScientificRawMainWindow
 from scientific_raw.mcp.controller import ScientificRawAgentController
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
 
 
 def _fake_develop(raw: Path, **kwargs: object) -> tuple[object, object, None]:
@@ -28,6 +29,51 @@ def _prepare(state: object, tmp_path: Path) -> None:
     state.raw_path = tmp_path / "input.raw"
     state.profile_path = tmp_path / "profile.dcp"
     state.params.color_space = "srgb"
+
+
+def test_hfp_incompatible_binding_falls_back_with_diagnostics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import scientific_raw.gui.hfp_service as service
+
+    checks = [{"id": "camera_model", "status": "incompatible", "reason": "CAMERA_MODEL_MISMATCH"}]
+
+    def fail(*args: object, **kwargs: object) -> object:
+        raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+                                 "Calibration binding is incompatible in strict mode", details={"checks": checks})
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    monkeypatch.setattr(service, "develop_raw_service", fail)
+    controller = ScientificRawAgentController()
+    _prepare(controller.session, tmp_path)
+    data = controller.render_high_fidelity_preview()["data"]
+    assert data["status"] == "error"
+    assert data["diagnostic"]["checks"] == checks
+    assert data["diagnostic"]["fallback"] == "preview_existente"
+    assert controller.get_high_fidelity_preview()["data"]["diagnostic"] == data["diagnostic"]
+
+    app = QApplication.instance() or QApplication([])
+    window = ScientificRawMainWindow()
+    try:
+        window._hfp_running = True
+        window._hfp_ready(0, data["diagnostic"])
+        assert not window._hfp_running
+        assert window.preview_tabs.currentIndex() == 0
+        assert window._hfp_diagnostic["checks"] == checks
+    finally:
+        window.close()
+
+
+def test_hfp_fallback_does_not_hide_other_profile_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import scientific_raw.gui.hfp_service as service
+
+    def fail(*args: object, **kwargs: object) -> object:
+        raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH, "DCP differs from JSON")
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    monkeypatch.setattr(service, "develop_raw_service", fail)
+    controller = ScientificRawAgentController()
+    _prepare(controller.session, tmp_path)
+    with pytest.raises(ScientificRawError, match="DCP differs"):
+        service.render_hfp_with_fallback(capture_hfp_request(controller.session), controller.session.scratch)
 
 
 def test_hfp_service_and_headless_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

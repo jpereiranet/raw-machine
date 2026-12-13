@@ -2,6 +2,23 @@
 
 El manifiesto corresponde al RAW que lo produjo. Su uso directo exige que `source_capture.sha256` coincida con la captura. Una receta puede transferir sus ajustes a otra imagen tras comprobación y aceptación explícitas, vinculadas a los hashes de receta, CAL y capturas; esto no acredita que la iluminación sea igual ni permite copiar los niveles DN del origen.
 
+Al cargar un RAW, la aplicación busca en la misma carpeta un archivo con el
+mismo nombre y extensión `.cal` (por ejemplo, `foto.NEF` y `foto.cal`). Si
+existe, muestra su ruta y lo valida junto con cualquier DCP externo seleccionado.
+Un CAL incorrecto queda señalado y no se utiliza para la preview; puede elegirse
+otro manualmente. Si no existe, el campo CAL queda vacío. Se busca la extensión
+literal `.cal`, con las reglas de mayúsculas del sistema de archivos. Cambiar
+de RAW retira el CAL anterior y no transfiere una autorización de receta.
+
+El resumen de Entrada separa el vínculo del modelo de cámara, la identidad de
+la captura por SHA-256 y el recuento de metadatos coincidentes, diferentes o
+sin verificar (fabricante, modelo, ISO, tiempo y apertura). Una coincidencia de
+metadatos por sí sola no identifica una captura; una receta autorizada para
+otra imagen se muestra como CAL de otra captura. Al cambiar entradas se limpia
+el resultado anterior durante la validación. MCP y CLI reciben las mismas
+comprobaciones en `calibration.checks`: `source_capture_sha256` y
+`capture_metadata.<campo>`. La comprobación no valida iluminación ni unidad.
+
 ## 1. Propósito y alcance {#panel_overview}
 
 Este manual explica cómo Scientific RAW valida e integra fuentes de calibración de cámara: manifiestos estructurados en JSON (`*.calibration.json`, con DCP embebido en Base64 o matrices independientes) y perfiles binarios DNG Camera Profile (`*.dcp`), garantizando compatibilidad geométrica y radiométrica y aplicando la conversión común `Camera RGB -> XYZ D50` y `XYZ D50 -> Espacio de trabajo RGB` en `float64` sin clipping ni dobles correcciones de balance de blancos.
@@ -101,6 +118,10 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 |---|---|---|
 | `[PROFILE_HASH_MISMATCH]` | El archivo `.dcp` externo no corresponde al SHA-256 declarado en `profile.sha256`, o el JSON presenta hashes contradictorios internos | Comprobar que JSON y `.dcp` pertenecen exactamente a la misma exportación de calibración; si el JSON incluye DCP embebido (`embedded_base64`), retirar el `.dcp` externo redundante o incompatible |
 | `[PROFILE_SEMANTIC_MISMATCH]` | Una matriz (`ColorMatrix1`, `ForwardMatrix1`), nombre, iluminante, tono o presencia de tablas del `.dcp` binario difiere de lo serializado en el JSON | Regenerar el par manifiesto + DCP desde el mismo proceso origen sin editar manualmente matrices en el JSON |
+
+La vinculación de modelo también reconoce el alias registrado RAW `NIKON
+CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP;
+el resultado es condicional y no demuestra equivalencia del dominio RAW.
 | `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `calibrated` únicamente para pruebas exploratorias |
 | `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | El perfil contiene tablas `HueSatMap` activas con payload o, en modo estricto de especificación, `LookTable` o curva tonal no identidad | Utilizar perfiles matriciales puros o manifiestos cuya sección `hue_sat_map` indique ausencia de tabla activa hasta que se incorpore el evaluador HSV 3D |
 | `[DUPLICATE_CORRECTION]` | El búfer ya recibió balance de blancos previo antes de entrar en `color.dcp_transform` | Asegurar un único punto de suministro de `camera_neutral` en el evaluador sin multiplicar previamente los canales |

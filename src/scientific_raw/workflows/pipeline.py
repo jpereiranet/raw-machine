@@ -5,12 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib
 import json
+import stat
 from typing import Any, Literal
+
 
 import numpy as np
 
 from scientific_raw.calibration import (
     CalibrationResolution,
+    CompatibilityCheck,
     ManifestProfileAdapter,
     load_manifest_json,
     resolve_calibration,
@@ -50,6 +53,20 @@ from scientific_raw.reconstruction.demosaicing import (
 )
 from scientific_raw.registry import IdentityAuditOperator, OperatorRegistry
 from scientific_raw.tone import ChartToneCurveOperator, ExposureGainOperator
+
+
+def discover_adjacent_cal(raw_path: Path) -> dict[str, Any]:
+    """Find the literal same-stem .cal, without opening or trusting it."""
+    candidate = raw_path.with_suffix(".cal")
+    try:
+        info = candidate.stat()
+    except FileNotFoundError:
+        return {"status": "not_found", "path": None, "error": None, "validation": "not_applicable"}
+    except OSError as exc:
+        return {"status": "error", "path": None, "error": str(exc), "validation": "not_applicable"}
+    if not stat.S_ISREG(info.st_mode):
+        return {"status": "not_found", "path": None, "error": None, "validation": "not_applicable"}
+    return {"status": "found", "path": str(candidate), "error": None, "validation": "pending"}
 
 
 def build_default_registry() -> OperatorRegistry:
@@ -218,6 +235,8 @@ def validate_calibration_service(
     if raw_path is not None:
         insp = inspect_raw_service(raw_path)
         sensor = SensorMetadata(
+            camera_make=insp.camera_make,
+            camera_model=insp.camera_model,
             cfa_pattern=insp.cfa_pattern_string,
             black_level_per_plane=insp.black_level_per_plane,
             white_level_per_plane=insp.white_level_per_plane,
@@ -233,6 +252,29 @@ def validate_calibration_service(
                                              sensor=sensor, mode=mode)
         else:
             require_manifest_capture(manifest, insp.file_sha256)
+        if manifest is not None:
+            from scientific_raw.calibration.capture_audit import audit_capture
+
+            source = manifest.get("source_capture")
+            expected = source.get("sha256") if isinstance(source, dict) else None
+            same_capture = bool(expected and insp.file_sha256 and expected == insp.file_sha256)
+            extra = [CompatibilityCheck(
+                id="source_capture_sha256",
+                status="compatible" if same_capture else "incompatible" if expected and insp.file_sha256 else "unverified",
+                reason="SOURCE_CAPTURE_SHA256_MATCH" if same_capture else
+                       "SOURCE_CAPTURE_SHA256_MISMATCH" if expected and insp.file_sha256 else "SOURCE_CAPTURE_SHA256_UNAVAILABLE",
+            )]
+            try:
+                audit = audit_capture(manifest, insp)
+            except ValueError:
+                extra.append(CompatibilityCheck(id="capture_metadata", status="unverified",
+                                                reason="CAPTURE_METADATA_UNAVAILABLE"))
+            else:
+                for check in audit["checks"]:
+                    status = {"match": "compatible", "mismatch": "incompatible", "unverified": "unverified"}[check["status"]]
+                    extra.append(CompatibilityCheck(id=f"capture_metadata.{check['field']}",
+                                                    status=status, reason=f"METADATA_{check['status'].upper()}"))
+            resolution = resolution.model_copy(update={"checks": resolution.checks + tuple(extra)})
     return resolution
 
 

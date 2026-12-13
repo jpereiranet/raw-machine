@@ -76,6 +76,23 @@ espacio de exportación, se muestra en `gui/widgets/histogram_widget.py` y se
 expone también sin GUI mediante `get_high_fidelity_preview`; estado visual y
 selección se exponen en `get_preview_data` y `set_preview_view`. Evidencia
 sintética: `tests/unit/test_hfp.py`; sin validación física con RAW real.
+El fallback de incompatibilidad strict vuelve a Preview en GUI y expone las
+comprobaciones mediante `get_high_fidelity_preview` también sin GUI; cubierto
+con pruebas sintéticas en `tests/unit/test_hfp.py`, pendiente de caso real.
+El alias registrado de modelo Nikon D90 se documenta en el playbook de
+calibración y se comprueba en `tests/unit/test_calibration_manifest.py`; la
+sesión real confirmó la resolución condicional, sin validar un revelado HFP.
+El tiempo de exposición del resumen de entrada se presenta en formato compacto
+solo en GUI; MCP mantiene los segundos originales. Cobertura de formato en
+`tests/unit/test_exposure_display.py`.
+El resumen de Entrada separa identidad por SHA-256, compatibilidad de cámara y
+recuento de metadatos; los mismos checks se exponen en MCP/CLI mediante
+`validate_calibration_service`. Evidencia sintética en
+`tests/unit/test_capture_metadata_audit.py`; la identidad no valida iluminación.
+La búsqueda del CAL homónimo se comparte entre GUI y MCP; la ruta, selección y
+validación se exponen mediante `load_raw_file` y `get_session_overview`.
+Cobertura sintética en `tests/unit/test_adjacent_cal.py`; sin prueba física de
+revelado completo. Ver `docs/analysis/analisis_autocarga_cal_junto_raw.md`.
 | [decodificacion_raw_y_radiometria.md](../docs/Playbooks/decodificacion_raw_y_radiometria.md) | Sección `1` carga RAW, desempaquetado `rawpy`/LibRaw sin `postprocess()`, patrones Bayer `R/G1/G2/B`, `raw.linearize_table`, `raw.subtract_black`, `raw.normalize_per_plane`, `raw_domain.id` | `src/scientific_raw/decoders/{rawpy_adapter,cfa}.py`, `src/scientific_raw/radiometry/{operators,normalization,domain_id}.py`, `src/scientific_raw/core/{domains,buffers,errors,metadata}.py` | `docs/specifications/raw_domain_specification.md`, `docs/contracts/calibration_json_consumer_contract.md`, `inventory/operators/raw.*.yaml` |
 | [calibracion_json_dcp_y_color.md](../docs/Playbooks/calibracion_json_dcp_y_color.md) | Sección `1` carga JSON/DCP y validación de compatibilidad (`strict`/`standard`; la GUI muestra `calibrated` para `standard`), sección `2` origen WB y capas DCP, `ManifestProfileAdapter`, `BinaryDcpAdapter`, evaluador común `float64`, `color.xyz_to_working_rgb` | `src/scientific_raw/calibration/{manifest,compatibility}.py`, `src/scientific_raw/color/{dcp_parser,evaluator,profile,operators,transforms}.py`, `src/scientific_raw/gui/sections/{input_calibration,color_wb}.py`, `src/scientific_raw/workflows/pipeline.py` | `docs/contracts/calibration_json_consumer_contract.md`, `docs/analysis/calibration_manifest_audit.md`, `docs/specifications/calibration_integration_specification.md`, `docs/specifications/dcp_processing_specification.md`, `inventory/operators/color.*.yaml` |
 | [demosaicing_y_reconstruccion.md](../docs/Playbooks/demosaicing_y_reconstruccion.md) | Sección `4. Demosaicing` (10 algoritmos Bayer + parámetros dinámicos), `malvar2004` con tiling automático `>= 25 MP`, comparación localizada por parche (`compare_patch_from_cfa`) y reconstrucción multiframe `reconstruction.pixel_shift@1.0.0` | `src/scientific_raw/reconstruction/demosaicing/{operators,patterns}.py`, `src/scientific_raw/gui/sections/demosaicing.py`, `src/scientific_raw/measurement/reconstruction_comparison.py`, `src/scientific_raw/reconstruction/pixel_shift/{operators,accumulator,protocol,dng_combined}.py` | `docs/specifications/reconstruction_specification.md`, `docs/specifications/pixel_shift_specification.md`, `docs/policies/software_license_policy.md`, `inventory/algorithms/*.yaml`, `inventory/camera_protocols/gfx100_16shot_synthetic_v1.yaml` |
@@ -87,6 +104,16 @@ sintética: `tests/unit/test_hfp.py`; sin validación física con RAW real.
 E6–E7 parcial: `src/scientific_raw/gui/sections/{noise,export_output}.py`, `src/scientific_raw/gui/state.py`, `src/scientific_raw/noise/nlm_operator.py`, `packages/sensor-noise-core/src/sensor_noise_core/{restoration,gpu,diagnostics}.py` y MCP se trazan a los playbooks de ruido, exportación y CLI. Ensayos y límites: `docs/analysis/ruido_e6_e7_evidencia.md`; pruebas en `tests/unit/test_noise_gui.py`, `tests/integration/test_noise_nlm_pipeline.py` y `tests/numerical/test_noise_gpu.py`. Falta validación física y completar la interfaz del productor.
 
 La disposición compacta de Tono y Ruido y los valores manuales se comprueban en `tests/unit/test_noise_gui.py`; es un cambio visual sin parámetros MCP nuevos.
+La cancelación de exportación durante ruido se expone por `get_export_status` y
+`cancel_export_noise`; no activa la corrección y no se muestra en la GUI. Pruebas sintéticas en
+`tests/unit/test_noise_gui.py`.
+El coordinador y diálogo cubren inspección RAW, validación CAL, preview, HFP,
+detección y medición de carta, WB, tono, ruido y exportación GUI. Las
+remediciones y las llamadas MCP equivalentes usan workers; `get_task_status`
+expone estado y `TASK_BUSY` bloquea escrituras durante estas tareas. MCP sin
+GUI serializa tareas modificadoras. Los lotes y algunas operaciones de recetas
+siguen pendientes. Pruebas sintéticas en `tests/unit/test_task_coordinator.py`,
+`tests/unit/test_gui_skeleton.py` y `tests/unit/test_mcp_server_and_gui.py`.
 
 ## 2. Discrepancias y brechas observadas entre GUI/MCP y `develop_raw_service` (commit `b5cbdf0`)
 

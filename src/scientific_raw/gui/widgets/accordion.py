@@ -95,6 +95,10 @@ class AccordionSection(QWidget):
             Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
         )
 
+    def set_title(self, title: str) -> None:
+        """Update the collapsible section header title."""
+        self.toggle_btn.setText(f"  {title}")
+
     def set_content_widget(self, widget: QWidget) -> None:
         """Add a child widget inside the collapsible body."""
         self.body_layout.addWidget(widget)

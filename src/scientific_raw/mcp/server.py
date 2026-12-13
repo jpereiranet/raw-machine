@@ -40,6 +40,9 @@ def build_default_registry(
 ) -> McpCapabilityRegistry:
     """Create a capability registry populated with Scientific RAW and Metron CSK tools."""
     registry = McpCapabilityRegistry()
+    registry.busy_snapshot = lambda: controller.session.tasks.snapshot()["active"]
+    if controller._window() is None:
+        registry.headless_tasks = controller.session.tasks
     register_default_tools(registry, controller)
     register_default_resources(registry, controller)
     register_default_prompts(registry, controller)

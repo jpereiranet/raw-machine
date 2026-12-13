@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -16,6 +16,9 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.color import apply_working_trc, xyz_d50_to_working_rgb
+from scientific_raw.i18n import bind_ui_id, tr_ui
+
+_CTX = "HistogramWidget"
 
 _HIST_BINS = 256
 _SCALE_OPTIONS: tuple[tuple[str, str], ...] = (
@@ -23,7 +26,7 @@ _SCALE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("AdobeRGB", "adobe_rgb"),
     ("ProphotoRGB", "prophoto"),
     ("Gamma 2.2", "gamma_2_2"),
-    ("Lineal", "linear"),
+    ("Linear", "linear"),
 )
 _CHANNEL_COLORS: dict[str, tuple[tuple[int, int, int, int], tuple[int, int, int, int]]] = {
     "r": ((239, 68, 68, 220), (239, 68, 68, 70)),
@@ -82,8 +85,8 @@ class HistogramWidget(QWidget):
         header.setContentsMargins(2, 0, 2, 0)
         header.setSpacing(6)
 
-        self.channel_combo = QComboBox()
-        self.channel_combo.addItem("Luminosidad", "luminance")
+        self.channel_combo = bind_ui_id(QComboBox(), "histogram.channel_combo")
+        self.channel_combo.addItem("", "luminance")
         self.channel_combo.addItem("RGB", "rgb")
         self.channel_combo.addItem("R", "r")
         self.channel_combo.addItem("G", "g")
@@ -92,41 +95,34 @@ class HistogramWidget(QWidget):
         self.channel_combo.currentIndexChanged.connect(self._replot)
         header.addWidget(self.channel_combo)
 
-        self.scope_button = QPushButton("Imagen completa")
+        self.scope_button = bind_ui_id(QPushButton(), "histogram.scope_button")
         self.scope_button.setCheckable(True)
         self.scope_button.setEnabled(False)
         self.scope_button.setStyleSheet(_SCOPE_BUTTON_STYLE)
-        self.scope_button.setToolTip("Realizar medición CFA primero")
         self.scope_button.toggled.connect(self._on_scope_toggled)
         header.addWidget(self.scope_button)
 
-        self.hfp_button = QPushButton("HFP")
+        self.hfp_button = bind_ui_id(QPushButton("HFP"), "histogram.hfp_button")
         self.hfp_button.setCheckable(True)
         self.hfp_button.setEnabled(False)
         self.hfp_button.setStyleSheet(_SCOPE_BUTTON_STYLE)
-        self.hfp_button.setToolTip("Histograma de la vista HFP en su espacio de exportación")
         self.hfp_button.toggled.connect(self._on_hfp_toggled)
         header.addWidget(self.hfp_button)
 
         header.addStretch(1)
 
-        self.range_label = QLabel("<0: 0.00%  |  >1: 0.00%")
+        self.range_label = bind_ui_id(QLabel("<0: 0.00%  |  >1: 0.00%"), "histogram.range_label")
         self.range_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
-        self.range_label.setToolTip(
-            "Porcentaje de muestras fuera de rango (<0: fuera de gamut / negativos; >1: recorte en altas luces)"
-        )
         header.addWidget(self.range_label)
 
-        self.scale_combo = QComboBox()
-        self.scale_combo.setToolTip(
-            "Espacio / curva tonal del histograma (Lineal o corregido con gamma/TRC de salida)"
-        )
+        self.scale_combo = bind_ui_id(QComboBox(), "histogram.scale_combo")
         for label, key in _SCALE_OPTIONS:
             self.scale_combo.addItem(label, key)
         self.scale_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.scale_combo.currentIndexChanged.connect(self._replot)
         header.addWidget(self.scale_combo)
         layout.addLayout(header)
+        self._has_patch_data = False
 
         self.plot = pg.PlotWidget()
         self.plot.setFixedHeight(120)
@@ -156,6 +152,63 @@ class HistogramWidget(QWidget):
             self.plot.addItem(curve)
 
         layout.addWidget(self.plot)
+        self.retranslate_ui()
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
+    def retranslate_ui(self) -> None:
+        with QSignalBlocker(self.channel_combo):
+            self.channel_combo.setItemText(
+                0, tr_ui(_CTX, "histogram.channel_combo.opt_luminance", "Luminance")
+            )
+        self.scope_button.setText(
+            tr_ui(_CTX, "histogram.scope_selection", "Selection")
+            if self.scope_button.isChecked()
+            else tr_ui(_CTX, "histogram.scope_full_image", "Full image")
+        )
+        self.scope_button.setToolTip(
+            tr_ui(
+                _CTX,
+                "histogram.scope_button.tooltip_toggle",
+                "Toggle between full-image histogram and measured patches",
+            )
+            if self._has_patch_data
+            else tr_ui(
+                _CTX,
+                "histogram.scope_button.tooltip_need_cfa",
+                "Run CFA measurement first",
+            )
+        )
+        self.hfp_button.setToolTip(
+            tr_ui(
+                _CTX,
+                "histogram.hfp_button.tooltip",
+                "Histogram of the HFP view in its export color space",
+            )
+        )
+        self.range_label.setToolTip(
+            tr_ui(
+                _CTX,
+                "histogram.range_label.tooltip",
+                "Percentage of out-of-range samples (<0: out-of-gamut / negative; >1: highlight clipping)",
+            )
+        )
+        self.scale_combo.setToolTip(
+            tr_ui(
+                _CTX,
+                "histogram.scale_combo.tooltip",
+                "Histogram color space / tone curve (Linear or output gamma/TRC corrected)",
+            )
+        )
+        with QSignalBlocker(self.scale_combo):
+            idx_lin = self.scale_combo.findData("linear")
+            if idx_lin >= 0:
+                self.scale_combo.setItemText(
+                    idx_lin, tr_ui(_CTX, "histogram.scale_combo.opt_linear", "Linear")
+                )
 
     def _on_scope_toggled(self, checked: bool) -> None:
         if self.hfp_button.isChecked():
@@ -169,7 +222,11 @@ class HistogramWidget(QWidget):
             self.scope_button.setChecked(False)
             self.scope_button.blockSignals(False)
             checked = False
-        self.scope_button.setText("Selección" if checked else "Imagen completa")
+        self.scope_button.setText(
+            tr_ui(_CTX, "histogram.scope_selection", "Selection")
+            if checked
+            else tr_ui(_CTX, "histogram.scope_full_image", "Full image")
+        )
         self._replot()
 
     def set_hfp_histogram(self, histogram: dict | None, *, select: bool = False) -> None:
@@ -193,7 +250,7 @@ class HistogramWidget(QWidget):
                 self._previous_scale = str(self.scale_combo.currentData())
             self.scope_button.blockSignals(True)
             self.scope_button.setChecked(False)
-            self.scope_button.setText("Imagen completa")
+            self.scope_button.setText(tr_ui(_CTX, "histogram.scope_full_image", "Full image"))
             self.scope_button.blockSignals(False)
             self.scale_combo.setCurrentIndex(self.scale_combo.findData(self._hfp_histogram["space"]))
             self.scale_combo.setEnabled(False)
@@ -228,11 +285,20 @@ class HistogramWidget(QWidget):
         self._patch_samples = patch_samples
         self._patch_means = patch_means
         has_data = bool(patch_means) or (patch_samples is not None and patch_samples.size > 0)
+        self._has_patch_data = has_data
         self.scope_button.setEnabled(has_data or self._hfp_histogram is not None)
         if has_data:
-            self.scope_button.setToolTip("Alternar entre histograma de imagen completa y parches medidos")
+            self.scope_button.setToolTip(
+                tr_ui(
+                    _CTX,
+                    "histogram.scope_button.tooltip_toggle",
+                    "Toggle between full-image histogram and measured patches",
+                )
+            )
         else:
-            self.scope_button.setToolTip("Realizar medición CFA primero")
+            self.scope_button.setToolTip(
+                tr_ui(_CTX, "histogram.scope_button.tooltip_need_cfa", "Run CFA measurement first")
+            )
             self.scope_button.setChecked(False)
         self._replot()
 
@@ -240,11 +306,14 @@ class HistogramWidget(QWidget):
         """Clear measured patch data and return to full-image view."""
         self._patch_samples = None
         self._patch_means = []
+        self._has_patch_data = False
         self.scope_button.blockSignals(True)
         self.scope_button.setChecked(False)
-        self.scope_button.setText("Imagen completa")
+        self.scope_button.setText(tr_ui(_CTX, "histogram.scope_full_image", "Full image"))
         self.scope_button.setEnabled(self._hfp_histogram is not None)
-        self.scope_button.setToolTip("Realizar medición CFA primero")
+        self.scope_button.setToolTip(
+            tr_ui(_CTX, "histogram.scope_button.tooltip_need_cfa", "Run CFA measurement first")
+        )
         self.scope_button.blockSignals(False)
         self._replot()
 

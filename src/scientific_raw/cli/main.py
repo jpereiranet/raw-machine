@@ -111,6 +111,17 @@ def _build_parser() -> argparse.ArgumentParser:
     mcp_st.add_argument("--host", default="127.0.0.1")
     mcp_st.add_argument("--port", type=int, default=8766)
 
+    mcp_manifest = mcp_sub.add_parser(
+        "manifest",
+        help="Export MCP capability manifest with ui_catalog and ui_element_ids",
+    )
+    mcp_manifest.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Optional output JSON file path (prints to stdout when omitted).",
+    )
+
     p_gui = sub.add_parser("gui", help="Launch the PySide6 + PyQtGraph desktop workbench")
     p_gui.add_argument(
         "--mcp",
@@ -119,11 +130,28 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_gui.add_argument("--mcp-host", default="127.0.0.1")
     p_gui.add_argument("--mcp-port", type=int, default=8766)
+    p_gui.add_argument(
+        "--lang",
+        choices=("en", "es"),
+        default=None,
+        help="UI language (en or es). Overrides saved QSettings preference.",
+    )
     return parser
 
 
 def _run_mcp(args: argparse.Namespace) -> int:
     import time
+
+    action = args.mcp_action
+    if action == "manifest":
+        from scientific_raw.mcp.manifest_exporter import export_manifest
+
+        manifest = export_manifest(output_path=args.output)
+        if args.output is None:
+            print(json.dumps(manifest, indent=2, ensure_ascii=False))
+        else:
+            print(f"Wrote capability manifest ({len(manifest['tools'])} tools) to {args.output}")
+        return 0
 
     from scientific_raw.mcp import (
         BridgeHttpClient,
@@ -137,7 +165,6 @@ def _run_mcp(args: argparse.Namespace) -> int:
     )
 
     cfg = McpServerConfig(host=args.host, port=int(args.port))
-    action = args.mcp_action
     if action == "config":
         py_exec = args.python or sys.executable
         print(json.dumps(cfg.build_client_config_snippets(python_executable=py_exec), indent=2))
@@ -222,7 +249,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "mcp":
             if args.mcp_action is None:
-                parser.error("the 'mcp' command requires serve, config, or status")
+                parser.error("the 'mcp' command requires serve, config, status, or manifest")
             return _run_mcp(args)
 
         if args.command == "gui":
@@ -232,6 +259,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 start_mcp=bool(args.mcp),
                 mcp_host=str(args.mcp_host),
                 mcp_port=int(args.mcp_port),
+                lang=args.lang,
             )
     except ScientificRawError as exc:
         print(

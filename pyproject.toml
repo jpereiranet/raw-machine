@@ -46,6 +46,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "scientific_raw.measurement" = ["card_catalog.json"]
+"scientific_raw.resources" = ["i18n/*.qm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

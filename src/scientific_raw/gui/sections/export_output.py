@@ -6,28 +6,36 @@ from pathlib import Path
 from dataclasses import replace
 from copy import deepcopy
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import QEvent, QSignalBlocker, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QLabel,
     QMessageBox,
     QPushButton,
     QSpinBox,
     QWidget,
 )
 
+from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.gui.resources.icons import lucide_icon
 from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.gui.workers import FunctionWorker
+from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.provenance.recipe import ProcessingReport
 from scientific_raw.workflows import develop_raw_service
-from scientific_raw.execution.cancellation import CancellationToken
+
+_CTX = "ExportOutputSection"
 
 
 class ExportOutputSection(QWidget):
     """Configure TIFF/JPEG format, XYZ_D50 vs working RGB, encoding, and run develop."""
+
+    noise_cancellation_available = Signal(bool)
+    task_started = Signal(str, str)
+    task_finished = Signal(str, object)
 
     def __init__(
         self,
@@ -43,38 +51,42 @@ class ExportOutputSection(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        self.format_combo = QComboBox()
+        self.format_lbl = QLabel()
+        self.format_combo = bind_ui_id(QComboBox(), "export.format_combo")
         self.format_combo.addItem("TIFF (*.tif)", "tiff")
         self.format_combo.addItem("JPEG (*.jpg)", "jpeg")
-        layout.addRow("Formato:", self.format_combo)
+        layout.addRow(self.format_lbl, self.format_combo)
 
-        self.cs_combo = QComboBox()
-        self.cs_combo.addItem("XYZ D50 (científico)", "xyz_d50")
+        self.cs_lbl = QLabel()
+        self.cs_combo = bind_ui_id(QComboBox(), "export.cs_combo")
+        self.cs_combo.addItem("", "xyz_d50")
         self.cs_combo.addItem("sRGB (TRC)", "srgb")
-        self.cs_combo.addItem("sRGB Lineal", "srgb_linear")
+        self.cs_combo.addItem("", "srgb_linear")
         self.cs_combo.addItem("Adobe RGB (1998)", "adobe_rgb")
-        self.cs_combo.addItem("Adobe RGB Lineal", "adobe_rgb_linear")
+        self.cs_combo.addItem("", "adobe_rgb_linear")
         self.cs_combo.addItem("ProPhoto RGB (ROMM)", "prophoto")
-        self.cs_combo.addItem("ProPhoto RGB Lineal", "prophoto_linear")
-        layout.addRow("Espacio color:", self.cs_combo)
+        self.cs_combo.addItem("", "prophoto_linear")
+        layout.addRow(self.cs_lbl, self.cs_combo)
 
-        self.encoding_combo = QComboBox()
-        self.encoding_combo.addItem("32-bit float (float32)", "float32")
-        self.encoding_combo.addItem("16-bit entero (uint16)", "uint16")
-        layout.addRow("Profundidad:", self.encoding_combo)
+        self.encoding_lbl = QLabel()
+        self.encoding_combo = bind_ui_id(QComboBox(), "export.encoding_combo")
+        self.encoding_combo.addItem("", "float32")
+        self.encoding_combo.addItem("", "uint16")
+        layout.addRow(self.encoding_lbl, self.encoding_combo)
 
-        self.quality_spin = QSpinBox()
+        self.quality_lbl = QLabel()
+        self.quality_spin = bind_ui_id(QSpinBox(), "export.quality_spin")
         self.quality_spin.setRange(1, 100)
         self.quality_spin.setValue(95)
         self.quality_spin.setSuffix("%")
         self.quality_spin.setEnabled(False)
-        layout.addRow("Calidad JPEG:", self.quality_spin)
+        layout.addRow(self.quality_lbl, self.quality_spin)
 
-        self.report_check = QCheckBox("Guardar informe de receta (*.report.json)")
+        self.report_check = bind_ui_id(QCheckBox(), "export.report_check")
         self.report_check.setChecked(False)
         self.report_check.hide()
 
-        self.export_btn = QPushButton("Revelar y exportar...")
+        self.export_btn = bind_ui_id(QPushButton(), "export.export_btn")
         self.export_btn.setIcon(lucide_icon("download", size=15))
         self.export_btn.setStyleSheet(
             "QPushButton { background-color: #2a82da; color: #ffffff; "
@@ -83,18 +95,50 @@ class ExportOutputSection(QWidget):
             "QPushButton:disabled { background-color: #3a3a40; color: #7a7a82; }"
         )
         layout.addRow(self.export_btn)
-        self.cancel_noise_btn = QPushButton("Solicitar cancelación de ruido")
-        self.cancel_noise_btn.setEnabled(False)
-        self.cancel_noise_btn.clicked.connect(self._cancel_noise)
-        layout.addRow(self.cancel_noise_btn)
         self._noise_cancel_token: CancellationToken | None = None
 
+        self.retranslate_ui()
         self.format_combo.currentIndexChanged.connect(self._on_format_changed)
         self.cs_combo.currentIndexChanged.connect(self._sync_to_state)
         self.encoding_combo.currentIndexChanged.connect(self._sync_to_state)
         self.quality_spin.valueChanged.connect(self._sync_to_state)
         self.report_check.toggled.connect(self._sync_to_state)
         self.export_btn.clicked.connect(self._on_export_clicked)
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
+    def retranslate_ui(self) -> None:
+        self.format_lbl.setText(tr_ui(_CTX, "export.format_lbl", "Format:"))
+        self.cs_lbl.setText(tr_ui(_CTX, "export.cs_lbl", "Color space:"))
+        with QSignalBlocker(self.cs_combo):
+            self.cs_combo.setItemText(
+                0, tr_ui(_CTX, "export.cs_combo.opt_xyz_d50", "XYZ D50 (scientific)")
+            )
+            self.cs_combo.setItemText(
+                2, tr_ui(_CTX, "export.cs_combo.opt_srgb_linear", "sRGB Linear")
+            )
+            self.cs_combo.setItemText(
+                4, tr_ui(_CTX, "export.cs_combo.opt_adobe_linear", "Adobe RGB Linear")
+            )
+            self.cs_combo.setItemText(
+                6, tr_ui(_CTX, "export.cs_combo.opt_prophoto_linear", "ProPhoto RGB Linear")
+            )
+        self.encoding_lbl.setText(tr_ui(_CTX, "export.encoding_lbl", "Bit depth:"))
+        with QSignalBlocker(self.encoding_combo):
+            self.encoding_combo.setItemText(
+                0, tr_ui(_CTX, "export.encoding_combo.opt_float32", "32-bit float (float32)")
+            )
+            self.encoding_combo.setItemText(
+                1, tr_ui(_CTX, "export.encoding_combo.opt_uint16", "16-bit integer (uint16)")
+            )
+        self.quality_lbl.setText(tr_ui(_CTX, "export.quality_lbl", "JPEG quality:"))
+        self.report_check.setText(
+            tr_ui(_CTX, "export.report_check", "Save recipe report (*.report.json)")
+        )
+        self.export_btn.setText(tr_ui(_CTX, "export.export_btn", "Develop and export..."))
 
     def _on_format_changed(self) -> None:
         fmt = self.format_combo.currentData()
@@ -118,51 +162,86 @@ class ExportOutputSection(QWidget):
 
     def _on_export_clicked(self) -> None:
         if self._state.raw_path is None:
-            self._state.warning_occurred.emit("No se puede exportar: carga primero una imagen RAW.")
-            QMessageBox.warning(self, "Sin RAW", "Carga primero una imagen RAW.")
+            self._state.warning_occurred.emit(
+                tr_ui(_CTX, "export.warn_no_raw", "Cannot export: load a RAW image first.")
+            )
+            QMessageBox.warning(
+                self,
+                tr_ui(_CTX, "export.dlg_no_raw_title", "No RAW"),
+                tr_ui(_CTX, "export.dlg_no_raw_body", "Load a RAW image first."),
+            )
             return
 
         p = replace(self._state.params, demosaicing_params=deepcopy(self._state.params.demosaicing_params))
         try:
             noise_options = noise_options_from_parameters(p)
             if noise_options and p.target_dtype != "float64" and p.denoise_strength > 0:
-                raise ValueError("CFA-NLM requiere precisión float64")
+                raise ValueError(
+                    tr_ui(_CTX, "export.err_float64_required", "CFA-NLM requires float64 precision")
+                )
         except ValueError as exc:
             self._state.warning_occurred.emit(str(exc))
-            QMessageBox.warning(self, "Configuración de ruido", str(exc))
+            QMessageBox.warning(
+                self,
+                tr_ui(_CTX, "export.dlg_noise_title", "Noise configuration"),
+                str(exc),
+            )
             return
         if (p.color_space != "xyz_d50" and self._state.manifest_path is None
                 and self._state.profile_path is None):
-            message = (
-                "El espacio de color seleccionado requiere un perfil de calibración. "
-                "Carga un archivo JSON de calibración o un perfil DCP antes de exportar. "
-                "Para un TIFF sin calibrar, selecciona XYZ D50; sus datos permanecen "
-                "en RGB de cámara sin calibrar."
+            message = tr_ui(
+                _CTX,
+                "export.err_missing_profile",
+                "The selected color space requires a calibration profile. "
+                "Load a calibration JSON or DCP profile before exporting. "
+                "For an uncalibrated TIFF, select XYZ D50; its data remain "
+                "in uncalibrated camera RGB.",
             )
             self._state.warning_occurred.emit(message)
-            QMessageBox.warning(self, "Falta el perfil de calibración", message)
-            return
-        if p.output_format == "jpeg" and p.color_space == "xyz_d50":
-            self._state.warning_occurred.emit("JPEG requiere un espacio RGB, no XYZ D50.")
             QMessageBox.warning(
                 self,
-                "Espacio incompatible",
-                "JPEG requiere un espacio RGB (sRGB, Adobe RGB o ProPhoto), no XYZ D50.",
+                tr_ui(_CTX, "export.dlg_missing_profile_title", "Missing calibration profile"),
+                message,
+            )
+            return
+        if p.output_format == "jpeg" and p.color_space == "xyz_d50":
+            self._state.warning_occurred.emit(
+                tr_ui(_CTX, "export.warn_jpeg_rgb", "JPEG requires an RGB space, not XYZ D50.")
+            )
+            QMessageBox.warning(
+                self,
+                tr_ui(_CTX, "export.dlg_incompatible_space_title", "Incompatible space"),
+                tr_ui(
+                    _CTX,
+                    "export.dlg_incompatible_space_body",
+                    "JPEG requires an RGB space (sRGB, Adobe RGB, or ProPhoto), not XYZ D50.",
+                ),
             )
             return
 
         if p.output_format == "jpeg":
             default_path = str(self._state.raw_path.with_suffix(".jpg"))
             filter_str = "JPEG (*.jpg *.jpeg)"
-            title = "Exportar JPEG"
+            title = tr_ui(_CTX, "export.dlg_export_jpeg", "Export JPEG")
         else:
             default_path = str(self._state.raw_path.with_suffix(".tif"))
             filter_str = "TIFF (*.tif *.tiff)"
-            title = "Exportar TIFF"
+            title = tr_ui(_CTX, "export.dlg_export_tiff", "Export TIFF")
 
         out_str, _ = QFileDialog.getSaveFileName(self, title, default_path, filter_str)
         if not out_str:
             return
+        task_id = self._state.tasks.begin(
+            tr_ui(_CTX, "export.task_exporting", "Exporting image")
+        )
+        if task_id is None:
+            self._state.warning_occurred.emit(
+                tr_ui(_CTX, "export.warn_task_busy", "Another task is running; please wait until it finishes.")
+            )
+            return
+        self.task_started.emit(
+            task_id, tr_ui(_CTX, "export.task_exporting_ellipsis", "Exporting image...")
+        )
         out_path = Path(out_str)
         raw_path = self._state.raw_path
         manifest_path = self._state.manifest_path
@@ -180,12 +259,18 @@ class ExportOutputSection(QWidget):
 
         self.export_btn.setEnabled(False)
         self._noise_cancel_token = CancellationToken() if noise_options else None
-        self.cancel_noise_btn.setEnabled(self._noise_cancel_token is not None)
+        self.noise_cancellation_available.emit(self._noise_cancel_token is not None)
         noise_cancel_token = self._noise_cancel_token
         self._state.noise_diagnostics_ready.emit(None)
         self._noise_run_revision = self._state.noise_revision
         self._export_capture_sha256 = self._state.inspection.file_sha256 if self._state.inspection else None
-        self._state.status_message.emit(f"Procesando y exportando {out_path.name}...")
+        self._state.status_message.emit(
+            tr_ui(
+                _CTX,
+                "export.status_processing",
+                "Processing and exporting {filename}...",
+            ).format(filename=out_path.name)
+        )
 
         def _run_develop() -> tuple[str, ProcessingReport]:
             with self._state.scratch.lease() as scratch_directory:
@@ -229,9 +314,17 @@ class ExportOutputSection(QWidget):
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)
+        def finish_task(error: str | None) -> None:
+            self._state.tasks.finish(task_id, error=error)
+            self.task_finished.emit(task_id, error)
+        worker.signals.finished.connect(lambda _result: finish_task(None))
+        worker.signals.error.connect(lambda message: finish_task(message.splitlines()[0]))
         worker.signals.finished.connect(self._on_export_done)
         worker.signals.error.connect(self._on_export_error)
-        self._pool.start(worker)
+        try:
+            self._pool.start(worker)
+        except Exception as exc:
+            worker.signals.error.emit(str(exc))
 
     def _on_export_done(self, result: tuple[str, ProcessingReport]) -> None:
         path_str, report = result
@@ -239,7 +332,7 @@ class ExportOutputSection(QWidget):
         self._state.last_export_context = {"capture_sha256": getattr(self, "_export_capture_sha256", None),
                                            "output_path": path_str, "noise_revision": getattr(self, "_noise_run_revision", None)}
         self.export_btn.setEnabled(True)
-        self.cancel_noise_btn.setEnabled(False)
+        self.noise_cancellation_available.emit(False)
         self._noise_cancel_token = None
         noise_step = next((step for step in report.steps if step.operator_id == "noise.cfa_nlm"), None)
         if getattr(self, "_noise_run_revision", None) == self._state.noise_revision:
@@ -248,22 +341,42 @@ class ExportOutputSection(QWidget):
             self._state.noise_diagnostics_ready.emit(None)
         for step in report.steps:
             self._state.status_message.emit(
-                f"Paso {step.step_id}: {step.operator_id} v{step.version}; "
-                f"{step.input_domain.value} → {step.output_domain.value}; "
-                f"parámetros={step.resolved_params}; dtype={step.dtype}"
+                tr_ui(
+                    _CTX,
+                    "export.status_step",
+                    "Step {step_id}: {op_id} v{version}; {in_dom} -> {out_dom}; params={params}; dtype={dtype}",
+                ).format(
+                    step_id=step.step_id,
+                    op_id=step.operator_id,
+                    version=step.version,
+                    in_dom=step.input_domain.value,
+                    out_dom=step.output_domain.value,
+                    params=step.resolved_params,
+                    dtype=step.dtype,
+                )
             )
         for warning in report.warnings:
             self._state.warning_occurred.emit(warning)
-        self._state.status_message.emit(f"Exportación completada: {Path(path_str).name}")
+        self._state.status_message.emit(
+            tr_ui(_CTX, "export.status_completed", "Export completed: {filename}").format(
+                filename=Path(path_str).name
+            )
+        )
 
     def _on_export_error(self, err: str) -> None:
         self.export_btn.setEnabled(True)
-        self.cancel_noise_btn.setEnabled(False)
+        self.noise_cancellation_available.emit(False)
         self._noise_cancel_token = None
         self._state.error_occurred.emit(err)
 
     def _cancel_noise(self) -> None:
         if self._noise_cancel_token is not None:
             self._noise_cancel_token.cancel()
-            self.cancel_noise_btn.setEnabled(False)
-            self._state.status_message.emit("Cancelación solicitada; se comprueba durante el análisis o filtrado de ruido.")
+            self.noise_cancellation_available.emit(False)
+            self._state.status_message.emit(
+                tr_ui(
+                    _CTX,
+                    "export.status_cancel_requested",
+                    "Cancellation requested; checked during noise analysis or filtering.",
+                )
+            )

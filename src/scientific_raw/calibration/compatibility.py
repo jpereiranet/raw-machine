@@ -24,6 +24,12 @@ CorrectionPolicyState = Literal[
     "unavailable",
 ]
 
+# Explicitly observed RAW make/model and DCP UniqueCameraModel representations.
+# This identifies a model only, not a sensor unit or equivalent RAW domain.
+_CAMERA_MODEL_ALIASES = {
+    ("NIKON CORPORATION", "NIKON D90", "NIKON CORPORATION NIKON D90"),
+}
+
 
 class CompatibilityCheck(StrictModel):
     """Single compatibility check entry."""
@@ -120,12 +126,14 @@ def resolve_calibration(
 
     binding_status: CheckStatus = "unverified"
     if sensor is not None and sensor.camera_model is not None and profile.unique_camera_model:
-        if sensor.camera_model == profile.unique_camera_model:
+        exact_match = sensor.camera_model == profile.unique_camera_model
+        alias_match = (sensor.camera_make, sensor.camera_model, profile.unique_camera_model) in _CAMERA_MODEL_ALIASES
+        if exact_match or alias_match:
             checks.append(
                 CompatibilityCheck(
                     id="camera_model",
                     status="compatible",
-                    reason="CAMERA_MODEL_MATCH",
+                    reason="CAMERA_MODEL_MATCH" if exact_match else "CAMERA_MODEL_REGISTERED_ALIAS_MATCH",
                 )
             )
             binding_status = "conditional"

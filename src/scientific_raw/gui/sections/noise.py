@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Signal
 
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.i18n import bind_ui_id, tr_ui
+
+_CTX = "NoiseSection"
 
 
 class NoiseSection(QWidget):
@@ -34,43 +37,47 @@ class NoiseSection(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        self.denoise_check = QCheckBox("Autorizar CFA-NLM")
-        self.denoise_check.setToolTip("Autorizar reducción de ruido CFA-NLM.")
-        self.source = QComboBox()
+        self.denoise_check = bind_ui_id(QCheckBox(), "noise.denoise_check")
+        self.source = bind_ui_id(QComboBox(), "noise.source")
         self.source.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.source.addItem("Automático (puede quedar en bypass)", "AUTO")
-        self.source.addItem("Manifiesto compatible", "MANIFEST")
-        self.source.addItem("Manual: sigma por fase", "MANUAL")
-        self.backend = QComboBox()
+        self.source.addItem("", "AUTO")
+        self.source.addItem("", "MANIFEST")
+        self.source.addItem("", "MANUAL")
+        self.backend = bind_ui_id(QComboBox(), "noise.backend")
         self.backend.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.backend.addItem("CPU float64 (referencia)", "cpu")
-        self.backend.addItem("GPU float32 (experimental)", "gpu")
-        self.denoise_radius = QSpinBox()
+        self.backend.addItem("", "cpu")
+        self.backend.addItem("", "gpu")
+        self.denoise_radius = bind_ui_id(QSpinBox(), "noise.denoise_radius")
         self.denoise_radius.setRange(0, 18)
         self.denoise_radius.setSingleStep(2)
         self.denoise_radius.setValue(10)
-        self.denoise_strength = QDoubleSpinBox()
+        self.denoise_strength = bind_ui_id(QDoubleSpinBox(), "noise.denoise_strength")
         self.denoise_strength.setRange(0.0, 1.0)
         self.denoise_strength.setSingleStep(0.1)
         self.denoise_strength.setValue(0.3)
-        self.selectivity = QDoubleSpinBox()
+        self.selectivity = bind_ui_id(QDoubleSpinBox(), "noise.selectivity")
         self.selectivity.setRange(0.1, 4.0)
         self.selectivity.setSingleStep(0.1)
         self.selectivity.setValue(0.8)
-        self.patch_size = QSpinBox()
+        self.patch_size = bind_ui_id(QSpinBox(), "noise.patch_size")
         self.patch_size.setRange(1, 31)
         self.patch_size.setSingleStep(2)
         self.patch_size.setValue(5)
         layout.addRow(self.denoise_check)
-        layout.addRow("Origen:", self.source)
-        layout.addRow("Ejecución:", self.backend)
-        layout.addRow("Radio:", self.denoise_radius)
-        self.denoise_radius.setToolTip("Radio RAW, expresado como entero par.")
-        layout.addRow("Fuerza:", self.denoise_strength)
-        layout.addRow("Selectividad:", self.selectivity)
-        layout.addRow("Bloque:", self.patch_size)
-        self.patch_size.setToolTip("Tamaño del bloque RAW, expresado como entero impar.")
-        layout.addRow(QLabel("Sigmas"))
+        self.source_lbl = QLabel()
+        self.backend_lbl = QLabel()
+        self.radius_lbl = QLabel()
+        self.strength_lbl = QLabel()
+        self.selectivity_lbl = QLabel()
+        self.patch_size_lbl = QLabel()
+        layout.addRow(self.source_lbl, self.source)
+        layout.addRow(self.backend_lbl, self.backend)
+        layout.addRow(self.radius_lbl, self.denoise_radius)
+        layout.addRow(self.strength_lbl, self.denoise_strength)
+        layout.addRow(self.selectivity_lbl, self.selectivity)
+        layout.addRow(self.patch_size_lbl, self.patch_size)
+        self.sigmas_hdr = QLabel("Sigmas")
+        layout.addRow(self.sigmas_hdr)
         sigma_grid = QGridLayout()
         self.sigmas: dict[str, QDoubleSpinBox] = {}
         for index, phase in enumerate(("R", "G1", "G2", "B")):
@@ -83,28 +90,31 @@ class NoiseSection(QWidget):
             sigma_grid.addWidget(QLabel(f"{phase}:"), (index // 2) * 2, index % 2)
             sigma_grid.addWidget(spin, (index // 2) * 2 + 1, index % 2)
         layout.addRow(sigma_grid)
-        self.signal_min = QDoubleSpinBox()
-        self.signal_max = QDoubleSpinBox()
+        self.signal_min = bind_ui_id(QDoubleSpinBox(), "noise.signal_min")
+        self.signal_max = bind_ui_id(QDoubleSpinBox(), "noise.signal_max")
         for spin in (self.signal_min, self.signal_max):
             spin.setDecimals(4)
             spin.setRange(0.0, 16.0)
         self.signal_max.setValue(1.0)
-        layout.addRow(QLabel("Señal"))
+        self.signal_hdr = QLabel()
+        layout.addRow(self.signal_hdr)
         signal_grid = QGridLayout()
-        signal_grid.addWidget(QLabel("Mínima:"), 0, 0)
-        signal_grid.addWidget(QLabel("Máxima:"), 0, 1)
+        self.signal_min_lbl = QLabel()
+        self.signal_max_lbl = QLabel()
+        signal_grid.addWidget(self.signal_min_lbl, 0, 0)
+        signal_grid.addWidget(self.signal_max_lbl, 0, 1)
         signal_grid.addWidget(self.signal_min, 1, 0)
         signal_grid.addWidget(self.signal_max, 1, 1)
         layout.addRow(signal_grid)
-        self.evaluate_button = QPushButton("Evaluar en carta")
+        self.evaluate_button = bind_ui_id(QPushButton(), "noise.evaluate_button")
         layout.addRow(self.evaluate_button)
         self.evaluate_button.clicked.connect(self.evaluate_requested.emit)
-        note = QLabel("La vista previa no incluye denoise. La pestaña Ruido muestra el ensayo local de carta; "
-                      "el revelado aplica la corrección a la imagen completa.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color: #9ca3af; font-size: 11px;")
-        layout.addRow(note)
+        self.note_label = QLabel()
+        self.note_label.setWordWrap(True)
+        self.note_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
+        layout.addRow(self.note_label)
 
+        self.retranslate_ui()
         self.denoise_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.source.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.backend.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
@@ -117,6 +127,59 @@ class NoiseSection(QWidget):
         for spin in (*self.sigmas.values(), self.signal_min, self.signal_max):
             spin.valueChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
         self._sync_to_state(refresh_preview=False)
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
+    def retranslate_ui(self) -> None:
+        self.denoise_check.setText(tr_ui(_CTX, "noise.denoise_check", "Authorize CFA-NLM"))
+        self.denoise_check.setToolTip(
+            tr_ui(_CTX, "noise.denoise_check.tooltip", "Authorize CFA-NLM noise reduction.")
+        )
+        with QSignalBlocker(self.source):
+            self.source.setItemText(
+                0,
+                tr_ui(_CTX, "noise.source.opt_auto", "Automatic (may remain in bypass)"),
+            )
+            self.source.setItemText(
+                1, tr_ui(_CTX, "noise.source.opt_manifest", "Compatible manifest")
+            )
+            self.source.setItemText(
+                2, tr_ui(_CTX, "noise.source.opt_manual", "Manual: sigma per phase")
+            )
+        with QSignalBlocker(self.backend):
+            self.backend.setItemText(
+                0, tr_ui(_CTX, "noise.backend.opt_cpu", "CPU float64 (reference)")
+            )
+            self.backend.setItemText(
+                1, tr_ui(_CTX, "noise.backend.opt_gpu", "GPU float32 (experimental)")
+            )
+        self.source_lbl.setText(tr_ui(_CTX, "noise.source_lbl", "Source:"))
+        self.backend_lbl.setText(tr_ui(_CTX, "noise.backend_lbl", "Execution:"))
+        self.radius_lbl.setText(tr_ui(_CTX, "noise.radius_lbl", "Radius:"))
+        self.denoise_radius.setToolTip(
+            tr_ui(_CTX, "noise.denoise_radius.tooltip", "RAW radius, expressed as an even integer.")
+        )
+        self.strength_lbl.setText(tr_ui(_CTX, "noise.strength_lbl", "Strength:"))
+        self.selectivity_lbl.setText(tr_ui(_CTX, "noise.selectivity_lbl", "Selectivity:"))
+        self.patch_size_lbl.setText(tr_ui(_CTX, "noise.patch_size_lbl", "Block:"))
+        self.patch_size.setToolTip(
+            tr_ui(_CTX, "noise.patch_size.tooltip", "RAW block size, expressed as an odd integer.")
+        )
+        self.signal_hdr.setText(tr_ui(_CTX, "noise.signal_hdr", "Signal"))
+        self.signal_min_lbl.setText(tr_ui(_CTX, "noise.signal_min_lbl", "Minimum:"))
+        self.signal_max_lbl.setText(tr_ui(_CTX, "noise.signal_max_lbl", "Maximum:"))
+        self.evaluate_button.setText(tr_ui(_CTX, "noise.evaluate_button", "Evaluate on chart"))
+        self.note_label.setText(
+            tr_ui(
+                _CTX,
+                "noise.note_label",
+                "Preview does not include denoising. The Noise tab shows the local chart test; "
+                "develop applies the correction to the full image.",
+            )
+        )
 
     def _sync_to_state(self, *, refresh_preview: bool) -> None:
         p = self._state.params

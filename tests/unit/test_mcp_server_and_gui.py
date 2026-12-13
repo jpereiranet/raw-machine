@@ -183,26 +183,28 @@ def test_http_server_and_manifest_validation_headless(tmp_path: Path) -> None:
 def test_gui_mcp_menu_bridge_highlights_and_develop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from scientific_raw import scratch
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
     app = _get_app()
     cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "gui_bridge.json"))
     auth_mgr = KnowledgeAuthManager(store_path=tmp_path / "auth.json", auto_load=False)
     win = ScientificRawMainWindow(mcp_config=cfg, start_mcp=False, auth_manager=auth_mgr)
     try:
-        # Top menu bar contains "Agente IA (MCP)" with required actions
+        # Top menu bar contains "AI Agent (MCP)" with required actions
         menu_titles = [act.text() for act in win.menuBar().actions()]
-        assert "Agente IA (MCP)" in menu_titles
+        assert "AI Agent (MCP)" in menu_titles
         mcp_actions = [act.text() for act in win.mcp_menu.actions() if not act.isSeparator()]
         assert mcp_actions == [
-            "Activar servidor MCP local",
-            "Seguir al agente",
-            "Limpiar resaltados del agente",
-            "Copiar configuración JSON para cliente MCP",
-            "Autenticación Knowledge DB...",
-            "Cerrar sesión Knowledge DB",
+            "Enable local MCP server",
+            "Follow agent",
+            "Clear agent highlights",
+            "Copy MCP client JSON configuration",
+            "Knowledge DB Authentication...",
+            "Sign out of Knowledge DB",
         ]
-        assert win.kb_status_label.text() == "KB: No autenticado"
-        assert win.mcp_status_label.text() == "MCP: Inactivo"
-        assert win.console_tabs.tabText(2) == "Agente"
+        assert win.kb_status_label.text() == "KB: Not authenticated"
+        assert win.mcp_status_label.text() == "MCP: Inactive"
+        assert win.console_tabs.tabText(2) == "Agent"
 
         # Copy MCP client JSON config
         win._copy_mcp_client_config()
@@ -215,7 +217,7 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
         win.mcp_toggle_action.setChecked(True)
         app.processEvents()
         assert win.mcp_bridge.is_running
-        assert "MCP: Activo" in win.mcp_status_label.text()
+        assert "MCP: Active" in win.mcp_status_label.text()
 
         client = BridgeHttpClient(cfg)
         health = _run_while_pumping_qt(app, client.check_health)
@@ -312,7 +314,14 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
             ),
         )
         assert mf_res is not None and mf_res["result"]["isError"] is False
-        assert win.input_section.manifest_edit.text() == "calibration_raw.json"
+        assert win.input_section.manifest_edit.text() == str(manifest)
+        assert mf_res["result"]["structuredContent"]["data"]["status"] == "running"
+        deadline = time.monotonic() + 10
+        while win.state.tasks.snapshot()["active"] is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.005)
+        app.processEvents()
+        assert win.state.tasks.snapshot()["active"] is None
 
         # Inject synthetic cached preview/frame and test chart placement + measurement via MCP
         pattern = BAYER_PATTERNS["GBRG"]
@@ -389,8 +398,15 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
         )
         assert (
             meas_res is not None
-            and meas_res["result"]["structuredContent"]["data"]["patch_count"] == 24
+            and meas_res["result"]["structuredContent"]["data"]["status"] == "running"
         )
+        deadline = time.monotonic() + 10
+        while win.state.tasks.snapshot()["active"] is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.005)
+        app.processEvents()
+        assert win.state.tasks.snapshot()["active"] is None
+        assert win.mcp_bridge.controller.get_chart_measurements()["data"]["patch_count"] == 24
 
         # Verify develop_and_export executes through pipeline service
         out_tif = tmp_path / "mcp_out.tif"
@@ -425,6 +441,13 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
             ),
         )
         assert exp_res is not None and exp_res["result"]["isError"] is False
+        assert exp_res["result"]["structuredContent"]["data"]["status"] == "running"
+        deadline = time.monotonic() + 10
+        while win.state.tasks.snapshot()["active"] is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.005)
+        app.processEvents()
+        assert win.state.tasks.snapshot()["last"]["status"] == "completed"
         assert (tmp_path / "mcp_out.report.json").is_file()
         assert "develop_and_export" in win.agent_history_view.toPlainText()
     finally:
@@ -460,19 +483,19 @@ def test_knowledge_auth_dialog_ui(tmp_path: Path) -> None:
     mgr = KnowledgeAuthManager(store_path=tmp_path / "dlg_auth.json", auto_load=False, http_request_fn=_http)
     dlg = KnowledgeAuthDialog(mgr)
     try:
-        assert "No autenticado" in dlg.status_label.text()
+        assert "Not signed in." in dlg.status_label.text()
         assert not dlg.verify_btn.isEnabled()
 
         # Simulate synchronous login snapshot update
         snap = mgr.login("alice", "pw", persist_token=False, local_ttl_hours=48.0)
         dlg._load_snapshot(snap)
         app.processEvents()
-        assert "Conectado como 'alice'" in dlg.status_label.text()
+        assert "Signed in as 'alice'" in dlg.status_label.text()
         assert dlg.verify_btn.isEnabled()
         assert dlg.selected_local_ttl_hours() == pytest.approx(48.0)
 
         dlg._on_logout()
-        assert "No autenticado" in dlg.status_label.text()
+        assert "Not signed in." in dlg.status_label.text()
     finally:
         dlg.close()
 

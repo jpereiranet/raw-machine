@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from PySide6.QtCore import QEvent, QSignalBlocker
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,19 +18,37 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.i18n import bind_ui_id, tr_ui
+
+_CTX = "DemosaicingSection"
 
 DEMOSAIC_ALGORITHMS: tuple[tuple[str, str], ...] = (
-    ("malvar2004", "Malvar-He-Cutler (2004) — Lineal"),
-    ("bilinear", "Bilineal — Rápido lineal"),
-    ("superpixel", "Superpixel 2×2 — Mitad de resolución"),
+    ("malvar2004", "Malvar-He-Cutler (2004) — Linear"),
+    ("bilinear", "Bilinear — Fast linear"),
+    ("superpixel", "Superpixel 2×2 — Half resolution"),
     ("menon2007", "Menon (2007) — DDFAPD"),
-    ("mlri", "MLRI — Residual minimizado"),
-    ("dlmmse2005", "DLMMSE (2005) — Direccional LMMSE"),
-    ("ari", "ARI — Iterativo residual adaptativo"),
-    ("dcb", "DCB — Color Bilinear + refinamiento"),
-    ("ahd", "AHD — Homogeneidad adaptativa"),
-    ("vng4", "VNG4 — Gradientes variables"),
+    ("mlri", "MLRI — Minimized residual"),
+    ("dlmmse2005", "DLMMSE (2005) — Directional LMMSE"),
+    ("ari", "ARI — Adaptive residual iterative"),
+    ("dcb", "DCB — Color Bilinear + refinement"),
+    ("ahd", "AHD — Adaptive homogeneity"),
+    ("vng4", "VNG4 — Variable number of gradients"),
 )
+
+
+def _demosaic_labels() -> dict[str, str]:
+    return {
+        "malvar2004": tr_ui(_CTX, "demosaicing.algo.opt_malvar2004", "Malvar-He-Cutler (2004) — Linear"),
+        "bilinear": tr_ui(_CTX, "demosaicing.algo.opt_bilinear", "Bilinear — Fast linear"),
+        "superpixel": tr_ui(_CTX, "demosaicing.algo.opt_superpixel", "Superpixel 2×2 — Half resolution"),
+        "menon2007": tr_ui(_CTX, "demosaicing.algo.opt_menon2007", "Menon (2007) — DDFAPD"),
+        "mlri": tr_ui(_CTX, "demosaicing.algo.opt_mlri", "MLRI — Minimized residual"),
+        "dlmmse2005": tr_ui(_CTX, "demosaicing.algo.opt_dlmmse2005", "DLMMSE (2005) — Directional LMMSE"),
+        "ari": tr_ui(_CTX, "demosaicing.algo.opt_ari", "ARI — Adaptive residual iterative"),
+        "dcb": tr_ui(_CTX, "demosaicing.algo.opt_dcb", "DCB — Color Bilinear + refinement"),
+        "ahd": tr_ui(_CTX, "demosaicing.algo.opt_ahd", "AHD — Adaptive homogeneity"),
+        "vng4": tr_ui(_CTX, "demosaicing.algo.opt_vng4", "VNG4 — Variable number of gradients"),
+    }
 
 
 class DemosaicingSection(QWidget):
@@ -46,42 +65,77 @@ class DemosaicingSection(QWidget):
 
         top_form = QFormLayout()
         top_form.setContentsMargins(0, 0, 0, 0)
-        self.algo_combo = QComboBox()
-        for algo_id, label in DEMOSAIC_ALGORITHMS:
-            self.algo_combo.addItem(label, algo_id)
-        top_form.addRow("Algoritmo:", self.algo_combo)
+        self.algo_lbl = QLabel()
+        self.algo_combo = bind_ui_id(QComboBox(), "demosaicing.algo_combo")
+        for algo_id, _label in DEMOSAIC_ALGORITHMS:
+            self.algo_combo.addItem("", algo_id)
+        top_form.addRow(self.algo_lbl, self.algo_combo)
         root.addLayout(top_form)
 
         self.params_stack = QStackedWidget()
         root.addWidget(self.params_stack)
 
         self._build_pages()
+        self.retranslate_ui()
         self.algo_combo.currentIndexChanged.connect(self._on_algo_changed)
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
+    def retranslate_ui(self) -> None:
+        self.algo_lbl.setText(tr_ui(_CTX, "demosaicing.algo_lbl", "Algorithm:"))
+        labels = _demosaic_labels()
+        with QSignalBlocker(self.algo_combo):
+            for idx in range(self.algo_combo.count()):
+                aid = str(self.algo_combo.itemData(idx))
+                if aid in labels:
+                    self.algo_combo.setItemText(idx, labels[aid])
+        no_extra = tr_ui(_CTX, "demosaicing.note_no_params", "No additional parameters.")
+        self.malvar_note.setText(no_extra)
+        self.bilinear_note.setText(no_extra)
+        self.ahd_note.setText(
+            tr_ui(_CTX, "demosaicing.note_ahd", "Uses default auxiliary matrix/white point.")
+        )
+        self.sp_strict.setText(tr_ui(_CTX, "demosaicing.sp_strict", "Strict mode (strict)"))
+        self.menon_refining.setText(
+            tr_ui(_CTX, "demosaicing.menon_refining", "Directional refinement (refining)")
+        )
+        self.mlri_radius_lbl.setText(tr_ui(_CTX, "demosaicing.radius_lbl", "Radius:"))
+        self.mlri_reg_lbl.setText(tr_ui(_CTX, "demosaicing.reg_lbl", "Regularization:"))
+        self.dl_noise_lbl.setText(tr_ui(_CTX, "demosaicing.noise_var_lbl", "Noise variance:"))
+        self.ari_iters_lbl.setText(tr_ui(_CTX, "demosaicing.iters_lbl", "Iterations:"))
+        self.ari_reg_lbl.setText(tr_ui(_CTX, "demosaicing.reg_lbl", "Regularization:"))
+        self.dcb_iters_lbl.setText(tr_ui(_CTX, "demosaicing.iters_lbl", "Iterations:"))
 
     def _add_page(self, algo_id: str, widget: QWidget) -> None:
         idx = self.params_stack.addWidget(widget)
         self._page_index[algo_id] = idx
 
-    def _empty_page(self, note: str) -> QWidget:
+    def _empty_page(self) -> tuple[QWidget, QLabel]:
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
-        lbl = QLabel(note)
+        lbl = QLabel()
         lbl.setWordWrap(True)
         lbl.setStyleSheet("color: #9ca3af; font-size: 11px;")
         lay.addWidget(lbl)
-        return w
+        return w, lbl
 
     def _build_pages(self) -> None:
-        self._add_page("malvar2004", self._empty_page("Sin parámetros adicionales."))
-        self._add_page("bilinear", self._empty_page("Sin parámetros adicionales."))
-        self._add_page("ahd", self._empty_page("Usa matriz/blanco auxiliar por defecto."))
+        w_m, self.malvar_note = self._empty_page()
+        self._add_page("malvar2004", w_m)
+        w_b, self.bilinear_note = self._empty_page()
+        self._add_page("bilinear", w_b)
+        w_a, self.ahd_note = self._empty_page()
+        self._add_page("ahd", w_a)
 
         # superpixel: strict
         w_sp = QWidget()
         f_sp = QFormLayout(w_sp)
         f_sp.setContentsMargins(0, 0, 0, 0)
-        self.sp_strict = QCheckBox("Modo estricto (strict)")
+        self.sp_strict = QCheckBox()
         self.sp_strict.setChecked(True)
         self.sp_strict.toggled.connect(self._sync_to_state)
         f_sp.addRow(self.sp_strict)
@@ -91,7 +145,7 @@ class DemosaicingSection(QWidget):
         w_menon = QWidget()
         f_menon = QFormLayout(w_menon)
         f_menon.setContentsMargins(0, 0, 0, 0)
-        self.menon_refining = QCheckBox("Refinamiento direccional (refining)")
+        self.menon_refining = QCheckBox()
         self.menon_refining.setChecked(True)
         self.menon_refining.toggled.connect(self._sync_to_state)
         f_menon.addRow(self.menon_refining)
@@ -110,8 +164,10 @@ class DemosaicingSection(QWidget):
         self.mlri_reg.setValue(1e-4)
         self.mlri_radius.valueChanged.connect(self._sync_to_state)
         self.mlri_reg.valueChanged.connect(self._sync_to_state)
-        f_mlri.addRow("Radio:", self.mlri_radius)
-        f_mlri.addRow("Regularización:", self.mlri_reg)
+        self.mlri_radius_lbl = QLabel()
+        self.mlri_reg_lbl = QLabel()
+        f_mlri.addRow(self.mlri_radius_lbl, self.mlri_radius)
+        f_mlri.addRow(self.mlri_reg_lbl, self.mlri_reg)
         self._add_page("mlri", w_mlri)
 
         # dlmmse2005: sigma, noise_variance
@@ -127,8 +183,9 @@ class DemosaicingSection(QWidget):
         self.dl_noise_var.setValue(0.0)
         self.dl_sigma.valueChanged.connect(self._sync_to_state)
         self.dl_noise_var.valueChanged.connect(self._sync_to_state)
+        self.dl_noise_lbl = QLabel()
         f_dl.addRow("Sigma:", self.dl_sigma)
-        f_dl.addRow("Varianza ruido:", self.dl_noise_var)
+        f_dl.addRow(self.dl_noise_lbl, self.dl_noise_var)
         self._add_page("dlmmse2005", w_dl)
 
         # ari: iterations, regularization
@@ -144,8 +201,10 @@ class DemosaicingSection(QWidget):
         self.ari_reg.setValue(1e-4)
         self.ari_iters.valueChanged.connect(self._sync_to_state)
         self.ari_reg.valueChanged.connect(self._sync_to_state)
-        f_ari.addRow("Iteraciones:", self.ari_iters)
-        f_ari.addRow("Regularización:", self.ari_reg)
+        self.ari_iters_lbl = QLabel()
+        self.ari_reg_lbl = QLabel()
+        f_ari.addRow(self.ari_iters_lbl, self.ari_iters)
+        f_ari.addRow(self.ari_reg_lbl, self.ari_reg)
         self._add_page("ari", w_ari)
 
         # dcb: iterations
@@ -156,7 +215,8 @@ class DemosaicingSection(QWidget):
         self.dcb_iters.setRange(0, 10)
         self.dcb_iters.setValue(1)
         self.dcb_iters.valueChanged.connect(self._sync_to_state)
-        f_dcb.addRow("Iteraciones:", self.dcb_iters)
+        self.dcb_iters_lbl = QLabel()
+        f_dcb.addRow(self.dcb_iters_lbl, self.dcb_iters)
         self._add_page("dcb", w_dcb)
 
         # vng4: k1, k2

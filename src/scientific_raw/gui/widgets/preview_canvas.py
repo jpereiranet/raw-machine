@@ -13,6 +13,10 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPen
 from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QLabel, QWidget
 
+from scientific_raw.i18n import tr_ui
+
+_CTX = "PreviewCanvas"
+
 
 class PreviewCanvas(QWidget):
     """Full-area PyQtGraph canvas supporting aspect-locked pan, zoom percentage, and picking."""
@@ -177,11 +181,15 @@ class PreviewCanvas(QWidget):
     def place_chart_roi(self, aspect_ratio: float | None = None, rotation_allowed: bool = True) -> None:
         """Place a movable chart ROI with proportional scaling and optional rotation."""
         if self._image_shape is None:
-            raise ValueError("Primero cargue una preview")
+            raise ValueError(
+                tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first")
+            )
         h, w = self._image_shape
         ratio = aspect_ratio if aspect_ratio is not None else w / h
         if not np.isfinite(ratio) or ratio <= 0:
-            raise ValueError("Proporción de carta no válida")
+            raise ValueError(
+                tr_ui(_CTX, "preview_canvas.err_invalid_aspect", "Invalid chart aspect ratio")
+            )
         rw = min(w * .6, h * .6 * ratio)
         rh = rw / ratio
         self._create_chart_roi(((w - rw) / 2, (h - rh) / 2), (rw, rh), rotation_allowed=rotation_allowed)
@@ -194,17 +202,23 @@ class PreviewCanvas(QWidget):
     ) -> None:
         """Place the chart ROI aligned to four clockwise preview corners (TL, TR, BR, BL)."""
         if self._image_shape is None:
-            raise ValueError("Primero cargue una preview")
+            raise ValueError(
+                tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first")
+            )
         pts = np.asarray(corners, dtype=np.float64)
         if pts.shape != (4, 2) or not np.all(np.isfinite(pts)):
-            raise ValueError("Esquinas de carta no válidas")
+            raise ValueError(
+                tr_ui(_CTX, "preview_canvas.err_invalid_corners", "Invalid chart corners")
+            )
         tl, tr, br, bl = pts[0], pts[1], pts[2], pts[3]
         avg_x = 0.5 * ((tr - tl) + (br - bl))
         avg_y = 0.5 * ((bl - tl) + (br - tr))
         rw = float(np.linalg.norm(avg_x))
         rh = float(np.linalg.norm(avg_y))
         if rw <= 1.0 or rh <= 1.0:
-            raise ValueError("ROI detectada demasiado pequeña")
+            raise ValueError(
+                tr_ui(_CTX, "preview_canvas.err_roi_too_small", "Detected ROI is too small")
+            )
         angle_deg = float(math.degrees(math.atan2(float(avg_x[1]), float(avg_x[0])))) if rotation_allowed else 0.0
         center = 0.25 * (tl + tr + br + bl)
         rad = math.radians(angle_deg)

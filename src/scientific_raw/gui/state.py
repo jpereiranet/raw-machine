@@ -11,6 +11,9 @@ from PySide6.QtCore import QObject, Signal
 
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.decoders import RawInspectionReport
+from scientific_raw.i18n import tr_ui
+
+_CTX_STATE = "GuiState"
 
 
 @dataclass
@@ -68,18 +71,30 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
     if not params.denoise_enabled:
         return None
     if type(params.denoise_radius) is not int or not 0 <= params.denoise_radius <= 18 or params.denoise_radius % 2:
-        raise ValueError("El radio CFA debe ser un entero par no negativo")
+        raise ValueError(
+            tr_ui(_CTX_STATE, "state.err_cfa_radius", "CFA radius must be a non-negative even integer")
+        )
     if (isinstance(params.denoise_strength, bool) or not isinstance(params.denoise_strength, (int, float))
             or not math.isfinite(params.denoise_strength) or not 0 <= params.denoise_strength <= 1):
-        raise ValueError("La intensidad debe estar entre 0 y 1")
+        raise ValueError(
+            tr_ui(_CTX_STATE, "state.err_strength_range", "Strength must be between 0 and 1")
+        )
     if not math.isfinite(params.denoise_h) or not 0.1 <= params.denoise_h <= 4:
-        raise ValueError("La selectividad h debe estar entre 0.1 y 4")
+        raise ValueError(
+            tr_ui(_CTX_STATE, "state.err_h_range", "Selectivity h must be between 0.1 and 4")
+        )
     if type(params.denoise_patch_size) is not int or not 1 <= params.denoise_patch_size <= 31 or params.denoise_patch_size % 2 != 1:
-        raise ValueError("El tamaño del bloque RAW debe ser impar entre 1 y 31")
+        raise ValueError(
+            tr_ui(
+                _CTX_STATE,
+                "state.err_patch_size",
+                "RAW patch size must be an odd integer between 1 and 31",
+            )
+        )
     if params.denoise_source not in ("AUTO", "MANIFEST", "MANUAL"):
-        raise ValueError("Origen de ruido no válido")
+        raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_source", "Invalid noise source"))
     if params.denoise_backend not in ("cpu", "gpu"):
-        raise ValueError("Backend de ruido no válido")
+        raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_backend", "Invalid noise backend"))
     opts: dict[str, Any] = {"enabled": True, "authorized": True,
                             "source": params.denoise_source, "strength": params.denoise_strength,
                             "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend,
@@ -87,11 +102,19 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
     if params.denoise_source == "MANUAL":
         if (not math.isfinite(params.denoise_signal_min) or not math.isfinite(params.denoise_signal_max)
                 or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16):
-            raise ValueError("El rango manual de señal debe ser creciente y no negativo")
+            raise ValueError(
+                tr_ui(
+                    _CTX_STATE,
+                    "state.err_signal_range",
+                    "Manual signal range must be increasing and non-negative",
+                )
+            )
         sigmas = (params.denoise_sigma_r, params.denoise_sigma_g1,
                   params.denoise_sigma_g2, params.denoise_sigma_b)
         if any(isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s) or not 0 <= s <= 1 for s in sigmas):
-            raise ValueError("Cada sigma manual debe estar entre 0 y 1")
+            raise ValueError(
+                tr_ui(_CTX_STATE, "state.err_sigma_range", "Each manual sigma must be between 0 and 1")
+            )
         opts["manual_model"] = {"model_type": "gaussian_constant", "channels": {
             p: {"variance": float(sigma)**2,
                 "usable_range": [float(params.denoise_signal_min), float(params.denoise_signal_max)]}
@@ -118,6 +141,10 @@ class GuiSessionState(QObject):
         self.scratch = ScratchSession()
         self.raw_path: Path | None = None
         self.manifest_path: Path | None = None
+        self.cal_discovery: dict[str, Any] | None = None
+        self.calibration_validation_pending = False
+        from scientific_raw.execution.tasks import TaskCoordinator
+        self.tasks = TaskCoordinator()
         self.profile_path: Path | None = None
         self.inspection: RawInspectionReport | None = None
         self.calibration: CalibrationResolution | None = None

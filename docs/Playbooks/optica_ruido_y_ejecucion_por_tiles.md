@@ -16,6 +16,13 @@ La API `optics.lca_cfa@2.0.0` admite modos `auto`, `auto_roi`, `manual` y `profi
 
 ## Ruido CFA {#noise}
 
+La reducción se configura y autoriza en `6. Ruido`. Cuando la GUI valida un
+CAL con un modelo de ruido reconocido, selecciona el origen Manifiesto; la
+corrección requiere marcar `Autorizar CFA-NLM`. La ventana de espera no incluye
+un botón de cancelación. MCP conserva `get_export_status` y
+`cancel_export_noise` para solicitar la cancelación cooperativa de la etapa de
+ruido de una exportación GUI; esto no activa ni desactiva el filtro.
+
 Los selectores de origen y backend se adaptan al ancho disponible del panel;
 sus opciones y valores siguen siendo accesibles en el desplegable.
 

@@ -13,6 +13,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.i18n import bind_ui_id, tr_ui
+
+_CTX = "AgentUiHighlighter"
+
 HIGHLIGHT_MODES: tuple[str, ...] = ("active", "review", "warning", "ok")
 
 _MODE_COLOR_HEX: dict[str, str] = {
@@ -156,6 +160,7 @@ class AgentUiHighlighter(QObject):
     ) -> None:
         if widget is None:
             return
+        bind_ui_id(widget, element_id)
         self._elements[element_id] = RegisteredUiElement(
             element_id=element_id,
             widget=widget,
@@ -198,7 +203,15 @@ class AgentUiHighlighter(QObject):
         mapped_section, element_id = TOOL_TO_UI_TARGET.get(tool_name, (stage_key, None))
         self.focus_section(mapped_section)
         if element_id and element_id in self._elements:
-            self._set_element_highlight(element_id, "active", note=f"Ejecutando {tool_name}")
+            self._set_element_highlight(
+                element_id,
+                "active",
+                note=tr_ui(
+                    _CTX,
+                    "highlighter.status_running_tool",
+                    "Running {tool_name}",
+                ).format(tool_name=tool_name),
+            )
 
     def on_tool_finished(self, tool_name: str, stage_key: str, success: bool) -> None:
         mapped_section, element_id = TOOL_TO_UI_TARGET.get(tool_name, (stage_key, None))
@@ -323,7 +336,8 @@ class AgentUiHighlighter(QObject):
             if note:
                 base = elem.original_tooltip or ""
                 prefix = f"{base}\n" if base else ""
-                widget.setToolTip(f"{prefix}[Agente IA] {note}")
+                agent_tag = tr_ui(_CTX, "highlighter.prefix_ai_agent", "[AI Agent]")
+                widget.setToolTip(f"{prefix}{agent_tag} {note}")
             _repolish(widget)
             self._active_highlights.add(element_id)
         except RuntimeError:
@@ -359,81 +373,230 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
 
     sec = getattr(window, "input_section", None)
     if sec is not None:
-        _reg(sec, "raw_edit", "input.raw_edit", "input", "Ruta RAW", "edit")
-        _reg(sec, "raw_btn", "input.raw_btn", "input", "Cargar RAW", "button")
-        _reg(sec, "manifest_edit", "input.manifest_edit", "input", "Ruta manifiesto CAL", "edit")
-        _reg(sec, "manifest_btn", "input.manifest_btn", "input", "Cargar manifiesto CAL", "button")
-        _reg(sec, "dcp_edit", "input.dcp_edit", "input", "Ruta perfil DCP", "edit")
-        _reg(sec, "dcp_btn", "input.dcp_btn", "input", "Cargar perfil DCP", "button")
-        _reg(sec, "mode_combo", "input.mode_combo", "input", "Modo de ejecución", "combo")
-        _reg(sec, "info_label", "input.info_label", "input", "Resumen de calibración", "label")
+        _reg(
+            sec, "raw_edit", "input.raw_edit", "input",
+            tr_ui(_CTX, "highlighter.input.raw_edit", "RAW path"), "edit",
+        )
+        _reg(
+            sec, "raw_btn", "input.raw_btn", "input",
+            tr_ui(_CTX, "highlighter.input.raw_btn", "Load RAW"), "button",
+        )
+        _reg(
+            sec, "manifest_edit", "input.manifest_edit", "input",
+            tr_ui(_CTX, "highlighter.input.manifest_edit", "CAL manifest path"), "edit",
+        )
+        _reg(
+            sec, "manifest_btn", "input.manifest_btn", "input",
+            tr_ui(_CTX, "highlighter.input.manifest_btn", "Load CAL manifest"), "button",
+        )
+        _reg(
+            sec, "dcp_edit", "input.dcp_edit", "input",
+            tr_ui(_CTX, "highlighter.input.dcp_edit", "DCP profile path"), "edit",
+        )
+        _reg(
+            sec, "dcp_btn", "input.dcp_btn", "input",
+            tr_ui(_CTX, "highlighter.input.dcp_btn", "Load DCP profile"), "button",
+        )
+        _reg(
+            sec, "mode_combo", "input.mode_combo", "input",
+            tr_ui(_CTX, "highlighter.input.mode_combo", "Execution mode"), "combo",
+        )
+        _reg(
+            sec, "info_label", "input.info_label", "input",
+            tr_ui(_CTX, "highlighter.input.info_label", "Calibration summary"), "label",
+        )
 
     sec = getattr(window, "color_section", None)
     if sec is not None:
-        _reg(sec, "wb_combo", "color_wb.wb_combo", "color_wb", "Origen WB", "combo")
-        _reg(sec, "hsm_check", "color_wb.hsm_check", "color_wb", "Aplicar HueSatMap", "checkbox")
-        _reg(sec, "look_check", "color_wb.look_check", "color_wb", "Aplicar LookTable", "checkbox")
-        _reg(sec, "tone_check", "color_wb.tone_check", "color_wb", "Aplicar ToneCurve DCP", "checkbox")
+        _reg(
+            sec, "wb_combo", "color_wb.wb_combo", "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.wb_combo", "WB source"), "combo",
+        )
+        _reg(
+            sec, "hsm_check", "color_wb.hsm_check", "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.hsm_check", "Apply HueSatMap"), "checkbox",
+        )
+        _reg(
+            sec, "look_check", "color_wb.look_check", "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.look_check", "Apply LookTable"), "checkbox",
+        )
+        _reg(
+            sec, "tone_check", "color_wb.tone_check", "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.tone_check", "Apply DCP ToneCurve"), "checkbox",
+        )
         ft = getattr(sec, "fine_tuning", None)
         if ft is not None:
-            _reg(ft, "action_button", "color_wb.fine_tuning_btn", "color_wb", "Estimar/Aplicar WB", "button")
-            _reg(ft, "reset_button", "color_wb.reset_btn", "color_wb", "Reset WB", "button")
+            _reg(
+                ft, "action_button", "color_wb.fine_tuning_btn", "color_wb",
+                tr_ui(_CTX, "highlighter.color_wb.fine_tuning_btn", "Estimate/Apply WB"), "button",
+            )
+            _reg(
+                ft, "reset_button", "color_wb.reset_btn", "color_wb",
+                tr_ui(_CTX, "highlighter.color_wb.reset_btn", "Reset WB"), "button",
+            )
 
     sec = getattr(window, "tone_section", None)
     if sec is not None:
-        _reg(sec, "ev_spin", "tone.ev_spin", "tone", "Exposición (EV)", "spin")
-        _reg(sec, "ev_auth_check", "tone.ev_auth_check", "tone", "Autorizar ganancia export", "checkbox")
-        _reg(sec, "tone_model_combo", "tone.tone_model_combo", "tone", "Modelo tonal", "combo")
+        _reg(
+            sec, "ev_spin", "tone.ev_spin", "tone",
+            tr_ui(_CTX, "highlighter.tone.ev_spin", "Exposure (EV)"), "spin",
+        )
+        _reg(
+            sec, "ev_auth_check", "tone.ev_auth_check", "tone",
+            tr_ui(_CTX, "highlighter.tone.ev_auth_check", "Authorize export gain"), "checkbox",
+        )
+        _reg(
+            sec, "tone_model_combo", "tone.tone_model_combo", "tone",
+            tr_ui(_CTX, "highlighter.tone.tone_model_combo", "Tone model"), "combo",
+        )
         ft = getattr(sec, "fine_tuning", None)
         if ft is not None:
-            _reg(ft, "action_button", "tone.fine_tuning_btn", "tone", "Estimar/Aplicar Tonal", "button")
-            _reg(ft, "reset_button", "tone.reset_btn", "tone", "Reset Tonal", "button")
+            _reg(
+                ft, "action_button", "tone.fine_tuning_btn", "tone",
+                tr_ui(_CTX, "highlighter.tone.fine_tuning_btn", "Estimate/Apply Tone"), "button",
+            )
+            _reg(
+                ft, "reset_button", "tone.reset_btn", "tone",
+                tr_ui(_CTX, "highlighter.tone.reset_btn", "Reset Tone"), "button",
+            )
 
     sec = getattr(window, "demosaic_section", None)
     if sec is not None:
-        _reg(sec, "algo_combo", "demosaicing.algo_combo", "demosaicing", "Algoritmo de demosaicing", "combo")
+        _reg(
+            sec, "algo_combo", "demosaicing.algo_combo", "demosaicing",
+            tr_ui(_CTX, "highlighter.demosaicing.algo_combo", "Demosaicing algorithm"), "combo",
+        )
 
     sec = getattr(window, "optics_section", None)
     if sec is not None:
-        _reg(sec, "lca_check", "optics.lca_check", "optics", "Corrección LCA Automatica", "button")
+        _reg(
+            sec, "lca_check", "optics.lca_check", "optics",
+            tr_ui(_CTX, "highlighter.optics.lca_check", "Automatic LCA correction"), "button",
+        )
 
     sec = getattr(window, "noise_section", None)
     if sec is not None:
-        _reg(sec, "denoise_check", "noise.denoise_check", "noise", "Reducción de ruido CFA", "checkbox")
-        _reg(sec, "denoise_radius", "noise.denoise_radius", "noise", "Radio ruido", "spin")
-        _reg(sec, "denoise_strength", "noise.denoise_strength", "noise", "Fuerza ruido", "spin")
-        _reg(sec, "source", "noise.source", "noise", "Origen ruido", "combo")
-        _reg(sec, "backend", "noise.backend", "noise", "Backend ruido", "combo")
-        _reg(sec, "selectivity", "noise.selectivity", "noise", "Selectividad ruido", "spin")
-        _reg(sec, "patch_size", "noise.patch_size", "noise", "Bloque ruido", "spin")
-        _reg(sec, "signal_min", "noise.signal_min", "noise", "Señal mínima", "spin")
-        _reg(sec, "signal_max", "noise.signal_max", "noise", "Señal máxima", "spin")
-        _reg(sec, "evaluate_button", "noise.evaluate_button", "noise", "Evaluar ruido", "button")
+        _reg(
+            sec, "denoise_check", "noise.denoise_check", "noise",
+            tr_ui(_CTX, "highlighter.noise.denoise_check", "CFA noise reduction"), "checkbox",
+        )
+        _reg(
+            sec, "denoise_radius", "noise.denoise_radius", "noise",
+            tr_ui(_CTX, "highlighter.noise.denoise_radius", "Noise radius"), "spin",
+        )
+        _reg(
+            sec, "denoise_strength", "noise.denoise_strength", "noise",
+            tr_ui(_CTX, "highlighter.noise.denoise_strength", "Noise strength"), "spin",
+        )
+        _reg(
+            sec, "source", "noise.source", "noise",
+            tr_ui(_CTX, "highlighter.noise.source", "Noise source"), "combo",
+        )
+        _reg(
+            sec, "backend", "noise.backend", "noise",
+            tr_ui(_CTX, "highlighter.noise.backend", "Noise backend"), "combo",
+        )
+        _reg(
+            sec, "selectivity", "noise.selectivity", "noise",
+            tr_ui(_CTX, "highlighter.noise.selectivity", "Noise selectivity"), "spin",
+        )
+        _reg(
+            sec, "patch_size", "noise.patch_size", "noise",
+            tr_ui(_CTX, "highlighter.noise.patch_size", "Noise patch size"), "spin",
+        )
+        _reg(
+            sec, "signal_min", "noise.signal_min", "noise",
+            tr_ui(_CTX, "highlighter.noise.signal_min", "Minimum signal"), "spin",
+        )
+        _reg(
+            sec, "signal_max", "noise.signal_max", "noise",
+            tr_ui(_CTX, "highlighter.noise.signal_max", "Maximum signal"), "spin",
+        )
+        _reg(
+            sec, "evaluate_button", "noise.evaluate_button", "noise",
+            tr_ui(_CTX, "highlighter.noise.evaluate_button", "Evaluate noise"), "button",
+        )
+        sigma_labels = {
+            "R": tr_ui(_CTX, "highlighter.noise.sigma_r", "Sigma R"),
+            "G1": tr_ui(_CTX, "highlighter.noise.sigma_g1", "Sigma G1"),
+            "G2": tr_ui(_CTX, "highlighter.noise.sigma_g2", "Sigma G2"),
+            "B": tr_ui(_CTX, "highlighter.noise.sigma_b", "Sigma B"),
+        }
         for phase, spin in sec.sigmas.items():
-            highlighter.register_widget(f"noise.sigma_{phase.lower()}", spin, section_key="noise",
-                                        label=f"Sigma {phase}", kind="spin")
+            eid = f"noise.sigma_{phase.lower()}"
+            highlighter.register_widget(
+                eid,
+                spin,
+                section_key="noise",
+                label=sigma_labels.get(phase, f"Sigma {phase}"),
+                kind="spin",
+            )
 
     sec = getattr(window, "precision_section", None)
     if sec is not None:
-        _reg(sec, "precision_combo", "precision.precision_combo", "precision", "Precisión numérica", "combo")
+        _reg(
+            sec, "precision_combo", "precision.precision_combo", "precision",
+            tr_ui(_CTX, "highlighter.precision.precision_combo", "Numeric precision"), "combo",
+        )
 
     sec = getattr(window, "export_section", None)
     if sec is not None:
-        _reg(sec, "format_combo", "export.format_combo", "export", "Formato salida", "combo")
-        _reg(sec, "cs_combo", "export.cs_combo", "export", "Espacio de color", "combo")
-        _reg(sec, "encoding_combo", "export.encoding_combo", "export", "Profundidad bits", "combo")
-        _reg(sec, "quality_spin", "export.quality_spin", "export", "Calidad JPEG", "spin")
-        _reg(sec, "report_check", "export.report_check", "export", "Guardar informe JSON", "checkbox")
-        _reg(sec, "export_btn", "export.export_btn", "export", "Revelar y exportar", "button")
-        _reg(sec, "cancel_noise_btn", "export.cancel_noise_btn", "export", "Cancelar ruido", "button")
+        _reg(
+            sec, "format_combo", "export.format_combo", "export",
+            tr_ui(_CTX, "highlighter.export.format_combo", "Output format"), "combo",
+        )
+        _reg(
+            sec, "cs_combo", "export.cs_combo", "export",
+            tr_ui(_CTX, "highlighter.export.cs_combo", "Color space"), "combo",
+        )
+        _reg(
+            sec, "encoding_combo", "export.encoding_combo", "export",
+            tr_ui(_CTX, "highlighter.export.encoding_combo", "Bit depth"), "combo",
+        )
+        _reg(
+            sec, "quality_spin", "export.quality_spin", "export",
+            tr_ui(_CTX, "highlighter.export.quality_spin", "JPEG quality"), "spin",
+        )
+        _reg(
+            sec, "report_check", "export.report_check", "export",
+            tr_ui(_CTX, "highlighter.export.report_check", "Save JSON report"), "checkbox",
+        )
+        _reg(
+            sec, "export_btn", "export.export_btn", "export",
+            tr_ui(_CTX, "highlighter.export.export_btn", "Develop and export"), "button",
+        )
 
     cc = getattr(window, "chart_controls", None)
     if cc is not None:
-        _reg(cc, "hfp_button", "chart.hfp_button", "chart", "High-Fidelity Preview", "button")
-        _reg(cc, "chart_combo", "chart.chart_combo", "chart", "Selector de carta", "combo")
-        _reg(cc, "place_button", "chart.place_button", "chart", "Situar carta", "button")
-        _reg(cc, "auto_button", "chart.auto_button", "chart", "Detección automática", "button")
-        _reg(cc, "measure_button", "chart.measure_button", "chart", "Medir CFA", "button")
-        _reg(cc, "cgats_button", "chart.cgats_button", "chart", "Seleccionar CGATS", "button")
-        _reg(cc, "reset_button", "chart.reset_button", "chart", "Usar CAL", "button")
-        _reg(cc, "visibility_button", "chart.visibility_button", "chart", "Ocultar o mostrar carta", "button")
+        _reg(
+            cc, "hfp_button", "chart.hfp_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.hfp_button", "High-Fidelity Preview"), "button",
+        )
+        _reg(
+            cc, "chart_combo", "chart.chart_combo", "chart",
+            tr_ui(_CTX, "highlighter.chart.chart_combo", "Chart selector"), "combo",
+        )
+        _reg(
+            cc, "place_button", "chart.place_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.place_button", "Place chart"), "button",
+        )
+        _reg(
+            cc, "auto_button", "chart.auto_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.auto_button", "Auto-detect"), "button",
+        )
+        _reg(
+            cc, "measure_button", "chart.measure_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.measure_button", "Measure CFA"), "button",
+        )
+        _reg(
+            cc, "cgats_button", "chart.cgats_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.cgats_button", "Select CGATS"), "button",
+        )
+        _reg(
+            cc, "reset_button", "chart.reset_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.reset_button", "Use CAL"), "button",
+        )
+        _reg(
+            cc, "visibility_button", "chart.visibility_button", "chart",
+            tr_ui(_CTX, "highlighter.chart.visibility_button", "Show or hide chart"), "button",
+        )

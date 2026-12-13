@@ -71,7 +71,7 @@ def test_noise_gui_manual_settings_and_diagnostic_table():
         section.evaluate_button.click()
         assert calls == [True]
         section.denoise_radius.setValue(3)
-        with pytest.raises(ValueError, match="entero par"):
+        with pytest.raises(ValueError, match="even integer"):
             noise_options_from_parameters(state.params)
     finally:
         section.close()
@@ -99,7 +99,7 @@ def test_noise_tab_displays_neutral_phase_measurements():
                 "variance_before": .0004, "variance_after": .0001, "delta_snr_db": 6.02}}}]})
         assert tab.table.rowCount() == 1
         assert tab.table.item(0, 0).text() == "G1"
-        assert "Ensayo local" in tab.state_label.text()
+        assert "Local trial" in tab.state_label.text()
         tab.clear_noise()
         assert tab.table.rowCount() == 0
     finally:
@@ -133,8 +133,36 @@ def test_export_diagnostics_do_not_survive_parameter_changes():
         assert qt_app is not None
 
 
+def test_noise_export_cancellation_remains_available_via_mcp():
+    from scientific_raw.execution.cancellation import CancellationToken
+    from scientific_raw.gui.main_window import ScientificRawMainWindow
+
+    qt_app = app()
+    window = ScientificRawMainWindow(start_mcp=False)
+    try:
+        export = window.export_section
+        assert not hasattr(export, "cancel_noise_btn")
+        assert not hasattr(window.noise_section, "cancel_export_button")
+        export._noise_cancel_token = CancellationToken()
+        export.noise_cancellation_available.emit(True)
+        controller = window.mcp_bridge.controller
+        assert controller.get_export_status()["data"]["noise_cancellation_available"]
+        assert controller.cancel_export_noise()["data"]["requested"]
+        assert export._noise_cancel_token.is_cancelled()
+        status = controller.get_export_status()["data"]
+        assert status["noise_cancellation_requested"]
+        assert not status["noise_cancellation_available"]
+        assert not window.state.params.denoise_enabled
+    finally:
+        window.close()
+        assert qt_app is not None
+
+
 def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tmp_path):
     import scientific_raw.gui.sections.export_output as module
+    from scientific_raw import scratch
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
 
     qt_app = app()
     state = GuiSessionState()

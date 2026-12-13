@@ -14,6 +14,10 @@ class _EmptyArgs(BaseModel):
     pass
 
 
+class _GetTaskStatusArgs(BaseModel):
+    task_id: str | None = Field(default=None, description="ID opcional de tarea reciente")
+
+
 class _ScratchDirectoryArgs(BaseModel):
     directory: str = Field(description="Directorio temporal existente y escribible")
 
@@ -289,6 +293,15 @@ def register_default_tools(
 ) -> None:
     """Register all Scientific RAW tools on the MCP capability registry."""
 
+    registry.register_tool(name="get_task_status", description="Consulta la tarea supervisada activa y la última terminada.",
+                           args_model=_GetTaskStatusArgs,
+                           handler=lambda args: controller._envelope(action="get_task_status", stage="session",
+                               summary="Estado de tarea", data=controller.session.tasks.snapshot(args.get("task_id"))),
+                           stage="session", read_only=True, tags=("session", "task"))
+    registry.register_tool(name="get_chart_diagnostics", description="Consulta candidatos y evidencia WB y tonal de carta.",
+                           args_model=_EmptyArgs, handler=lambda _args: controller.get_chart_diagnostics(),
+                           stage="chart", read_only=True, tags=("chart", "diagnostics"))
+
     registry.register_tool(name="render_high_fidelity_preview", description="Genera HFP con los parámetros de exportación.",
                            args_model=_EmptyArgs, handler=lambda _args: controller.render_high_fidelity_preview(),
                            stage="preview", read_only=False, tags=("preview", "hfp"))
@@ -396,7 +409,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_raw_file",
-        description="Carga un archivo RAW/DNG en la sesión, valida calibración y genera vista previa.",
+        description="Carga RAW/DNG, busca y valida el CAL homónimo y genera la vista previa si es posible.",
         args_model=_LoadRawArgs,
         handler=lambda args: controller.load_raw_file(**args),
         stage="input",

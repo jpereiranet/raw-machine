@@ -338,12 +338,15 @@ class GuiMcpBridge(QObject):
             refresh = bool(payload.get("refresh_preview", False))
             w.state.notify_params_changed(refresh_preview=refresh)
         elif action == "raw_loaded":
+            w.input_section._raw_revision += 1
+            w.input_section._validation_revision += 1
             path = Path(str(payload["path"]))
             report = payload["report"]
             self._sync_widgets_from_params()
             w.input_section.raw_edit.setText(path.name)
-            if w.state.manifest_path is None:
-                w.input_section.manifest_edit.clear()
+            manifest = str(w.state.manifest_path) if w.state.manifest_path else ""
+            w.input_section.manifest_edit.setText(manifest)
+            w.input_section.manifest_edit.setToolTip(manifest)
             if w.state.profile_path is None:
                 w.input_section.dcp_edit.clear()
             w._clear_chart()
@@ -351,9 +354,12 @@ class GuiMcpBridge(QObject):
             w.state.raw_loaded.emit(report)
             w.input_section._refresh_summary()
         elif action == "manifest_loaded":
+            w.input_section._manifest_revision += 1
+            w.input_section._validation_revision += 1
             w.state.invalidate_noise_diagnostics()
             path = Path(str(payload["path"]))
-            w.input_section.manifest_edit.setText(path.name)
+            w.input_section.manifest_edit.setText(str(path))
+            w.input_section.manifest_edit.setToolTip(str(path))
             w.input_section.calibration_source_changed.emit()
         elif action == "profile_loaded":
             w.state.invalidate_noise_diagnostics()
@@ -367,6 +373,11 @@ class GuiMcpBridge(QObject):
             if payload.get("clear_profile"):
                 w.input_section.dcp_edit.clear()
             w.input_section.calibration_source_changed.emit()
+        elif action == "cal_discovery_updated":
+            discovery = payload.get("discovery") or {}
+            if discovery.get("status") == "error" or discovery.get("validation") == "error":
+                w.state.warning_occurred.emit(f"CAL automático: {discovery.get('error')}")
+            w.input_section._refresh_summary()
         elif action == "calibration_updated":
             res = payload.get("resolution")
             w.state.calibration_updated.emit(res)

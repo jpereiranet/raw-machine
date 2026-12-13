@@ -1,5 +1,14 @@
 # Espacio de trabajo y previsualización {#workspace_preview_overview}
 
+La ventana de espera modal supervisa actualmente la inspección RAW, validación
+CAL, preview rápida, HFP, detección y medición de carta, diagnósticos WB y tono,
+ensayo de ruido y exportación iniciadas en GUI. Las remediciones automáticas
+también usan el worker de medición. No muestra porcentaje si no existe progreso
+medido; el componente admite recuentos reales, pero todavía no existe un motor
+de lotes. La preview automática solicitada durante una tarea supervisada se
+aplaza hasta que esta termina. Las operaciones de recetas y otras acciones
+breves no están integradas todavía en esta ventana.
+
 El histograma ocupa la mitad de la franja superior; la otra mitad se divide en
 una columna de controles de carta y otra de botones de funciones. El botón
 **High-Fidelity Preview**, alineado con el selector de Carta, genera
@@ -10,6 +19,12 @@ el espacio codificado sRGB, Adobe RGB o ProPhoto RGB en Exportación. Los
 espacios lineales y XYZ se rechazan con un aviso. El resultado utiliza TIFF
 float temporal y una representación de pantalla uint8 mapeada en scratch;
 no crea una exportación final. Los recortes de gamut son solo de pantalla.
+
+Si el vínculo de calibración es incompatible en `strict`, HFP se bloquea y
+la interfaz vuelve a la preview existente, que no es una HFP equivalente. La
+advertencia incluye las comprobaciones incompatibles; seleccione una
+calibración compatible. No se cambia el modo ni se aplica el perfil por este
+fallback. Si no había preview disponible, no se genera una nueva.
 
 La conversión de pantalla asume sRGB: el perfil ICC del monitor no se consulta
 en esta versión. La imagen no garantiza coincidencia con un monitor calibrado
@@ -201,7 +216,12 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 
 ## Metadatos y recetas de revelado
 
-El resumen de entrada muestra ISO, tiempo y apertura cuando están disponibles. «Guardar receta» propone el nombre del RAW y permite cambiarlo; el `.recipe` incorpora el CAL como JSON, su texto original para verificar el hash y, si existe, el DCP binario.
+El resumen de entrada muestra ISO, tiempo y apertura cuando están disponibles. El tiempo se presenta de forma compacta (por ejemplo, `1/250s` o `1s`); si no corresponde aproximadamente a un recíproco entero, se muestra en segundos decimales. Es solo formato visual: MCP conserva `exposure_time_s` en segundos. «Guardar receta» propone el nombre del RAW y permite cambiarlo; el `.recipe` incorpora el CAL como JSON, su texto original para verificar el hash y, si existe, el DCP binario.
+
+Al cargar un RAW, Entrada selecciona y valida automáticamente el `.cal` homónimo
+de la misma carpeta si existe, y muestra su ruta completa. La ausencia no impide
+cargar el RAW; una validación fallida se muestra como error y no produce preview
+calibrada hasta corregirla.
 
 «Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad.
 

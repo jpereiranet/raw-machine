@@ -13,7 +13,11 @@ import numpy as np
 
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
 from scientific_raw.gui.state import noise_options_from_parameters
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
+
+_CTX = "HfpService"
 
 
 @dataclass(frozen=True)
@@ -34,17 +38,23 @@ class HfpRequest:
 
 def capture_hfp_request(state: Any) -> HfpRequest:
     if state.raw_path is None:
-        raise ValueError("Cargue un RAW antes de generar la preview")
+        raise ValueError(tr_ui(_CTX, "hfp.err_load_raw", "Load a RAW file before generating preview"))
     params = deepcopy(state.params)
     if params.color_space not in ("srgb", "adobe_rgb", "prophoto"):
-        raise ValueError("Seleccione sRGB, Adobe RGB o ProPhoto RGB en Exportación")
+        raise ValueError(
+            tr_ui(_CTX, "hfp.err_color_space", "Select sRGB, Adobe RGB, or ProPhoto RGB in Export")
+        )
     if params.demosaicing == "superpixel":
-        raise ValueError("Seleccione un demosaicing de resolución completa para HFP")
+        raise ValueError(
+            tr_ui(_CTX, "hfp.err_demosaicing", "Select a full-resolution demosaicing for HFP")
+        )
     if state.manifest_path is None and state.profile_path is None:
-        raise ValueError("La preview requiere un perfil JSON o DCP de calibración")
+        raise ValueError(
+            tr_ui(_CTX, "hfp.err_profile_required", "Preview requires a JSON or DCP calibration profile")
+        )
     options = noise_options_from_parameters(params)
     if options and params.target_dtype != "float64" and params.denoise_strength > 0:
-        raise ValueError("CFA-NLM requiere precisión float64")
+        raise ValueError(tr_ui(_CTX, "hfp.err_float64_required", "CFA-NLM requires float64 precision"))
     evidence = {
         "wb": deepcopy(state.chart_wb_evidence),
         "tone": deepcopy(state.chart_tone_evidence),
@@ -72,6 +82,31 @@ class HfpResult:
     histogram: dict[str, Any]
 
 
+def render_hfp_with_fallback(request: HfpRequest, scratch: Any) -> HfpResult | dict[str, Any]:
+    """Report an incompatible binding without relaxing strict processing."""
+    try:
+        return render_hfp(request, scratch)
+    except ScientificRawError as exc:
+        if (exc.code != ErrorCode.PROFILE_SEMANTIC_MISMATCH
+                or exc.message != "Calibration binding is incompatible in strict mode"):
+            raise
+        return {
+            "code": exc.code.value,
+            "message": tr_ui(
+                _CTX,
+                "hfp.msg_blocked_strict",
+                "HFP blocked: calibration is incompatible with capture in strict mode.",
+            ),
+            "checks": exc.details.get("checks", []),
+            "fallback": "preview_existente",
+            "action": tr_ui(
+                _CTX,
+                "hfp.msg_blocked_action",
+                "Review the checks and select a compatible calibration.",
+            ),
+        }
+
+
 def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
     """Develop to temporary float TIFF and retain only a mapped display image."""
     p = request.params
@@ -81,7 +116,13 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             with request.raw_path.open("rb") as stream:
                 actual = hashlib.file_digest(stream, "sha256").hexdigest()
             if actual != request.capture_sha256:
-                raise ValueError("El RAW ha cambiado desde su inspección; vuelva a cargarlo")
+                raise ValueError(
+                    tr_ui(
+                        _CTX,
+                        "hfp.err_raw_changed",
+                        "RAW file changed since inspection; reload it",
+                    )
+                )
 
     verify_capture()
     with scratch.lease() as work:
@@ -114,7 +155,9 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
         data = out.data
         verify_capture()
         if data.ndim != 3 or data.shape[2] != 3:
-            raise ValueError("El revelado no produjo una imagen RGB de tres canales")
+            raise ValueError(
+                tr_ui(_CTX, "hfp.err_not_rgb", "Develop did not produce a three-channel RGB image")
+            )
         lease = scratch.lease(kind="preview")
         directory = lease.__enter__()
         image = None

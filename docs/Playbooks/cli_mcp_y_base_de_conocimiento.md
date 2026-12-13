@@ -1,9 +1,44 @@
 # Interfaz CLI, servidor MCP, puente GUI y base de conocimiento {#cli_mcp_knowledge_db}
 
+`get_task_status` y `get_session_overview.task_status` muestran la tarea
+supervisada activa y la última terminada. `get_task_status(task_id=...)`
+consulta una de las últimas 32 tareas, o `requested=null` si ya no está en el
+historial. Mientras una de las tareas GUI
+integradas está activa, el registro MCP rechaza operaciones de escritura con
+`TASK_BUSY`; las lecturas y cancelaciones existentes permanecen disponibles.
+En modo sin GUI, las herramientas MCP modificadoras se serializan; el ensayo
+de ruido conserva la reserva hasta que finaliza su hilo. La cobertura de
+operaciones de recetas y otras acciones GUI todavía no es global.
+
+Con GUI, carga e inspección RAW, validación CAL, preview, exportación,
+medición de carta, detección automática y diagnóstico WB/tono pueden devolver
+`status=running` y `task_id`. Espere a la terminación antes de consultar la
+herramienta `result_tool` indicada. `get_chart_diagnostics` devuelve los
+candidatos y su evidencia; `get_chart_measurements` devuelve las mediciones.
+Los datos de inspección y validación independientes se guardan en
+`get_task_status(task_id=...).requested.result`. La carga RAW puede iniciar
+después validación y preview como tareas independientes: espere también a que
+no haya tarea activa. Véase [ADR](../adr/tareas_carta_mcp_asincronas.md).
+
+`load_raw_file` busca el CAL homónimo junto al RAW tanto con GUI como sin ella.
+Su respuesta y `get_session_overview` incluyen `cal_discovery`: `status` es
+`found`, `not_found` o `error`; `path`, `validation` y `error` detallan la
+selección y validación. Un CAL hallado no se considera validado por su nombre.
+Si falla la validación se conserva el RAW cargado, se informa el error y no se
+genera preview calibrada hasta corregir la selección.
+
+`validate_calibration` y el resumen de sesión exponen en `calibration.checks`
+la coincidencia SHA-256 de captura y el estado por metadato cuando se validan
+un CAL y un RAW. `compatible`, `incompatible` y `unverified` reflejan la
+evidencia disponible; no autorizan transferir una calibración por sí solos.
+
 `render_high_fidelity_preview` inicia HFP en GUI (asíncrono) o la ejecuta en
 modo standalone (síncrono). `get_high_fidelity_preview` consulta `running`,
 `ready`, `stale`, `error` o `unavailable`, los hashes de procedencia disponibles,
 espacio de trabajo y pantalla, y opcionalmente PNG limitado por `max_dimension`.
+Ante un vínculo incompatible en strict, `diagnostic` contiene código,
+comprobaciones, acción y `fallback`; el estado es `error`. En standalone no se
+crea una imagen alternativa. Una HFP anterior se identifica como obsoleta.
 También devuelve el histograma HFP en GUI y standalone: 256 recuentos por canal
 y luminosidad, espacio RGB codificado, píxeles, fracciones fuera de rango y
 estado de obsolescencia. `get_preview_data` describe además el ámbito visible en
@@ -50,7 +85,7 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 
 `--denoise` autoriza explícitamente CFA-NLM con backend CPU float64 o GPU CUDA explícito. La resolución automática utiliza el modelo del manifiesto de la misma captura y el informe identifica aplicación o bypass; la CLI no acepta modelo manual. Un manifiesto con huella RAW ausente o distinta se rechaza.
 
-El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `get_noise_diagnostics` hasta `completed`, `error`, `cancelled` o `stale`. La respuesta conserva valores sin redondear, máscara y huella de captura, opciones y revisión; no equivale a validación física. `get_parameters.parameter_effects` identifica ajustes de preview y casillas que el revelado todavía no consume. `get_export_status` no inventa progreso; la cancelación de ruido no promete cancelar el resto del flujo y no cubre `develop_and_export` síncrono iniciado por MCP.
+El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `get_noise_diagnostics` hasta `completed`, `error`, `cancelled` o `stale`. La respuesta conserva valores sin redondear, máscara y huella de captura, opciones y revisión; no equivale a validación física. `get_parameters.parameter_effects` identifica ajustes de preview y casillas que el revelado todavía no consume. `get_export_status` no inventa progreso; la cancelación de ruido no promete cancelar el resto del flujo y no cubre `develop_and_export` iniciado por MCP. Esta exportación es asíncrona con GUI y síncrona sin interfaz.
 
 ### Catálogo de herramientas MCP locales {#mcp_local_tools}
 
@@ -84,6 +119,10 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 | Ajuste experimental | `apply_chart_tone` | Escritura | Activa, desactiva o restablece ajuste tonal (activar exige modo `standard`) |
 | Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe `.report.json` |
 | Exportación | `get_export_status` / `cancel_export_noise` | Lectura/escritura | Consulta informe y estado GUI; solicita cancelar únicamente la etapa de ruido de una exportación iniciada en GUI |
+
+La interfaz no muestra ese control durante la ventana de espera. La herramienta
+MCP conserva la cancelación cooperativa; cancelar no modifica la autorización ni
+los parámetros del filtro.
 | Asistencia en GUI | `select_gui_tab` | Lectura/UI | Cambia pestaña (`preview`, `measurements`, `delta_e`, `oecf`, `wb`, `lca`, `noise`) o expande sección lateral |
 | Asistencia en GUI | `get_console_logs` | Lectura/UI | Lee últimas líneas (`1..500`, por defecto `80`) de registro y advertencias |
 | Asistencia en GUI | `highlight_ui_elements` / `clear_ui_highlights` | Lectura/UI | Resalta (`review` ámbar, `warning` rojo, `active` cian, `ok` verde, con pulso opcional y nota tooltip) o limpia controles en Qt |

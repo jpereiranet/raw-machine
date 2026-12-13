@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import json
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -42,6 +43,16 @@ def _get_app() -> QApplication:
     return QApplication([])
 
 
+def _wait_for_tasks(win: ScientificRawMainWindow) -> None:
+    app = _get_app()
+    deadline = time.monotonic() + 15
+    while win.state.tasks.snapshot()["active"] is not None and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.005)
+    app.processEvents()
+    assert win.state.tasks.snapshot()["active"] is None
+
+
 def test_sidebar_width_and_scrollbar_space_remain_stable() -> None:
     app = _get_app()
     win = ScientificRawMainWindow()
@@ -71,7 +82,7 @@ def test_lca_tab_follows_wb_and_shows_measured_shifts() -> None:
     try:
         assert win.preview_tabs.tabText(5) == "LCA"
         button = win.optics_section.lca_check
-        assert button.text() == "Corrección LCA Automatica"
+        assert button.text() == "Automatic LCA correction"
         assert button.isCheckable()
         assert not hasattr(win.optics_section, "lca_domain_combo")
         button.click()
@@ -109,11 +120,11 @@ def test_preview_reports_whether_lca_was_applied() -> None:
             "statistics": {}, "observations": [], "after": [],
         })
         win._on_preview_ready(win._preview_generation, result)
-        assert "LCA aplicada (evidencia local)" in win.statusBar().currentMessage()
+        assert "LCA applied (local evidence)" in win.statusBar().currentMessage()
         result.lca_diagnostics = {"status": "INSUFFICIENT_FEATURES", "applied": False,
                                   "statistics": {}, "observations": [], "after": []}
         win._on_preview_ready(win._preview_generation, result)
-        assert "LCA no aplicada (INSUFFICIENT_FEATURES)" in win.statusBar().currentMessage()
+        assert "LCA not applied (INSUFFICIENT_FEATURES)" in win.statusBar().currentMessage()
     finally:
         win.close()
 
@@ -136,10 +147,10 @@ def test_lca_coverage_diagnostic_handles_both_channels(verification: dict) -> No
                            "max_projected_leverage": 0.2, "verification": verification},
         })
         text = win.lca_tab.detail_label.text()
-        assert "20 (mínimo 12)" in text
-        assert "2 de 8" in text
-        assert "0.400 (referencia de cobertura 0.65)" in text
-        assert "no se ha aplicado corrección" in text
+        assert "20 (minimum 12)" in text
+        assert "2 of 8" in text
+        assert "0.400 (coverage reference 0.65)" in text
+        assert "no correction applied" in text
     finally:
         win.close()
 
@@ -174,7 +185,7 @@ def test_export_without_profile_warns_before_save_dialog(monkeypatch, color_spac
     section = ExportOutputSection(state, QThreadPool.globalInstance())
     section._on_export_clicked()
     assert len(warnings) == len(dialogs) == 1
-    assert "perfil de calibración" in warnings[0]
+    assert "calibration profile" in warnings[0]
     assert "Traceback" not in warnings[0]
     assert section.export_btn.isEnabled()
 
@@ -249,7 +260,7 @@ def test_measurements_tab_populates_and_invalidates(capsys: pytest.CaptureFixtur
                                             np.ones((100, 100, 3), np.float32), 0, 0, False)
         win._measure_chart_cfa()
         assert win.preview_tabs.tabText(0) == "Preview"
-        assert win.preview_tabs.tabText(1) == "Mediciones"
+        assert win.preview_tabs.tabText(1) == "Measurements"
         table = win.measurements_table.table
         assert table.rowCount() == 2
         assert table.item(0, 1).text() == "1"
@@ -313,13 +324,13 @@ def test_delta_e_summary_counts_only_available_values() -> None:
                     ("unmatched", raw, dict(base))]
         win.measurements_table.show_measurements(readings, True, "referencia")
         summary = win.measurements_table.delta_summary.text()
-        assert "media: 2.000" in summary
-        assert "máximo: 3.000" in summary and "mínimo: 1.000" in summary
+        assert "mean: 2.000" in summary
+        assert "max: 3.000" in summary and "min: 1.000" in summary
         assert "2/3" in summary
         assert win.measurements_table.table.item(2, 12).text() == "—"
         assert win.measurements_table.table.columnCount() == 13
         win.measurements_table.clear_measurements()
-        assert "sin comparación" in win.measurements_table.delta_summary.text()
+        assert "no comparison" in win.measurements_table.delta_summary.text()
     finally:
         win.close()
 
@@ -351,9 +362,9 @@ def test_measurement_pipeline_compares_manifest_reference(tmp_path: Path) -> Non
         assert win.preview_tabs.tabText(3) == "OECF"
         assert win.preview_tabs.tabText(4) == "WB"
         assert any(isinstance(item, pg.BarGraphItem) for item in win.delta_tab.plot.items())
-        assert "Sin pares válidos" in win.oecf_tab.detail_label.text()
+        assert "No valid neutral scale pairs" in win.oecf_tab.detail_label.text()
         win.chart_controls.chart_combo.setCurrentIndex(-1)
-        assert "pendiente" in win.delta_tab.detail_label.text()
+        assert "pending" in win.delta_tab.detail_label.text()
     finally:
         win.close()
 
@@ -410,12 +421,12 @@ def test_calibration_buttons_report_diagnostics_without_applying_corrections() -
         win._sync_chart_apply_controls()
         win.tone_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.oecf_tab
-        assert "No aplicada" in win.oecf_tab.detail_label.text()
+        assert "Not applied" in win.oecf_tab.detail_label.text()
         win.color_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.wb_tab
-        assert "Δa* medio 1" in win.wb_tab.detail_label.text()
-        assert "Δb* medio 2" in win.wb_tab.detail_label.text()
-        assert "Candidato WB no disponible" in win.wb_tab.detail_label.text()
+        assert "mean Δa* 1" in win.wb_tab.detail_label.text()
+        assert "mean Δb* 2" in win.wb_tab.detail_label.text()
+        assert "WB candidate unavailable" in win.wb_tab.detail_label.text()
     finally:
         win.close()
 
@@ -610,10 +621,10 @@ def test_chart_controls_visibility_and_reference_state(tmp_path) -> None:
         canvas.place_chart_roi()
         roi = canvas.chart_roi
         controls.visibility_button.click()
-        assert controls.visibility_button.text() == "Mostrar carta"
+        assert controls.visibility_button.text() == "Show chart"
         assert not roi.isVisible()
         controls.visibility_button.click()
-        assert controls.visibility_button.text() == "Ocultar carta"
+        assert controls.visibility_button.text() == "Hide chart"
         assert roi.isVisible()
         controls.cgats_path = tmp_path / "reference.txt"
         controls._update_reference_style()
@@ -650,7 +661,7 @@ def test_fast_preview_warning_is_explicit() -> None:
         assert warning.isHidden()
         win.zoom_bar.set_low_quality_warning(True)
         assert not warning.isHidden()
-        assert "baja calidad" in warning.toolTip()
+        assert "low-quality" in warning.toolTip()
         win.zoom_bar.set_low_quality_warning(False)
         assert warning.isHidden()
     finally:
@@ -678,7 +689,7 @@ def test_point_sampling_uses_preview_lab_and_clears() -> None:
         win.chart_controls.sample_button.click()
         win._sample_pixel(0, 0)
         assert not win._point_samples
-        assert "Lab no disponible" in win.chart_controls.status.text()
+        assert "Lab unavailable" in win.chart_controls.status.text()
     finally:
         win.close()
 
@@ -947,17 +958,19 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         win._measure_chart_cfa()
         assert win._has_chart_measurements
         assert win.measurements_table.table.rowCount() == 6
+        _wait_for_tasks(win)
 
         win._diagnose_wb()
         assert win.preview_tabs.currentWidget() is win.wb_tab
         assert len(win.wb_tab.plot.listDataItems()) == 4
-        assert "Propuesta estimada" in win.wb_tab.state_label.text()
+        assert "Estimated proposal" in win.wb_tab.state_label.text()
         win.preview_tabs.setCurrentWidget(win.delta_tab)
         win.color_section.fine_tuning.action_button.click()
-        assert "Aplicado" in win.wb_tab.state_label.text()
-        assert win.color_section.fine_tuning.action_button.text() == "WB aplicado ✓"
+        assert "Applied" in win.wb_tab.state_label.text()
+        assert win.color_section.fine_tuning.action_button.text() == "WB applied ✓"
         # Simulate fast preview completion for the new generation without waiting on rawpy
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
+        _wait_for_tasks(win)
         # Auto-remeasurement must have repopulated measurements & tabs without switching away from Delta-E
         assert win.preview_tabs.currentWidget() is win.delta_tab
         assert win._calibration_inputs is not None
@@ -982,9 +995,10 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         assert len(win.oecf_tab.plot.listDataItems()) == 3
         win.tone_section.fine_tuning.action_button.click()
         assert win.state.chart_exposure_gain is not None
-        assert "Aplicada" in win.oecf_tab.state_label.text()
-        assert win.tone_section.fine_tuning.action_button.text() == "Tonal aplicada ✓"
+        assert "Applied" in win.oecf_tab.state_label.text()
+        assert win.tone_section.fine_tuning.action_button.text() == "Tone applied ✓"
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
+        _wait_for_tasks(win)
         assert len(win.oecf_tab.plot.listDataItems()) == 3
         assert "→" in win.oecf_tab.cards[1].value_label.text()
 
@@ -993,11 +1007,13 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
             win.tone_section.tone_model_combo.findData("pchip")
         )
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
+        _wait_for_tasks(win)
         win._diagnose_tonal()
         assert len(win.oecf_tab.plot.listDataItems()) == 4
         win.tone_section.fine_tuning.action_button.click()
         assert win.state.chart_tone_nodes is not None
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
+        _wait_for_tasks(win)
         assert len(win.oecf_tab.plot.listDataItems()) == 3
 
         # Invalidating ROI clears auto-remeasurement flag
@@ -1014,36 +1030,36 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
     win.show()
     app.processEvents()
     try:
-        assert [win.preview_tabs.tabText(i) for i in range(5)] == ["Preview", "Mediciones", "Delta-E", "OECF", "WB"]
-        # Verify sidebar order: 3. Tono moved right after 2. Balance de Blancos y Color
+        assert [win.preview_tabs.tabText(i) for i in range(5)] == ["Preview", "Measurements", "Delta-E", "OECF", "WB"]
+        # Verify sidebar order: 3. Tone moved right after 2. White Balance & Color
         acc_layout = win.accordion.widget().layout()
         section_titles = [
             acc_layout.itemAt(i).widget().toggle_btn.text().strip()
             for i in range(acc_layout.count() - 1)
         ]
         assert section_titles == [
-            "1. Entrada y Calibración",
-            "2. Balance de Blancos y Color",
-            "3. Tono",
+            "1. Input & Calibration",
+            "2. White Balance & Color",
+            "3. Tone",
             "4. Demosaicing",
-            "5. Óptica",
-            "6. Ruido",
-            "7. Precisión y Ejecución",
-            "8. Salida y Exportación",
+            "5. Optics",
+            "6. Noise",
+            "7. Precision & Execution",
+            "8. Output & Export",
         ]
         # Verify Fine Tuning buttons start disabled with CFA measurement tooltip
         wb_ft = win.color_section.fine_tuning
         tone_ft = win.tone_section.fine_tuning
-        assert wb_ft.action_button.text() == "Estimar WB"
+        assert wb_ft.action_button.text() == "Estimate WB"
         assert not wb_ft.action_button.isEnabled()
         assert not wb_ft.reset_button.isEnabled()
-        assert wb_ft.action_button.toolTip() == "Realizar medición CFA primero"
-        assert wb_ft.reset_button.toolTip() == "Realizar medición CFA primero"
-        assert tone_ft.action_button.text() == "Estimar Tonal"
+        assert wb_ft.action_button.toolTip() == "Run CFA measurement first"
+        assert wb_ft.reset_button.toolTip() == "Run CFA measurement first"
+        assert tone_ft.action_button.text() == "Estimate Tone"
         assert not tone_ft.action_button.isEnabled()
         assert not tone_ft.reset_button.isEnabled()
-        assert tone_ft.action_button.toolTip() == "Realizar medición CFA primero"
-        assert tone_ft.reset_button.toolTip() == "Realizar medición CFA primero"
+        assert tone_ft.action_button.toolTip() == "Run CFA measurement first"
+        assert tone_ft.reset_button.toolTip() == "Run CFA measurement first"
 
         # Verify each plot occupies the left half cleanly without aspect locking
         for tab in (win.delta_tab, win.oecf_tab, win.wb_tab):
@@ -1113,6 +1129,7 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
         assert wb_diag_y == pytest.approx([-4.0, 4.0])
 
         win.tone_section.fine_tuning.action_button.click()
+        _wait_for_tasks(win)
         assert win.preview_tabs.currentWidget() is win.oecf_tab
         assert len(win.oecf_tab.plot.listDataItems()) == 3
         assert "EV" in win.oecf_tab.cards[0].value_label.text()
@@ -1190,9 +1207,10 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
         win._sync_chart_apply_controls()
 
         win.tone_section.fine_tuning.action_button.click()
+        _wait_for_tasks(win)
         assert win.preview_tabs.currentWidget() is win.oecf_tab
-        assert "no recomendada" in win.oecf_tab.state_label.text()
-        assert "NO REC." in win.oecf_tab.cards[3].title_label.text()
+        assert "not recommended" in win.oecf_tab.state_label.text()
+        assert "NOT REC." in win.oecf_tab.cards[3].title_label.text()
         assert "→" in win.oecf_tab.cards[3].value_label.text()
         assert "No recomendado" in win.oecf_tab.detail_label.text()
     finally:
@@ -1272,9 +1290,10 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
         win._sync_chart_apply_controls()
 
         win.color_section.fine_tuning.action_button.click()
+        _wait_for_tasks(win)
         assert win.preview_tabs.currentWidget() is win.wb_tab
-        assert "no recomendada" in win.wb_tab.state_label.text()
-        assert "NO REC." in win.wb_tab.cards[3].title_label.text()
+        assert "not recommended" in win.wb_tab.state_label.text()
+        assert "NOT REC." in win.wb_tab.cards[3].title_label.text()
         assert "→" in win.wb_tab.cards[3].value_label.text()
         assert "No recomendado" in win.wb_tab.detail_label.text()
     finally:
@@ -1292,63 +1311,63 @@ def test_fine_tuning_toggle_mutation_and_reset() -> None:
         # Before measurement: disabled with CFA tooltip
         assert not wb_ft.action_button.isEnabled()
         assert not wb_ft.reset_button.isEnabled()
-        assert wb_ft.action_button.toolTip() == "Realizar medición CFA primero"
+        assert wb_ft.action_button.toolTip() == "Run CFA measurement first"
         assert not tone_ft.action_button.isEnabled()
         assert not tone_ft.reset_button.isEnabled()
-        assert tone_ft.action_button.toolTip() == "Realizar medición CFA primero"
+        assert tone_ft.action_button.toolTip() == "Run CFA measurement first"
 
-        # After measurement: Estimar enabled, Reset still disabled until candidate exists
+        # After measurement: Estimate enabled, Reset still disabled until candidate exists
         win.state.params.mode = "standard"
         win._has_chart_measurements = True
         win._calibration_inputs = ([], None, ())
         win._sync_chart_apply_controls()
         assert wb_ft.action_button.isEnabled()
-        assert wb_ft.action_button.text() == "Estimar WB"
+        assert wb_ft.action_button.text() == "Estimate WB"
         assert not wb_ft.action_button.isCheckable()
         assert tone_ft.action_button.isEnabled()
-        assert tone_ft.action_button.text() == "Estimar Tonal"
+        assert tone_ft.action_button.text() == "Estimate Tone"
         assert not tone_ft.action_button.isCheckable()
 
-        # Simulate WB estimation -> mutates to Aplicar WB + Reset enabled
+        # Simulate WB estimation -> mutates to Apply WB + Reset enabled
         win._wb_candidate = (0.85, 1.0, 1.15)
         win._wb_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
-        assert wb_ft.action_button.text() == "Aplicar WB"
+        assert wb_ft.action_button.text() == "Apply WB"
         assert wb_ft.action_button.isCheckable()
         assert not wb_ft.action_button.isChecked()
         assert wb_ft.reset_button.isEnabled()
 
-        # Click Aplicar WB -> applies WB and mutates to WB aplicado ✓
+        # Click Apply WB -> applies WB and mutates to WB applied ✓
         wb_ft.action_button.click()
         assert win.state.chart_neutral == (0.85, 1.0, 1.15)
         assert wb_ft.action_button.isChecked()
-        assert wb_ft.action_button.text() == "WB aplicado ✓"
+        assert wb_ft.action_button.text() == "WB applied ✓"
 
-        # Click Reset -> clears WB and returns to Estimar WB
+        # Click Reset -> clears WB and returns to Estimate WB
         wb_ft.reset_button.click()
         assert win.state.chart_neutral is None
         assert win._wb_candidate is None
-        assert wb_ft.action_button.text() == "Estimar WB"
+        assert wb_ft.action_button.text() == "Estimate WB"
         assert not wb_ft.action_button.isCheckable()
         assert not wb_ft.reset_button.isEnabled()
 
-        # Same toggle + Reset cycle for Tonal
+        # Same toggle + Reset cycle for Tone
         win._tone_candidate = build_tone_candidate([0.1, 0.3, 0.6], [0.15, 0.35, 0.65])
         win._tone_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
-        assert tone_ft.action_button.text() == "Aplicar Tonal"
+        assert tone_ft.action_button.text() == "Apply Tone"
         assert tone_ft.action_button.isCheckable()
         assert tone_ft.reset_button.isEnabled()
 
         tone_ft.action_button.click()
         assert win.state.chart_tone_nodes is not None
         assert tone_ft.action_button.isChecked()
-        assert tone_ft.action_button.text() == "Tonal aplicada ✓"
+        assert tone_ft.action_button.text() == "Tone applied ✓"
 
         tone_ft.reset_button.click()
         assert win.state.chart_tone_nodes is None
         assert win._tone_candidate is None
-        assert tone_ft.action_button.text() == "Estimar Tonal"
+        assert tone_ft.action_button.text() == "Estimate Tone"
         assert not tone_ft.action_button.isCheckable()
         assert not tone_ft.reset_button.isEnabled()
     finally:
@@ -1361,13 +1380,13 @@ def test_histogram_channels_0_255_axis_and_patch_selection_view() -> None:
     try:
         hist = win.histogram
         assert hist.channel_combo.currentData() == "luminance"
-        assert hist.channel_combo.currentText() == "Luminosidad"
+        assert hist.channel_combo.currentText() == "Luminance"
         assert [hist.channel_combo.itemData(i) for i in range(hist.channel_combo.count())] == [
             "luminance", "rgb", "r", "g", "b"
         ]
         assert not hist.scope_button.isEnabled()
-        assert hist.scope_button.text() == "Imagen completa"
-        assert hist.scope_button.toolTip() == "Realizar medición CFA primero"
+        assert hist.scope_button.text() == "Full image"
+        assert hist.scope_button.toolTip() == "Run CFA measurement first"
 
         x_range, _ = hist.plot.getViewBox().viewRange()
         assert x_range[0] <= 0.0 and x_range[1] >= 255.0
@@ -1393,13 +1412,13 @@ def test_histogram_channels_0_255_axis_and_patch_selection_view() -> None:
         assert hist.scope_button.isEnabled()
         hist.scope_button.click()
         assert hist.scope_button.isChecked()
-        assert hist.scope_button.text() == "Selección"
+        assert hist.scope_button.text() == "Selection"
         assert len(hist._patch_lines) == 3
 
         hist.clear_measured_patches()
         assert not hist.scope_button.isEnabled()
         assert not hist.scope_button.isChecked()
-        assert hist.scope_button.text() == "Imagen completa"
+        assert hist.scope_button.text() == "Full image"
         assert len(hist._patch_lines) == 0
     finally:
         win.close()
@@ -1426,7 +1445,7 @@ def test_histogram_widget_linear_and_trc_modes() -> None:
             "AdobeRGB",
             "ProphotoRGB",
             "Gamma 2.2",
-            "Lineal",
+            "Linear",
         ]
 
         x_linear = _peak_x("linear")

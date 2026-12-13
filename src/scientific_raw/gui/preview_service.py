@@ -20,6 +20,7 @@ from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
+from scientific_raw.i18n import tr_ui
 from scientific_raw.measurement.tone_curve import (
     apply_proportional_tail_curve,
     build_tone_candidate,
@@ -36,6 +37,8 @@ from scientific_raw.workflows.pipeline import (
     _resolve_wb_neutral,
     require_manifest_capture,
 )
+
+_CTX = "PreviewService"
 
 
 class PreviewResult:
@@ -77,7 +80,9 @@ def store_preview_on_disk(result: PreviewResult, scratch: Any) -> PreviewResult:
             np.save(path, array, allow_pickle=False)
             mapping = np.load(path, mmap_mode="r", allow_pickle=False)
             if not isinstance(mapping, np.memmap):
-                raise TypeError("La preview temporal no es un mapa de memoria")
+                raise TypeError(
+                    tr_ui(_CTX, "preview.err_memmap", "Temporary preview is not a memory map")
+                )
             mapped.append((name, mapping))
     except BaseException:
         for _, mapping in mapped:
@@ -152,7 +157,13 @@ class PreviewService:
     def normalized_cfa(frame: RawFrame, pattern: tuple, *, dtype: str = "float32", require_levels: bool = False) -> ImageBuffer:
         """Prepare the visible CFA with the same radiometric operations as preview."""
         if require_levels and (frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None):
-            raise ValueError("LCA requiere niveles negros y blancos explícitos para cada plano")
+            raise ValueError(
+                tr_ui(
+                    _CTX,
+                    "preview.err_lca_levels",
+                    "LCA requires explicit black and white levels for each plane",
+                )
+            )
         black = frame.sensor.black_level_per_plane or {k: 0.0 for k in ("R", "G1", "G2", "B")}
         white = frame.sensor.white_level_per_plane or {k: 65535.0 for k in ("R", "G1", "G2", "B")}
         ctx = ProcessingContext(mode="standard", reference_dtype=dtype)
@@ -208,11 +219,19 @@ class PreviewService:
                 from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
 
                 if manifest_path is None or frame.source_sha256 is None:
-                    raise ValueError("La autorización requiere receta y RAW identificados")
+                    raise ValueError(
+                        tr_ui(
+                            _CTX,
+                            "preview.err_auth_missing",
+                            "Authorization requires identified recipe and RAW",
+                        )
+                    )
                 checked = resolve_authorized_recipe_inputs(manifest_path, frame.source_sha256,
                                                           recipe_authorization, sensor=frame.sensor, mode="standard")
                 if checked[1] != recipe_authorization.manifest_sha256:
-                    raise ValueError("El CAL de la receta ha cambiado")
+                    raise ValueError(
+                        tr_ui(_CTX, "preview.err_recipe_cal_changed", "Recipe CAL has changed")
+                    )
             else:
                 require_manifest_capture(manifest, frame.source_sha256)
             if profile is not None:
@@ -230,18 +249,42 @@ class PreviewService:
                     dtype="float32",
                 )
                 if chart_tone_nodes is not None and chart_exposure_gain is not None:
-                    raise ValueError("No se puede combinar curva de carta con ganancia escalar de carta")
+                    raise ValueError(
+                        tr_ui(
+                            _CTX,
+                            "preview.err_tone_plus_gain",
+                            "Cannot combine chart tone curve with chart scalar gain",
+                        )
+                    )
                 if chart_tone_nodes is not None:
                     if exposure_ev != 0:
-                        raise ValueError("La curva de carta no puede combinarse con exposición de preview")
+                        raise ValueError(
+                            tr_ui(
+                                _CTX,
+                                "preview.err_tone_plus_ev",
+                                "Chart curve cannot be combined with preview exposure",
+                            )
+                        )
                     curve = build_tone_candidate(*chart_tone_nodes)
                     xyz = apply_proportional_tail_curve(curve, xyz).astype(np.float32)
                 elif chart_exposure_gain is not None:
                     if exposure_ev != 0:
-                        raise ValueError("La ganancia tonal de carta no puede combinarse con exposición de preview")
+                        raise ValueError(
+                            tr_ui(
+                                _CTX,
+                                "preview.err_gain_plus_ev",
+                                "Chart tonal gain cannot be combined with preview exposure",
+                            )
+                        )
                     gain = float(chart_exposure_gain)
                     if not np.isfinite(gain) or gain <= 0.0:
-                        raise ValueError("La ganancia tonal debe ser finita y positiva")
+                        raise ValueError(
+                            tr_ui(
+                                _CTX,
+                                "preview.err_gain_positive",
+                                "Tonal gain must be finite and positive",
+                            )
+                        )
                     xyz = (xyz.astype(np.float64) * gain).astype(np.float32)
                 xyz_d50 = xyz
                 rgb = xyz_d50_to_working_rgb(
@@ -258,7 +301,9 @@ class PreviewService:
             rgb = cam_rgb
 
         if (camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None) and not wb_applied:
-            raise ValueError("El ajuste de carta requiere un perfil de cámara")
+            raise ValueError(
+                tr_ui(_CTX, "preview.err_chart_requires_profile", "Chart adjustment requires a camera profile")
+            )
 
         if not wb_applied and insp.camera_whitebalance is not None and len(insp.camera_whitebalance) >= 3:
             r_g, g_g, b_g = (

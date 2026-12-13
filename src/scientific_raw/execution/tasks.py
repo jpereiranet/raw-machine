@@ -1,0 +1,63 @@
+"""Thread-safe session task state, independent of the GUI and processing math."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from threading import Lock
+from typing import Any
+from uuid import uuid4
+
+
+class TaskCoordinator:
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._active: dict[str, Any] | None = None
+        self._last: dict[str, Any] | None = None
+        self._history: list[dict[str, Any]] = []
+
+    def begin(self, name: str, *, origin: str = "gui") -> str | None:
+        with self._lock:
+            if self._active is not None:
+                return None
+            ident = uuid4().hex
+            self._active = {"id": ident, "name": name, "origin": origin, "status": "running",
+                            "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
+                            "phase": None, "progress": None, "error": None}
+            return ident
+
+    def update(self, ident: str, *, phase: str | None = None, completed: int | None = None,
+               total: int | None = None, unit: str | None = None) -> bool:
+        """Publish measured work counts; unknown totals remain indeterminate."""
+        if completed is not None and (isinstance(completed, bool) or completed < 0):
+            raise ValueError("El progreso completado debe ser no negativo")
+        if total is not None and (isinstance(total, bool) or total < 0 or completed is None or completed > total):
+            raise ValueError("El total debe ser válido y no inferior al progreso")
+        with self._lock:
+            if self._active is None or self._active["id"] != ident:
+                return False
+            self._active["phase"] = phase
+            self._active["progress"] = ({"completed": completed, "total": total, "unit": unit}
+                                        if completed is not None else None)
+            return True
+
+    def finish(self, ident: str, *, error: str | None = None, result: dict[str, Any] | None = None) -> bool:
+        with self._lock:
+            if self._active is None or self._active["id"] != ident:
+                return False
+            status = "cancelled" if error and ("[CANCELLED]" in error or error == "Cancelada") else "failed" if error else "completed"
+            self._last = {**self._active, "status": status,
+                          "finished_at": datetime.now(UTC).isoformat(), "error": error, "result": result}
+            self._history.append(self._last)
+            self._history = self._history[-32:]
+            self._active = None
+            return True
+
+    def snapshot(self, task_id: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            result = {"active": dict(self._active) if self._active else None,
+                      "last": dict(self._last) if self._last else None}
+            if task_id is not None:
+                entry = self._active if self._active and self._active["id"] == task_id else next(
+                    (item for item in reversed(self._history) if item["id"] == task_id), None)
+                result["requested"] = dict(entry) if entry else None
+            return result
