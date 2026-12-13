@@ -22,12 +22,12 @@ class PreviewCanvas(QWidget):
     chart_roi_changed = Signal(object)
     chart_roi_moving = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, enable_menu: bool = True) -> None:
         super().__init__(parent)
         self._image_shape: tuple[int, int] | None = None
         self._syncing_zoom = False
 
-        self.plot_widget = pg.PlotWidget()
+        self.plot_widget = pg.PlotWidget(enableMenu=enable_menu)
         self.plot_widget.setAspectLocked(True)
         self.plot_widget.invertY(True)
         self.plot_widget.showGrid(x=False, y=False)

@@ -20,6 +20,14 @@ FIXTURE_PATH = (
 )
 
 
+def test_cal_extension_preserves_manifest_contents(tmp_path: Path) -> None:
+    cal_path = tmp_path / "camera.cal"
+    cal_path.write_bytes(FIXTURE_PATH.read_bytes())
+    original, _ = load_manifest_json(FIXTURE_PATH)
+    loaded, _ = load_manifest_json(cal_path)
+    assert loaded == original
+
+
 def test_noise_contract_revision_does_not_change_color_profile() -> None:
     old, _ = load_manifest_json(FIXTURE_PATH)
     revised = copy.deepcopy(old)

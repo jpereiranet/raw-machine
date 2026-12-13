@@ -237,6 +237,7 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
                             "demosaicing_params": {"radius": 3, "regularization": 0.002},
                             "color_space": "srgb",
                             "target_dtype": "float32",
+                            "export_report_json": True,
                         },
                     },
                 }

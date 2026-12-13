@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
     QLabel,
+    QSizePolicy,
     QWidget,
 )
 
@@ -34,7 +35,8 @@ class ToneSection(QWidget):
         self.ev_spin.setSingleStep(0.25)
         self.ev_spin.setSuffix(" EV")
         self.ev_spin.setValue(0.0)
-        self.ev_auth_check = QCheckBox("Autorizar ganancia en export (CAL-007)")
+        self.ev_auth_check = QCheckBox("Autorizar ganancia")
+        self.ev_auth_check.setToolTip("Autorizar la ganancia de exposición en exportación (CAL-007).")
         layout.addRow("Exposición:", self.ev_spin)
         layout.addRow(self.ev_auth_check)
 
@@ -44,12 +46,13 @@ class ToneSection(QWidget):
         layout.addRow(note)
 
         self.tone_model_combo = QComboBox()
+        self.tone_model_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.tone_model_combo.addItem("Curva PCHIP monótona", "pchip")
         self.tone_model_combo.addItem("Ganancia escalar (1 param.)", "scalar_gain")
         self.tone_model_combo.setToolTip(
             "Ganancia escalar (1 parámetro) evita sobreajustar curvas ante pequeños desvíos de exposición."
         )
-        layout.addRow("Modelo de interpolación:", self.tone_model_combo)
+        layout.addRow("Modelo:", self.tone_model_combo)
 
         self.fine_tuning = FineTuningControls(
             estimate_label="Estimar Tonal",

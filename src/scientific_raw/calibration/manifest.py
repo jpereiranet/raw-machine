@@ -52,6 +52,11 @@ def load_manifest_json(
     raw_text: str | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Load and validate a camera-calibrations JSON manifest without allowing NaN/Inf."""
+    if path is not None and path.suffix.lower() == ".recipe":
+        from scientific_raw.provenance.develop_recipe import read_recipe
+
+        _, manifest_bytes, _ = read_recipe(path)
+        return load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     if path is None and raw_text is None:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,

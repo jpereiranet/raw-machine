@@ -53,9 +53,15 @@ def _make_labs(rows: list[tuple[str, object]], chart_id: str) -> dict[str, np.nd
 
 
 def manifest_reference(path: Path, chart_id: str) -> LabReference:
-    if path.stat().st_size > 16_000_000:
+    if path.suffix.lower() != ".recipe" and path.stat().st_size > 16_000_000:
         raise ValueError("Manifiesto demasiado grande")
-    target = json.loads(path.read_text(encoding="utf-8-sig")).get("reference_target", {})
+    if path.suffix.lower() == ".recipe":
+        from scientific_raw.calibration.manifest import load_manifest_json
+
+        document, _ = load_manifest_json(path)
+    else:
+        document = json.loads(path.read_text(encoding="utf-8-sig"))
+    target = document.get("reference_target", {})
     if target.get("catalog_card_id") != chart_id:
         raise ValueError("La carta seleccionada no corresponde a la referencia JSON")
     if target.get("illuminant") != "D50" or target.get("observer") != "CIE_1931_2":

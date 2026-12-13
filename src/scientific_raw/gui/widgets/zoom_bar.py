@@ -37,7 +37,7 @@ class ZoomBar(QWidget):
         self._current_percent: float = 100.0
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setContentsMargins(0, 3, 0, 3)
         layout.setSpacing(6)
 
         self.preview_warning = QLabel("⚠")

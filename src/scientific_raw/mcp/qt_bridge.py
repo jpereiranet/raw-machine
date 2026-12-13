@@ -308,14 +308,44 @@ class GuiMcpBridge(QObject):
 
     def _sync_gui_from_controller(self, action: str, payload: dict[str, Any]) -> None:
         w = self.window
-        if action == "params_updated":
+        if action == "recipe_load_rolled_back":
+            self._sync_widgets_from_params()
+            w.input_section.manifest_edit.setText(w.state.manifest_path.name if w.state.manifest_path else "")
+            w.input_section.dcp_edit.setText(w.state.profile_path.name if w.state.profile_path else "")
+            w._last_calibration_key = w._calibration_key(w.state.calibration)
+            w._sync_chart_apply_controls()
+            w.state.preview_requested.emit()
+        elif action == "recipe_loaded":
+            from dataclasses import asdict
+
+            w._clear_chart()
+            self._sync_widgets_from_params()
+            w.input_section.manifest_edit.setText(Path(str(payload["path"])).name)
+            w.input_section.dcp_edit.clear()
+            w.chart_controls.cgats_path = None
+            w.chart_controls.cgats_table = None
+            w.chart_controls._sync_manifest()
+            w._logged_params = asdict(w.state.params)
+            w._last_calibration_key = w._calibration_key(w.state.calibration)
+            w._wb_candidate = w.state.chart_neutral
+            w._wb_evidence = w.state.chart_wb_evidence
+            w._tone_evidence = w.state.chart_tone_evidence
+            w._sync_chart_apply_controls()
+            w.input_section._refresh_summary()
+            w.state.notify_params_changed()
+        elif action == "params_updated":
             self._sync_widgets_from_params()
             refresh = bool(payload.get("refresh_preview", False))
             w.state.notify_params_changed(refresh_preview=refresh)
         elif action == "raw_loaded":
             path = Path(str(payload["path"]))
             report = payload["report"]
+            self._sync_widgets_from_params()
             w.input_section.raw_edit.setText(path.name)
+            if w.state.manifest_path is None:
+                w.input_section.manifest_edit.clear()
+            if w.state.profile_path is None:
+                w.input_section.dcp_edit.clear()
             w._clear_chart()
             w._has_preview_image = False
             w.state.raw_loaded.emit(report)

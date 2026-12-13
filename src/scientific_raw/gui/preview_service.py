@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import weakref
 from pathlib import Path
-from typing import Literal
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,6 +20,10 @@ from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
+from scientific_raw.measurement.tone_curve import (
+    apply_proportional_tail_curve,
+    build_tone_candidate,
+)
 from scientific_raw.radiometry import (
     LinearizeTableOperator,
     NormalizePerPlaneOperator,
@@ -26,8 +31,11 @@ from scientific_raw.radiometry import (
 )
 from scientific_raw.reconstruction.demosaicing import resolve_bayer_pattern
 from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
-from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral, require_manifest_capture
-from scientific_raw.measurement.tone_curve import apply_proportional_tail_curve, build_tone_candidate
+from scientific_raw.workflows.pipeline import (
+    _resolve_profile_inputs,
+    _resolve_wb_neutral,
+    require_manifest_capture,
+)
 
 
 class PreviewResult:
@@ -52,6 +60,53 @@ class PreviewResult:
         self.calibrated_rgb = calibrated_rgb
         self.xyz_d50 = xyz_d50
         self.lca_diagnostics = lca_diagnostics
+        self.storage = "memory"
+
+
+def store_preview_on_disk(result: PreviewResult, scratch: Any) -> PreviewResult:
+    """Map preview arrays until their last consumer releases each array or view."""
+    lease = scratch.lease(kind="preview")
+    directory = lease.__enter__()
+    arrays = [("display_rgb_u8", result.display_rgb_u8), ("linear_rgb", result.linear_rgb)]
+    if result.xyz_d50 is not None:
+        arrays.append(("xyz_d50", result.xyz_d50))
+    mapped: list[tuple[str, np.memmap]] = []
+    try:
+        for name, array in arrays:
+            path = directory / f"{name}.npy"
+            np.save(path, array, allow_pickle=False)
+            mapping = np.load(path, mmap_mode="r", allow_pickle=False)
+            if not isinstance(mapping, np.memmap):
+                raise TypeError("La preview temporal no es un mapa de memoria")
+            mapped.append((name, mapping))
+    except BaseException:
+        for _, mapping in mapped:
+            mapping._mmap.close()
+        lease.__exit__(None, None, None)
+        raise
+
+    lock = threading.Lock()
+    remaining = len(mapped)
+
+    def release(mapping_handle: Any) -> None:
+        nonlocal remaining
+        with lock:
+            mapping_handle.close()
+            remaining -= 1
+            if remaining == 0:
+                lease.__exit__(None, None, None)
+
+    for name, mapping in mapped:
+        weakref.finalize(mapping, release, mapping._mmap)
+        setattr(result, name, mapping)
+    result.storage = "scratch_memmap"
+    return result
+
+
+def render_stored_preview(service: Any, scratch: Any, *args: Any, **kwargs: Any) -> PreviewResult:
+    """Render without changing scientific inputs, then move result arrays to scratch."""
+    with scratch.lease():
+        return store_preview_on_disk(service.render_fast_preview(*args, **kwargs), scratch)
 
 
 class PreviewService:
@@ -117,6 +172,7 @@ class PreviewService:
         *,
         manifest_path: Path | None = None,
         profile_path: Path | None = None,
+        recipe_authorization: Any | None = None,
         wb_mode: Literal["evaluator", "measured", "camera"] = "camera",
         camera_neutral_override: tuple[float, float, float] | None = None,
         chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
@@ -148,7 +204,17 @@ class PreviewService:
                 sensor=frame.sensor,
                 mode="standard",
             )
-            require_manifest_capture(manifest, frame.source_sha256)
+            if recipe_authorization is not None:
+                from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
+
+                if manifest_path is None or frame.source_sha256 is None:
+                    raise ValueError("La autorización requiere receta y RAW identificados")
+                checked = resolve_authorized_recipe_inputs(manifest_path, frame.source_sha256,
+                                                          recipe_authorization, sensor=frame.sensor, mode="standard")
+                if checked[1] != recipe_authorization.manifest_sha256:
+                    raise ValueError("El CAL de la receta ha cambiado")
+            else:
+                require_manifest_capture(manifest, frame.source_sha256)
             if profile is not None:
                 neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(
                     wb_mode, manifest=manifest, profile=profile, camera_whitebalance=insp.camera_whitebalance,

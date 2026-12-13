@@ -5,12 +5,15 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
+    QGridLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QWidget,
 )
@@ -31,12 +34,15 @@ class NoiseSection(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        self.denoise_check = QCheckBox("Autorizar reducción de ruido CFA-NLM")
+        self.denoise_check = QCheckBox("Autorizar CFA-NLM")
+        self.denoise_check.setToolTip("Autorizar reducción de ruido CFA-NLM.")
         self.source = QComboBox()
+        self.source.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.source.addItem("Automático (puede quedar en bypass)", "AUTO")
         self.source.addItem("Manifiesto compatible", "MANIFEST")
         self.source.addItem("Manual: sigma por fase", "MANUAL")
         self.backend = QComboBox()
+        self.backend.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.backend.addItem("CPU float64 (referencia)", "cpu")
         self.backend.addItem("GPU float32 (experimental)", "gpu")
         self.denoise_radius = QSpinBox()
@@ -58,27 +64,39 @@ class NoiseSection(QWidget):
         layout.addRow(self.denoise_check)
         layout.addRow("Origen:", self.source)
         layout.addRow("Ejecución:", self.backend)
-        layout.addRow("Radio RAW (par):", self.denoise_radius)
+        layout.addRow("Radio:", self.denoise_radius)
+        self.denoise_radius.setToolTip("Radio RAW, expresado como entero par.")
         layout.addRow("Fuerza:", self.denoise_strength)
-        layout.addRow("Selectividad h:", self.selectivity)
-        layout.addRow("Bloque RAW (impar):", self.patch_size)
+        layout.addRow("Selectividad:", self.selectivity)
+        layout.addRow("Bloque:", self.patch_size)
+        self.patch_size.setToolTip("Tamaño del bloque RAW, expresado como entero impar.")
+        layout.addRow(QLabel("Sigmas"))
+        sigma_grid = QGridLayout()
         self.sigmas: dict[str, QDoubleSpinBox] = {}
-        for phase in ("R", "G1", "G2", "B"):
+        for index, phase in enumerate(("R", "G1", "G2", "B")):
             spin = QDoubleSpinBox()
             spin.setDecimals(6)
             spin.setRange(0.0, 1.0)
             spin.setSingleStep(0.001)
+            spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
             self.sigmas[phase] = spin
-            layout.addRow(f"Sigma manual {phase}:", spin)
+            sigma_grid.addWidget(QLabel(f"{phase}:"), (index // 2) * 2, index % 2)
+            sigma_grid.addWidget(spin, (index // 2) * 2 + 1, index % 2)
+        layout.addRow(sigma_grid)
         self.signal_min = QDoubleSpinBox()
         self.signal_max = QDoubleSpinBox()
         for spin in (self.signal_min, self.signal_max):
             spin.setDecimals(4)
             spin.setRange(0.0, 16.0)
         self.signal_max.setValue(1.0)
-        layout.addRow("Señal mínima:", self.signal_min)
-        layout.addRow("Señal máxima:", self.signal_max)
-        self.evaluate_button = QPushButton("Evaluar reducción en carta")
+        layout.addRow(QLabel("Señal"))
+        signal_grid = QGridLayout()
+        signal_grid.addWidget(QLabel("Mínima:"), 0, 0)
+        signal_grid.addWidget(QLabel("Máxima:"), 0, 1)
+        signal_grid.addWidget(self.signal_min, 1, 0)
+        signal_grid.addWidget(self.signal_max, 1, 1)
+        layout.addRow(signal_grid)
+        self.evaluate_button = QPushButton("Evaluar en carta")
         layout.addRow(self.evaluate_button)
         self.evaluate_button.clicked.connect(self.evaluate_requested.emit)
         note = QLabel("La vista previa no incluye denoise. La pestaña Ruido muestra el ensayo local de carta; "

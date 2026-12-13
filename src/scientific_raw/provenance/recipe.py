@@ -77,3 +77,4 @@ class ProcessingReport(StrictModel):
     profile_sha256: str | None = None
     warnings: tuple[str, ...] = ()
     chart_calibration: dict[str, Any] | None = None
+    recipe_transfer: dict[str, Any] | None = None

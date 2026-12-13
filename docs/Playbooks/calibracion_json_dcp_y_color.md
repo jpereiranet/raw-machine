@@ -1,6 +1,6 @@
 # Calibración JSON, perfil DCP y evaluación de color {#calibration_json_dcp_color}
 
-El manifiesto corresponde exclusivamente al RAW que lo produjo. Antes de previsualizar o revelar se comprueba que `source_capture.sha256` coincide con la huella de la captura; una huella ausente o distinta impide el uso del manifiesto. El uso de ajustes como receta para otras imágenes necesitará un contrato independiente.
+El manifiesto corresponde al RAW que lo produjo. Su uso directo exige que `source_capture.sha256` coincida con la captura. Una receta puede transferir sus ajustes a otra imagen tras comprobación y aceptación explícitas, vinculadas a los hashes de receta, CAL y capturas; esto no acredita que la iluminación sea igual ni permite copiar los niveles DN del origen.
 
 ## 1. Propósito y alcance {#panel_overview}
 
@@ -119,3 +119,6 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
   - **Evaluación de tablas no lineales DCP:** si un perfil cargado declara `HueSatMap` presente con payload activo, el evaluador común lanza `[UNSUPPORTED_PROFILE_TAG]` al no estar implementada aún la interpolación 3D HSV; del mismo modo, `LookTable` y `ProfileToneCurve` no se aplican durante el revelado de producción.
   - **Desconexión parcial entre casillas GUI y exportación actual:** las casillas `Aplicar HueSatMap (perfil)`, `Aplicar LookTable (opcional)` y `Aplicar ToneCurve DCP (opcional)` actualizan el objeto de estado en GUI/MCP, pero `develop_raw_service` invoca actualmente el evaluador colorimétrico matricial sin pasar esos tres flags de capas artísticas DCP.
   - **Multi-iluminante:** cuando `target_cct` es `null` o no se interpolan matrices dobles en el evaluador matricial actual, se evalúa el primer conjunto de matrices de calibración (`ColorMatrix1` / `ForwardMatrix1`).
+
+
+El selector abre por defecto manifiestos `.cal`, cuyo contenido sigue siendo JSON. Los manifiestos JSON anteriores siguen admitidos seleccionando todos los archivos o mediante CLI/MCP.

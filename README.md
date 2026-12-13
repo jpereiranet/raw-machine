@@ -1,6 +1,21 @@
 # Scientific RAW — H00 / Fase 0 · Paquete de especificaciones e infraestructura inicial
 
-El núcleo compartido de ruido se encuentra en `packages/sensor-noise-core/`; camera-calibration caracteriza cartas y exporta el [contrato de ruido](docs/contracts/noise_statistics_v1.md). El revelado admite CFA-NLM bajo autorización explícita, con CPU float64 o GPU CUDA opcional y tiles. La pestaña Ruido permite evaluar localmente la escala neutral antes de exportar. El manifiesto corresponde exclusivamente a su captura RAW. La validación física sigue pendiente.
+La interfaz permite guardar y cargar recetas `.recipe` con el CAL y los ajustes
+de revelado. Al cargar se comparan las condiciones y se solicita aceptación
+explícita; la autorización se limita al RAW revisado y se invalida al cambiar
+de captura. La implementación tiene pruebas sintéticas; quedan pendientes la
+validación con RAW reales y las limitaciones de LUT DCP y ruido indicadas en el
+[playbook](docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md).
+
+El directorio temporal se configura en **Opciones → Preferencias…** y mediante
+MCP; los temporales de Malvar y los datos de la preview rápida se aíslan por
+sesión y trabajo. Véase el [playbook](docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md).
+
+**High-Fidelity Preview** ofrece una pestaña independiente basada en el revelado
+de exportación. La visualización supone un monitor sRGB; no consulta perfiles ICC.
+La integración se ha probado con datos sintéticos, no con fidelidad física real.
+
+El núcleo compartido de ruido se encuentra en `packages/sensor-noise-core/`; camera-calibration caracteriza cartas y exporta el [contrato de ruido](docs/contracts/noise_statistics_v1.md). El revelado admite CFA-NLM bajo autorización explícita, con CPU float64 o GPU CUDA opcional y tiles. La pestaña Ruido permite evaluar localmente la escala neutral antes de exportar. El manifiesto conserva el vínculo con su captura RAW; una receta puede transferir ajustes con aceptación explícita. La validación física sigue pendiente.
 
 La sección **5. Óptica** ofrece LCA automática sobre Bayer y la pestaña **LCA** muestra el diagnóstico. El revelado admite esta corrección con demosaicing bilineal o Malvar y registra estadísticas de muestras inválidas sin exportar su máscara espacial. La validación física independiente sigue pendiente; consulte el [playbook de óptica](docs/Playbooks/optica_ruido_y_ejecucion_por_tiles.md#lca).
 

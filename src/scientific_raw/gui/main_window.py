@@ -13,14 +13,24 @@ from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QAbstractButton,
+    QComboBox,
+    QDoubleSpinBox,
     QDockWidget,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFormLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSplitter,
+    QSlider,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -36,7 +46,8 @@ from scientific_raw.gui.agent_highlighter import (
     register_workbench_elements,
 )
 from scientific_raw.gui.knowledge_auth_dialog import KnowledgeAuthDialog
-from scientific_raw.gui.preview_service import PreviewResult, PreviewService
+from scientific_raw.gui.preview_service import PreviewResult, PreviewService, render_stored_preview
+from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp
 from scientific_raw.gui.sections import (
     ColorWbSection,
     DemosaicingSection,
@@ -106,6 +117,11 @@ class ScientificRawMainWindow(QMainWindow):
         self.preview_service = PreviewService()
         self._closed = False
         self._preview_generation = 0
+        self._hfp_revision = 0
+        self._hfp_running = False
+        self._hfp_result = None
+        self._hfp_stale = False
+        self._hfp_error_message = None
         self._noise_generation = 0
         self._noise_token: CancellationToken | None = None
         self._has_preview_image = False
@@ -139,6 +155,12 @@ class ScientificRawMainWindow(QMainWindow):
         self.zoom_bar = ZoomBar()
 
         self.chart_controls = ChartControls(self.state)
+        top_column_minimum = max(
+            self.histogram.minimumSizeHint().width(),
+            self.chart_controls.minimumSizeHint().width(),
+        )
+        self.histogram.setMinimumWidth(top_column_minimum)
+        self.chart_controls.setMinimumWidth(top_column_minimum)
         self._point_samples: list[str] = []
         self._chart_patches = ()
         self.top_panel = QWidget()
@@ -162,6 +184,14 @@ class ScientificRawMainWindow(QMainWindow):
         self.lca_tab = LcaTab()
         self.noise_tab = NoiseTab()
         self.preview_tabs.addTab(image_tab, "Preview")
+        self.hfp_tab = QWidget()
+        hfp_layout = QVBoxLayout(self.hfp_tab)
+        hfp_layout.setContentsMargins(0, 0, 0, 0)
+        self.hfp_canvas = PreviewCanvas(enable_menu=False)
+        self.hfp_zoom = ZoomBar()
+        self.hfp_zoom.set_low_quality_warning(False)
+        hfp_layout.addWidget(self.hfp_canvas, 1)
+        hfp_layout.addWidget(self.hfp_zoom)
         self.preview_tabs.addTab(self.measurements_table, "Mediciones")
         self.preview_tabs.addTab(self.delta_tab, "Delta-E")
         self.preview_tabs.addTab(self.oecf_tab, "OECF")
@@ -171,20 +201,31 @@ class ScientificRawMainWindow(QMainWindow):
         preview_layout.addWidget(self.preview_tabs, 1)
         splitter.addWidget(preview_panel)
 
-        # Right 1/4: Accordion tool sidebar
+        # Fixed-width tool sidebar; the preview receives the remaining space.
         self.accordion = AccordionContainer()
-        self.accordion.setMinimumWidth(330)
+        self.accordion.setFixedWidth(340)
         self._build_sidebar()
         self.noise_section.evaluate_requested.connect(self._evaluate_noise_chart)
         self.state.noise_diagnostics_ready.connect(self._invalidate_noise_chart)
         splitter.addWidget(self.accordion)
 
         splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(1, 0)
+        splitter.setCollapsible(1, False)
         splitter.setSizes([1020, 340])
         self.setCentralWidget(splitter)
 
         self._build_console()
+        from scientific_raw.scratch import recover_abandoned_sessions
+
+        try:
+            for failure in recover_abandoned_sessions():
+                self._warning(f"No se pudo limpiar una sesión temporal: {failure}")
+        except (OSError, ValueError) as exc:
+            self._warning(f"Directorio temporal no disponible: {exc}")
+        options_menu = self.menuBar().addMenu("Opciones")
+        preferences_action = options_menu.addAction("Preferencias…")
+        preferences_action.triggered.connect(self._scratch_preferences)
         self._build_mcp_agent_plane(
             splitter=splitter,
             mcp_config=mcp_config,
@@ -443,6 +484,31 @@ class ScientificRawMainWindow(QMainWindow):
         }
 
     def _connect_signals(self) -> None:
+        self.chart_controls.hfp_button.clicked.connect(self._start_hfp)
+        self.chart_controls.save_recipe_button.clicked.connect(self._save_develop_recipe)
+        self.chart_controls.load_recipe_button.clicked.connect(self._load_develop_recipe)
+        self.preview_tabs.currentChanged.connect(self._hfp_tab_changed)
+        self.hfp_zoom.zoom_percent_selected.connect(self.hfp_canvas.set_zoom_percent)
+        self.hfp_zoom.fit_requested.connect(self.hfp_canvas.fit_to_view)
+        self.hfp_canvas.zoom_percent_changed.connect(self.hfp_zoom.sync_zoom_percent)
+        self.state.params_changed.connect(self._invalidate_hfp)
+        self.state.preview_requested.connect(self._invalidate_hfp)
+        self.state.raw_loaded.connect(self._invalidate_hfp)
+        self.state.calibration_updated.connect(self._invalidate_hfp)
+        self.preview_canvas.chart_roi_changed.connect(self._invalidate_hfp)
+        self.preview_canvas.chart_roi_moving.connect(self._invalidate_hfp)
+        self.chart_controls.reference_changed.connect(self._invalidate_hfp)
+        self.chart_controls.chart_combo.currentIndexChanged.connect(self._invalidate_hfp)
+        self.tone_section.tone_model_changed.connect(self._invalidate_hfp)
+        for area in (self.accordion, self.chart_controls):
+            for widget in area.findChildren(QComboBox):
+                widget.currentIndexChanged.connect(self._invalidate_hfp)
+            for widget_type in (QSpinBox, QDoubleSpinBox, QSlider):
+                for widget in area.findChildren(widget_type):
+                    widget.valueChanged.connect(self._invalidate_hfp)
+            for widget in area.findChildren(QAbstractButton):
+                if widget is not self.chart_controls.hfp_button:
+                    widget.clicked.connect(self._invalidate_hfp)
         self.chart_controls.visibility_changed.connect(self.preview_canvas.set_chart_visible)
         self.chart_controls.sampling_changed.connect(self._sampling_changed)
         self.preview_canvas.pixel_clicked.connect(self._sample_pixel)
@@ -468,6 +534,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.preview_canvas.zoom_percent_changed.connect(self.zoom_bar.sync_zoom_percent)
 
         self.input_section.raw_selected.connect(self._on_new_raw_selected)
+        self.input_section.recipe_discarded.connect(self._on_recipe_discarded)
         self.input_section.calibration_source_changed.connect(self._drop_chart_wb)
         self.state.preview_requested.connect(self._schedule_preview)
         self.state.status_message.connect(self.statusBar().showMessage)
@@ -478,12 +545,133 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.warning_occurred.connect(self._warning)
         self.state.error_occurred.connect(self._on_error)
 
+    def _save_develop_recipe(self) -> None:
+        proposed_path = str(self.state.raw_path.with_suffix(".recipe")) if self.state.raw_path else ""
+        path, _ = QFileDialog.getSaveFileName(self, "Guardar receta", proposed_path, "Receta (*.recipe)")
+        if not path:
+            return
+        if not path.lower().endswith(".recipe"):
+            path += ".recipe"
+        try:
+            self.mcp_bridge.controller.save_develop_recipe(path)
+        except Exception as exc:
+            QMessageBox.warning(self, "No se pudo guardar la receta", str(exc))
+            return
+        self.state.status_message.emit("Receta guardada: " + path)
+
+    def _load_develop_recipe(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Cargar receta", "", "Receta (*.recipe)")
+        if not path:
+            return
+        try:
+            result = self.mcp_bridge.controller.audit_develop_recipe(path)["data"]
+            lines = []
+            for title, block in (("Captura", result["capture"]), ("Calibración", result["calibration"])):
+                lines.append(f"{title}: {block['status']}")
+                if block.get("reason") == "no_current_manifest":
+                    lines.append("  No hay CAL de sesión para comparar.")
+                for check in block["checks"]:
+                    if check["status"] != "match":
+                        left = check.get("reference", check.get("recipe"))
+                        right = check.get("actual", check.get("current"))
+                        lines.append(f"  {check['field']}: {check['status']}\n    Receta: {left}\n    Actual: {right}")
+            lines.append("La identidad de la unidad y la iluminación no están verificadas.")
+            if result["current_manifest_sha256"] and not result["current_manifest_validated"]:
+                lines.append("El CAL de sesión no está validado o ha cambiado desde su validación.")
+            if result["external_reference_not_embedded"]:
+                lines.append("La evidencia usa una referencia externa no incluida; los gráficos usarán la referencia del CAL.")
+            lines.append("¿Desea asumir las diferencias y cargar la receta para esta imagen?")
+            choice = QMessageBox.question(self, "Confirmar carga de receta", "\n".join(lines),
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                          QMessageBox.StandardButton.No)
+            if choice != QMessageBox.StandardButton.Yes:
+                return
+            self.mcp_bridge.controller.load_develop_recipe(path,
+                accepted_recipe_sha256=result["recipe_sha256"],
+                accepted_capture_sha256=result["capture"]["capture_sha256"],
+                accepted_current_manifest_sha256=result["current_manifest_sha256"], accept_deviations=True)
+        except Exception as exc:
+            QMessageBox.warning(self, "No se pudo cargar la receta", str(exc))
+
+    def _on_recipe_discarded(self) -> None:
+        self.mcp_bridge._sync_widgets_from_params()
+        self._logged_params = asdict(self.state.params)
+        self.state.status_message.emit("La receta anterior se desactivó; vuelva a cargarla para el nuevo RAW.")
+
     def _on_new_raw_selected(self) -> None:
         self._clear_chart()
         self._has_preview_image = False
         self.zoom_bar.set_low_quality_warning(False)
         self.preview_service.invalidate()
         self._schedule_preview()
+
+    def _invalidate_hfp(self, *_args: object) -> None:
+        self._hfp_revision += 1
+        if self._hfp_result is not None:
+            self._hfp_stale = True
+            self.histogram.hfp_button.setText("HFP (obsoleta)")
+            self.hfp_canvas.set_sample_text("Vista previa obsoleta\nLa configuración ha cambiado. Genera una nueva High-Fidelity Preview.")
+
+    def _hfp_tab_changed(self, _index: int) -> None:
+        active = self.preview_tabs.currentWidget() is self.hfp_tab
+        if active and self._hfp_result is not None:
+            self.histogram.set_hfp_histogram(self._hfp_result.histogram, select=True)
+        elif not active:
+            self.histogram.hfp_button.setChecked(False)
+        for control in (self.chart_controls.place_button, self.chart_controls.auto_button,
+                        self.chart_controls.sample_button, self.chart_controls.measure_button):
+            control.setEnabled(not active)
+
+    def _start_hfp(self) -> None:
+        if self._hfp_running:
+            return
+        try:
+            request = capture_hfp_request(self.state)
+        except ValueError as exc:
+            self.state.warning_occurred.emit(str(exc))
+            if self.isVisible():
+                QMessageBox.warning(self, "High-Fidelity Preview", str(exc))
+            return
+        if self.preview_tabs.indexOf(self.hfp_tab) < 0:
+            self.preview_tabs.insertTab(1, self.hfp_tab, "HFP")
+        self.preview_tabs.setCurrentWidget(self.hfp_tab)
+        self._hfp_running = True
+        self._hfp_error_message = None
+        self.chart_controls.hfp_button.setEnabled(False)
+        revision = self._hfp_revision
+        self.hfp_zoom.set_status_text("Generando High-Fidelity Preview…")
+        worker = FunctionWorker(render_hfp, request, self.state.scratch, signals_parent=self)
+        worker.signals.finished.connect(lambda result: self._hfp_ready(revision, result))
+        worker.signals.error.connect(self._hfp_error)
+        self.pool.start(worker)
+
+    def _hfp_ready(self, revision: int, result: object) -> None:
+        if self._closed:
+            return
+        self._hfp_running = False
+        self.chart_controls.hfp_button.setEnabled(True)
+        self._hfp_result = result
+        self._hfp_stale = revision != self._hfp_revision
+        self.histogram.hfp_button.setText("HFP (obsoleta)" if self._hfp_stale else "HFP")
+        self.histogram.set_hfp_histogram(result.histogram, select=self.preview_tabs.currentWidget() is self.hfp_tab)
+        self.hfp_canvas.set_image(result.image)
+        meta = result.metadata
+        self.hfp_zoom.set_status_text(
+            f"Alta calidad: {meta['width']}×{meta['height']} px · {meta['demosaicing']} · "
+            f"{meta['precision']} · {meta['working_space']} · pantalla sRGB asumida"
+        )
+        self.hfp_canvas.set_sample_text(
+            "Vista previa obsoleta\nLa configuración ha cambiado. Genera una nueva High-Fidelity Preview."
+            if self._hfp_stale else ""
+        )
+        for warning in meta["warnings"]:
+            self.state.warning_occurred.emit(warning)
+
+    def _hfp_error(self, message: str) -> None:
+        self._hfp_running = False
+        self._hfp_error_message = message.splitlines()[0]
+        self.chart_controls.hfp_button.setEnabled(True)
+        self.state.error_occurred.emit(message)
 
     def _sampling_changed(self, active: bool) -> None:
         if not active:
@@ -527,7 +715,8 @@ class ScientificRawMainWindow(QMainWindow):
         self._has_chart_measurements = False
         self._wb_baseline_measurements = None
         self._tone_baseline_points = None
-        self._drop_chart_wb()
+        if self.state.recipe_authorization is None:
+            self._drop_chart_wb()
         self._calibration_inputs = None
         self._chart_patches = ()
         self.state.noise_chart_regions = ()
@@ -545,7 +734,8 @@ class ScientificRawMainWindow(QMainWindow):
         self._has_chart_measurements = False
         self._wb_baseline_measurements = None
         self._tone_baseline_points = None
-        self._drop_chart_wb()
+        if self.state.recipe_authorization is None:
+            self._drop_chart_wb()
         self._calibration_inputs = None
         self._chart_patches = ()
         self.state.noise_chart_regions = ()
@@ -604,10 +794,11 @@ class ScientificRawMainWindow(QMainWindow):
         rotation_allowed: bool,
         candidates: object,
     ) -> None:
-        self.chart_controls.auto_button.setEnabled(True)
+        self.chart_controls.auto_button.setEnabled(self.preview_tabs.currentWidget() is not self.hfp_tab)
         if (
             self._latest_preview is not preview
             or self.chart_controls.chart_combo.currentData() != chart_id
+            or self.preview_tabs.currentWidget() is self.hfp_tab
         ):
             self.chart_controls.status.setText(
                 "La imagen o carta cambió durante la detección; resultado descartado."
@@ -635,7 +826,7 @@ class ScientificRawMainWindow(QMainWindow):
         self._log("Carta ColorChecker Classic detectada automáticamente; revise el ROI antes de medir.")
 
     def _on_auto_detect_error(self, error: str) -> None:
-        self.chart_controls.auto_button.setEnabled(True)
+        self.chart_controls.auto_button.setEnabled(self.preview_tabs.currentWidget() is not self.hfp_tab)
         first_line = error.strip().splitlines()[0] if error.strip() else "Error de detección"
         self.chart_controls.status.setText(f"Error de detección: {first_line}")
         self._warning(f"Error en detección automática de carta: {first_line}")
@@ -775,7 +966,6 @@ class ScientificRawMainWindow(QMainWindow):
 
     def _evaluate_noise_chart(self, baseline_only: bool = False) -> None:
         from copy import deepcopy
-        from scientific_raw.noise.chart_evaluation import evaluate_chart_frame
 
         self._noise_generation += 1
         generation = self._noise_generation
@@ -809,6 +999,7 @@ class ScientificRawMainWindow(QMainWindow):
         regions = tuple(deepcopy(by_id[i]) for i in ids if i in by_id)
         revision = self.state.noise_revision
         manifest_path = self.state.manifest_path
+        recipe_authorization = deepcopy(self.state.recipe_authorization)
         self.state.noise_analysis = None
         self.state.noise_analysis_status = "running"
         self.state.noise_analysis_error = None
@@ -824,7 +1015,17 @@ class ScientificRawMainWindow(QMainWindow):
         self.noise_tab.clear_noise("Calculando estadísticas CFA de la escala neutral…")
 
         def evaluate() -> dict:
-            return evaluate_chart_frame(frame, pattern, regions, manifest_path, options, cancelled=token.is_cancelled)
+            try:
+                from scientific_raw.noise.chart_evaluation import evaluate_chart_frame
+            except ModuleNotFoundError as exc:
+                if exc.name == "sensor_noise_core":
+                    raise RuntimeError(
+                        "Falta sensor-noise-core; instale el paquete local packages/sensor-noise-core "
+                        "en el entorno de la aplicación para evaluar ruido."
+                    ) from exc
+                raise
+            return evaluate_chart_frame(frame, pattern, regions, manifest_path, options, cancelled=token.is_cancelled,
+                **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}))
 
         worker = FunctionWorker(evaluate, signals_parent=self)
         def finished(result: dict) -> None:
@@ -867,19 +1068,20 @@ class ScientificRawMainWindow(QMainWindow):
                 self.state.chart_tone_evidence = None
                 need_preview = True
 
-        has_measurement = self._has_chart_measurements or self._calibration_inputs is not None
         wb_applied = self.state.chart_neutral is not None
         tone_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        has_measurement = (self._has_chart_measurements or self._calibration_inputs is not None
+                           or (self.state.recipe_authorization is not None and (wb_applied or tone_applied)))
 
         self.color_section.fine_tuning.sync_state(
             has_measurement=has_measurement,
-            has_candidate=self._wb_candidate is not None,
+            has_candidate=self._wb_candidate is not None or wb_applied,
             is_applied=wb_applied,
             is_standard=is_standard,
         )
         self.tone_section.fine_tuning.sync_state(
             has_measurement=has_measurement,
-            has_candidate=self._tone_candidate is not None,
+            has_candidate=self._tone_candidate is not None or tone_applied,
             is_applied=tone_applied,
             is_standard=is_standard,
         )
@@ -1303,10 +1505,13 @@ class ScientificRawMainWindow(QMainWindow):
         )
 
         worker = FunctionWorker(
-            self.preview_service.render_fast_preview,
+            render_stored_preview,
+            self.preview_service,
+            self.state.scratch,
             raw_path,
             manifest_path=self.state.manifest_path,
             profile_path=self.state.profile_path,
+            **({"recipe_authorization": self.state.recipe_authorization} if self.state.recipe_authorization else {}),
             wb_mode=p.wb_mode,
             exposure_ev=p.exposure_ev,
             camera_neutral_override=self.state.chart_neutral,
@@ -1447,7 +1652,57 @@ class ScientificRawMainWindow(QMainWindow):
         self.auth_manager.remove_listener(self._kb_auth_listener)
         self.mcp_bridge.stop_server()
         self.pool.waitForDone(2000)
+        self._latest_preview = None
+        self._hfp_result = None
+        self.hfp_canvas.clear_image()
+        self.histogram._last_rgb = None
+        self.histogram._last_xyz_d50 = None
+        self.preview_canvas.clear_image()
+        self.state.scratch.close()
         super().closeEvent(event)
+
+    def _scratch_preferences(self) -> None:
+        from pathlib import Path
+        from scientific_raw.scratch import ScratchSession, configured_directory, save_directory, validate_directory
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Opciones")
+        layout = QFormLayout(dialog)
+        row = QHBoxLayout()
+        directory_edit = QLineEdit(str(configured_directory()))
+        browse = QPushButton("Examinar…")
+        row.addWidget(directory_edit)
+        row.addWidget(browse)
+        layout.addRow("Directorio temporal:", row)
+        info_label = QLabel("Los archivos de trabajo se guardan en subcarpetas propias de la aplicación.")
+        info_label.setWordWrap(True)
+        layout.addRow(info_label)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        layout.addRow(buttons)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        def choose_directory() -> None:
+            selected = QFileDialog.getExistingDirectory(dialog, "Directorio temporal", directory_edit.text())
+            if selected:
+                directory_edit.setText(selected)
+        browse.clicked.connect(choose_directory)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        selected = directory_edit.text().strip()
+        try:
+            if not selected:
+                raise ValueError("Seleccione un directorio temporal")
+            if self.state.scratch.status()["active_jobs"]:
+                raise ValueError("Espere a que terminen los trabajos antes de cambiar el directorio")
+            info = validate_directory(Path(selected))
+            old_scratch = self.state.scratch
+            old_scratch.retire_for_reconfiguration()
+            self.state.scratch = ScratchSession()
+            save_directory(Path(selected))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Directorio temporal", str(exc))
+            return
+        self.statusBar().showMessage(f"Directorio temporal: {info['directory']} · libre: {info['free_bytes']} bytes")
 
     def _on_error(self, message: str) -> None:
         if self._closed:

@@ -1,8 +1,33 @@
 # Trazabilidad y procedencia de playbooks — Scientific RAW (`raw-machine`)
 
+Directorio temporal: `src/scientific_raw/scratch.py`, GUI, MCP y pipeline; contrato
+en `docs/adr/directorio_temporal.md`, pruebas previstas `tests/unit/test_scratch.py`.
+Bloqueo entre procesos, limpieza, preferencias GUI y MCP verificados en el
+entorno Conda con `tests/unit/test_scratch.py`; detalles y límites en el ADR.
+Malvar por bloques y `memmap` se verificó también con un NEF Bayer real de
+24,31 MP y con 25 MP sintéticos; la activación automática del pipeline con RAW
+real de al menos 25 MP sigue pendiente. La equivalencia de bordes se cubre en
+`tests/numerical/test_tiled_execution_h11.py`.
+La preview rápida almacena sus arrays en mapas de lectura compartidos en GUI y
+MCP; `tests/unit/test_scratch.py` cubre su vida útil, cierre, error y cambio de
+directorio. La HFP usa `src/scientific_raw/gui/hfp_service.py` y
+`src/scientific_raw/gui/display_color.py`; `tests/unit/test_hfp.py` y
+`tests/numerical/test_display_color.py` verifican integración sintética,
+obsolescencia y conversión a sRGB supuesto. El perfil ICC no se consulta.
+Evidencia y límites: `docs/adr/preview_alta_fidelidad.md`. El botón HFP ocupa
+una columna de funciones a la derecha de la columna de carta; ambas comparten
+la mitad de la franja superior, frente al histograma.
+El visor HFP desactiva el menú contextual de PyQtGraph para evitar temporizadores
+de Qt creados por ese menú al iniciar; el menú de Preview sigue disponible.
+Los selectores de tono y ruido usan una política de tamaño adaptable; en Qt
+6.12.1 sobre Windows esto evita seis avisos de temporizador observados al
+configurar su tamaño al arrancar. La selección y valores conservan su contrato.
+
 Observabilidad MCP: `src/scientific_raw/mcp/{controller,tools,resources,qt_bridge}.py`, `src/scientific_raw/gui/{state,main_window}.py`, `src/scientific_raw/noise/chart_evaluation.py` y `src/scientific_raw/gui/sections/export_output.py` conectan resultados, procedencia, ROI, preview e informes de exportación. Pruebas: `tests/unit/test_mcp_observability.py`, `tests/unit/test_mcp_server_and_gui.py`. Ver [playbook MCP](../docs/Playbooks/cli_mcp_y_base_de_conocimiento.md) para estados asíncronos y limitaciones de exportación y capas DCP.
 
 La pestaña Ruido y el ensayo local de la secuencia neutral se implementan en `src/scientific_raw/gui/widgets/analysis_tabs.py`, `src/scientific_raw/gui/main_window.py` y `src/scientific_raw/noise/chart_evaluation.py`; referencia y límites en el playbook de óptica y `docs/adr/ruido_manifiesto_misma_captura.md`. Pruebas: `tests/unit/test_noise_chart_evaluation.py`, `tests/unit/test_noise_gui.py` y `packages/sensor-noise-core/tests/test_resolve.py`. El productor y consumidor usan manifiesto 1.2 y ruido 1.1; falta validación con datos reales.
+
+La dependencia opcional ausente se comunica en el estado de ruido GUI/MCP sin interrumpir medición e histograma; regresión sintética en `tests/unit/test_gui_skeleton.py`.
 
 Corrección de procedencia RAW: `src/scientific_raw/noise/adapters.py` admite la decodificación anterior a la cadena radiométrica sin aceptar otras correcciones. El resolver admite además modelos `estimated` de la misma captura dentro del rango observado. Pruebas en `tests/unit/test_noise_resolution_adapter.py` y `packages/sensor-noise-core/tests/test_resolve.py`; el playbook de ruido describe el comportamiento.
 
@@ -39,6 +64,18 @@ Actualización de controles de carta, muestreo puntual Lab, advertencia de previ
 | Playbook (`docs/Playbooks/`) | Subsistemas / paneles cubiertos | Módulos fuente verificados | Especificaciones, políticas y contratos contrastados |
 |---|---|---|---|
 | [espacio_de_trabajo_y_previsualizacion.md](../docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md) | Ventana principal (`1360×860`), histograma lineal/log (`<0`/`>1`, alcance de parches), visor `PreviewCanvas` 1:1, `ZoomBar`, `AccordionContainer`, consola inferior y menús `Vista` / `Agente IA (MCP)` | `src/scientific_raw/gui/main_window.py`, `src/scientific_raw/gui/state.py`, `src/scientific_raw/gui/preview_service.py`, `src/scientific_raw/gui/widgets/{preview_canvas,zoom_bar,histogram_widget,accordion}.py`, `src/scientific_raw/gui/agent_highlighter.py` | `README.md`, `ARCHITECTURE.md` |
+
+La geometría de la columna lateral y el espacio reservado para su barra se
+comprueban en `tests/unit/test_gui_skeleton.py`; el desplazamiento horizontal
+puede ser necesario con fuentes o escalas de pantalla grandes. Es una disposición
+visual sin parámetros ni resultados de procesamiento nuevos para MCP.
+La barra de zoom compartida por Preview y HFP dispone de márgenes verticales
+simétricos; es un ajuste visual sin cambios en el estado MCP.
+El histograma HFP se calcula en `gui/hfp_service.py` sobre RGB codificado del
+espacio de exportación, se muestra en `gui/widgets/histogram_widget.py` y se
+expone también sin GUI mediante `get_high_fidelity_preview`; estado visual y
+selección se exponen en `get_preview_data` y `set_preview_view`. Evidencia
+sintética: `tests/unit/test_hfp.py`; sin validación física con RAW real.
 | [decodificacion_raw_y_radiometria.md](../docs/Playbooks/decodificacion_raw_y_radiometria.md) | Sección `1` carga RAW, desempaquetado `rawpy`/LibRaw sin `postprocess()`, patrones Bayer `R/G1/G2/B`, `raw.linearize_table`, `raw.subtract_black`, `raw.normalize_per_plane`, `raw_domain.id` | `src/scientific_raw/decoders/{rawpy_adapter,cfa}.py`, `src/scientific_raw/radiometry/{operators,normalization,domain_id}.py`, `src/scientific_raw/core/{domains,buffers,errors,metadata}.py` | `docs/specifications/raw_domain_specification.md`, `docs/contracts/calibration_json_consumer_contract.md`, `inventory/operators/raw.*.yaml` |
 | [calibracion_json_dcp_y_color.md](../docs/Playbooks/calibracion_json_dcp_y_color.md) | Sección `1` carga JSON/DCP y validación de compatibilidad (`strict`/`standard`; la GUI muestra `calibrated` para `standard`), sección `2` origen WB y capas DCP, `ManifestProfileAdapter`, `BinaryDcpAdapter`, evaluador común `float64`, `color.xyz_to_working_rgb` | `src/scientific_raw/calibration/{manifest,compatibility}.py`, `src/scientific_raw/color/{dcp_parser,evaluator,profile,operators,transforms}.py`, `src/scientific_raw/gui/sections/{input_calibration,color_wb}.py`, `src/scientific_raw/workflows/pipeline.py` | `docs/contracts/calibration_json_consumer_contract.md`, `docs/analysis/calibration_manifest_audit.md`, `docs/specifications/calibration_integration_specification.md`, `docs/specifications/dcp_processing_specification.md`, `inventory/operators/color.*.yaml` |
 | [demosaicing_y_reconstruccion.md](../docs/Playbooks/demosaicing_y_reconstruccion.md) | Sección `4. Demosaicing` (10 algoritmos Bayer + parámetros dinámicos), `malvar2004` con tiling automático `>= 25 MP`, comparación localizada por parche (`compare_patch_from_cfa`) y reconstrucción multiframe `reconstruction.pixel_shift@1.0.0` | `src/scientific_raw/reconstruction/demosaicing/{operators,patterns}.py`, `src/scientific_raw/gui/sections/demosaicing.py`, `src/scientific_raw/measurement/reconstruction_comparison.py`, `src/scientific_raw/reconstruction/pixel_shift/{operators,accumulator,protocol,dng_combined}.py` | `docs/specifications/reconstruction_specification.md`, `docs/specifications/pixel_shift_specification.md`, `docs/policies/software_license_policy.md`, `inventory/algorithms/*.yaml`, `inventory/camera_protocols/gfx100_16shot_synthetic_v1.yaml` |
@@ -48,6 +85,8 @@ Actualización de controles de carta, muestreo puntual Lab, advertencia de previ
 | [cli_mcp_y_base_de_conocimiento.md](../docs/Playbooks/cli_mcp_y_base_de_conocimiento.md) | CLI `scientific-raw` (`inspect`, `validate`, `develop`, `mcp`, `gui`), servidor JSON-RPC 2.0 HTTP/stdio (`bridge`/`standalone`), `GuiMcpBridge`, 24 herramientas locales + 9 `knowledge_*`, 7 recursos, 2 prompts, `AgentUiHighlighter` y diálogo `KnowledgeAuthDialog` | `src/scientific_raw/cli/main.py`, `src/scientific_raw/mcp/{server,controller,tools,knowledge_tools,qt_bridge,resources,prompts,registry,schemas,exceptions}.py`, `src/scientific_raw/gui/{knowledge_auth_dialog,agent_highlighter}.py`, `src/scientific_raw/auth/{manager,knowledge_client,schemas,store,exceptions}.py` | `AGENTS.md`, `README.md` |
 
 E6–E7 parcial: `src/scientific_raw/gui/sections/{noise,export_output}.py`, `src/scientific_raw/gui/state.py`, `src/scientific_raw/noise/nlm_operator.py`, `packages/sensor-noise-core/src/sensor_noise_core/{restoration,gpu,diagnostics}.py` y MCP se trazan a los playbooks de ruido, exportación y CLI. Ensayos y límites: `docs/analysis/ruido_e6_e7_evidencia.md`; pruebas en `tests/unit/test_noise_gui.py`, `tests/integration/test_noise_nlm_pipeline.py` y `tests/numerical/test_noise_gpu.py`. Falta validación física y completar la interfaz del productor.
+
+La disposición compacta de Tono y Ruido y los valores manuales se comprueban en `tests/unit/test_noise_gui.py`; es un cambio visual sin parámetros MCP nuevos.
 
 ## 2. Discrepancias y brechas observadas entre GUI/MCP y `develop_raw_service` (commit `b5cbdf0`)
 
@@ -70,3 +109,15 @@ Durante la auditoría del código fuente para garantizar que ningún playbook at
 | Ejecución de `pytest` sobre `tests/` en `F:\anaconda3\envs\raw-machine\python.exe` | **No ejecutado (`No module named pytest`)** | En el entorno Conda `raw-machine` están instalados los paquetes runtime/GUI (`rawpy 0.28.0`, `PySide6 6.12.1`, `pyqtgraph 0.14.0`, `colour-demosaicing 0.2.7`, `colour-checker-detection 0.2.3`, `numpy 2.4.6`, `scipy 1.17.1`, `ruff 0.17.6`), pero `pytest` no figura instalado en dicho entorno en esta máquina. Se deja constancia explícita sin atribuir resultados de suite pytest en esta sesión. |
 | Inspección estática `ruff check src tests` (`raw-machine` env) | **Ejecutado** (`478` avisos preexistentes en estilo/orden de imports de código fuente y tests, 0 archivos de código modificados) | Ningún archivo bajo `src/`, `tests/` o `tools/` fue alterado al redactar los playbooks. |
 | Validación estructural automatizada de `docs/Playbooks/*.md` | Verificada tras la redacción final | Tamaño `> 1,500 bytes` en los 8 archivos, anclas `{#...}` en inglés únicas y en `snake_case` sobre todos los encabezados `##`, enlaces relativos cruzados válidos, 0 encabezados YAML falsos, 0 IDs reservados CSK y 0 rutas locales/archivos de mantenimiento en el cuerpo de los playbooks. |
+
+El selector de calibración usa `.cal` para el manifiesto JSON; la lectura de archivos históricos sigue disponible. Véanse `src/scientific_raw/gui/sections/input_calibration.py`, `src/scientific_raw/mcp/tools.py` y el playbook de calibración.
+
+Las etiquetas de entrada `CAL` y selección de referencia `Usar CAL` se definen en `src/scientific_raw/gui/sections/input_calibration.py` y `src/scientific_raw/gui/widgets/chart_controls.py`; los nombres de controles MCP se actualizan en `src/scientific_raw/gui/agent_highlighter.py`.
+
+## Recetas de revelado y condiciones de captura
+
+- Implementación propia: `decoders/capture_metadata.py`, `calibration/{capture_audit,recipe_audit}.py`, `provenance/{develop_recipe,recipe_adjustments}.py`, `workflows/pipeline.py`, GUI y MCP. Sin dependencias nuevas ni copia de código del productor con licencia pendiente.
+- Pruebas: `tests/unit/test_recipe_preparation.py`, `test_recipe_profile_inputs.py`, `test_recipe_adjustments.py`, `test_recipe_transfer_authorization.py`, `test_develop_recipe.py`, `test_recipe_audit.py`, HFP y GUI. Cubren integridad, aceptación, cancelación, controles, WB, HFP y exposición sintéticos. La comparación de exposición usa tolerancias relativas y absolutas de 1e-12.
+- Resultado: en Windows, CPU AMD64 Family 25 Model 68, Python 3.11.18 y NumPy 2.4.6, `python -m pytest tests/unit tests/integration/test_h07_end_to_end.py tests/numerical/test_tiled_execution_h11.py -q -p no:cacheprovider --basetemp=<temporal aislado>` produjo 243 pruebas aprobadas en 25,91 s. La suite completa del repositorio no se ejecutó.
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md`, `cli_mcp_y_base_de_conocimiento.md`, `calibracion_json_dcp_y_color.md`; ADR: `docs/adr/autorizacion_transferencia_receta.md`. La aceptación se vincula a receta y RAW y se invalida al cambiar de captura.
+- Limitaciones: no se ha validado con RAW reales; las LUT DCP activas no implementadas y ruido MANIFEST de otra captura impiden la carga. Una referencia CGATS externa no viaja en la receta y se advierte. La iluminación y la identidad de unidad no quedan verificadas.

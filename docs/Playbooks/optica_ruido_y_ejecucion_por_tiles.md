@@ -16,9 +16,16 @@ La API `optics.lca_cfa@2.0.0` admite modos `auto`, `auto_roi`, `manual` y `profi
 
 ## Ruido CFA {#noise}
 
+Los selectores de origen y backend se adaptan al ancho disponible del panel;
+sus opciones y valores siguen siendo accesibles en el desplegable.
+
 En `6. Ruido`, seleccione origen, intensidad, radio par, tamaño de parche, h y CPU o GPU. Al cargar un manifiesto que contiene modelo de ruido se selecciona Manifiesto y se representa su curva; el RAW debe coincidir con `source_capture.sha256`. El modelo se utiliza sin exigir evidencia adicional, dentro de su rango utilizable. Los campos sigma son para el origen manual. La corrección está inicialmente desactivada y requiere la autorización explícita del control.
 
-La pestaña **Ruido**, después de LCA, muestra el modelo y las mediciones de la secuencia neutral del catálogo. Sitúe la carta y pulse Medir CFA para obtener la medición base; active la reducción y pulse **Evaluar reducción en carta** para comparar las mismas máscaras antes y después. Se filtran recortes locales con halo, no la imagen completa. La tabla muestra media, sigma y ΔSNR espacial por fase; no mide ruido temporal aislado ni acredita preservación de detalle o rango dinámico físico. Los cambios de datos o parámetros invalidan la evaluación. La vista previa no aplica denoising; el revelado sí lo aplica a la imagen completa cuando está autorizado.
+Los valores manuales se agrupan bajo **Sigmas** en dos columnas (R, G1, G2 y B) y bajo **Señal** (Mínima y Máxima). El control **Autorizar CFA-NLM** habilita la reducción; **Radio** debe ser par y **Bloque** impar.
+
+El diagnóstico de ruido requiere el paquete local `sensor-noise-core`. Si no está instalado, la pestaña Ruido y el estado MCP indican el error; la medición CFA, los demás paneles y la selección del histograma continúan disponibles. Desde la raíz del repositorio se puede instalar con `python -m pip install -e packages/sensor-noise-core` en el entorno de la aplicación.
+
+La pestaña **Ruido**, después de LCA, muestra el modelo y las mediciones de la secuencia neutral del catálogo. Sitúe la carta y pulse Medir CFA para obtener la medición base; active la reducción y pulse **Evaluar en carta** para comparar las mismas máscaras antes y después. Se filtran recortes locales con halo, no la imagen completa. La tabla muestra media, sigma y ΔSNR espacial por fase; no mide ruido temporal aislado ni acredita preservación de detalle o rango dinámico físico. Los cambios de datos o parámetros invalidan la evaluación. La vista previa no aplica denoising; el revelado sí lo aplica a la imagen completa cuando está autorizado.
 
 Los modelos `estimated` de manifiestos anteriores se usan para la misma captura dentro de su rango observado si no existe rango utilizable; el informe identifica ese caso como `OBSERVED_RANGE_USED`. El historial de decodificación RAW se admite antes de la normalización, pero las correcciones anteriores a la medición siguen rechazándose.
 

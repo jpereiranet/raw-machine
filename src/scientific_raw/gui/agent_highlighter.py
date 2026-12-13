@@ -91,6 +91,7 @@ TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "diagnose_chart_tone": ("tone", "tone.fine_tuning_btn"),
     "apply_chart_tone": ("tone", "tone.fine_tuning_btn"),
     "develop_and_export": ("export", "export.export_btn"),
+    "render_high_fidelity_preview": ("chart", "chart.hfp_button"),
 }
 
 
@@ -360,8 +361,8 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
     if sec is not None:
         _reg(sec, "raw_edit", "input.raw_edit", "input", "Ruta RAW", "edit")
         _reg(sec, "raw_btn", "input.raw_btn", "input", "Cargar RAW", "button")
-        _reg(sec, "manifest_edit", "input.manifest_edit", "input", "Ruta perfil JSON", "edit")
-        _reg(sec, "manifest_btn", "input.manifest_btn", "input", "Cargar perfil JSON", "button")
+        _reg(sec, "manifest_edit", "input.manifest_edit", "input", "Ruta manifiesto CAL", "edit")
+        _reg(sec, "manifest_btn", "input.manifest_btn", "input", "Cargar manifiesto CAL", "button")
         _reg(sec, "dcp_edit", "input.dcp_edit", "input", "Ruta perfil DCP", "edit")
         _reg(sec, "dcp_btn", "input.dcp_btn", "input", "Cargar perfil DCP", "button")
         _reg(sec, "mode_combo", "input.mode_combo", "input", "Modo de ejecución", "combo")
@@ -428,10 +429,11 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
 
     cc = getattr(window, "chart_controls", None)
     if cc is not None:
+        _reg(cc, "hfp_button", "chart.hfp_button", "chart", "High-Fidelity Preview", "button")
         _reg(cc, "chart_combo", "chart.chart_combo", "chart", "Selector de carta", "combo")
         _reg(cc, "place_button", "chart.place_button", "chart", "Situar carta", "button")
         _reg(cc, "auto_button", "chart.auto_button", "chart", "Detección automática", "button")
         _reg(cc, "measure_button", "chart.measure_button", "chart", "Medir CFA", "button")
         _reg(cc, "cgats_button", "chart.cgats_button", "chart", "Seleccionar CGATS", "button")
-        _reg(cc, "reset_button", "chart.reset_button", "chart", "Usar JSON", "button")
+        _reg(cc, "reset_button", "chart.reset_button", "chart", "Usar CAL", "button")
         _reg(cc, "visibility_button", "chart.visibility_button", "chart", "Ocultar o mostrar carta", "button")

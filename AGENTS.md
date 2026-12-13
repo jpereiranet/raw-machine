@@ -4,7 +4,7 @@ Estado: primera versión H00, actualizar al completar las especificaciones resta
 
 ## Entorno de desarrollo
 
-- Usar el entorno Conda `raw-machine` para ejecutar el proyecto y sus pruebas. En este equipo, su intérprete está en `F:\anaconda3\envs\raw-machine\python.exe`; en otros equipos, localizar el entorno por su nombre.
+- Usar el entorno Conda `raw-machine` para ejecutar el proyecto y sus pruebas. Rutas conocidas del intérprete: `F:\anaconda3\envs\raw-machine\python.exe` y, como alternativa en este equipo, `C:\Users\jose\anaconda3\envs\raw-machine\python.exe`; en otros equipos, localizar el entorno por su nombre.
 - El paquete está en `src/`. Si aún no está instalado en el entorno, instalarlo desde la raíz con `python -m pip install -e ".[gui,dev]"` según las dependencias necesarias. Para iniciar la interfaz, usar `python -m scientific_raw.gui`.
 
 ## Principios obligatorios

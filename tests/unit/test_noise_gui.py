@@ -10,6 +10,8 @@ from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication, QFileDialog, QTableWidget
 
 from scientific_raw.gui.sections.noise import NoiseSection
+from scientific_raw.gui.sections.tone import ToneSection
+from scientific_raw.gui.widgets.accordion import AccordionContainer, AccordionSection
 from scientific_raw.gui.widgets.analysis_tabs import NoiseTab
 from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.mcp.controller import ScientificRawAgentController
@@ -21,6 +23,34 @@ from scientific_raw.provenance.recipe import ProcessingReport, StepExecutionReco
 
 def app():
     return QApplication.instance() or QApplication([])
+
+
+def test_tone_and_noise_fit_sidebar_and_keep_manual_values():
+    qt_app = app()
+    state = GuiSessionState()
+    sidebar = AccordionContainer()
+    sidebar.resize(340, 600)
+    noise = NoiseSection(state)
+    for title, content in (("Tono", ToneSection(state)), ("Ruido", noise)):
+        section = AccordionSection(title, icon_name="sliders-horizontal")
+        section.set_content_widget(content)
+        sidebar.add_section(section)
+    try:
+        sidebar.show()
+        qt_app.processEvents()
+        assert sidebar.horizontalScrollBar().maximum() == 0
+        noise.source.setCurrentIndex(noise.source.findData("MANUAL"))
+        for index, spin in enumerate(noise.sigmas.values(), 1):
+            spin.setValue(index / 1000)
+        noise.signal_min.setValue(0.1)
+        noise.signal_max.setValue(0.8)
+        assert [state.params.denoise_sigma_r, state.params.denoise_sigma_g1,
+                state.params.denoise_sigma_g2, state.params.denoise_sigma_b] == pytest.approx(
+                    [0.001, 0.002, 0.003, 0.004])
+        assert state.params.denoise_signal_min == pytest.approx(0.1)
+        assert state.params.denoise_signal_max == pytest.approx(0.8)
+    finally:
+        sidebar.close()
 
 
 def test_noise_gui_manual_settings_and_diagnostic_table():

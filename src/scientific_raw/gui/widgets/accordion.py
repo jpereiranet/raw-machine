@@ -1,4 +1,4 @@
-"""Collapsible accordion container for the left tool sidebar."""
+"""Collapsible accordion container for the tool sidebar."""
 
 from __future__ import annotations
 
@@ -107,7 +107,10 @@ class AccordionContainer(QScrollArea):
         super().__init__(parent)
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Preserve access to controls if fonts or display scaling need more width.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        # Keep the scrollbar's space reserved even when scrolling is unnecessary.
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
 
         self._container = QWidget()
         self._layout = QVBoxLayout(self._container)

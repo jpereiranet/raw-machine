@@ -29,6 +29,7 @@ class InputCalibrationSection(QWidget):
 
     raw_selected = Signal(Path)
     calibration_source_changed = Signal()
+    recipe_discarded = Signal()
 
     def __init__(
         self,
@@ -58,15 +59,15 @@ class InputCalibrationSection(QWidget):
 
         self.manifest_edit = QLineEdit()
         self.manifest_edit.setReadOnly(True)
-        self.manifest_edit.setPlaceholderText("Perfil JSON (*.calibration.json)...")
+        self.manifest_edit.setPlaceholderText("Manifiesto CAL (*.cal)...")
         self.manifest_btn = QPushButton()
         self.manifest_btn.setIcon(lucide_icon("file-json", size=14))
-        self.manifest_btn.setToolTip("Cargar perfil JSON")
+        self.manifest_btn.setToolTip("Cargar manifiesto CAL")
         manifest_row = QHBoxLayout()
         manifest_row.setSpacing(4)
         manifest_row.addWidget(self.manifest_edit, 1)
         manifest_row.addWidget(self.manifest_btn)
-        layout.addRow("JSON:", manifest_row)
+        layout.addRow("CAL:", manifest_row)
 
         self.dcp_edit = QLineEdit()
         self.dcp_edit.setReadOnly(True)
@@ -113,7 +114,12 @@ class InputCalibrationSection(QWidget):
         self._pool.start(worker)
 
     def _on_raw_inspected(self, path: Path, report: RawInspectionReport) -> None:
+        had_recipe = self._state.recipe_authorization is not None
         self._state.set_raw_inspection(path, report)
+        if had_recipe:
+            self.manifest_edit.clear()
+            self.dcp_edit.clear()
+            self.recipe_discarded.emit()
         self._refresh_summary()
         self._revalidate_calibration()
         self.raw_selected.emit(path)
@@ -121,16 +127,17 @@ class InputCalibrationSection(QWidget):
     def _browse_manifest(self) -> None:
         path_str, _ = QFileDialog.getOpenFileName(
             self,
-            "Seleccionar perfil JSON",
+            "Seleccionar manifiesto CAL",
             "",
-            "Calibration JSON (*.json);;All files (*.*)",
+            "Manifiesto CAL (*.cal);;Todos los archivos (*.*)",
         )
         if not path_str:
             return
         path = Path(path_str)
+        self._state.recipe_authorization = None
         self._state.manifest_path = path
         self.manifest_edit.setText(path.name)
-        self._state.status_message.emit(f"JSON seleccionado: {path.name}")
+        self._state.status_message.emit(f"CAL seleccionado: {path.name}")
         self.calibration_source_changed.emit()
         self._revalidate_calibration()
 
@@ -144,6 +151,7 @@ class InputCalibrationSection(QWidget):
         if not path_str:
             return
         path = Path(path_str)
+        self._state.recipe_authorization = None
         self._state.profile_path = path
         self.dcp_edit.setText(path.name)
         self._state.status_message.emit(f"DCP seleccionado: {path.name}")
@@ -190,6 +198,10 @@ class InputCalibrationSection(QWidget):
             parts.append(
                 f"CFA: {insp.cfa_pattern_string or insp.layout.value} | {w}×{h}"
             )
+            capture = insp.capture
+            parts.append(f"ISO: {capture.iso or 'desconocido'} | "
+                         f"Tiempo (s): {capture.exposure_time_s or 'desconocido'} | "
+                         f"f/: {capture.aperture_f_number or 'desconocido'}")
         cal = self._state.calibration
         if cal is not None:
             parts.append(f"Perfil: {cal.profile_source} ({cal.binding_status})")

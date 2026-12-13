@@ -2,6 +2,9 @@
 
 ## 1. Propósito y alcance {#panel_overview}
 
+El selector de modelo tonal se adapta al ancho del panel sin modificar los
+modelos disponibles ni su comportamiento de aplicación.
+
 Este documento describe el flujo completo de metrología sobre cartas de color y tono integrado en Scientific RAW: selección de carta desde el catálogo de 16 plantillas, posicionamiento manual o detección automática de ROI sobre la vista previa, carga de referencias CGATS o del manifiesto JSON, medición CFA directa por parches, análisis en las pestañas `Mediciones`, `Delta-E`, `OECF` y `WB`, y estimación/aplicación controlada de candidatos experimentales de balance de blancos y curva tonal PCHIP bajo autorización en modo `standard`.
 
 La configuración general del visor y del histograma de parches se describe en [espacio de trabajo y previsualización](espacio_de_trabajo_y_previsualizacion.md), mientras que los requisitos de calibración y autorización de exportación se detallan en [calibración JSON, DCP y color](calibracion_json_dcp_y_color.md) y [exportación, formatos y trazabilidad](exportacion_formatos_y_provenance.md).
@@ -25,7 +28,7 @@ En la GUI, el modo `standard` se presenta como `calibrated`; el valor interno y 
 | `Situar carta` | Botón en barra de carta | Inserta sobre la pestaña `Preview` un ROI ámbar proporcional (con tiradores de escala y rotación si la carta la admite) |
 | `Auto` | Botón en barra de carta | Ejecuta segmentación automática exclusivamente para `ColorChecker Classic` (`classic`) vía `colour-checker-detection` y alinea el ROI con las 4 esquinas detectadas (`TL, TR, BR, BL`) |
 | `CGATS…` | Selector (`*.txt`, `*.cgats`, `*.ti3`, `*.it8`) | Lee una tabla CGATS (`<= 8.000.000 bytes`); para utilizar Lab exige D50, observador 2° y columnas `LAB_L`, `LAB_A`, `LAB_B` |
-| `Usar JSON` | Botón en barra de carta | Restablece como referencia colorimétrica el bloque `reference_target` del manifiesto JSON cargado |
+| `Usar CAL` | Botón en barra de carta | Restablece como referencia colorimétrica el bloque `reference_target` del manifiesto JSON cargado |
 | `Ocultar carta` / `Mostrar carta` | Botón conmutador | Oculta o muestra el marco y los contornos sin borrar la geometría |
 | `Muestra` / `Borrar muestras` | Botón conmutador junto a la visibilidad | Activa el muestreo puntual o borra la lista y desactiva el modo |
 | `Medir CFA` | Botón de medición | Transforma cada ROI de parche a soporte CFA entero (`raw_support()`), calcula medias y desviaciones por plano `R/G1/G2/B` y actualiza tablas y gráficos |
@@ -58,13 +61,13 @@ En la GUI, el modo `standard` se presenta como `calibrated`; el valor interno y 
 | Sección | Control | Opciones / estado | Función |
 |---|---|---|---|
 | `2. Balance de Blancos y Color` | `Estimar WB` / `Aplicar WB a sesión` | Botón de dos fases + `Reset WB` | Calcula un neutral candidato desde los parches neutros válidos y permite aplicarlo en modo `standard` |
-| `3. Tono` | `Modelo tonal de carta:` | `Curva monótona PCHIP (experimental)` (`pchip`) / `Ganancia escalar perceptual (Cauchy L*)` (`scalar_gain`) | Selecciona si la calibración tonal de carta usa curva monótona nodal o factor escalar único |
+| `3. Tono` | `Modelo:` | `Curva PCHIP monótona` (`pchip`) / `Ganancia escalar (1 param.)` (`scalar_gain`) | Selecciona si la calibración tonal de carta usa curva monótona nodal o factor escalar único |
 | `3. Tono` | `Estimar Tonal` / `Aplicar Tonal a sesión` | Botón de dos fases + `Reset Tonal` | Estima la relación tonal frente a `Y` de referencia y permite activarla en modo `standard` |
 | `3. Tono` | `Autorizar ajuste de ganancia en exportación` | Casilla (por defecto desmarcada) | Control de autorización en estado GUI/MCP (véase alcance en el manual de exportación) |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
-Los controles de carta ocupan la columna izquierda del bloque: selector, acciones, referencia y conmutador de visibilidad. `Ocultar carta` esconde el marco y los contornos de parches; `Mostrar carta` los recupera conservando su geometría. El botón azul indica la referencia seleccionada: `Usar JSON` cuando hay un manifiesto activo y no se ha seleccionado CGATS, o `CGATS` cuando se carga una referencia externa. Sin manifiesto ni CGATS, ningún botón aparece activo. La visibilidad no modifica las mediciones.
+Los controles de carta ocupan la columna izquierda del bloque: selector, acciones, referencia y conmutador de visibilidad. `Ocultar carta` esconde el marco y los contornos de parches; `Mostrar carta` los recupera conservando su geometría. El botón azul indica la referencia seleccionada: `Usar CAL` cuando hay un manifiesto activo y no se ha seleccionado CGATS, o `CGATS` cuando se carga una referencia externa. Sin manifiesto ni CGATS, ningún botón aparece activo. La visibilidad no modifica las mediciones.
 
 Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mide una celda CFA de 2 × 2 píxeles RAW mediante la misma conversión Lab D50 provisional de la preview que las mediciones de carta. Requiere una preview calibrada y rechaza celdas inválidas. La lista flotante admite hasta 20 muestras; `Borrar muestras` la elimina y sale del modo. Los cambios que solicitan una nueva preview eliminan la lista para evitar valores obsoletos. La validación interactiva y con capturas reales queda pendiente.
 

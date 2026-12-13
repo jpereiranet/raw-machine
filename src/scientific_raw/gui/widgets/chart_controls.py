@@ -52,6 +52,7 @@ class ChartControls(QWidget):
         left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(2)
         self.chart_combo = QComboBox()
+        self.hfp_button = QPushButton("High-Fidelity Preview")
         self.place_button = QPushButton("Situar carta")
         self.auto_button = QPushButton("Auto")
         self.measure_button = QPushButton("Medir CFA")
@@ -66,7 +67,7 @@ class ChartControls(QWidget):
         left.addLayout(row)
         self.reference_label = QLabel("Referencia:")
         self.cgats_button = QPushButton("CGATS…")
-        self.reset_button = QPushButton("Usar JSON")
+        self.reset_button = QPushButton("Usar CAL")
         row_ref = QHBoxLayout()
         row_ref.addWidget(self.reference_label)
         row_ref.addWidget(self.cgats_button)
@@ -89,7 +90,19 @@ class ChartControls(QWidget):
         left.addWidget(self.status)
         left.addStretch()
         outer.addLayout(left, 1)
-        outer.addStretch(1)
+        right = QVBoxLayout()
+        self.function_buttons_layout = right
+        right.setContentsMargins(0, 0, 0, 0)
+        right.addWidget(self.hfp_button)
+        recipe_row = QHBoxLayout()
+        self.save_recipe_button = QPushButton("Guardar receta")
+        self.load_recipe_button = QPushButton("Cargar receta")
+        self.load_recipe_button.setToolTip("Comprobar y cargar una receta para el RAW actual")
+        recipe_row.addWidget(self.save_recipe_button, 1)
+        recipe_row.addWidget(self.load_recipe_button, 1)
+        right.addLayout(recipe_row)
+        right.addStretch()
+        outer.addLayout(right, 1)
         self._update_reference_style()
         self.place_button.clicked.connect(self.place_requested.emit)
         self.auto_button.clicked.connect(self.auto_requested.emit)
@@ -118,9 +131,14 @@ class ChartControls(QWidget):
         if path is None or self.catalog is None:
             return
         try:
-            if path.stat().st_size > 16_000_000:
+            if path.suffix.lower() == ".recipe":
+                from scientific_raw.calibration.manifest import load_manifest_json
+
+                doc, _ = load_manifest_json(path)
+            elif path.stat().st_size > 16_000_000:
                 raise ValueError("manifiesto demasiado grande")
-            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            else:
+                doc = json.loads(path.read_text(encoding="utf-8-sig"))
             chart_id = doc.get("reference_target", {}).get("catalog_card_id")
             index = self.chart_combo.findData(chart_id)
             if index >= 0:

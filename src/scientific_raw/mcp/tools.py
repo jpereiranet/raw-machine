@@ -14,6 +14,10 @@ class _EmptyArgs(BaseModel):
     pass
 
 
+class _ScratchDirectoryArgs(BaseModel):
+    directory: str = Field(description="Directorio temporal existente y escribible")
+
+
 class _AnalyzeLcaArgs(BaseModel):
     mode: Literal["auto", "auto_roi", "manual", "profile"] = "auto"
     roi: tuple[int, int, int, int] | None = Field(default=None, description="ROI CFA (x0,y0,x1,y1), extremos finales exclusivos.")
@@ -30,6 +34,26 @@ class _InspectRawArgs(BaseModel):
     )
 
 
+class _AuditCaptureArgs(BaseModel):
+    manifest: dict[str, Any] = Field(description="Manifiesto CAL con device y acquisition")
+    raw_path: str | None = Field(default=None, description="RAW de destino; por defecto el cargado")
+
+
+class _RecipePathArgs(BaseModel):
+    recipe_path: str = Field(description="Ruta del documento .recipe")
+
+
+class _SaveRecipeArgs(BaseModel):
+    recipe_path: str | None = Field(default=None, description="Ruta .recipe; por defecto, nombre y carpeta del RAW")
+
+
+class _LoadRecipeArgs(_RecipePathArgs):
+    accepted_recipe_sha256: str = Field(description="Hash de receta mostrado por la auditoría aceptada")
+    accepted_capture_sha256: str = Field(description="Hash del RAW mostrado por la auditoría aceptada")
+    accepted_current_manifest_sha256: str | None = Field(description="Hash del CAL de sesión revisado, o null")
+    accept_deviations: bool = Field(default=False, description="Aceptación explícita de condiciones y discrepancias")
+
+
 class _LoadRawArgs(BaseModel):
     raw_path: str = Field(description="Ruta al archivo RAW/DNG a cargar en la sesión.")
     render_preview: bool = Field(
@@ -39,7 +63,7 @@ class _LoadRawArgs(BaseModel):
 
 
 class _LoadManifestArgs(BaseModel):
-    manifest_path: str = Field(description="Ruta al archivo JSON de calibración (*.calibration.json).")
+    manifest_path: str = Field(description="Ruta al archivo JSON de calibración (*.cal).")
 
 
 class _LoadDcpArgs(BaseModel):
@@ -69,6 +93,11 @@ class _GetPreviewDataArgs(BaseModel):
     max_dimension: int = Field(default=1024, ge=1, le=4096, description="Dimensión máxima de la imagen devuelta.")
 
 
+class _GetHfpArgs(BaseModel):
+    include_image: bool = False
+    max_dimension: int = Field(default=1024, ge=1, le=4096)
+
+
 class _GetChartRegionsArgs(BaseModel):
     include_masks: bool = Field(default=False, description="Incluir máscaras binarias empaquetadas en base64.")
 
@@ -83,6 +112,7 @@ class _SetPreviewViewArgs(BaseModel):
     histogram_channel: Literal["luminance", "rgb", "r", "g", "b"] | None = None
     histogram_scale: Literal["srgb", "adobe_rgb", "prophoto", "gamma_2_2", "linear"] | None = None
     selected_patches: bool | None = None
+    histogram_scope: Literal["full", "selection", "hfp"] | None = None
     zoom_percent: float | None = Field(default=None, ge=20, le=300)
     fit: bool = False
     chart_hidden: bool | None = None
@@ -123,7 +153,7 @@ class _UpdateParametersArgs(BaseModel):
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
     lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
     exposure_ev: float | None = Field(
-        default=None, ge=-4.0, le=4.0, description="Exposición de vista previa [-4..4 EV]."
+        default=None, ge=-4.0, le=4.0, description="Exposición [-4..4 EV], exportación requiere autorización."
     )
     exposure_authorized: bool | None = Field(
         default=None, description="Autorizar ganancia de exposición en export (CAL-007)."
@@ -217,7 +247,7 @@ class _DevelopExportArgs(BaseModel):
 
 
 class _SelectGuiTabArgs(BaseModel):
-    preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = Field(
+    preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = Field(
         default=None, description="Pestaña principal del área de previsualización/análisis."
     )
     accordion_section: str | None = Field(
@@ -258,6 +288,20 @@ def register_default_tools(
     controller: ScientificRawAgentController,
 ) -> None:
     """Register all Scientific RAW tools on the MCP capability registry."""
+
+    registry.register_tool(name="render_high_fidelity_preview", description="Genera HFP con los parámetros de exportación.",
+                           args_model=_EmptyArgs, handler=lambda _args: controller.render_high_fidelity_preview(),
+                           stage="preview", read_only=False, tags=("preview", "hfp"))
+    registry.register_tool(name="get_high_fidelity_preview", description="Consulta estado, datos y PNG opcional de HFP.",
+                           args_model=_GetHfpArgs, handler=lambda args: controller.get_high_fidelity_preview(**args),
+                           stage="preview", read_only=True, tags=("preview", "hfp"))
+
+    registry.register_tool(name="get_scratch_settings", description="Consulta directorio temporal y trabajos activos.",
+                           args_model=_EmptyArgs, handler=lambda _args: controller.get_scratch_settings(),
+                           stage="session", read_only=True, tags=("scratch",))
+    registry.register_tool(name="set_scratch_directory", description="Configura el directorio temporal persistente.",
+                           args_model=_ScratchDirectoryArgs, handler=lambda args: controller.set_scratch_directory(**args),
+                           stage="session", read_only=False, tags=("scratch",))
 
     registry.register_tool(
         name="get_session_overview",
@@ -318,6 +362,39 @@ def register_default_tools(
     )
 
     registry.register_tool(
+        name="audit_capture_conditions",
+        description="Compara las condiciones de un CAL con un RAW sin autorizar correcciones.",
+        args_model=_AuditCaptureArgs,
+        handler=lambda args: controller.audit_capture_conditions(**args),
+        stage="input",
+        read_only=True,
+        tags=("input", "raw", "calibration"),
+    )
+
+    registry.register_tool(
+        name="save_develop_recipe", description="Guarda CAL y ajustes actuales en un documento .recipe.",
+        args_model=_SaveRecipeArgs, handler=lambda args: controller.save_develop_recipe(**args),
+        stage="calibration", read_only=False, tags=("recipe", "calibration"),
+    )
+    registry.register_tool(
+        name="inspect_develop_recipe", description="Verifica y describe una receta sin aplicarla.",
+        args_model=_RecipePathArgs, handler=lambda args: controller.inspect_develop_recipe(**args),
+        stage="calibration", read_only=True, tags=("recipe", "calibration"),
+    )
+    registry.register_tool(
+        name="audit_develop_recipe",
+        description="Compara una receta verificada con el RAW y el CAL actuales sin aplicarla.",
+        args_model=_RecipePathArgs, handler=lambda args: controller.audit_develop_recipe(**args),
+        stage="calibration", read_only=True, tags=("recipe", "calibration", "audit"),
+    )
+
+    registry.register_tool(
+        name="load_develop_recipe", description="Carga una receta tras aceptar expresamente la auditoría y sus hashes.",
+        args_model=_LoadRecipeArgs, handler=lambda args: controller.load_develop_recipe(**args),
+        stage="calibration", read_only=False, tags=("recipe", "calibration"),
+    )
+
+    registry.register_tool(
         name="load_raw_file",
         description="Carga un archivo RAW/DNG en la sesión, valida calibración y genera vista previa.",
         args_model=_LoadRawArgs,
@@ -329,7 +406,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_calibration_manifest",
-        description="Carga y valida un manifiesto de calibración JSON (*.calibration.json).",
+        description="Carga y valida un manifiesto de calibración JSON (*.cal).",
         args_model=_LoadManifestArgs,
         handler=lambda args: controller.load_calibration_manifest(**args),
         stage="calibration",

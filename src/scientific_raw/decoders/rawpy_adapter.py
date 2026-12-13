@@ -41,6 +41,10 @@ class RawInspectionReport(StrictModel):
 
     file_name: str
     file_sha256: str
+    capture: CaptureMetadata = CaptureMetadata()
+    capture_metadata_sources: dict[str, str] = {}
+    camera_make: str | None = None
+    camera_model: str | None = None
     decoder_name: str = "rawpy"
     rawpy_version: str
     libraw_version: str
@@ -121,6 +125,9 @@ class RawPyDecoder:
         file_hash = sha256_file(path)
 
         with raw:
+            from scientific_raw.decoders.capture_metadata import read_capture_metadata
+
+            capture, capture_sources, device = read_capture_metadata(path, raw)
             sizes = raw.sizes
             color_desc = decode_color_desc(raw.color_desc)
             num_colors = int(raw.num_colors)
@@ -166,6 +173,9 @@ class RawPyDecoder:
             return RawInspectionReport(
                 file_name=path.name,
                 file_sha256=file_hash,
+                capture=capture,
+                capture_metadata_sources=capture_sources,
+                **device,
                 rawpy_version=str(getattr(rawpy_mod, "__version__", "unknown")),
                 libraw_version=libraw_str,
                 raw_type=str(raw.raw_type),
@@ -219,6 +229,8 @@ class RawPyDecoder:
             applied_operations=("raw.decode@1.0.0",),
         )
         sensor = SensorMetadata(
+            camera_make=report.camera_make,
+            camera_model=report.camera_model,
             cfa_pattern=report.cfa_pattern_string,
             cfa_planes=CFA_PLANE_ORDER if report.layout == Layout.BAYER else None,
             black_level_per_plane=report.black_level_per_plane,
@@ -227,6 +239,6 @@ class RawPyDecoder:
         return RawFrame(
             buffer=buffer,
             sensor=sensor,
-            capture=CaptureMetadata(),
+            capture=report.capture,
             source_sha256=report.file_sha256,
         )

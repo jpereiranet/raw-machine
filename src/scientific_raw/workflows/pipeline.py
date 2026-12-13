@@ -77,12 +77,28 @@ def inspect_raw_service(raw_path: Path) -> RawInspectionReport:
     return RawPyDecoder().inspect(raw_path)
 
 
-def require_manifest_capture(manifest: dict[str, Any] | None, capture_sha256: str | None) -> None:
+def require_manifest_capture(manifest: dict[str, Any] | None, capture_sha256: str | None, *,
+                             authorization: Any | None = None,
+                             manifest_sha256: str | None = None,
+                             recipe_sha256: str | None = None) -> None:
     """A calibration manifest applies solely to its source RAW capture."""
     if manifest is None:
         return
     source = manifest.get("source_capture")
     expected = source.get("sha256") if isinstance(source, dict) else None
+    if expected and capture_sha256 and expected == capture_sha256:
+        return
+    if authorization is not None:
+        from scientific_raw.provenance.develop_recipe import RecipeCaptureAuthorization
+
+        if (isinstance(authorization, RecipeCaptureAuthorization)
+                and authorization.accepted_deviations is True
+                and expected and capture_sha256 and manifest_sha256 and recipe_sha256
+                and authorization.source_capture_sha256 == expected
+                and authorization.target_capture_sha256 == capture_sha256
+                and authorization.manifest_sha256 == manifest_sha256
+                and authorization.recipe_sha256 == recipe_sha256):
+            return
     if not expected or not capture_sha256 or expected != capture_sha256:
         raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
                                  "El manifiesto no está vinculado a esta captura RAW por SHA-256")
@@ -108,7 +124,16 @@ def _resolve_profile_inputs(
         ext_bytes = profile_path.read_bytes()
 
     if manifest_path is not None:
-        manifest, manifest_sha = load_manifest_json(manifest_path)
+        if manifest_path.suffix.lower() == ".recipe":
+            from scientific_raw.provenance.develop_recipe import read_recipe
+
+            _, manifest_bytes, recipe_dcp = read_recipe(manifest_path)
+            if ext_bytes is not None and recipe_dcp is not None and ext_bytes != recipe_dcp:
+                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "DCP externo distinto al de la receta")
+            ext_bytes = recipe_dcp if recipe_dcp is not None else ext_bytes
+            manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+        else:
+            manifest, manifest_sha = load_manifest_json(manifest_path)
         profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=ext_bytes)
     elif ext_bytes is not None:
         profile = BinaryDcpAdapter.to_profile_definition(ext_bytes)
@@ -125,12 +150,68 @@ def _resolve_profile_inputs(
     return manifest, manifest_sha, profile, resolution
 
 
+def resolve_recipe_profile_inputs(
+    recipe_path: Path,
+    *,
+    sensor: SensorMetadata | None = None,
+    mode: Literal["strict", "standard"] = "strict",
+) -> tuple[dict[str, Any], str, ProfileDefinition, CalibrationResolution, str]:
+    """Resolve verified recipe resources in memory without applying its settings.
+
+    The returned recipe hash and original manifest hash allow callers to bind a
+    separate transfer authorization to the exact resources that were verified.
+    """
+    from scientific_raw.provenance.develop_recipe import read_recipe
+
+    recipe, manifest_bytes, dcp_bytes = read_recipe(recipe_path)
+    manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+    profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+    resolution = resolve_calibration(manifest, manifest_sha, profile=profile, sensor=sensor, mode=mode)
+    return manifest, manifest_sha, profile, resolution, recipe.payload_sha256
+
+
+def resolve_authorized_recipe_inputs(
+    recipe_path: Path,
+    target_capture_sha256: str,
+    authorization: Any,
+    *,
+    sensor: SensorMetadata | None = None,
+    mode: Literal["strict", "standard"] = "strict",
+) -> tuple[dict[str, Any], str, ProfileDefinition, CalibrationResolution, str]:
+    """Verify recipe resources and authorize them for one specific capture.
+
+    This does not apply the recipe's processing parameters. Callers must still
+    validate and restore them before using the returned profile for processing.
+    """
+    resolved = resolve_recipe_profile_inputs(recipe_path, sensor=sensor, mode=mode)
+    manifest, manifest_sha, _profile, _resolution, recipe_sha = resolved
+    # Even for the source capture, an authorization supplied for a different
+    # recipe must not be silently accepted by this recipe-specific entry point.
+    from scientific_raw.provenance.develop_recipe import RecipeCaptureAuthorization
+
+    source = manifest.get("source_capture")
+    source_sha = source.get("sha256") if isinstance(source, dict) else None
+    if (not isinstance(authorization, RecipeCaptureAuthorization)
+            or not authorization.accepted_deviations
+            or not source_sha or not target_capture_sha256
+            or authorization.recipe_sha256 != recipe_sha
+            or authorization.manifest_sha256 != manifest_sha
+            or authorization.source_capture_sha256 != source_sha
+            or authorization.target_capture_sha256 != target_capture_sha256):
+        raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+                                 "La autorización no corresponde a esta receta y captura")
+    require_manifest_capture(manifest, target_capture_sha256, authorization=authorization,
+                             manifest_sha256=manifest_sha, recipe_sha256=recipe_sha)
+    return resolved
+
+
 def validate_calibration_service(
     *,
     manifest_path: Path | None = None,
     profile_path: Path | None = None,
     raw_path: Path | None = None,
     mode: Literal["strict", "standard"] = "strict",
+    recipe_authorization: Any | None = None,
 ) -> CalibrationResolution:
     """Validate calibration manifest/DCP compatibility (optionally against a RAW file)."""
     sensor: SensorMetadata | None = None
@@ -145,7 +226,13 @@ def validate_calibration_service(
         manifest_path, profile_path, sensor=sensor, mode=mode
     )
     if raw_path is not None:
-        require_manifest_capture(manifest, insp.file_sha256)
+        if recipe_authorization is not None:
+            if manifest_path is None:
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Falta la receta autorizada")
+            resolve_authorized_recipe_inputs(manifest_path, insp.file_sha256, recipe_authorization,
+                                             sensor=sensor, mode=mode)
+        else:
+            require_manifest_capture(manifest, insp.file_sha256)
     return resolution
 
 
@@ -211,8 +298,10 @@ def develop_frame_service(
     visible_pattern: str | tuple[tuple[str, str], tuple[str, str]],
     *,
     output_path: Path,
+    scratch_directory: Path | None = None,
     manifest_path: Path | None = None,
     profile_path: Path | None = None,
+    recipe_authorization: Any | None = None,
     demosaicing: str = "malvar2004",
     demosaicing_params: dict[str, Any] | None = None,
     lca_enabled: bool = False,
@@ -225,6 +314,8 @@ def develop_frame_service(
     mode: Literal["strict", "standard"] = "strict",
     target_dtype: Literal["float64", "float32"] = "float64",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    exposure_ev: float = 0.0,
+    exposure_authorized: bool = False,
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     chart_exposure_gain: float | None = None,
@@ -254,21 +345,37 @@ def develop_frame_service(
         )
 
     b_max = {p: float(black[p]) for p in black}
-    manifest, _, profile, resolution = _resolve_profile_inputs(
+    manifest, manifest_sha, profile, resolution = _resolve_profile_inputs(
         manifest_path, profile_path, sensor=frame.sensor, mode=mode
     )
-    require_manifest_capture(manifest, frame.source_sha256)
+    evidence_capture_sha = frame.source_sha256
+    if recipe_authorization is not None:
+        if manifest_path is None or manifest_path.suffix.lower() != ".recipe" or frame.source_sha256 is None:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La autorización requiere receta y RAW identificados")
+        authorized = resolve_authorized_recipe_inputs(manifest_path, frame.source_sha256,
+                                                       recipe_authorization, sensor=frame.sensor, mode=mode)
+        if authorized[1] != manifest_sha:
+            raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "La receta ha cambiado durante su lectura")
+        evidence_capture_sha = recipe_authorization.source_capture_sha256
+    else:
+        require_manifest_capture(manifest, frame.source_sha256)
     if chart_tone_nodes is not None and chart_exposure_gain is not None:
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER,
             "No se puede combinar curva tonal y ganancia escalar de carta",
         )
+    if not np.isfinite(exposure_ev) or not -4.0 <= exposure_ev <= 4.0:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Exposición fuera de rango")
+    if exposure_ev != 0 and (chart_tone_nodes is not None or chart_exposure_gain is not None):
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La exposición no se puede combinar con el ajuste tonal de carta")
+    if exposure_ev != 0 and not exposure_authorized:
+        raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED, "La exposición requiere autorización explícita")
     if chart_evidence is not None:
         for key in ("wb", "tone"):
             evidence = chart_evidence.get(key)
             if evidence is None:
                 continue
-            if evidence.get("capture_sha256") != frame.source_sha256 or frame.source_sha256 is None:
+            if evidence.get("capture_sha256") != evidence_capture_sha or evidence_capture_sha is None:
                 raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La captura ha cambiado desde la calibración de carta")
             if profile is None or evidence.get("profile_sha256") != profile.profile_sha256:
                 raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "El perfil ha cambiado desde la calibración de carta")
@@ -314,7 +421,7 @@ def develop_frame_service(
     demosaic_params.update(extra_demosaicing)
     mmap_temp: Path | None = None
     if demosaic_op == "reconstruction.malvar2004" and frame.buffer.data.size >= 25_000_000:
-        mmap_temp = output_path.parent / f".{output_path.stem}_demosaic.mmap"
+        mmap_temp = (scratch_directory or output_path.parent) / f".{output_path.stem}_demosaic.mmap"
         demosaic_params["memmap_path"] = str(mmap_temp)
 
     steps: list[RecipeStep] = [
@@ -413,6 +520,10 @@ def develop_frame_service(
             steps.append(RecipeStep(id="chart_tone", operator="tone.exposure_gain", params={
                 "gain": float(chart_exposure_gain), "authorized": True,
             }))
+        elif exposure_ev != 0:
+            steps.append(RecipeStep(id="manual_exposure", operator="tone.exposure_gain", params={
+                "gain": float(2.0 ** exposure_ev), "authorized": True,
+            }))
 
         if color_space != "xyz_d50":
             if color_space in ("prophoto", "prophoto_linear"):
@@ -434,7 +545,7 @@ def develop_frame_service(
                     },
                 )
             )
-    elif camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None:
+    elif camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None or exposure_ev != 0:
         raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El ajuste de carta requiere un perfil")
     elif color_space != "xyz_d50":
         raise ScientificRawError(
@@ -520,7 +631,8 @@ def develop_frame_service(
     clean_recipe = recipe_for_exec.model_copy(update={"steps": tuple(recipe_steps_for_hash)})
     report = report.model_copy(
         update={"recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json")),
-                "chart_calibration": chart_evidence}
+                "chart_calibration": chart_evidence,
+                "recipe_transfer": recipe_authorization.model_dump(mode="json") if recipe_authorization is not None else None}
     )
     return out_buf, report, resolution
 
@@ -529,8 +641,10 @@ def develop_raw_service(
     raw_path: Path,
     *,
     output_path: Path,
+    scratch_directory: Path | None = None,
     manifest_path: Path | None = None,
     profile_path: Path | None = None,
+    recipe_authorization: Any | None = None,
     demosaicing: str = "malvar2004",
     demosaicing_params: dict[str, Any] | None = None,
     lca_enabled: bool = False,
@@ -542,6 +656,8 @@ def develop_raw_service(
     encoding: str = "float32",
     mode: Literal["strict", "standard"] = "strict",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    exposure_ev: float = 0.0,
+    exposure_authorized: bool = False,
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     chart_exposure_gain: float | None = None,
@@ -579,8 +695,10 @@ def develop_raw_service(
         frame,
         pattern,
         output_path=output_path,
+        scratch_directory=scratch_directory,
         manifest_path=manifest_path,
         profile_path=profile_path,
+        recipe_authorization=recipe_authorization,
         demosaicing=demosaicing,
         demosaicing_params=demosaicing_params,
         lca_enabled=lca_enabled,
@@ -593,6 +711,8 @@ def develop_raw_service(
         mode=mode,
         target_dtype=target_dtype,
         wb_mode=wb_mode,
+        exposure_ev=exposure_ev,
+        exposure_authorized=exposure_authorized,
         camera_neutral_override=camera_neutral_override,
         chart_tone_nodes=chart_tone_nodes,
         chart_exposure_gain=chart_exposure_gain,

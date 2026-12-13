@@ -71,6 +71,8 @@ class HistogramWidget(QWidget):
         self._patch_samples: NDArray[np.float32] | None = None
         self._patch_means: list[tuple[str, NDArray[np.float64]]] = []
         self._patch_lines: list[pg.InfiniteLine] = []
+        self._hfp_histogram: dict | None = None
+        self._previous_scale: str | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -97,6 +99,14 @@ class HistogramWidget(QWidget):
         self.scope_button.setToolTip("Realizar medición CFA primero")
         self.scope_button.toggled.connect(self._on_scope_toggled)
         header.addWidget(self.scope_button)
+
+        self.hfp_button = QPushButton("HFP")
+        self.hfp_button.setCheckable(True)
+        self.hfp_button.setEnabled(False)
+        self.hfp_button.setStyleSheet(_SCOPE_BUTTON_STYLE)
+        self.hfp_button.setToolTip("Histograma de la vista HFP en su espacio de exportación")
+        self.hfp_button.toggled.connect(self._on_hfp_toggled)
+        header.addWidget(self.hfp_button)
 
         header.addStretch(1)
 
@@ -148,7 +158,50 @@ class HistogramWidget(QWidget):
         layout.addWidget(self.plot)
 
     def _on_scope_toggled(self, checked: bool) -> None:
+        if self.hfp_button.isChecked():
+            self.hfp_button.setChecked(False)
+            self.scope_button.blockSignals(True)
+            self.scope_button.setChecked(False)
+            self.scope_button.blockSignals(False)
+            checked = False
+        elif checked and not self._patch_means and (self._patch_samples is None or not self._patch_samples.size):
+            self.scope_button.blockSignals(True)
+            self.scope_button.setChecked(False)
+            self.scope_button.blockSignals(False)
+            checked = False
         self.scope_button.setText("Selección" if checked else "Imagen completa")
+        self._replot()
+
+    def set_hfp_histogram(self, histogram: dict | None, *, select: bool = False) -> None:
+        self._hfp_histogram = histogram
+        if histogram is None:
+            self.hfp_button.setChecked(False)
+        self.hfp_button.setEnabled(histogram is not None)
+        self.scope_button.setEnabled(histogram is not None or bool(self._patch_means) or
+                                     (self._patch_samples is not None and self._patch_samples.size > 0))
+        if select and histogram is not None:
+            if self.hfp_button.isChecked():
+                self._on_hfp_toggled(True)
+            else:
+                self.hfp_button.setChecked(True)
+        else:
+            self._replot()
+
+    def _on_hfp_toggled(self, checked: bool) -> None:
+        if checked and self._hfp_histogram is not None:
+            if self._previous_scale is None:
+                self._previous_scale = str(self.scale_combo.currentData())
+            self.scope_button.blockSignals(True)
+            self.scope_button.setChecked(False)
+            self.scope_button.setText("Imagen completa")
+            self.scope_button.blockSignals(False)
+            self.scale_combo.setCurrentIndex(self.scale_combo.findData(self._hfp_histogram["space"]))
+            self.scale_combo.setEnabled(False)
+        else:
+            self.scale_combo.setEnabled(True)
+            if self._previous_scale is not None:
+                self.scale_combo.setCurrentIndex(self.scale_combo.findData(self._previous_scale))
+                self._previous_scale = None
         self._replot()
 
     def update_from_rgb(
@@ -175,7 +228,7 @@ class HistogramWidget(QWidget):
         self._patch_samples = patch_samples
         self._patch_means = patch_means
         has_data = bool(patch_means) or (patch_samples is not None and patch_samples.size > 0)
-        self.scope_button.setEnabled(has_data)
+        self.scope_button.setEnabled(has_data or self._hfp_histogram is not None)
         if has_data:
             self.scope_button.setToolTip("Alternar entre histograma de imagen completa y parches medidos")
         else:
@@ -190,7 +243,7 @@ class HistogramWidget(QWidget):
         self.scope_button.blockSignals(True)
         self.scope_button.setChecked(False)
         self.scope_button.setText("Imagen completa")
-        self.scope_button.setEnabled(False)
+        self.scope_button.setEnabled(self._hfp_histogram is not None)
         self.scope_button.setToolTip("Realizar medición CFA primero")
         self.scope_button.blockSignals(False)
         self._replot()
@@ -237,6 +290,18 @@ class HistogramWidget(QWidget):
 
     def _replot(self) -> None:
         self._clear_patch_lines()
+        if self.hfp_button.isChecked() and self._hfp_histogram is not None:
+            hist = self._hfp_histogram
+            self.range_label.setText(f"<0: {hist['below_zero_fraction'] * 100:.2f}%  |  >1: {hist['above_one_fraction'] * 100:.2f}%")
+            mode = self.channel_combo.currentData() or "luminance"
+            visible = {"r", "g", "b"} if mode == "rgb" else {mode}
+            centers = (np.arange(256) + 0.5) * (255.0 / 256)
+            for key, curve in self._curves.items():
+                counts = np.asarray(hist["counts"][key], dtype=np.float64)
+                peak = float(counts.max())
+                curve.setData(centers if key in visible else [], counts / peak if key in visible and peak else [])
+                curve.setVisible(key in visible)
+            return
         scale_mode = str(self.scale_combo.currentData() or "srgb")
 
         use_selection = self.scope_button.isChecked() and self.scope_button.isEnabled()

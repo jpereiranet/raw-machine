@@ -60,7 +60,7 @@ class DevelopParameters:
     ] = "xyz_d50"
     encoding: Literal["float32", "uint16", "uint8"] = "float32"
     jpeg_quality: int = 95
-    export_report_json: bool = True
+    export_report_json: bool = False
 
 
 def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
@@ -113,11 +113,15 @@ class GuiSessionState(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        from scientific_raw.scratch import ScratchSession
+
+        self.scratch = ScratchSession()
         self.raw_path: Path | None = None
         self.manifest_path: Path | None = None
         self.profile_path: Path | None = None
         self.inspection: RawInspectionReport | None = None
         self.calibration: CalibrationResolution | None = None
+        self.recipe_authorization: Any | None = None
         self.chart_neutral: tuple[float, float, float] | None = None
         self.chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None
         self.chart_exposure_gain: float | None = None
@@ -136,7 +140,19 @@ class GuiSessionState(QObject):
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""
+        self.scratch.rotate()
+        if self.recipe_authorization is not None:
+            self.manifest_path = None
+            self.profile_path = None
+            self.calibration = None
+            self.chart_neutral = None
+            self.chart_tone_nodes = None
+            self.chart_exposure_gain = None
+            self.chart_wb_evidence = None
+            self.chart_tone_evidence = None
+            self.params = DevelopParameters()
         self.raw_path = path
+        self.recipe_authorization = None
         self.inspection = report
         self.noise_chart_regions = ()
         self.noise_chart_capture_sha256 = None

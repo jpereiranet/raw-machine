@@ -12,7 +12,8 @@ from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.measurement.regions import Region
 
 
-def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, cancelled=None):
+def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, cancelled=None,
+                         recipe_authorization=None):
     """Evaluate native chart regions using the same processing for GUI and MCP."""
     from sensor_noise_core import ResolveOptions, resolve_noise_model
     from scientific_raw.gui.preview_service import PreviewService
@@ -28,8 +29,16 @@ def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, can
     denominators = {p: float(white[p])-float(black[p]) for p in ("R", "G1", "G2", "B")}
     raw = adapt_noise_input(normalized, cropped_frame, pattern, denominators_dn=denominators)
     rois = adapt_current_chart_regions(local_regions, raw, detection_capture_sha256=frame.source_sha256)
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path else None
-    require_manifest_capture(manifest, frame.source_sha256)
+    if manifest_path and manifest_path.suffix.lower() == ".recipe":
+        from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
+
+        if recipe_authorization is None or frame.source_sha256 is None:
+            raise ValueError("La receta requiere autorización para esta captura")
+        manifest, _, _, _, _ = resolve_authorized_recipe_inputs(
+            manifest_path, frame.source_sha256, recipe_authorization, sensor=frame.sensor, mode="standard")
+    else:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path else None
+        require_manifest_capture(manifest, frame.source_sha256)
     selected = resolve_noise_model(raw, manifest=manifest, options=ResolveOptions(source="MANIFEST")) if manifest else {
         "status": "bypass", "reason": "Sin manifiesto de ruido", "source": None, "model": None}
     if options is not None:

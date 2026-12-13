@@ -96,3 +96,25 @@ def test_h11_memmap_execution_within_tight_ram_budget(tmp_path: Path) -> None:
     np.testing.assert_allclose(out_mm, 0.5, atol=1e-13)
     # Close memmap handle on Windows before tmp_path cleanup
     del out_mm
+
+
+def test_malvar_memmap_matches_full_frame_at_tile_boundaries(tmp_path: Path) -> None:
+    """The disk-backed result preserves CFA phase across internal tile boundaries."""
+    rng = np.random.default_rng(2026)
+    cfa = rng.random((130, 158), dtype=np.float32)
+    pattern = BAYER_PATTERNS["RGGB"]
+    reference = demosaic_malvar2004(cfa, pattern, dtype="float32")
+    path = tmp_path / "malvar.mmap"
+    actual, metrics = execute_tiled_bayer_to_rgb(
+        cfa,
+        lambda tile: demosaic_malvar2004(tile, pattern, dtype="float32"),
+        tile_size=(64, 64),
+        halo=8,
+        dtype="float32",
+        memmap_output_path=path,
+    )
+    assert metrics.backend == "cpu_numpy_memmap"
+    assert metrics.tile_count == 9
+    np.testing.assert_allclose(actual, reference, rtol=0, atol=1e-6)
+    actual._mmap.close()
+    path.unlink()

@@ -19,6 +19,7 @@ from scientific_raw.auth.manager import KnowledgeAuthManager
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
+from scientific_raw.scratch import ScratchSession, save_directory, validate_directory
 from scientific_raw.mcp.exceptions import (
     McpParameterError,
     McpPreconditionError,
@@ -90,10 +91,12 @@ class HeadlessSessionState:
     """Pure-Python session container mirroring GuiSessionState for standalone MCP usage."""
 
     raw_path: Path | None = None
+    scratch: ScratchSession = field(default_factory=ScratchSession)
     manifest_path: Path | None = None
     profile_path: Path | None = None
     inspection: RawInspectionReport | None = None
     calibration: CalibrationResolution | None = None
+    recipe_authorization: Any | None = None
     chart_neutral: tuple[float, float, float] | None = None
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None
     chart_exposure_gain: float | None = None
@@ -154,6 +157,8 @@ class ScientificRawAgentController:
         self._headless_cgats_path: Path | None = None
         self._headless_cgats_table: CgatsTable | None = None
         self._headless_preview: PreviewResult | None = None
+        self._headless_hfp: Any = None
+        self._headless_hfp_revision: int | None = None
         self._headless_patches: tuple[PatchRegion, ...] = ()
         self._headless_measurements: list[tuple[str, dict[str, Any], dict[str, Any]]] | None = None
         self._headless_reference: LabReference | None = None
@@ -279,6 +284,8 @@ class ScientificRawAgentController:
             "profile_path": str(self.session.profile_path) if self.session.profile_path else None,
             "inspection": self._current_inspection_summary(),
             "calibration": self._current_calibration_summary(),
+            "recipe_authorization": (self.session.recipe_authorization.model_dump(mode="json")
+                                     if self.session.recipe_authorization is not None else None),
             "parameters": params,
             "preview": {
                 "available": preview is not None,
@@ -337,8 +344,8 @@ class ScientificRawAgentController:
             data={
                 "parameters": asdict(self.session.params),
                 "parameter_effects": {
-                    "exposure_ev": {"preview": True, "export": False},
-                    "exposure_authorized": {"preview": False, "export": False},
+                    "exposure_ev": {"preview": True, "export": True},
+                    "exposure_authorized": {"preview": False, "export": True},
                     "apply_hue_sat_map": {"preview": False, "export": False},
                     "apply_look_table": {"preview": False, "export": False},
                     "apply_tone_curve": {"preview": False, "export": False},
@@ -361,7 +368,7 @@ class ScientificRawAgentController:
             },
         )
 
-    def update_parameters(self, **updates: Any) -> dict[str, Any]:
+    def update_parameters(self, *, _validate_only: bool = False, **updates: Any) -> dict[str, Any]:
         """Validate and update DevelopParameters, synchronizing GUI widgets if attached."""
         p = self.session.params
         clean = {k: v for k, v in updates.items() if v is not None}
@@ -482,6 +489,16 @@ class ScientificRawAgentController:
         if clean.get("denoise_signal_min", p.denoise_signal_min) >= clean.get("denoise_signal_max", p.denoise_signal_max):
             raise McpParameterError("El rango de señal debe ser creciente.", parameter="denoise_signal_min")
 
+        if _validate_only:
+            return clean
+
+        if self._window() is None and any(key in clean and clean[key] != getattr(p, key)
+                                          for key in ("wb_mode", "exposure_ev")):
+            self.session.chart_neutral = None
+            self.session.chart_tone_nodes = None
+            self.session.chart_exposure_gain = None
+            self.session.chart_wb_evidence = None
+            self.session.chart_tone_evidence = None
         for k, v in clean.items():
             setattr(p, k, v)
         if clean:
@@ -517,6 +534,8 @@ class ScientificRawAgentController:
                 profile_path=self.session.profile_path,
                 raw_path=self.session.raw_path,
                 mode=self.session.params.mode,
+                **({"recipe_authorization": self.session.recipe_authorization}
+                   if self.session.recipe_authorization else {}),
             )
         except ScientificRawError as exc:
             raise ScientificRawMcpError(
@@ -550,6 +569,260 @@ class ScientificRawAgentController:
             data={"raw_path": str(target), "inspection": report.model_dump(mode="json")},
         )
 
+    def save_develop_recipe(self, recipe_path: str | None = None) -> dict[str, Any]:
+        """Save the current calibration and effective session settings."""
+        from scientific_raw.provenance.develop_recipe import create_recipe, read_recipe, write_recipe
+        from scientific_raw.workflows.pipeline import require_manifest_capture, resolve_authorized_recipe_inputs
+        from scientific_raw.calibration.manifest import load_manifest_json
+
+        if self.session.manifest_path is None or self.session.inspection is None:
+            raise McpPreconditionError("Se necesitan RAW y CAL cargados.", stage="calibration",
+                                       missing_prerequisite="raw_and_manifest")
+        if recipe_path is None:
+            if self.session.raw_path is None:
+                raise McpPreconditionError("Se necesita la ruta del RAW para proponer el nombre.",
+                                           stage="input", missing_prerequisite="raw_path")
+            recipe_path = str(self.session.raw_path.with_suffix(".recipe"))
+            if Path(recipe_path).exists():
+                raise McpPreconditionError("La receta predeterminada ya existe; indique una ruta explícita.",
+                                           stage="calibration", missing_prerequisite="recipe_path")
+        try:
+            manifest_path = self.session.manifest_path
+            if manifest_path.suffix.lower() == ".recipe":
+                _, manifest_bytes, dcp = read_recipe(manifest_path)
+                resolve_authorized_recipe_inputs(manifest_path, self.session.inspection.file_sha256,
+                                                 self.session.recipe_authorization)
+            else:
+                manifest_bytes = manifest_path.read_bytes()
+                dcp = self.session.profile_path.read_bytes() if self.session.profile_path else None
+            manifest, manifest_hash = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+            if manifest_path.suffix.lower() != ".recipe":
+                require_manifest_capture(manifest, self.session.inspection.file_sha256)
+            if self.session.calibration is None or self.session.calibration.manifest_sha256 != manifest_hash:
+                raise ValueError("El CAL debe estar validado y no haber cambiado desde su carga")
+            adjustments = {"neutral": self.session.chart_neutral,
+                           "tone_nodes": self.session.chart_tone_nodes,
+                           "exposure_gain": self.session.chart_exposure_gain,
+                           "wb_evidence": self.session.chart_wb_evidence,
+                           "tone_evidence": self.session.chart_tone_evidence}
+            for name, value, evidence in (
+                ("WB", self.session.chart_neutral, self.session.chart_wb_evidence),
+                ("tono", self.session.chart_tone_nodes or self.session.chart_exposure_gain,
+                 self.session.chart_tone_evidence),
+            ):
+                if value is not None and (not isinstance(evidence, dict)
+                        or evidence.get("capture_sha256") != manifest.get("source_capture", {}).get("sha256")
+                        or evidence.get("manifest_sha256") != manifest_hash):
+                    raise ValueError(f"La evidencia activa de {name} no coincide con la captura y el CAL")
+            recipe = create_recipe(manifest_bytes, asdict(self.session.params), adjustments,
+                                   dcp_bytes=dcp)
+            write_recipe(Path(recipe_path), recipe)
+            if (self.session.recipe_authorization is not None
+                    and manifest_path.resolve() == Path(recipe_path).resolve()):
+                self.session.recipe_authorization = self.session.recipe_authorization.model_copy(
+                    update={"recipe_sha256": recipe.payload_sha256})
+        except (ScientificRawError, OSError, ValueError, TypeError) as exc:
+            raise ScientificRawMcpError(str(exc), code="RECIPE_SAVE_ERROR", stage="calibration") from exc
+        return self._envelope(action="save_develop_recipe", stage="calibration",
+                              summary="Receta guardada.", data={"recipe_path": recipe_path,
+                              "payload_sha256": recipe.payload_sha256})
+
+    def inspect_develop_recipe(self, recipe_path: str) -> dict[str, Any]:
+        """Verify a recipe without applying settings or authorizing its use."""
+        from scientific_raw.provenance.develop_recipe import read_recipe
+        try:
+            recipe, _, _ = read_recipe(Path(recipe_path))
+        except (ScientificRawError, OSError, ValueError, TypeError) as exc:
+            raise ScientificRawMcpError(str(exc), code="RECIPE_READ_ERROR", stage="calibration") from exc
+        return self._envelope(action="inspect_develop_recipe", stage="calibration",
+                              summary="Receta verificada; sin aplicar.",
+                              data=recipe.model_dump(mode="json", exclude={"manifest", "manifest_original_json", "external_dcp"}))
+
+    def audit_develop_recipe(self, recipe_path: str) -> dict[str, Any]:
+        """Verify a recipe and compare it with the current capture and CAL."""
+        from scientific_raw.calibration.manifest import load_manifest_json
+        from scientific_raw.calibration.recipe_audit import audit_recipe
+        from scientific_raw.provenance.develop_recipe import read_recipe
+        from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
+
+        if self.session.inspection is None:
+            raise McpPreconditionError("Se necesita un RAW cargado.", stage="input",
+                                       missing_prerequisite="raw")
+        try:
+            recipe, manifest_bytes, dcp_bytes = read_recipe(Path(recipe_path))
+            from scientific_raw.mcp.tools import _UpdateParametersArgs
+
+            expected_params = set(asdict(self.session.params))
+            if set(recipe.parameters) != expected_params or any(v is None for v in recipe.parameters.values()):
+                raise ValueError("La receta no contiene todos los parámetros de sesión")
+            validated_params = _UpdateParametersArgs.model_validate(recipe.parameters, strict=True).model_dump()
+            clean_params = self.update_parameters(_validate_only=True, **validated_params)
+            if clean_params != recipe.parameters:
+                raise ValueError("Los parámetros de receta requieren una conversión implícita")
+            if {"visible_pattern", "target_dtype", "memmap_path"} & set(clean_params["demosaicing_params"]):
+                raise ValueError("Los parámetros de demosaicing incluyen campos reservados")
+            manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+            current, current_sha = (load_manifest_json(self.session.manifest_path)
+                                    if self.session.manifest_path is not None else (None, None))
+            result = audit_recipe(manifest, self.session.inspection, current)
+            source = manifest.get("source_capture")
+            source_sha = source.get("sha256") if isinstance(source, dict) else None
+            if not isinstance(source_sha, str) or not source_sha:
+                raise ValueError("El CAL de la receta no identifica su captura original")
+            validate_recipe_adjustments(recipe.chart_adjustments, source_sha256=source_sha,
+                                        manifest_sha256=manifest_sha)
+            from scientific_raw.calibration.manifest import ManifestProfileAdapter
+
+            profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+            p = recipe.parameters
+            for name in ("wb_evidence", "tone_evidence"):
+                evidence = recipe.chart_adjustments[name]
+                if evidence is not None and evidence.get("profile_sha256") != profile.profile_sha256:
+                    raise ValueError(f"La evidencia {name} no coincide con el perfil")
+            tone_evidence = recipe.chart_adjustments["tone_evidence"]
+            if tone_evidence is not None and "wb_mode" in tone_evidence:
+                if (tone_evidence["wb_mode"] != p["wb_mode"]
+                        or tone_evidence.get("camera_neutral_override") != recipe.chart_adjustments["neutral"]):
+                    raise ValueError("El ajuste tonal no corresponde al balance de la receta")
+            external_reference = any(
+                isinstance(recipe.chart_adjustments[name], dict)
+                and recipe.chart_adjustments[name].get("reference_sha256") != manifest_sha
+                for name in ("wb_evidence", "tone_evidence")
+            )
+            if ((p["output_format"] == "jpeg" and p["encoding"] != "uint8")
+                    or (p["output_format"] == "tiff" and p["encoding"] not in ("float32", "uint16"))):
+                raise ValueError("La codificación no corresponde al formato de salida")
+            if p["exposure_ev"] != 0 and (not p["exposure_authorized"] or p["mode"] != "standard"):
+                raise ValueError("La exposición manual requiere autorización y modo calibrated")
+            if p["exposure_ev"] != 0 and (recipe.chart_adjustments["tone_nodes"] is not None
+                                            or recipe.chart_adjustments["exposure_gain"] is not None):
+                raise ValueError("La exposición manual no se combina con el ajuste tonal de carta")
+            if p["mode"] != "standard" and any(recipe.chart_adjustments.get(k) is not None
+                    for k in ("neutral", "tone_nodes", "exposure_gain")):
+                raise ValueError("Los ajustes de carta requieren modo calibrated")
+            if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
+                raise ValueError("LCA requiere bilinear o Malvar")
+            if (p["denoise_enabled"] and p["denoise_source"] == "MANIFEST"
+                    and source_sha != self.session.inspection.file_sha256):
+                raise ValueError("El modelo de ruido del CAL está vinculado a otra captura")
+            if ((p["apply_hue_sat_map"] and profile.has_hue_sat_map)
+                    or (p["apply_look_table"] and profile.has_look_table)
+                    or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)):
+                raise ValueError("Una capa DCP activa de la receta aún no se aplica en el revelado")
+            result.update({"recipe_sha256": recipe.payload_sha256, "manifest_sha256": manifest_sha,
+                           "chart_adjustments_status": "validated",
+                           "parameters_status": "validated",
+                           "external_reference_not_embedded": external_reference,
+                           "current_manifest_sha256": current_sha,
+                           "current_manifest_validated": bool(
+                               current_sha and self.session.calibration is not None
+                               and self.session.calibration.manifest_sha256 == current_sha)})
+        except (ScientificRawError, OSError, ValueError, TypeError) as exc:
+            raise ScientificRawMcpError(str(exc), code="RECIPE_AUDIT_ERROR", stage="calibration") from exc
+        return self._envelope(action="audit_develop_recipe", stage="calibration",
+                              summary="Auditoría de receta; no se ha aplicado.", data=result)
+
+    def load_develop_recipe(self, recipe_path: str, *, accepted_recipe_sha256: str,
+                            accepted_capture_sha256: str, accepted_current_manifest_sha256: str | None,
+                            accept_deviations: bool = False) -> dict[str, Any]:
+        """Apply a reviewed recipe to one inspected capture, after explicit acceptance."""
+        from scientific_raw.calibration.manifest import load_manifest_json
+        from scientific_raw.core.metadata import SensorMetadata
+        from scientific_raw.provenance.develop_recipe import RecipeCaptureAuthorization, read_recipe
+        from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
+
+        if not accept_deviations:
+            raise McpPreconditionError("Se requiere aceptación explícita de la auditoría.",
+                                       stage="calibration", missing_prerequisite="accept_deviations")
+        if self.session.raw_path is None or self.session.inspection is None:
+            raise McpPreconditionError("Se requiere un RAW cargado.", stage="input", missing_prerequisite="raw")
+        try:
+            audit = self.audit_develop_recipe(recipe_path)["data"]
+            capture_sha = self.session.inspection.file_sha256
+            if audit["recipe_sha256"] != accepted_recipe_sha256 or capture_sha != accepted_capture_sha256:
+                raise ValueError("La receta o la captura cambiaron desde la confirmación")
+            if audit["current_manifest_sha256"] != accepted_current_manifest_sha256:
+                raise ValueError("El CAL de sesión cambió desde la confirmación")
+            with self.session.raw_path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != capture_sha:
+                    raise ValueError("El RAW cambió desde su inspección")
+            recipe, manifest_bytes, _ = read_recipe(Path(recipe_path))
+            if recipe.payload_sha256 != accepted_recipe_sha256:
+                raise ValueError("La receta cambió durante la carga")
+            manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+            source_sha = manifest["source_capture"]["sha256"]
+            approval = RecipeCaptureAuthorization(recipe_sha256=recipe.payload_sha256,
+                manifest_sha256=manifest_sha, source_capture_sha256=source_sha,
+                target_capture_sha256=capture_sha, accepted_deviations=True,
+                audit={"capture": audit["capture"], "calibration": audit["calibration"],
+                       "current_manifest_sha256": audit["current_manifest_sha256"],
+                       "external_reference_not_embedded": audit["external_reference_not_embedded"]})
+            p = recipe.parameters
+            if p["exposure_ev"] != 0 and (not p["exposure_authorized"] or p["mode"] != "standard"):
+                raise ValueError("La exposición manual requiere autorización y modo calibrated")
+            if p["mode"] != "standard" and any(recipe.chart_adjustments.get(k) is not None
+                    for k in ("neutral", "tone_nodes", "exposure_gain")):
+                raise ValueError("Los ajustes de carta requieren modo calibrated")
+            if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
+                raise ValueError("LCA requiere bilinear o Malvar")
+            sensor = SensorMetadata(cfa_pattern=self.session.inspection.cfa_pattern_string,
+                black_level_per_plane=self.session.inspection.black_level_per_plane,
+                white_level_per_plane=self.session.inspection.white_level_per_plane)
+            _, _, profile, resolution, _ = resolve_authorized_recipe_inputs(
+                Path(recipe_path), capture_sha, approval, sensor=sensor, mode=p["mode"])
+            if p["mode"] == "strict" and resolution.binding_status == "incompatible":
+                raise ValueError("El perfil es incompatible en modo estricto")
+            if ((p["apply_hue_sat_map"] and profile.has_hue_sat_map)
+                    or (p["apply_look_table"] and profile.has_look_table)
+                    or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)):
+                raise ValueError("Una capa DCP activa de la receta aún no se aplica en el revelado")
+            params = type(self.session.params)(**deepcopy(p))
+            a = recipe.chart_adjustments
+            neutral = tuple(a["neutral"]) if a["neutral"] is not None else None
+            nodes = tuple(tuple(row) for row in a["tone_nodes"]) if a["tone_nodes"] is not None else None
+        except (ScientificRawError, OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise ScientificRawMcpError(str(exc), code="RECIPE_LOAD_ERROR", stage="calibration") from exc
+
+        updates = {"params": params, "manifest_path": Path(recipe_path), "profile_path": None,
+                   "calibration": resolution, "recipe_authorization": approval,
+                   "chart_neutral": neutral, "chart_tone_nodes": nodes,
+                   "chart_exposure_gain": a["exposure_gain"],
+                   "chart_wb_evidence": deepcopy(a["wb_evidence"]),
+                   "chart_tone_evidence": deepcopy(a["tone_evidence"])}
+        previous = {key: getattr(self.session, key) for key in updates}
+        try:
+            for key, value in updates.items():
+                setattr(self.session, key, value)
+            self._notify_ui("recipe_loaded", {"path": recipe_path, "audit": audit})
+        except Exception as exc:
+            for key, value in previous.items():
+                setattr(self.session, key, value)
+            try:
+                self._notify_ui("recipe_load_rolled_back", {})
+            except Exception:
+                pass
+            raise ScientificRawMcpError(str(exc), code="RECIPE_LOAD_ERROR", stage="calibration") from exc
+        self._invalidate_headless_noise()
+        self._headless_cgats_path = None
+        self._headless_cgats_table = None
+        return self._envelope(action="load_develop_recipe", stage="calibration",
+            summary="Receta cargada para el RAW autorizado.", data={"audit": audit,
+            "authorization": approval.model_dump(mode="json"), "parameters": asdict(params)})
+
+    def audit_capture_conditions(self, manifest: dict[str, Any], raw_path: str | None = None) -> dict[str, Any]:
+        """Audit acquisition metadata; does not validate or apply the manifest."""
+        from scientific_raw.calibration.capture_audit import audit_capture
+
+        target = Path(raw_path) if raw_path else self.session.raw_path
+        if target is None:
+            raise McpPreconditionError("No hay RAW cargado.", stage="input", missing_prerequisite="raw_path")
+        try:
+            result = audit_capture(manifest, inspect_raw_service(target))
+        except (ScientificRawError, OSError, ValueError) as exc:
+            raise ScientificRawMcpError(str(exc), code="CAPTURE_AUDIT_ERROR", stage="input") from exc
+        return self._envelope(action="audit_capture_conditions", stage="input",
+                              summary="Auditoría de captura; no autoriza correcciones.", data=result)
+
     def load_raw_file(self, raw_path: str, *, render_preview: bool = True) -> dict[str, Any]:
         """Load and inspect a RAW capture into the active session and GUI."""
         path = Path(raw_path)
@@ -564,7 +837,19 @@ class ScientificRawAgentController:
         except (ScientificRawError, OSError) as exc:
             raise ScientificRawMcpError(str(exc), code="RAW_LOAD_ERROR", stage="input") from exc
 
+        self.session.scratch.rotate()
+        if self.session.recipe_authorization is not None:
+            self.session.manifest_path = None
+            self.session.profile_path = None
+            self.session.calibration = None
+            self.session.chart_neutral = None
+            self.session.chart_tone_nodes = None
+            self.session.chart_exposure_gain = None
+            self.session.chart_wb_evidence = None
+            self.session.chart_tone_evidence = None
+            self.session.params = _default_develop_parameters()
         self.session.raw_path = path
+        self.session.recipe_authorization = None
         self.session.inspection = report
         self._invalidate_headless_noise()
         self._last_export_report = None
@@ -596,8 +881,82 @@ class ScientificRawAgentController:
             },
         )
 
+    def get_scratch_settings(self) -> dict[str, Any]:
+        status = self.session.scratch.status()
+        try:
+            status.update(validate_directory(Path(str(status["directory"]))))
+        except (OSError, ValueError) as exc:
+            status["availability_error"] = str(exc)
+        return self._envelope(action="get_scratch_settings", stage="session", summary="Estado del directorio temporal", data=status)
+
+    def render_high_fidelity_preview(self) -> dict[str, Any]:
+        from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp
+
+        try:
+            request = capture_hfp_request(self.session)
+            win = self._window()
+            if win is not None:
+                if win._hfp_running:
+                    raise ValueError("Ya hay una High-Fidelity Preview en curso")
+                win._start_hfp()
+                result = self.get_high_fidelity_preview()
+                result["action"] = "render_high_fidelity_preview"
+                return result
+            revision = self.session.noise_revision
+            self._headless_hfp = render_hfp(request, self.session.scratch)
+            self._headless_hfp_revision = revision
+            result = self.get_high_fidelity_preview()
+            result["action"] = "render_high_fidelity_preview"
+            return result
+        except (OSError, ValueError, ScientificRawError) as exc:
+            raise ScientificRawMcpError(str(exc), code="HFP_ERROR", stage="preview") from exc
+
+    def get_high_fidelity_preview(self, *, include_image: bool = False, max_dimension: int = 1024) -> dict[str, Any]:
+        win = self._window()
+        result = win._hfp_result if win is not None else self._headless_hfp
+        running = bool(win is not None and win._hfp_running)
+        stale = bool(win._hfp_stale) if win is not None else (
+            result is not None and self._headless_hfp_revision != self.session.noise_revision
+        )
+        error = win._hfp_error_message if win is not None else None
+        data: dict[str, Any] = {"status": "running" if running else "error" if error else
+                                "stale" if stale else "ready" if result is not None else "unavailable",
+                                "error": error, "image": None}
+        if result is not None:
+            data.update(result.metadata)
+            data["histogram"] = {**result.histogram, "stale": stale}
+            if include_image:
+                from PIL import Image
+
+                image = Image.fromarray(result.image)
+                image.thumbnail((max_dimension, max_dimension))
+                output = io.BytesIO()
+                image.save(output, format="PNG")
+                data["image"] = {"mime_type": "image/png", "width": image.width,
+                                 "height": image.height, "base64": base64.b64encode(output.getvalue()).decode("ascii")}
+        return self._envelope(action="get_high_fidelity_preview", stage="preview", summary="Estado de HFP", data=data)
+
+    def set_scratch_directory(self, directory: str) -> dict[str, Any]:
+        try:
+            validate_directory(Path(directory))
+            self.session.scratch.retire_for_reconfiguration()
+            self.session.scratch = ScratchSession()
+            info = save_directory(Path(directory))
+        except (OSError, ValueError) as exc:
+            raise McpParameterError(str(exc), parameter="directory") from exc
+        return self._envelope(action="set_scratch_directory", stage="session", summary="Directorio temporal actualizado", data=dict(info))
+
+    def _discard_recipe_adjustments(self) -> None:
+        if self.session.recipe_authorization is not None:
+            self.session.chart_neutral = None
+            self.session.chart_tone_nodes = None
+            self.session.chart_exposure_gain = None
+            self.session.chart_wb_evidence = None
+            self.session.chart_tone_evidence = None
+        self.session.recipe_authorization = None
+
     def load_calibration_manifest(self, manifest_path: str) -> dict[str, Any]:
-        """Load and validate a *.calibration.json manifest into the active session."""
+        """Load and validate a *.cal manifest into the active session."""
         path = Path(manifest_path)
         if not path.is_file():
             raise McpParameterError(
@@ -605,6 +964,7 @@ class ScientificRawAgentController:
                 stage="calibration",
                 parameter="manifest_path",
             )
+        self._discard_recipe_adjustments()
         self.session.manifest_path = path
         self._invalidate_headless_noise()
         if self._window() is None:
@@ -636,6 +996,7 @@ class ScientificRawAgentController:
                 stage="calibration",
                 parameter="profile_path",
             )
+        self._discard_recipe_adjustments()
         self.session.profile_path = path
         self._invalidate_headless_noise()
         if self._window() is None:
@@ -662,6 +1023,7 @@ class ScientificRawAgentController:
         self, *, clear_manifest: bool = True, clear_profile: bool = True
     ) -> dict[str, Any]:
         """Clear loaded JSON manifest and/or external DCP profile."""
+        self._discard_recipe_adjustments()
         if clear_manifest:
             self.session.manifest_path = None
         if clear_profile:
@@ -732,10 +1094,15 @@ class ScientificRawAgentController:
             )
         p = self.session.params
         try:
-            result = self.preview_service.render_fast_preview(
+            from scientific_raw.gui.preview_service import render_stored_preview
+
+            result = render_stored_preview(
+                self.preview_service,
+                self.session.scratch,
                 raw_path,
                 manifest_path=self.session.manifest_path,
                 profile_path=self.session.profile_path,
+                **({"recipe_authorization": self.session.recipe_authorization} if self.session.recipe_authorization else {}),
                 wb_mode=p.wb_mode,
                 exposure_ev=p.exposure_ev,
                 camera_neutral_override=self.session.chart_neutral,
@@ -748,7 +1115,7 @@ class ScientificRawAgentController:
                 f"Error generando vista previa: {exc}", code="PREVIEW_ERROR", stage="preview"
             ) from exc
 
-        self._headless_preview = result
+        self._headless_preview = result if self._window() is None else None
         self._notify_ui("preview_ready", {"result": result})
         h, w = result.display_rgb_u8.shape[:2]
         return self._envelope(
@@ -762,6 +1129,7 @@ class ScientificRawAgentController:
                 "above_one_fraction": float(result.above_one_fraction),
                 "wb_applied": bool(result.wb_applied),
                 "calibrated_rgb": bool(result.calibrated_rgb),
+                "storage": result.storage,
             },
         )
 
@@ -777,7 +1145,8 @@ class ScientificRawAgentController:
             "below_zero_fraction": float(preview.below_zero_fraction),
             "above_one_fraction": float(preview.above_one_fraction),
             "wb_applied": bool(preview.wb_applied), "calibrated_rgb": bool(preview.calibrated_rgb),
-            "representation": "display_preview_superpixel", "histogram": None, "image": None}
+            "representation": "display_preview_superpixel", "storage": getattr(preview, "storage", "memory"),
+            "histogram": None, "image": None}
         if win is not None:
             hist = win.histogram
             curves = {}
@@ -787,6 +1156,9 @@ class ScientificRawAgentController:
                     curves[name] = {"x": np.asarray(x).tolist(), "y": np.asarray(y).tolist()}
             data["histogram"] = {"channel": hist.channel_combo.currentData(),
                 "scale": hist.scale_combo.currentData(), "selected_patches": hist.scope_button.isChecked(),
+                "scope": "hfp" if hist.hfp_button.isChecked() else "selection" if hist.scope_button.isChecked() else "full",
+                "hfp_available": hist._hfp_histogram is not None,
+                "hfp_stale": bool(win._hfp_stale) if hist._hfp_histogram is not None else None,
                 "curves": curves, "values": "display_heights_normalized_to_peak"}
             data["view"] = {"zoom_percent": win.preview_canvas.current_zoom_percent(),
                 "chart_hidden": win.chart_controls.visibility_button.isChecked(),
@@ -802,7 +1174,7 @@ class ScientificRawAgentController:
         return self._envelope(action="get_preview_data", stage="preview", summary="Datos de preview.", data=data)
 
     def set_preview_view(self, *, histogram_channel: str | None = None, histogram_scale: str | None = None,
-                         selected_patches: bool | None = None, zoom_percent: float | None = None,
+                         selected_patches: bool | None = None, histogram_scope: str | None = None, zoom_percent: float | None = None,
                          fit: bool = False, chart_hidden: bool | None = None) -> dict[str, Any]:
         win = self._window()
         if win is None:
@@ -814,18 +1186,30 @@ class ScientificRawAgentController:
             raise McpParameterError("Canal de histograma inválido.", parameter="histogram_channel")
         if histogram_scale is not None and scale_index < 0:
             raise McpParameterError("Escala de histograma inválida.", parameter="histogram_scale")
-        if selected_patches and not hist.scope_button.isEnabled():
+        if histogram_scope not in (None, "full", "selection", "hfp"):
+            raise McpParameterError("Ámbito de histograma inválido.", parameter="histogram_scope")
+        if histogram_scope is not None and selected_patches is not None:
+            raise McpParameterError("Usa histogram_scope o selected_patches, no ambos.", parameter="histogram_scope")
+        if histogram_scope == "hfp" and hist._hfp_histogram is None:
+            raise McpPreconditionError("Primero genera HFP.", stage="preview", missing_prerequisite="hfp")
+        selecting_patches = histogram_scope == "selection" or selected_patches is True
+        if selecting_patches and not (hist._patch_means or (hist._patch_samples is not None and hist._patch_samples.size)):
             raise McpPreconditionError("Primero mide los parches de la carta.", stage="preview", missing_prerequisite="chart_measurements")
+        target_hfp = histogram_scope == "hfp" or (histogram_scope is None and selected_patches is None and hist.hfp_button.isChecked())
+        if target_hfp and histogram_scale is not None and histogram_scale != hist._hfp_histogram["space"]:
+            raise McpParameterError("La escala HFP está fijada al espacio de exportación utilizado.", parameter="histogram_scale")
         if zoom_percent is not None and (not np.isfinite(zoom_percent) or not 20 <= zoom_percent <= 300):
             raise McpParameterError("El zoom debe estar entre 20 y 300 por ciento.", parameter="zoom_percent")
         if fit and zoom_percent is not None:
             raise McpParameterError("Usa fit o zoom_percent, no ambos.", parameter="zoom_percent")
         if channel_index >= 0:
             hist.channel_combo.setCurrentIndex(channel_index)
+        if histogram_scope is not None or selected_patches is not None:
+            scope = histogram_scope or ("selection" if selected_patches else "full")
+            hist.hfp_button.setChecked(scope == "hfp")
+            hist.scope_button.setChecked(scope == "selection")
         if scale_index >= 0:
             hist.scale_combo.setCurrentIndex(scale_index)
-        if selected_patches is not None:
-            hist.scope_button.setChecked(selected_patches)
         if chart_hidden is not None:
             win.chart_controls.visibility_button.setChecked(chart_hidden)
         if fit:
@@ -834,6 +1218,7 @@ class ScientificRawAgentController:
             win.preview_canvas.set_zoom_percent(float(zoom_percent))
         return self._envelope(action="set_preview_view", stage="preview", summary="Vista actualizada.", data={
             "histogram_channel": hist.channel_combo.currentData(), "histogram_scale": hist.scale_combo.currentData(),
+            "histogram_scope": "hfp" if hist.hfp_button.isChecked() else "selection" if hist.scope_button.isChecked() else "full",
             "selected_patches": hist.scope_button.isChecked(), "zoom_percent": win.preview_canvas.current_zoom_percent(),
             "chart_hidden": win.chart_controls.visibility_button.isChecked()})
 
@@ -971,6 +1356,7 @@ class ScientificRawAgentController:
             by_id = {p.patch_id: p for p in self._headless_patches}
             regions = tuple(deepcopy(by_id[i]) for i in self._headless_neutral_ids if i in by_id)
             manifest_path = self.session.manifest_path
+            recipe_authorization = deepcopy(self.session.recipe_authorization)
             self.session.noise_analysis_status = "running"
             self.session.noise_analysis_context = {
                 "capture_sha256": frame.source_sha256, "manifest_sha256": (
@@ -983,7 +1369,9 @@ class ScientificRawAgentController:
 
             def work() -> None:
                 try:
-                    result = evaluate_chart_frame(frame, pattern, regions, manifest_path, options, cancelled=token.is_cancelled)
+                    result = evaluate_chart_frame(frame, pattern, regions, manifest_path, options,
+                        cancelled=token.is_cancelled,
+                        **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}))
                 except Exception as exc:
                     with self._noise_lock:
                         if generation == self._headless_noise_generation and not token.is_cancelled():
@@ -1727,30 +2115,35 @@ class ScientificRawAgentController:
                         and cached.source_sha256 == self.session.inspection.file_sha256):
                     noise_regions = self._headless_patches
                     noise_capture = cached.source_sha256
-            _, report, resolution = develop_raw_service(
-                raw_path,
-                output_path=out_path,
-                manifest_path=self.session.manifest_path,
-                profile_path=self.session.profile_path,
-                demosaicing=p.demosaicing,
-                demosaicing_params=deepcopy(p.demosaicing_params),
-                lca_enabled=p.lca_enabled or lca_options is not None,
-                lca_options=lca_options,
-                noise_options=noise_options,
-                noise_chart_regions=deepcopy(noise_regions),
-                noise_chart_capture_sha256=noise_capture,
-                encoding=p.encoding,
-                mode=p.mode,
-                wb_mode=p.wb_mode,
-                camera_neutral_override=self.session.chart_neutral,
-                chart_tone_nodes=self.session.chart_tone_nodes,
-                chart_exposure_gain=self.session.chart_exposure_gain,
-                chart_evidence=chart_evidence,
-                color_space=p.color_space,
-                output_format=p.output_format,
-                jpeg_quality=p.jpeg_quality,
-                target_dtype=p.target_dtype,
-            )
+            with self.session.scratch.lease() as scratch_directory:
+                _, report, resolution = develop_raw_service(
+                    raw_path,
+                    output_path=out_path,
+                    scratch_directory=scratch_directory,
+                    manifest_path=self.session.manifest_path,
+                    profile_path=self.session.profile_path,
+                    **({"recipe_authorization": self.session.recipe_authorization} if self.session.recipe_authorization else {}),
+                    demosaicing=p.demosaicing,
+                    demosaicing_params=deepcopy(p.demosaicing_params),
+                    lca_enabled=p.lca_enabled or lca_options is not None,
+                    lca_options=lca_options,
+                    noise_options=noise_options,
+                    noise_chart_regions=deepcopy(noise_regions),
+                    noise_chart_capture_sha256=noise_capture,
+                    encoding=p.encoding,
+                    mode=p.mode,
+                    wb_mode=p.wb_mode,
+                    exposure_ev=p.exposure_ev,
+                    exposure_authorized=p.exposure_authorized,
+                    camera_neutral_override=self.session.chart_neutral,
+                    chart_tone_nodes=self.session.chart_tone_nodes,
+                    chart_exposure_gain=self.session.chart_exposure_gain,
+                    chart_evidence=chart_evidence,
+                    color_space=p.color_space,
+                    output_format=p.output_format,
+                    jpeg_quality=p.jpeg_quality,
+                    target_dtype=p.target_dtype,
+                )
         except (ScientificRawError, OSError, ValueError) as exc:
             code = exc.code.value if isinstance(exc, ScientificRawError) else "EXPORT_ERROR"
             err_code = exc.code if isinstance(exc, ScientificRawError) else ErrorCode.INVALID_PARAMETER
@@ -1790,7 +2183,7 @@ class ScientificRawAgentController:
     def select_gui_tab(
         self,
         *,
-        preview_tab: Literal["preview", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = None,
+        preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = None,
         accordion_section: str | None = None,
     ) -> dict[str, Any]:
         """Switch the active preview/analysis tab or expand an accordion section in the GUI."""
@@ -1802,15 +2195,13 @@ class ScientificRawAgentController:
                 summary="Sin ventana GUI activa (modo headless).",
                 data={"applied": False},
             )
-        tab_map = {
-            "preview": 0,
-            "measurements": 1,
-            "delta_e": 2,
-            "oecf": 3,
-            "wb": 4,
-            "lca": 5,
-            "noise": 6,
-        }
+        tab_map = {"preview": 0, "hfp": win.preview_tabs.indexOf(win.hfp_tab),
+                   "measurements": win.preview_tabs.indexOf(win.measurements_table),
+                   "delta_e": win.preview_tabs.indexOf(win.delta_tab),
+                   "oecf": win.preview_tabs.indexOf(win.oecf_tab),
+                   "wb": win.preview_tabs.indexOf(win.wb_tab),
+                   "lca": win.preview_tabs.indexOf(win.lca_tab),
+                   "noise": win.preview_tabs.indexOf(win.noise_tab)}
         if preview_tab is not None:
             if preview_tab not in tab_map:
                 raise McpParameterError(
@@ -1819,6 +2210,8 @@ class ScientificRawAgentController:
                     parameter="preview_tab",
                     allowed=list(tab_map),
                 )
+            if tab_map[preview_tab] < 0:
+                raise McpPreconditionError("La pestaña HFP aún no se ha generado.", stage="ui", missing_prerequisite="hfp")
             win.preview_tabs.setCurrentIndex(tab_map[preview_tab])
         if accordion_section is not None and hasattr(win, "agent_highlighter"):
             win.agent_highlighter.focus_section(accordion_section, force=True)

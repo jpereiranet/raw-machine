@@ -71,8 +71,8 @@ class ExportOutputSection(QWidget):
         layout.addRow("Calidad JPEG:", self.quality_spin)
 
         self.report_check = QCheckBox("Guardar informe de receta (*.report.json)")
-        self.report_check.setChecked(True)
-        layout.addRow(self.report_check)
+        self.report_check.setChecked(False)
+        self.report_check.hide()
 
         self.export_btn = QPushButton("Revelar y exportar...")
         self.export_btn.setIcon(lucide_icon("download", size=15))
@@ -167,6 +167,7 @@ class ExportOutputSection(QWidget):
         raw_path = self._state.raw_path
         manifest_path = self._state.manifest_path
         profile_path = self._state.profile_path
+        recipe_authorization = deepcopy(self._state.recipe_authorization)
         chart_neutral = self._state.chart_neutral
         chart_tone_nodes = self._state.chart_tone_nodes
         chart_exposure_gain = self._state.chart_exposure_gain
@@ -187,11 +188,17 @@ class ExportOutputSection(QWidget):
         self._state.status_message.emit(f"Procesando y exportando {out_path.name}...")
 
         def _run_develop() -> tuple[str, ProcessingReport]:
+            with self._state.scratch.lease() as scratch_directory:
+                return _run_develop_in_scratch(scratch_directory)
+
+        def _run_develop_in_scratch(scratch_directory: Path) -> tuple[str, ProcessingReport]:
             _, report, _ = develop_raw_service(
                 raw_path,
                 output_path=out_path,
+                scratch_directory=scratch_directory,
                 manifest_path=manifest_path,
                 profile_path=profile_path,
+                **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}),
                 demosaicing=p.demosaicing,
                 demosaicing_params=p.demosaicing_params,
                 lca_enabled=p.lca_enabled,
@@ -202,6 +209,8 @@ class ExportOutputSection(QWidget):
                 encoding=p.encoding,
                 mode=p.mode,
                 wb_mode=p.wb_mode,
+                exposure_ev=p.exposure_ev,
+                exposure_authorized=p.exposure_authorized,
                 camera_neutral_override=chart_neutral,
                 chart_tone_nodes=chart_tone_nodes,
                 chart_exposure_gain=chart_exposure_gain,

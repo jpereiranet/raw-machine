@@ -42,6 +42,29 @@ def _get_app() -> QApplication:
     return QApplication([])
 
 
+def test_sidebar_width_and_scrollbar_space_remain_stable() -> None:
+    app = _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        win.show()
+        app.processEvents()
+        sidebar = win.accordion
+        initial_width = sidebar.width()
+        initial_viewport_width = sidebar.viewport().width()
+        win.resize(win.width() + 300, win.height())
+        for item in win._accordion_sections.values():
+            item.toggle_btn.setChecked(True)
+        app.processEvents()
+        assert sidebar.width() == initial_width == 340
+        assert sidebar.viewport().width() == initial_viewport_width
+        assert sidebar.verticalScrollBar().maximum() > 0
+        assert sidebar.viewport().mapTo(sidebar, sidebar.viewport().rect().topRight()).x() < (
+            sidebar.verticalScrollBar().mapTo(sidebar, sidebar.verticalScrollBar().rect().topLeft()).x()
+        )
+    finally:
+        win.close()
+
+
 def test_lca_tab_follows_wb_and_shows_measured_shifts() -> None:
     _get_app()
     win = ScientificRawMainWindow()
@@ -240,6 +263,41 @@ def test_measurements_tab_populates_and_invalidates(capsys: pytest.CaptureFixtur
         assert "TypeError" not in capsys.readouterr().err
         win._invalidate_chart_measurement()
         assert table.rowCount() == 0
+    finally:
+        win.close()
+
+
+def test_missing_noise_package_does_not_interrupt_chart_measurement(monkeypatch) -> None:
+    import builtins
+
+    app = _get_app()
+    win = ScientificRawMainWindow()
+    original_import = builtins.__import__
+
+    def import_without_noise(name, *args, **kwargs):
+        if name == "scientific_raw.noise.chart_evaluation":
+            raise ModuleNotFoundError("No module named 'sensor_noise_core'", name="sensor_noise_core")
+        return original_import(name, *args, **kwargs)
+
+    try:
+        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.preview_canvas.set_image(np.zeros((100, 150, 3), dtype=np.uint8))
+        win._place_chart()
+        win.state.raw_path = Path("synthetic.raw")
+        win.preview_service._cached_path = win.state.raw_path
+        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=np.ones((200, 300)), masks=None))
+        win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
+        win._latest_preview = PreviewResult(np.zeros((100, 150, 3), np.uint8),
+                                            np.ones((100, 150, 3), np.float32), 0, 0, False)
+        monkeypatch.setattr(builtins, "__import__", import_without_noise)
+        win._measure_chart_cfa()
+        assert win.pool.waitForDone(10000)
+        app.processEvents()
+        assert win.measurements_table.table.rowCount() == 24
+        assert win._has_chart_measurements
+        assert win.histogram.scope_button.isEnabled()
+        assert win.state.noise_analysis_status == "error"
+        assert "sensor-noise-core" in win.state.noise_analysis_error
     finally:
         win.close()
 

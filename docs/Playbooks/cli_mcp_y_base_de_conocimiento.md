@@ -1,5 +1,25 @@
 # Interfaz CLI, servidor MCP, puente GUI y base de conocimiento {#cli_mcp_knowledge_db}
 
+`render_high_fidelity_preview` inicia HFP en GUI (asíncrono) o la ejecuta en
+modo standalone (síncrono). `get_high_fidelity_preview` consulta `running`,
+`ready`, `stale`, `error` o `unavailable`, los hashes de procedencia disponibles,
+espacio de trabajo y pantalla, y opcionalmente PNG limitado por `max_dimension`.
+También devuelve el histograma HFP en GUI y standalone: 256 recuentos por canal
+y luminosidad, espacio RGB codificado, píxeles, fracciones fuera de rango y
+estado de obsolescencia. `get_preview_data` describe además el ámbito visible en
+la GUI y `set_preview_view` permite seleccionarlo con `histogram_scope`.
+La pantalla supone sRGB sin consultar el perfil ICC del monitor. `select_gui_tab`
+admite `hfp` cuando esa pestaña existe. La ejecución no ofrece cancelación y no
+equivale a validación física o coincidencia de compresión de exportación.
+
+`get_scratch_settings` consulta la preferencia del directorio temporal, espacio
+libre cuando es accesible y trabajos de la sesión. `set_scratch_directory`
+establece una carpeta existente y escribible; rechaza cambios con trabajos
+activos. El memmap de Malvar en revelado GUI y MCP la utiliza. Al comenzar un
+trabajo se recuperan sesiones abandonadas marcadas. `render_preview` y
+`get_preview_data` informan `storage: scratch_memmap`; `get_scratch_settings`
+incluye el número de `active_previews`. La generación aún utiliza RAM temporal.
+
 LCA: `get_lca_diagnostics` devuelve el resultado completo de la última preview; `analyze_lca` analiza el RAW sin modificar la sesión, admite `auto`, `auto_roi`, `manual`, `profile`, ROI, perfil, configuración, interpolador y precisión; `develop_and_export` acepta `lca_options` para aplicar esos parámetros en una exportación concreta. `select_gui_tab` admite `lca`. Los avisos y la extrapolación se describen en [óptica](optica_ruido_y_ejecucion_por_tiles.md#lca).
 
 ## 1. Propósito y alcance {#panel_overview}
@@ -48,7 +68,7 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 | Entrada y calibración | `validate_calibration` | Lectura | Ejecuta validación formal JSON/DCP/RAW sin exportar |
 | Vista previa y cartas | `render_preview` | Escritura | Recalcula preview rápida `float32` e histograma |
 | Vista previa y cartas | `get_preview_data` | Lectura | Devuelve estadísticas, curvas visibles del histograma y, opcionalmente, PNG de preview con límite de dimensión |
-| Vista previa y cartas | `set_preview_view` | Escritura/UI | Configura canal y escala del histograma, ámbito, zoom y visibilidad de carta; requiere GUI |
+| Vista previa y cartas | `set_preview_view` | Escritura/UI | Configura canal, escala y ámbito (`full`, `selection`, `hfp`) del histograma, zoom y visibilidad de carta; requiere GUI. HFP fija la escala a su espacio de generación |
 | Vista previa y cartas | `measure_preview_point` | Lectura | Mide una celda superpixel y su soporte CFA de 2×2, con coordenadas de preview |
 | Vista previa y cartas | `list_chart_catalog` | Lectura | Devuelve catálogo de 16 cartas disponibles y versión/SHA-256 |
 | Vista previa y cartas | `select_chart_and_place_roi` | Escritura | Selecciona `chart_id` y sitúa, rota (`angle`), aplica `corners` o autodetecta `classic` (`auto_detect=True`) |
@@ -150,3 +170,24 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
   - En modo `standalone` (sin Qt), las herramientas de estimación/aplicación de carta (`diagnose_chart_wb`, `apply_chart_wb(apply=True)`, `diagnose_chart_tone`, `apply_chart_tone(apply=True)`) no operan al depender de los manejadores de pestañas de la ventana principal; únicamente permiten limpiar/desactivar en estado headless.
   - `lca_enabled` se transmite a `develop_and_export` y admite únicamente `lca_domain="cfa"`; con LCA se requiere demosaicing bilineal o Malvar. Los controles `denoise_*` se transmiten al revelado; incluyen fuente, backend, intensidad, radio, parche, h, sigma por fase y rango manual. Las fuentes diagnósticas no autorizan la aplicación. La exposición y capas DCP mantienen sus limitaciones propias.
   - El servidor HTTP local embebido enlaza por defecto en interfaz local `127.0.0.1` sin capa TLS ni autenticación propia de red local; no debe exponerse a interfaces públicas no confiables.
+# Auditoría de condiciones de captura
+
+`inspect_raw` incluye `capture`, `camera_make`, `camera_model` y
+`capture_metadata_sources`. Los valores provienen de rawpy/LibRaw y, si no
+están disponibles, de TIFF/EXIF; `unknown` indica ausencia, no coincidencia.
+`audit_capture_conditions` recibe un objeto de manifiesto CAL en `manifest`
+y opcionalmente `raw_path`; compara marca, modelo, ISO, tiempo y apertura y
+devuelve cada valor y estado. La comparación numérica usa tolerancia relativa
+1e-6. No valida el manifiesto, la identidad de la unidad ni la iluminación y
+no autoriza ninguna corrección. La confirmación queda pendiente incluso con
+valores coincidentes, porque la unidad y la iluminación no están verificadas.
+La lectura depende de los metadatos expuestos por el formato y las bibliotecas;
+hay pruebas sintéticas ejecutadas; falta validación con RAW reales.
+
+## Recetas de revelado
+
+`save_develop_recipe` guarda la receta; si se omite la ruta usa el nombre del RAW y no sobrescribe la ruta predeterminada existente. `inspect_develop_recipe` verifica el documento y `audit_develop_recipe` compara la receta con el RAW y CAL de sesión sin modificarla. La auditoría devuelve los hashes, las diferencias y los desconocidos.
+
+`load_develop_recipe` requiere `recipe_path`, `accepted_recipe_sha256`, `accepted_capture_sha256`, `accepted_current_manifest_sha256` (o null) y `accept_deviations=true`. La aceptación debe corresponder a la auditoría que el usuario haya revisado. La herramienta verifica de nuevo los recursos y restaura la sesión; el estado y los informes incluyen la autorización y la evidencia. La GUI agrupa auditoría y confirmación en un único botón.
+
+La autorización deja de valer al cambiar el RAW. Las capas DCP activas aún no implementadas y un modelo de ruido MANIFEST de otra captura impiden la carga. Una referencia CGATS externa no se incluye en la receta y se advierte mediante `external_reference_not_embedded`. La exposición manual en exportación requiere autorización y modo calibrated, y no puede combinarse con el ajuste tonal de carta. La evidencia disponible es sintética; no demuestra equivalencia física entre capturas.

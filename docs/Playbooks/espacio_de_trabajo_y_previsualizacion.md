@@ -1,5 +1,46 @@
 # Espacio de trabajo y previsualización {#workspace_preview_overview}
 
+El histograma ocupa la mitad de la franja superior; la otra mitad se divide en
+una columna de controles de carta y otra de botones de funciones. El botón
+**High-Fidelity Preview**, alineado con el selector de Carta, genera
+en segundo plano un revelado con los parámetros
+activos de exportación y abre la pestaña **HFP**, después de Preview. Requiere
+un RAW Bayer, un perfil JSON o DCP, un demosaicing de resolución completa y
+el espacio codificado sRGB, Adobe RGB o ProPhoto RGB en Exportación. Los
+espacios lineales y XYZ se rechazan con un aviso. El resultado utiliza TIFF
+float temporal y una representación de pantalla uint8 mapeada en scratch;
+no crea una exportación final. Los recortes de gamut son solo de pantalla.
+
+La conversión de pantalla asume sRGB: el perfil ICC del monitor no se consulta
+en esta versión. La imagen no garantiza coincidencia con un monitor calibrado
+ni con la cuantización o compresión de una exportación JPEG o TIFF entero. El
+deslizador EV de preview y otros controles no consumidos por el pipeline de
+exportación tampoco se aplican aquí. Al cambiar controles o captura, HFP se
+marca obsoleta; si el cambio ocurre durante el cálculo, el resultado también
+se marca obsoleto. En HFP se deshabilitan Situar carta, Auto, Medir CFA y Muestra;
+el visor HFP no crea el menú contextual de PyQtGraph. El zoom
+solo actúa sobre su visor. Las mediciones siguen usando la preview y el RAW.
+No se ofrece cancelación ni límite global de memoria para HFP. Solo se ha
+verificado su integración con datos sintéticos, no su fidelidad física.
+
+**Opciones → Preferencias…** permite seleccionar un directorio temporal existente
+y escribible. Se guarda como preferencia de usuario. La aplicación crea carpetas
+aisladas por sesión, captura y trabajo; al cambiar de captura aplaza la limpieza
+de trabajos activos hasta su finalización. No borra otros archivos del directorio.
+No se cambia la ubicación mientras haya trabajos de cálculo activos. Una preview
+visible puede seguir usando la ubicación anterior hasta que se libere. La ruta y el espacio
+libre pueden consultarse por MCP con `get_scratch_settings`; se configura con
+`set_scratch_directory`. La selección no limita por sí sola el uso de RAM.
+La preview rápida conserva sus arrays de pantalla, RGB lineal y XYZ disponible en
+mapas de memoria dentro de ese directorio; visor, histograma y mediciones los
+mantienen disponibles mientras los usan. La copia inicial y otras operaciones
+siguen consumiendo RAM. Malvar también usa el directorio en revelados grandes.
+Al iniciar la GUI o crear un trabajo se recuperan
+sesiones interrumpidas marcadas, preservando sesiones bloqueadas activas. La
+pruebas del gestor, preferencias GUI, MCP y revelado H07 sintético pasaron en el
+entorno Conda. El memmap de Malvar en capturas de 25 MP o mayores sigue sin
+verificación con una imagen real.
+
 La pestaña **LCA**, después de WB, muestra el diagnóstico automático CFA de la previsualización cuando se activa en `5. Óptica`; sus limitaciones y estadísticas de validez se describen en [óptica](optica_ruido_y_ejecucion_por_tiles.md#lca).
 
 Al cambiar el botón LCA se recalcula la vista rápida desde el RAW original; la barra de estado indica si la corrección se aplicó antes de superpixel o si fue rechazada. La gráfica destaca la referencia de desplazamiento proyectado cero.
@@ -46,6 +87,20 @@ La ventana principal presenta un tamaño inicial de `1360 × 860` píxeles divid
 
 ### Histograma superior y barra de zoom {#histogram_and_zoom}
 
+Los controles de zoom de Preview y HFP tienen un margen vertical simétrico
+para mantenerlos separados de los bordes de la barra.
+
+El histograma ofrece **Imagen completa**, **Selección** (tras medir la carta) y
+**HFP** cuando existe una vista de alta fidelidad. Al abrir HFP se selecciona
+su histograma automáticamente; se puede volver a los otros ámbitos. HFP usa
+todos los píxeles RGB codificados del revelado en el espacio de exportación
+capturado al generarla, antes de la conversión a sRGB para pantalla. El selector
+de espacio queda fijado mientras se muestra HFP. Los valores fuera de [0, 1]
+se contabilizan en los indicadores y se agrupan en los extremos del histograma;
+la luminosidad es la combinación ponderada de los canales codificados, no una
+medida fotométrica. Si cambia la configuración, **HFP (obsoleta)** identifica
+que tanto la vista como su histograma corresponden a la configuración anterior.
+
 La vista rápida superpixel muestra una advertencia amarilla junto a su rótulo inferior; al mantener el cursor sobre ella se indica que utiliza ajustes mínimos. Validación interactiva pendiente.
 
 La franja superior del histograma y los controles de carta mantiene una altura fija. El mensaje de carta reserva dos líneas; si el texto queda recortado, puede leerse completo al mantener el cursor sobre él.
@@ -63,6 +118,15 @@ La franja superior del histograma y los controles de carta mantiene una altura f
 | `Ajustar` | Botón de acceso directo | Encuadre completo (`padding = 0.02`) | Ajusta la imagen completa al visor rectangular con proporción bloqueada 1:1 |
 
 ### Pestañas centrales y secciones del acordeón lateral {#tabs_and_accordion}
+
+Si falta el paquete opcional de ruido, la medición CFA sigue actualizando los
+paneles de color y el histograma; la pestaña Ruido informa de la dependencia
+ausente. Véase el playbook de óptica y ruido para instalarla.
+
+La columna derecha tiene un ancho fijo de 340 píxeles lógicos y reserva espacio
+para la barra vertical, que permite recorrer las secciones desplegadas sin tapar
+sus controles. La barra permanece visible cuando no es necesaria. Si la fuente o
+la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 
 | Elemento | Etiqueta visible | Función principal |
 |---|---|---|
@@ -133,4 +197,14 @@ La franja superior del histograma y los controles de carta mantiene una altura f
 - **Comportamiento verificado:** la vista previa rápida funciona en `float32` por superpíxel `2×2` sin alterar los datos en disco, calcula fracciones `< 0` y `> 1` antes del recorte sRGB `uint8` y sincroniza bidireccionalmente los parámetros con la sesión GUI y el puente MCP cuando está activo.
 - **Limitaciones conocidas:**
   - Las imágenes en pantalla están limitadas a `8 bits` por canal en sRGB para visualización; las métricas radiométricas exactas deben leerse en `Mediciones`, en los gráficos o en el archivo TIFF exportado.
-  - Los controles visibles en las secciones `5. Óptica` y `6. Ruido` y las casillas de capas DCP opcionales en `2. Balance de Blancos y Color` existen en el modelo de estado GUI/MCP, pero el servicio de revelado completo ejecutado desde la GUI actual no propaga esos parámetros específicos al grafo de exportación (detalle ampliado en los manuales de calibración, óptica/ruido y exportación).
+  - Los parámetros de LCA y ruido se propagan a exportación con las restricciones de sus operadores. Las capas DCP activas aún no implementadas impiden cargar una receta que las solicite; no se anuncian como aplicadas.
+
+## Metadatos y recetas de revelado
+
+El resumen de entrada muestra ISO, tiempo y apertura cuando están disponibles. «Guardar receta» propone el nombre del RAW y permite cambiarlo; el `.recipe` incorpora el CAL como JSON, su texto original para verificar el hash y, si existe, el DCP binario.
+
+«Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad.
+
+La preview, HFP y exportación usan la autorización y los ajustes de carta restaurados. La exposición manual requiere autorización y modo calibrated para exportarse; no se combina con curva o ganancia tonal de carta. El modelo de ruido del CAL no se transfiere automáticamente a otra captura; el modo MANIFEST en esa situación se rechaza. Si una receta solicita una LUT o curva DCP activa que el revelado todavía no implementa, se rechaza la carga. Una referencia CGATS externa no se incluye en la receta: si la evidencia de carta no apunta al CAL, la ventana lo advierte y los gráficos utilizan la referencia del CAL. El informe de ejecución ya no se ofrece en el panel de salida; MCP mantiene su opción explícita.
+
+Verificado con pruebas sintéticas; la aplicación a imágenes reales y la equivalencia física de distintas capturas siguen sin verificar.
