@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import math
+from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
@@ -22,11 +26,89 @@ from scientific_raw.registry.contracts import (
 )
 
 
+def _to_ifd_rational(value: Any, *, max_denom: int = 1_000_000) -> IFDRational | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    fval = float(value)
+    if not math.isfinite(fval) or fval <= 0.0:
+        return None
+    frac = Fraction(fval).limit_denominator(max_denom)
+    return IFDRational(frac.numerator, frac.denominator)
+
+
+def _format_exif_datetime(raw_ts: Any) -> str | None:
+    if not isinstance(raw_ts, str) or not raw_ts.strip():
+        return None
+    text = raw_ts.strip()
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return dt.strftime("%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def _build_basic_exif(exif_metadata: dict[str, Any] | None) -> Image.Exif | None:
+    if not exif_metadata:
+        return None
+    exif = Image.Exif()
+    has_any = False
+
+    make = exif_metadata.get("camera_make")
+    if isinstance(make, str) and make.strip():
+        exif[271] = make.strip()
+        has_any = True
+
+    model = exif_metadata.get("camera_model")
+    if isinstance(model, str) and model.strip():
+        exif[272] = model.strip()
+        has_any = True
+
+    exif_ifd = exif.get_ifd(0x8769)
+
+    exp_rat = _to_ifd_rational(exif_metadata.get("exposure_time_s"))
+    if exp_rat is not None:
+        exif_ifd[33434] = exp_rat
+        has_any = True
+
+    fnum_rat = _to_ifd_rational(exif_metadata.get("aperture_f_number"), max_denom=1000)
+    if fnum_rat is not None:
+        exif_ifd[33437] = fnum_rat
+        has_any = True
+
+    iso_val = exif_metadata.get("iso")
+    if (
+        not isinstance(iso_val, bool)
+        and isinstance(iso_val, (int, float))
+        and math.isfinite(float(iso_val))
+        and float(iso_val) > 0.0
+    ):
+        exif_ifd[34855] = int(round(float(iso_val)))
+        has_any = True
+
+    dt_str = _format_exif_datetime(exif_metadata.get("timestamp_utc"))
+    if dt_str is not None:
+        exif_ifd[36867] = dt_str
+        has_any = True
+
+    focal_rat = _to_ifd_rational(exif_metadata.get("focal_length_mm"), max_denom=1000)
+    if focal_rat is not None:
+        exif_ifd[37386] = focal_rat
+        has_any = True
+
+    lens = exif_metadata.get("lens_model")
+    if isinstance(lens, str) and lens.strip():
+        exif_ifd[42036] = lens.strip()
+        has_any = True
+
+    return exif if has_any else None
+
+
 def export_derived_jpeg(
     buffer: ImageBuffer,
     output_path: Path,
     *,
     quality: int = 95,
+    exif_metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Export a 3-channel RGB ImageBuffer to 8-bit JPEG with explicit clipping metrics."""
     if not (1 <= int(quality) <= 100):
@@ -53,7 +135,15 @@ def export_derived_jpeg(
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     img = Image.fromarray(u8, mode="RGB")
-    img.save(str(output_path), format="JPEG", quality=int(quality), subsampling=0)
+    exif = _build_basic_exif(exif_metadata)
+    save_kwargs: dict[str, Any] = {
+        "format": "JPEG",
+        "quality": int(quality),
+        "subsampling": 0,
+    }
+    if exif is not None:
+        save_kwargs["exif"] = exif.tobytes()
+    img.save(str(output_path), **save_kwargs)
 
     return {
         "scientific_raw": True,
@@ -61,6 +151,8 @@ def export_derived_jpeg(
         "format": "jpeg",
         "quality": int(quality),
         "encoding": "uint8",
+        "dimensions": [int(u8.shape[1]), int(u8.shape[0])],
+        "exif_embedded": exif is not None,
         "domain": buffer.descriptor.domain.value,
         "color_encoding": buffer.descriptor.encoding,
         "out_of_range_below_zero_fraction": below_zero,
@@ -82,7 +174,7 @@ class ExportJpegOperator:
         input_domains=(Domain.WORKING_LINEAR_RGB, Domain.OUTPUT_ENCODED_RGB),
         output_domain=Domain.OUTPUT_ENCODED_RGB,
         supported_layouts=(Layout.RGB,),
-        allowed_params=("output_path", "quality"),
+        allowed_params=("output_path", "quality", "exif_metadata"),
         linear_operator=False,
         deterministic=True,
         internal_clipping=True,
@@ -132,13 +224,16 @@ class ExportJpegOperator:
         context: ProcessingContext,
     ) -> ExecutionPlan:
         self.validate(buffer, params, context).raise_if_invalid()
+        resolved: dict[str, Any] = {
+            "output_path": str(params["output_path"]),
+            "quality": int(params.get("quality", 95)),
+        }
+        if params.get("exif_metadata") is not None:
+            resolved["exif_metadata"] = dict(params["exif_metadata"])
         return ExecutionPlan(
             operator_id=self.descriptor.operator_id,
             version=self.descriptor.version,
-            resolved_params={
-                "output_path": str(params["output_path"]),
-                "quality": int(params.get("quality", 95)),
-            },
+            resolved_params=resolved,
             input_domain=buffer.descriptor.domain,
             output_domain=self.descriptor.output_domain,
             target_dtype="uint8",
@@ -154,5 +249,6 @@ class ExportJpegOperator:
         plan = self.plan(buffer, params, context)
         out_path = Path(str(plan.resolved_params["output_path"]))
         quality = int(plan.resolved_params["quality"])
-        meta = export_derived_jpeg(buffer, out_path, quality=quality)
+        exif_metadata = plan.resolved_params.get("exif_metadata")
+        meta = export_derived_jpeg(buffer, out_path, quality=quality, exif_metadata=exif_metadata)
         return OperatorResult(buffer=buffer, diagnostics=meta, warnings=invalidity_warnings(buffer))

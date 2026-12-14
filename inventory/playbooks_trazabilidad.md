@@ -1,5 +1,9 @@
 # Trazabilidad y procedencia de playbooks — Scientific RAW (`raw-machine`)
 
+Compatibilidad de modelo RAW frente a `UniqueCameraModel` DCP: `src/scientific_raw/calibration/compatibility.py` (`_match_camera_model`) admite además del alias registrado de Nikon D90 la composición `<camera_make> <camera_model>` cuando ambos campos están presentes (`CAMERA_MODEL_MAKE_MODEL_MATCH`), manteniendo `binding_status="conditional"` y exigiendo `camera_make`. Pruebas en `tests/unit/test_calibration_manifest.py` y documentación en `docs/specifications/calibration_integration_specification.md` y `docs/Playbooks/calibracion_json_dcp_y_color.md`.
+
+Valores por defecto de política en modo batch (`BatchPolicySpec`, `BatchConfigDialog`, CLI `batch`): `accept_capture_deviations=True`, `on_mismatch="authorize_same_camera"` y `manifest_noise_policy="disable"`, documentados en `docs/Playbooks/exportacion_formatos_y_provenance.md`. El sidecar JSON por imagen en batch se escribe como `<stem>.json` (`src/scientific_raw/batch/runner.py`).
+
 Directorio temporal: `src/scientific_raw/scratch.py`, GUI, MCP y pipeline; contrato
 en `docs/adr/directorio_temporal.md`, pruebas previstas `tests/unit/test_scratch.py`.
 Bloqueo entre procesos, limpieza, preferencias GUI y MCP verificados en el

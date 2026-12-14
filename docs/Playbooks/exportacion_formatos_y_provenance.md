@@ -41,6 +41,10 @@ En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP
 | `manifest_sha256` / `profile_sha256` | Hashes SHA-256 del manifiesto JSON y del perfil DCP cuando existen |
 | `warnings` | Advertencias emitidas por los operadores o políticas durante la ejecución |
 | `chart_calibration` | Bloque con evidencia y metadatos verificados si se aplicó WB o ajuste tonal de carta |
+| `recipe_transfer` | Autorización explícita vinculada por SHA-256 si la receta se transfirió a otra captura |
+| `capture` | *(Opcional / lote)* Metadatos ópticos y de captura (`camera_make`, `camera_model`, `lens_model`, `focal_length_mm`, `focal_length_35mm`, `aperture_f_number`, `exposure_time_s`, `iso`, `focus_distance_m`, `timestamp_utc`, `sources`) |
+| `radiometry` | *(Opcional / lote)* `ev100`, `is_radiometrically_linear`, `camera_neutral_effective`, `raw_saturated_fraction`, fracciones `< 0`/`> 1` y `channel_stats` (`min`, `max`, `p01`, `p99`) |
+| `artifacts` | *(Opcional / lote)* Rutas relativas al sidecar, `sha256`, `dimensions` y recorte para `master` y `proxy` (`coordinate_mapping`: `pixel_exact_1to1` o `scaled`) |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
@@ -96,5 +100,20 @@ En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP
 - **Comportamiento verificado:** exportación TIFF `float32` sin clipping y `uint16` cuantizada por bloques, BigTIFF automático a partir de `3.5 GiB`, JPEG `uint8` `subsampling=0` con métricas explícitas de recorte, hashes canónicos SHA-256 de receta y comprobación atómica previa `validate_and_plan` con prevención de dobles correcciones (`apply_once`).
 - **Pendientes y limitaciones conocidas:**
   - **Ruido CFA:** GUI y MCP transmiten las opciones de ruido al revelado. La pestaña Ruido permite ensayar los parches neutrales antes de exportar; el informe registra fuente, decisiones, parámetros y backend. La cancelación de ruido solo se comprueba durante esa etapa; la vista previa no muestra el denoising. El manifiesto debe pertenecer al mismo RAW por SHA-256.
-  - **CLI limitado a TIFF:** la bandera `--encoding` del subcomando CLI actual `scientific-raw develop` admite únicamente `float32` y `uint16` (la exportación a formato `JPEG` está expuesta en GUI, MCP y API `develop_raw_service`, no como subopción separada `--format jpeg` del subcomando CLI actual).
+  - **CLI limitado a TIFF:** la bandera `--encoding` del subcomando CLI actual `scientific-raw develop` admite únicamente `float32` y `uint16` (la exportación a formato `JPEG` está expuesta en GUI, MCP, CLI `batch` y API `develop_raw_service`).
   - **Restricción de origen:** solo admite entrada RAW Bayer `2×2` en el servicio unificado actual.
+
+## 9. Procesamiento por lotes (Batch), salida dual y reescalado lineal {#batch_processing}
+
+### Flujo por lotes y salida dual (`TIFF` + `Proxy JPEG`) {#batch_dual_output}
+
+1. **Especificación declarativa (`BatchJobSpec`):** define `recipe_path` (`.recipe`), `input` (`directory`, `recursive`, `extensions`), `output` (`directory`, `format`, `color_space`, `encoding`, `jpeg_quality`, `collision_policy`: `skip` | `overwrite` | `suffix`), `resample` (`enabled`, `mode`: `factor` | `max_edge`, `value`, `method`: `area` | `lanczos3` | `bilinear`), `proxy` (`enabled`, `subfolder`, `resolution_mode`: `match_1to1` | `max_edge` | `factor`, `jpeg_quality`, `embed_basic_exif`), `policy` (`accept_capture_deviations`, `on_mismatch`, `manifest_noise_policy`) y `execution` (`max_workers`).
+2. **Pre-auditoría (`audit_batch`):** valida la receta `.recipe` por SHA-256, escanea la carpeta sin decodificar píxeles y clasifica cada RAW respecto al `source_capture`, modelo de cámara y política de ruido `MANIFEST` (`reject` | `fallback_auto` | `disable`).
+3. **Reescalado lineal (`transform.downsample`):** operador post-demosaicing en `float64` de referencia (filtros `area`, `lanczos3`, `bilinear`), sin upscaling y con propagación conservadora de máscaras `invalid`, `saturated` y `near_saturated`.
+4. **Decodificación única con salida dual (*single-decode, dual-output*):** cuando se habilita `proxy` junto a un máster `TIFF` calibrado, el servicio decodifica y revela una sola vez hasta `XYZ D50`, exporta el máster `TIFF` y bifurca en memoria hacia `color.xyz_to_working_rgb` (`srgb` con TRC) y `export.jpeg` con etiquetas EXIF básicas (`Make`, `Model`, `LensModel`, `FocalLength`, `FNumber`, `ExposureTime`, `ISOSpeedRatings`, `DateTimeOriginal`).
+5. **Artefactos y portabilidad:** escribe `<stem>.json` por cada imagen con rutas relativas en `artifacts` y actualiza `batch_manifest.json` de forma incremental en la carpeta de salida. En la GUI (`Herramientas -> Procesamiento por lotes...` o botón `Procesamiento por lotes...` en Sección `8`), la ejecución corre en segundo plano (`BatchJobManager`) sin bloquear la apertura ni previsualización de imágenes individuales en el visor.
+
+### Alcance verificado y límites del modo batch {#batch_limits}
+
+- **Verificado en pruebas sintéticas:** validación estricta de `BatchJobSpec`, precisión `float64` de `transform.downsample` y propagación de máscaras, salida dual con EXIF en proxy `JPEG`, transferencia autorizada por cámara (`RecipeCaptureAuthorization`), políticas de colisión y cancelación cooperativa.
+- **Pendiente / limitaciones:** falta validación con lotes reales de cámaras en disco; la transferencia de una receta a otra captura no demuestra equivalencia física de iluminación ni de unidad. Por defecto, el modo por lotes parte de `accept_capture_deviations=True`, `on_mismatch="authorize_same_camera"` y `manifest_noise_policy="disable"` (desactivando el denoising de manifiesto en otras tomas hasta definir una política validada de extrapolación del ruido).

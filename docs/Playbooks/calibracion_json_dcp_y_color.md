@@ -120,7 +120,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 | `[PROFILE_SEMANTIC_MISMATCH]` | Una matriz (`ColorMatrix1`, `ForwardMatrix1`), nombre, iluminante, tono o presencia de tablas del `.dcp` binario difiere de lo serializado en el JSON | Regenerar el par manifiesto + DCP desde el mismo proceso origen sin editar manualmente matrices en el JSON |
 
 La vinculación de modelo también reconoce el alias registrado RAW `NIKON
-CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP;
+CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP, así como la composición `<camera_make> <camera_model>` frente a `UniqueCameraModel` cuando el fabricante RAW está presente (p. ej. `NIKON CORPORATION` / `NIKON D850`);
 el resultado es condicional y no demuestra equivalencia del dominio RAW.
 | `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `calibrated` únicamente para pruebas exploratorias |
 | `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | El perfil contiene tablas `HueSatMap` activas con payload o, en modo estricto de especificación, `LookTable` o curva tonal no identidad | Utilizar perfiles matriciales puros o manifiestos cuya sección `hue_sat_map` indique ausencia de tabla activa hasta que se incorpore el evaluador HSV 3D |

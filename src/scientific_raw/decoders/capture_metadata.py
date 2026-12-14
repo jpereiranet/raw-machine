@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta, timezone
 import math
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,34 @@ def _text(value: Any) -> str | None:
     return value.strip(" \x00") or None if isinstance(value, str) else None
 
 
+def _parse_exif_timestamp(raw_dt: Any, offset_raw: Any = None) -> str | None:
+    text = _text(raw_dt)
+    if not text:
+        return None
+    for fmt in ("%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            dt = datetime.strptime(text, fmt)
+            break
+        except ValueError:
+            continue
+    else:
+        return None
+    offset_text = _text(offset_raw)
+    if offset_text:
+        if offset_text == "Z":
+            return dt.replace(tzinfo=UTC).isoformat()
+        if len(offset_text) == 6 and offset_text[0] in ("+", "-") and offset_text[3] == ":":
+            try:
+                sign = 1 if offset_text[0] == "+" else -1
+                hours = int(offset_text[1:3])
+                minutes = int(offset_text[4:6])
+                tz = timezone(sign * timedelta(hours=hours, minutes=minutes))
+                return dt.replace(tzinfo=tz).astimezone(UTC).isoformat()
+            except ValueError:
+                pass
+    return dt.isoformat()
+
+
 def read_capture_metadata(path: Path, raw: Any) -> tuple[CaptureMetadata, dict[str, str], dict[str, str | None]]:
     """Use LibRaw values first, then TIFF EXIF for missing values; preserve origins."""
     tags: dict[str, Any] = {}
@@ -36,7 +65,7 @@ def read_capture_metadata(path: Path, raw: Any) -> tuple[CaptureMetadata, dict[s
         with tifffile.TiffFile(path) as tif:
             if len(tif.pages):
                 page_tags = tif.pages[0].tags
-                for name in ("Make", "Model"):
+                for name in ("Make", "Model", "DateTime"):
                     tag = page_tags.get(name)
                     if tag is not None:
                         tags[name] = tag.value
@@ -69,6 +98,44 @@ def read_capture_metadata(path: Path, raw: Any) -> tuple[CaptureMetadata, dict[s
                     break
         values[field] = value
         sources[field] = source
+
+    fl35 = _positive(tags.get("FocalLengthIn35mmFilm"))
+    values["focal_length_35mm"] = fl35
+    sources["focal_length_35mm"] = "tiff_exif" if fl35 is not None else "unknown"
+
+    focus_dist = _positive(tags.get("SubjectDistance"))
+    values["focus_distance_m"] = focus_dist
+    sources["focus_distance_m"] = "tiff_exif" if focus_dist is not None else "unknown"
+
+    ts_raw = getattr(other, "timestamp", None)
+    if ts_raw is None:
+        ts_raw = getattr(metadata, "timestamp", None)
+    ts_iso: str | None = None
+    ts_source = "unknown"
+    if (
+        isinstance(ts_raw, (int, float))
+        and not isinstance(ts_raw, bool)
+        and math.isfinite(ts_raw)
+        and ts_raw > 0
+    ):
+        try:
+            ts_iso = datetime.fromtimestamp(float(ts_raw), tz=UTC).isoformat()
+            ts_source = "rawpy_libraw"
+        except (OSError, OverflowError, ValueError):
+            ts_iso = None
+    if ts_iso is None:
+        for dt_tag, off_tag in (
+            ("DateTimeOriginal", "OffsetTimeOriginal"),
+            ("DateTimeDigitized", "OffsetTimeDigitized"),
+            ("DateTime", "OffsetTime"),
+        ):
+            ts_iso = _parse_exif_timestamp(tags.get(dt_tag), tags.get(off_tag))
+            if ts_iso is not None:
+                ts_source = "tiff_exif"
+                break
+    values["timestamp_utc"] = ts_iso
+    sources["timestamp_utc"] = ts_source
+
     lens = _text(tags.get("LensModel"))
     values["lens_model"] = lens
     sources["lens_model"] = "tiff_exif" if lens else "unknown"

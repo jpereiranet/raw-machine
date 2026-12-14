@@ -109,6 +109,7 @@ class ScientificRawMainWindow(QMainWindow):
     """Desktop workbench for Scientific RAW inspection, preview, and export."""
 
     _kb_auth_changed_signal = Signal(object)
+    _batch_progress_signal = Signal(object)
 
     def __init__(
         self,
@@ -261,6 +262,15 @@ class ScientificRawMainWindow(QMainWindow):
         )
         bind_ui_id(self.preferences_action, "menu.options.preferences")
         self.preferences_action.triggered.connect(self._scratch_preferences)
+
+        self.tools_menu = self.menuBar().addMenu(tr_ui(_CTX, "menu.tools", "Tools"))
+        bind_ui_id(self.tools_menu, "menu.tools")
+        self.batch_action = self.tools_menu.addAction(
+            tr_ui(_CTX, "menu.tools.batch", "Batch Processing...")
+        )
+        bind_ui_id(self.batch_action, "menu.tools.batch")
+        self.batch_action.triggered.connect(self._open_batch_dialog)
+
         self._build_mcp_agent_plane(
             splitter=splitter,
             mcp_config=mcp_config,
@@ -421,6 +431,8 @@ class ScientificRawMainWindow(QMainWindow):
         self.mcp_status_label = QLabel(
             tr_ui(_CTX, "status.mcp.inactive", "MCP: Inactive")
         )
+        self._build_batch_status_bar()
+        self.statusBar().addPermanentWidget(self.batch_status_widget)
         self.statusBar().addPermanentWidget(self.kb_status_label)
         self.statusBar().addPermanentWidget(self.mcp_status_label)
 
@@ -436,6 +448,14 @@ class ScientificRawMainWindow(QMainWindow):
         self._kb_auth_listener = self._on_knowledge_auth_event
         self.auth_manager.add_listener(self._kb_auth_listener)
         self._apply_kb_auth_snapshot(self.auth_manager.get_snapshot())
+
+        self._batch_progress_dialog = None
+        self._last_batch_snapshot = None
+        self._batch_progress_signal.connect(
+            self._on_batch_progress_ui, Qt.ConnectionType.QueuedConnection
+        )
+        self._batch_listener = self._on_batch_manager_event
+        self.mcp_bridge.controller.batch_manager.add_listener(self._batch_listener)
 
         if start_mcp:
             self.mcp_toggle_action.setChecked(True)
@@ -660,6 +680,12 @@ class ScientificRawMainWindow(QMainWindow):
             self.preview_tabs.setTabText(idx_noise, tr_ui(_CTX, "tab.noise", "Noise"))
         self.options_menu.setTitle(tr_ui(_CTX, "menu.options", "Options"))
         self.preferences_action.setText(tr_ui(_CTX, "menu.options.preferences", "Preferences…"))
+        self.tools_menu.setTitle(tr_ui(_CTX, "menu.tools", "Tools"))
+        self.batch_action.setText(tr_ui(_CTX, "menu.tools.batch", "Batch Processing..."))
+        self.batch_details_btn.setText(tr_ui(_CTX, "batch.status_details_btn", "Details"))
+        self.batch_cancel_btn.setText(tr_ui(_CTX, "batch.status_cancel_btn", "Cancel"))
+        if self._last_batch_snapshot is not None:
+            self._update_batch_status_bar(self._last_batch_snapshot)
         self.log_dock.setWindowTitle(
             tr_ui(_CTX, "dock.console.title", "Scientific console & warnings")
         )
@@ -790,6 +816,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.input_section.raw_selected.connect(self._on_new_raw_selected)
         self.input_section.recipe_discarded.connect(self._on_recipe_discarded)
         self.input_section.calibration_source_changed.connect(self._drop_chart_wb)
+        self.export_section.batch_requested.connect(self._open_batch_dialog)
         self.state.preview_requested.connect(self._schedule_preview)
         self.state.status_message.connect(self.statusBar().showMessage)
         self.state.status_message.connect(self._log)
@@ -2694,6 +2721,10 @@ class ScientificRawMainWindow(QMainWindow):
         self._closed = True
         self._preview_timer.stop()
         self.auth_manager.remove_listener(self._kb_auth_listener)
+        if hasattr(self, "_batch_listener"):
+            self.mcp_bridge.controller.batch_manager.remove_listener(self._batch_listener)
+            self.mcp_bridge.controller.batch_manager.cancel_job()
+            self.mcp_bridge.controller.batch_manager.wait_for_done(timeout_s=2.0)
         self.mcp_bridge.stop_server()
         self.pool.waitForDone(2000)
         self._latest_preview = None
@@ -2790,3 +2821,113 @@ class ScientificRawMainWindow(QMainWindow):
             QMessageBox.critical(
                 self, tr_ui(_CTX, "error.dialog_title", "Scientific RAW Error"), first_line
             )
+
+    def _build_batch_status_bar(self) -> None:
+        self.batch_status_widget = QWidget(self)
+        row = QHBoxLayout(self.batch_status_widget)
+        row.setContentsMargins(4, 0, 4, 0)
+        row.setSpacing(4)
+        self.batch_status_lbl = bind_ui_id(QLabel(), "batch.status_lbl")
+        self.batch_details_btn = bind_ui_id(QPushButton(), "batch.status_details_btn")
+        self.batch_details_btn.setText(tr_ui(_CTX, "batch.status_details_btn", "Details"))
+        self.batch_cancel_btn = bind_ui_id(QPushButton(), "batch.status_cancel_btn")
+        self.batch_cancel_btn.setText(tr_ui(_CTX, "batch.status_cancel_btn", "Cancel"))
+        row.addWidget(self.batch_status_lbl)
+        row.addWidget(self.batch_details_btn)
+        row.addWidget(self.batch_cancel_btn)
+        self.batch_details_btn.clicked.connect(self._show_batch_progress_dialog)
+        self.batch_cancel_btn.clicked.connect(self._cancel_active_batch)
+        self.batch_status_widget.hide()
+
+    def _open_batch_dialog(self) -> None:
+        from scientific_raw.gui.batch_dialog import BatchConfigDialog
+
+        dlg = BatchConfigDialog(self.state, parent=self)
+        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.accepted_spec is None:
+            return
+        spec = dlg.accepted_spec
+        try:
+            scratch_dir = self.state.scratch.directory
+        except Exception:
+            scratch_dir = None
+        try:
+            snap = self.mcp_bridge.controller.batch_manager.start_job(
+                spec, scratch_directory=scratch_dir
+            )
+            self._log(
+                tr_ui(_CTX, "batch.log_started", "Batch job started ({batch_id}).").format(
+                    batch_id=snap.batch_id[:8]
+                )
+            )
+        except Exception as exc:
+            QMessageBox.warning(
+                self, tr_ui(_CTX, "batch.start_error_title", "Batch Error"), str(exc)
+            )
+
+    def _on_batch_manager_event(self, snap: object) -> None:
+        if not self._closed:
+            self._batch_progress_signal.emit(snap)
+
+    def _on_batch_progress_ui(self, snap: object) -> None:
+        if self._closed:
+            return
+        from scientific_raw.batch.schemas import BatchProgressSnapshot
+
+        if not isinstance(snap, BatchProgressSnapshot):
+            return
+        self._last_batch_snapshot = snap
+        self._update_batch_status_bar(snap)
+        if self._batch_progress_dialog is not None:
+            self._batch_progress_dialog.update_snapshot(snap)
+        if snap.status in ("completed", "failed", "cancelled"):
+            self._log(
+                tr_ui(
+                    _CTX,
+                    "batch.log_finished",
+                    "Batch {status}: {ok} succeeded, {skip} skipped, {fail} failed.",
+                ).format(
+                    status=snap.status,
+                    ok=snap.succeeded,
+                    skip=snap.skipped,
+                    fail=snap.failed,
+                )
+            )
+
+    def _update_batch_status_bar(self, snap: object) -> None:
+        from scientific_raw.batch.schemas import BatchProgressSnapshot
+
+        if not isinstance(snap, BatchProgressSnapshot):
+            return
+        cur = f" — {snap.current_file}" if snap.current_file and snap.status == "running" else ""
+        if snap.status == "running":
+            self.batch_status_lbl.setText(
+                tr_ui(_CTX, "batch.status_running_fmt", "Batch: {completed}/{total}{current}").format(
+                    completed=snap.completed, total=snap.total, current=cur
+                )
+            )
+        else:
+            self.batch_status_lbl.setText(
+                tr_ui(
+                    _CTX,
+                    "batch.status_done_fmt",
+                    "Batch {status}: {completed}/{total}",
+                ).format(status=snap.status, completed=snap.completed, total=snap.total)
+            )
+        self.batch_cancel_btn.setEnabled(snap.status == "running")
+        self.batch_status_widget.show()
+
+    def _show_batch_progress_dialog(self) -> None:
+        from scientific_raw.gui.batch_dialog import BatchProgressDialog
+
+        if self._batch_progress_dialog is None:
+            self._batch_progress_dialog = BatchProgressDialog(
+                on_cancel_requested=self._cancel_active_batch,
+                parent=self,
+            )
+        if self._last_batch_snapshot is not None:
+            self._batch_progress_dialog.update_snapshot(self._last_batch_snapshot, append_log=False)
+        self._batch_progress_dialog.show()
+        self._batch_progress_dialog.raise_()
+
+    def _cancel_active_batch(self) -> None:
+        self.mcp_bridge.controller.batch_manager.cancel_job()

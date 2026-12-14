@@ -52,10 +52,10 @@ CAL-004: orden de verificación:
 1. Resolver fuente de perfil y completitud semántica; verificar referencias internas, vectores y, si existe binario, su hash y etiquetas observables. Contradicción bloquea cualquier uso del par.
 2. Identidad de cámara: modelo exacto o alias registrado, unidad si disponible, sensor y modo de lectura, CFA/layout, compresión y condiciones de decodificación. No transferir Nikon D90→GFX; `unit_id=null` no acredita unidad.
 
-Alias registrado: fabricante RAW `NIKON CORPORATION` y modelo RAW `NIKON D90`
-corresponden al `UniqueCameraModel` DCP `NIKON CORPORATION NIKON D90`. Esta
+Alias registrado y composición fabricante + modelo: fabricante RAW `NIKON CORPORATION` y modelo RAW `NIKON D90`
+corresponden al `UniqueCameraModel` DCP `NIKON CORPORATION NIKON D90`, y de forma general cuando están presentes tanto el fabricante (`camera_make`) como el modelo (`camera_model`), la composición `<camera_make> <camera_model>` se admite frente al `UniqueCameraModel` DCP equivalente (p. ej. `NIKON CORPORATION NIKON D850`). Esta
 coincidencia solo vincula el modelo de forma condicional; no acredita unidad ni
-equivalencia de dominio. Sin el fabricante exacto no se aplica el alias.
+equivalencia de dominio. Sin el fabricante exacto no se aplica el alias ni la composición.
 3. Convención RAW: método de linealización, negros/blancos y normalización del RAW actual, fase y estado de ganancias, contexto DCP. Recalcular `raw_domain.id` y `processing_fingerprint` conforme a la especificación RAW cuando los campos necesarios estén disponibles. No copiar los niveles DN de la captura de calibración a otras imágenes. Comparar semántica, no valores accidentales.
 4. Iluminación: distinguir D50 de referencia, D65 nominal de captura y neutral de evaluación. SPD no medida; no garantizar equivalencia entre dos LED de la misma CCT. Registrar evidencias disponibles y limitaciones.
 5. Compatibilidad de reconstrucción: tipo de entrada, fase G1/G2, operaciones opcionales, sensor mode. Pixel-shift o DNG lineal combinado requieren comprobación propia.

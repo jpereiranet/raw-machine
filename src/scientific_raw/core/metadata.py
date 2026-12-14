@@ -66,7 +66,10 @@ class CaptureMetadata(StrictModel):
     exposure_time_s: float | None = None
     aperture_f_number: float | None = None
     focal_length_mm: float | None = None
+    focal_length_35mm: float | None = None
     lens_model: str | None = None
+    focus_distance_m: float | None = None
+    timestamp_utc: str | None = None
     session_id: str | None = None
     illuminant: str | None = None
 

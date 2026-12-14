@@ -95,6 +95,10 @@ TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "diagnose_chart_tone": ("tone", "tone.fine_tuning_btn"),
     "apply_chart_tone": ("tone", "tone.fine_tuning_btn"),
     "develop_and_export": ("export", "export.export_btn"),
+    "audit_batch_job": ("export", "export.batch_btn"),
+    "start_batch_job": ("export", "export.batch_btn"),
+    "get_batch_status": ("export", "export.batch_btn"),
+    "cancel_batch_job": ("export", "export.batch_btn"),
     "render_high_fidelity_preview": ("chart", "chart.hfp_button"),
 }
 
@@ -564,6 +568,10 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(
             sec, "export_btn", "export.export_btn", "export",
             tr_ui(_CTX, "highlighter.export.export_btn", "Develop and export"), "button",
+        )
+        _reg(
+            sec, "batch_btn", "export.batch_btn", "export",
+            tr_ui(_CTX, "highlighter.export.batch_btn", "Batch process"), "button",
         )
 
     cc = getattr(window, "chart_controls", None)

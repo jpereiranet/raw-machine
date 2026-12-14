@@ -36,6 +36,7 @@ class ExportOutputSection(QWidget):
     noise_cancellation_available = Signal(bool)
     task_started = Signal(str, str)
     task_finished = Signal(str, object)
+    batch_requested = Signal()
 
     def __init__(
         self,
@@ -95,6 +96,9 @@ class ExportOutputSection(QWidget):
             "QPushButton:disabled { background-color: #3a3a40; color: #7a7a82; }"
         )
         layout.addRow(self.export_btn)
+        self.batch_btn = bind_ui_id(QPushButton(), "export.batch_btn")
+        self.batch_btn.setIcon(lucide_icon("layers", size=14))
+        layout.addRow(self.batch_btn)
         self._noise_cancel_token: CancellationToken | None = None
 
         self.retranslate_ui()
@@ -104,6 +108,7 @@ class ExportOutputSection(QWidget):
         self.quality_spin.valueChanged.connect(self._sync_to_state)
         self.report_check.toggled.connect(self._sync_to_state)
         self.export_btn.clicked.connect(self._on_export_clicked)
+        self.batch_btn.clicked.connect(self.batch_requested.emit)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -139,6 +144,7 @@ class ExportOutputSection(QWidget):
             tr_ui(_CTX, "export.report_check", "Save recipe report (*.report.json)")
         )
         self.export_btn.setText(tr_ui(_CTX, "export.export_btn", "Develop and export..."))
+        self.batch_btn.setText(tr_ui(_CTX, "export.batch_btn", "Batch Process..."))
 
     def _on_format_changed(self) -> None:
         fmt = self.format_combo.currentData()

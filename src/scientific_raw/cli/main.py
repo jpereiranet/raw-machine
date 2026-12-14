@@ -94,6 +94,79 @@ def _build_parser() -> argparse.ArgumentParser:
         default="strict",
     )
 
+    p_batch = sub.add_parser("batch", help="Audit or execute a batch develop job from a .recipe")
+    p_batch.add_argument("recipe", nargs="?", type=Path, default=None, help="Path to .recipe file")
+    p_batch.add_argument("--spec", type=Path, default=None, help="Path to BatchJobSpec JSON file")
+    p_batch.add_argument("--input-dir", type=Path, default=None, help="Input directory with RAW files")
+    p_batch.add_argument("--output-dir", type=Path, default=None, help="Output directory")
+    p_batch.add_argument("--recursive", action="store_true", help="Scan input subfolders recursively")
+    p_batch.add_argument(
+        "--extensions",
+        nargs="+",
+        default=None,
+        help="Optional list of RAW extensions (e.g. .raf .dng)",
+    )
+    p_batch.add_argument("--format", dest="batch_format", choices=("tiff", "jpeg"), default=None)
+    p_batch.add_argument(
+        "--color-space",
+        dest="batch_color_space",
+        choices=(
+            "xyz_d50",
+            "srgb_linear",
+            "srgb",
+            "adobe_rgb_linear",
+            "adobe_rgb",
+            "prophoto_linear",
+            "prophoto",
+        ),
+        default=None,
+    )
+    p_batch.add_argument(
+        "--encoding",
+        dest="batch_encoding",
+        choices=("float32", "uint16", "uint8"),
+        default=None,
+    )
+    p_batch.add_argument("--quality", dest="batch_quality", type=int, default=None)
+    p_batch.add_argument(
+        "--collision",
+        choices=("skip", "overwrite", "suffix"),
+        default="skip",
+    )
+    resample_grp = p_batch.add_mutually_exclusive_group()
+    resample_grp.add_argument("--scale", type=float, default=None, help="Downsample scale factor in (0, 1]")
+    resample_grp.add_argument("--max-edge", type=int, default=None, help="Downsample max long edge in px")
+    p_batch.add_argument(
+        "--resample-method",
+        choices=("area", "lanczos3", "bilinear"),
+        default="area",
+    )
+    proxy_grp = p_batch.add_mutually_exclusive_group()
+    proxy_grp.add_argument("--proxy-1to1", action="store_true", help="Generate 1:1 sRGB JPEG proxies")
+    proxy_grp.add_argument("--proxy-max-edge", type=int, default=None, help="Generate sRGB JPEG proxies capped at N px")
+    proxy_grp.add_argument("--proxy-factor", type=float, default=None, help="Generate sRGB JPEG proxies scaled by factor")
+    p_batch.add_argument("--proxy-quality", type=int, default=85)
+    p_batch.add_argument("--proxy-subfolder", default="proxies")
+    p_batch.add_argument("--no-proxy-exif", action="store_true", help="Do not embed EXIF in proxy JPEGs")
+    p_batch.add_argument(
+        "--accept-deviations",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Authorize recipe transfer to matching-camera non-source RAW captures (default: enabled)",
+    )
+    p_batch.add_argument(
+        "--on-mismatch",
+        choices=("skip", "abort", "authorize_same_camera"),
+        default="authorize_same_camera",
+    )
+    p_batch.add_argument(
+        "--manifest-noise-policy",
+        choices=("reject", "fallback_auto", "disable"),
+        default="disable",
+    )
+    p_batch.add_argument("--workers", type=int, default=1)
+    p_batch.add_argument("--audit-only", action="store_true", help="Audit batch without writing images")
+
     p_mcp = sub.add_parser("mcp", help="Run or inspect the Scientific RAW MCP agent server")
     mcp_sub = p_mcp.add_subparsers(dest="mcp_action")
     mcp_srv = mcp_sub.add_parser("serve", help="Run MCP server over stdio or HTTP")
@@ -137,6 +210,107 @@ def _build_parser() -> argparse.ArgumentParser:
         help="UI language (en or es). Overrides saved QSettings preference.",
     )
     return parser
+
+
+def _build_batch_spec_from_args(
+    args: argparse.Namespace,
+    parser: argparse.ArgumentParser,
+) -> object:
+    from scientific_raw.batch.schemas import (
+        DEFAULT_RAW_EXTENSIONS,
+        BatchExecutionSpec,
+        BatchInputSpec,
+        BatchJobSpec,
+        BatchOutputSpec,
+        BatchPolicySpec,
+        BatchProxySpec,
+        BatchResampleSpec,
+        parse_batch_job_spec_json,
+    )
+
+    if args.spec is not None:
+        if args.recipe is not None or args.input_dir is not None or args.output_dir is not None:
+            parser.error("--spec cannot be combined with positional recipe, --input-dir, or --output-dir")
+        try:
+            return parse_batch_job_spec_json(Path(args.spec).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            from scientific_raw.core.errors import ErrorCode
+
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Invalid batch spec: {exc}") from exc
+
+    if args.recipe is None or args.input_dir is None or args.output_dir is None:
+        parser.error("batch requires either --spec <job.json> or <recipe> --input-dir <dir> --output-dir <dir>")
+
+    if args.scale is not None:
+        resample = BatchResampleSpec(
+            enabled=True,
+            mode="factor",
+            value=float(args.scale),
+            method=args.resample_method,
+        )
+    elif args.max_edge is not None:
+        resample = BatchResampleSpec(
+            enabled=True,
+            mode="max_edge",
+            value=int(args.max_edge),
+            method=args.resample_method,
+        )
+    else:
+        resample = BatchResampleSpec(enabled=False, method=args.resample_method)
+
+    if args.proxy_1to1:
+        proxy = BatchProxySpec(
+            enabled=True,
+            subfolder=args.proxy_subfolder,
+            resolution_mode="match_1to1",
+            jpeg_quality=int(args.proxy_quality),
+            embed_basic_exif=not bool(args.no_proxy_exif),
+        )
+    elif args.proxy_max_edge is not None:
+        proxy = BatchProxySpec(
+            enabled=True,
+            subfolder=args.proxy_subfolder,
+            resolution_mode="max_edge",
+            max_edge=int(args.proxy_max_edge),
+            jpeg_quality=int(args.proxy_quality),
+            embed_basic_exif=not bool(args.no_proxy_exif),
+        )
+    elif args.proxy_factor is not None:
+        proxy = BatchProxySpec(
+            enabled=True,
+            subfolder=args.proxy_subfolder,
+            resolution_mode="factor",
+            scale_factor=float(args.proxy_factor),
+            jpeg_quality=int(args.proxy_quality),
+            embed_basic_exif=not bool(args.no_proxy_exif),
+        )
+    else:
+        proxy = BatchProxySpec(enabled=False)
+
+    return BatchJobSpec(
+        recipe_path=args.recipe,
+        input=BatchInputSpec(
+            directory=args.input_dir,
+            recursive=bool(args.recursive),
+            extensions=tuple(args.extensions) if args.extensions else DEFAULT_RAW_EXTENSIONS,
+        ),
+        output=BatchOutputSpec(
+            directory=args.output_dir,
+            format=args.batch_format,
+            color_space=args.batch_color_space,
+            encoding=args.batch_encoding,
+            jpeg_quality=args.batch_quality,
+            collision_policy=args.collision,
+        ),
+        resample=resample,
+        proxy=proxy,
+        policy=BatchPolicySpec(
+            accept_capture_deviations=bool(args.accept_deviations),
+            on_mismatch=args.on_mismatch,
+            manifest_noise_policy=args.manifest_noise_policy,
+        ),
+        execution=BatchExecutionSpec(max_workers=int(args.workers)),
+    )
 
 
 def _run_mcp(args: argparse.Namespace) -> int:
@@ -246,6 +420,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.report.write_text(report_json, encoding="utf-8")
             print(report_json)
             return 0
+
+        if args.command == "batch":
+            from scientific_raw.batch import BatchJobSpec, audit_batch, run_batch
+
+            spec = _build_batch_spec_from_args(args, parser)
+            assert isinstance(spec, BatchJobSpec)
+            if args.audit_only:
+                audit_report = audit_batch(spec)
+                print(json.dumps(audit_report.model_dump(mode="json"), indent=2, ensure_ascii=False))
+                return 0
+            manifest = run_batch(spec)
+            print(json.dumps(manifest.model_dump(mode="json"), indent=2, ensure_ascii=False))
+            return 0 if manifest.status == "completed" else 2
 
         if args.command == "mcp":
             if args.mcp_action is None:

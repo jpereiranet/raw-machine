@@ -277,7 +277,7 @@ class McpCapabilityRegistry:
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         tool = self.get_tool(name)
-        exempt = name in {"cancel_noise_chart", "cancel_export_noise"}
+        exempt = name in {"cancel_noise_chart", "cancel_export_noise", "start_batch_job", "cancel_batch_job"}
         heavy_read = name in {"inspect_raw", "validate_calibration", "analyze_lca", "audit_capture_conditions", "measure_preview_point"}
         active = self.busy_snapshot() if self.busy_snapshot else None
         ui_change = name in {"select_gui_tab", "highlight_ui_elements", "clear_ui_highlights"}

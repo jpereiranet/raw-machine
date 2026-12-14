@@ -31,6 +31,25 @@ _CAMERA_MODEL_ALIASES = {
 }
 
 
+def _match_camera_model(
+    camera_make: str | None,
+    camera_model: str,
+    unique_camera_model: str,
+) -> str | None:
+    """Return compatibility reason if RAW make/model matches DCP UniqueCameraModel."""
+    if camera_model == unique_camera_model:
+        return "CAMERA_MODEL_MATCH"
+    if (camera_make, camera_model, unique_camera_model) in _CAMERA_MODEL_ALIASES:
+        return "CAMERA_MODEL_REGISTERED_ALIAS_MATCH"
+    if camera_make is not None:
+        make_clean = camera_make.strip()
+        model_clean = camera_model.strip()
+        unique_clean = unique_camera_model.strip()
+        if make_clean and model_clean and f"{make_clean} {model_clean}" == unique_clean:
+            return "CAMERA_MODEL_MAKE_MODEL_MATCH"
+    return None
+
+
 class CompatibilityCheck(StrictModel):
     """Single compatibility check entry."""
 
@@ -126,14 +145,17 @@ def resolve_calibration(
 
     binding_status: CheckStatus = "unverified"
     if sensor is not None and sensor.camera_model is not None and profile.unique_camera_model:
-        exact_match = sensor.camera_model == profile.unique_camera_model
-        alias_match = (sensor.camera_make, sensor.camera_model, profile.unique_camera_model) in _CAMERA_MODEL_ALIASES
-        if exact_match or alias_match:
+        match_reason = _match_camera_model(
+            sensor.camera_make,
+            sensor.camera_model,
+            profile.unique_camera_model,
+        )
+        if match_reason is not None:
             checks.append(
                 CompatibilityCheck(
                     id="camera_model",
                     status="compatible",
-                    reason="CAMERA_MODEL_MATCH" if exact_match else "CAMERA_MODEL_REGISTERED_ALIAS_MATCH",
+                    reason=match_reason,
                 )
             )
             binding_status = "conditional"

@@ -124,6 +124,22 @@ def test_cal_t03_t04_t12_compatibility_and_dcp_only_policies() -> None:
                                   sensor=SensorMetadata(camera_model="NIKON D90"), mode="strict")
     assert no_make.binding_status == "incompatible"
 
+    # General "<camera_make> <camera_model>" == UniqueCameraModel (e.g. NIKON D850)
+    d850_profile = profile.model_copy(update={"unique_camera_model": "NIKON CORPORATION NIKON D850"})
+    d850_ok = resolve_calibration(
+        manifest, manifest_sha, profile=d850_profile,
+        sensor=SensorMetadata(camera_make="NIKON CORPORATION", camera_model="NIKON D850"),
+        mode="strict",
+    )
+    assert d850_ok.binding_status == "conditional"
+    assert any(c.reason == "CAMERA_MODEL_MAKE_MODEL_MATCH" for c in d850_ok.checks)
+    d850_no_make = resolve_calibration(
+        manifest, manifest_sha, profile=d850_profile,
+        sensor=SensorMetadata(camera_model="NIKON D850"),
+        mode="strict",
+    )
+    assert d850_no_make.binding_status == "incompatible"
+
     # Mismatched camera (Fujifilm GFX100 II) -> incompatible
     res_mismatch = resolve_calibration(
         manifest,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib
 import json
+import math
 import stat
 from typing import Any, Literal
 
@@ -29,7 +30,7 @@ from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import CalibrationContext, ProcessingContext, SensorMetadata
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
-from scientific_raw.export import ExportJpegOperator, ExportTiffOperator
+from scientific_raw.export import DownsampleOperator, ExportJpegOperator, ExportTiffOperator
 from scientific_raw.noise.nlm_operator import CfaNlmOperator
 from scientific_raw.optics.lca_operator import LcaCfaOperator
 from scientific_raw.provenance import (
@@ -84,6 +85,7 @@ def build_default_registry() -> OperatorRegistry:
     registry.register(XyzToWorkingRgbOperator())
     registry.register(ExposureGainOperator())
     registry.register(ChartToneCurveOperator())
+    registry.register(DownsampleOperator())
     registry.register(ExportTiffOperator())
     registry.register(ExportJpegOperator())
     return registry
@@ -335,6 +337,135 @@ def _resolve_wb_neutral(
     )
 
 
+def _compute_raw_saturated_fraction(
+    frame: RawFrame,
+    pattern: tuple[tuple[str, str], tuple[str, str]],
+) -> float | None:
+    white = frame.sensor.white_level_per_plane
+    data = frame.buffer.data
+    if white is None or data.ndim != 2 or data.size == 0:
+        return None
+    sat_count = 0
+    for r0 in range(2):
+        for c0 in range(2):
+            plane = pattern[r0][c0]
+            if plane not in white:
+                return None
+            sat_count += int(np.count_nonzero(data[r0::2, c0::2] >= float(white[plane])))
+    return float(sat_count / data.size)
+
+
+def _compute_ev100(frame: RawFrame) -> float | None:
+    cap = frame.capture
+    if (
+        cap.aperture_f_number is None
+        or cap.exposure_time_s is None
+        or cap.iso is None
+        or cap.aperture_f_number <= 0
+        or cap.exposure_time_s <= 0
+        or cap.iso <= 0
+    ):
+        return None
+    val = math.log2((cap.aperture_f_number ** 2) / cap.exposure_time_s) - math.log2(cap.iso / 100.0)
+    return float(val) if math.isfinite(val) else None
+
+
+def _compute_channel_stats(buf: ImageBuffer) -> dict[str, dict[str, float]] | None:
+    arr = np.asarray(buf.data, dtype=np.float64)
+    if arr.ndim != 3 or arr.size == 0:
+        return None
+    stats: dict[str, dict[str, float]] = {}
+    channels = buf.descriptor.channels
+    for idx in range(arr.shape[2]):
+        name = channels[idx] if idx < len(channels) else f"ch{idx}"
+        ch = arr[:, :, idx]
+        finite = ch[np.isfinite(ch)]
+        if finite.size == 0:
+            continue
+        p01, p99 = np.percentile(finite, [1.0, 99.0])
+        stats[name] = {
+            "min": float(np.min(finite)),
+            "max": float(np.max(finite)),
+            "p01": float(p01),
+            "p99": float(p99),
+        }
+    return stats or None
+
+
+def _build_capture_metadata_block(
+    frame: RawFrame,
+    capture_metadata_sources: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    cap = frame.capture
+    return {
+        "camera_make": frame.sensor.camera_make,
+        "camera_model": frame.sensor.camera_model,
+        "lens_model": cap.lens_model,
+        "focal_length_mm": cap.focal_length_mm,
+        "focal_length_35mm": cap.focal_length_35mm,
+        "aperture_f_number": cap.aperture_f_number,
+        "exposure_time_s": cap.exposure_time_s,
+        "iso": cap.iso,
+        "focus_distance_m": cap.focus_distance_m,
+        "timestamp_utc": cap.timestamp_utc,
+        "sources": dict(capture_metadata_sources or {}),
+    }
+
+
+def _execute_step_tail(
+    executor: RecipeExecutor,
+    registry: OperatorRegistry,
+    start_buffer: ImageBuffer,
+    steps: list[RecipeStep],
+    context: ProcessingContext,
+) -> tuple[ImageBuffer, list[Any], list[str]]:
+    from scientific_raw.provenance.recipe import StepExecutionRecord
+    import time
+
+    current_buffer = start_buffer
+    current_context = context
+    records: list[StepExecutionRecord] = []
+    warnings: list[str] = []
+    applied_corrections = list(context.applied_corrections)
+
+    for step in steps:
+        op = registry.get(step.operator, step.version)
+        plan = op.plan(current_buffer, step.params, current_context)
+        t0 = time.perf_counter()
+        result = op.execute(current_buffer, step.params, current_context)
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        if result.applied_correction_id is not None:
+            applied_corrections.append(result.applied_correction_id)
+            current_context = current_context.model_copy(
+                update={"applied_corrections": tuple(applied_corrections)}
+            )
+        invalid_frac = (
+            result.buffer.masks.invalid_fraction()
+            if result.buffer.masks is not None
+            else 0.0
+        )
+        warnings.extend(result.warnings)
+        records.append(
+            StepExecutionRecord(
+                step_id=step.id,
+                operator_id=op.describe().operator_id,
+                version=op.describe().version,
+                input_domain=current_buffer.descriptor.domain,
+                output_domain=result.buffer.descriptor.domain,
+                shape=tuple(result.buffer.data.shape),
+                dtype=result.buffer.descriptor.dtype,
+                duration_ms=duration_ms,
+                resolved_params=plan.resolved_params,
+                diagnostics=result.diagnostics,
+                warnings=result.warnings,
+                invalid_fraction=invalid_frac,
+                applied_correction_id=result.applied_correction_id,
+            )
+        )
+        current_buffer = result.buffer
+    return current_buffer, records, warnings
+
+
 def develop_frame_service(
     frame: RawFrame,
     visible_pattern: str | tuple[tuple[str, str], tuple[str, str]],
@@ -375,6 +506,10 @@ def develop_frame_service(
     jpeg_quality: int = 95,
     camera_whitebalance: tuple[float, ...] | None = None,
     input_label: str = "in_memory_frame",
+    resample_options: dict[str, Any] | None = None,
+    proxy_options: dict[str, Any] | None = None,
+    collect_scientific_metrics: bool = False,
+    capture_metadata_sources: dict[str, str] | None = None,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Run the full H07 scientific pipeline on a RawFrame and export TIFF."""
     pattern = resolve_bayer_pattern(visible_pattern)
@@ -595,6 +730,92 @@ def develop_frame_service(
             f"color_space={color_space!r} requires a calibration profile to reach XYZ_D50",
         )
 
+    pre_branch_count = len(steps)
+
+    if resample_options is not None and resample_options.get("enabled", False):
+        if not isinstance(resample_options, dict):
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "resample_options must be a dict")
+        unknown_resample = set(resample_options.keys()) - {"enabled", "mode", "value", "method"}
+        if unknown_resample:
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                f"Unsupported resample_options keys: {sorted(unknown_resample)}",
+            )
+        steps.append(
+            RecipeStep(
+                id="resample",
+                operator="transform.downsample",
+                params={
+                    "mode": str(resample_options.get("mode", "factor")),
+                    "value": resample_options.get("value", 1.0),
+                    "method": str(resample_options.get("method", "area")),
+                    "target_dtype": target_dtype,
+                },
+            )
+        )
+
+    if profile is not None and color_space != "xyz_d50":
+        if color_space in ("prophoto", "prophoto_linear"):
+            cs_name = "prophoto"
+        elif color_space in ("adobe_rgb", "adobe_rgb_linear"):
+            cs_name = "adobe_rgb"
+        else:
+            cs_name = "srgb"
+        apply_trc = color_space in ("srgb", "adobe_rgb", "prophoto")
+        steps.append(
+            RecipeStep(
+                id="working_rgb",
+                operator="color.xyz_to_working_rgb",
+                params={
+                    "color_space": cs_name,
+                    "apply_srgb_trc": color_space == "srgb",
+                    "apply_trc": apply_trc,
+                    "target_dtype": target_dtype,
+                },
+            )
+        )
+
+    proxy_enabled = proxy_options is not None and bool(proxy_options.get("enabled", True))
+    if proxy_enabled:
+        assert proxy_options is not None
+        if output_format != "tiff":
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "Proxy JPEG generation requires output_format='tiff'",
+            )
+        if profile is None:
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "Proxy JPEG generation requires a calibration profile to reach XYZ_D50",
+            )
+        if not proxy_options.get("output_path"):
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "proxy_options requires 'output_path'",
+            )
+        res_mode = str(proxy_options.get("resolution_mode", "match_1to1"))
+        if res_mode not in ("match_1to1", "max_edge", "factor"):
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                f"Unsupported proxy resolution_mode {res_mode!r}",
+            )
+        if res_mode == "max_edge" and proxy_options.get("max_edge") is None:
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "proxy_options.max_edge is required when resolution_mode='max_edge'",
+            )
+        if res_mode == "factor" and proxy_options.get("scale_factor") is None:
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "proxy_options.scale_factor is required when resolution_mode='factor'",
+            )
+        proxy_quality = int(proxy_options.get("jpeg_quality", 85))
+        if not (1 <= proxy_quality <= 100):
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                f"Proxy JPEG quality must be in [1, 100], got {proxy_quality}",
+            )
+
     if output_format == "jpeg":
         if color_space == "xyz_d50":
             raise ScientificRawError(
@@ -642,7 +863,8 @@ def develop_frame_service(
         steps=tuple(steps),
     )
 
-    executor = RecipeExecutor(build_default_registry())
+    registry = build_default_registry()
+    executor = RecipeExecutor(registry)
     ctx = ProcessingContext(
         mode="strict" if mode != "standard" else "standard",
         reference_dtype=target_dtype,
@@ -658,9 +880,112 @@ def develop_frame_service(
                   "noise_cancellation_token": noise_cancellation_token},
     )
 
+    proxy_diag: dict[str, Any] | None = None
+    proxy_path_obj: Path | None = None
+    proxy_quality_val: int | None = None
+
     # Note: execute() validates full recipe; compute recipe hash without non-JSON ProfileDefinition
     try:
-        out_buf, report = executor.execute(recipe_for_exec, frame.buffer, ctx)
+        if not proxy_enabled:
+            out_buf, report = executor.execute(recipe_for_exec, frame.buffer, ctx)
+        else:
+            assert proxy_options is not None
+            executor.validate_and_plan(recipe_for_exec, frame.buffer, ctx)
+            pre_recipe = recipe_for_exec.model_copy(update={"steps": tuple(steps[:pre_branch_count])})
+            branch_xyz_buf, pre_report = executor.execute(pre_recipe, frame.buffer, ctx)
+            tail_ctx = ctx.model_copy(update={"applied_corrections": pre_report.applied_corrections})
+
+            tail_steps = list(steps[pre_branch_count:])
+            master_xyz_buf = branch_xyz_buf
+            tail_records: list[Any] = []
+            tail_warnings: list[str] = []
+
+            if tail_steps and tail_steps[0].operator == "transform.downsample":
+                master_xyz_buf, ds_recs, ds_warns = _execute_step_tail(
+                    executor, registry, branch_xyz_buf, [tail_steps[0]], tail_ctx
+                )
+                tail_records.extend(ds_recs)
+                tail_warnings.extend(ds_warns)
+                remaining_tail = tail_steps[1:]
+                cur_buf = master_xyz_buf
+            else:
+                remaining_tail = tail_steps
+                cur_buf = branch_xyz_buf
+
+            out_buf, rem_recs, rem_warns = _execute_step_tail(
+                executor, registry, cur_buf, remaining_tail, tail_ctx
+            )
+            tail_records.extend(rem_recs)
+            tail_warnings.extend(rem_warns)
+
+            # Branch 2: Proxy JPEG from linear XYZ_D50
+            proxy_path_obj = Path(str(proxy_options["output_path"]))
+            res_mode = str(proxy_options.get("resolution_mode", "match_1to1"))
+            proxy_quality_val = int(proxy_options.get("jpeg_quality", 85))
+            proxy_method = str(proxy_options.get("method", "area"))
+            proxy_steps: list[RecipeStep] = []
+            if res_mode == "match_1to1":
+                proxy_src_buf = master_xyz_buf
+            else:
+                proxy_src_buf = branch_xyz_buf
+                ds_val = (
+                    int(proxy_options["max_edge"])
+                    if res_mode == "max_edge"
+                    else float(proxy_options["scale_factor"])
+                )
+                proxy_steps.append(
+                    RecipeStep(
+                        id="proxy_downsample",
+                        operator="transform.downsample",
+                        params={
+                            "mode": res_mode,
+                            "value": ds_val,
+                            "method": proxy_method,
+                            "target_dtype": target_dtype,
+                        },
+                    )
+                )
+            proxy_steps.append(
+                RecipeStep(
+                    id="proxy_srgb",
+                    operator="color.xyz_to_working_rgb",
+                    params={
+                        "color_space": "srgb",
+                        "apply_srgb_trc": True,
+                        "apply_trc": True,
+                        "target_dtype": target_dtype,
+                    },
+                )
+            )
+            exif_meta = (
+                _build_capture_metadata_block(frame, capture_metadata_sources)
+                if bool(proxy_options.get("embed_basic_exif", True))
+                else None
+            )
+            proxy_export_params: dict[str, Any] = {
+                "output_path": str(proxy_path_obj),
+                "quality": proxy_quality_val,
+            }
+            if exif_meta is not None:
+                proxy_export_params["exif_metadata"] = exif_meta
+            proxy_steps.append(
+                RecipeStep(
+                    id="proxy_export",
+                    operator="export.jpeg",
+                    params=proxy_export_params,
+                )
+            )
+            _, proxy_records, proxy_warnings = _execute_step_tail(
+                executor, registry, proxy_src_buf, proxy_steps, tail_ctx
+            )
+            proxy_diag = proxy_records[-1].diagnostics
+            combined_warnings = (*pre_report.warnings, *tail_warnings, *proxy_warnings)
+            report = pre_report.model_copy(
+                update={
+                    "steps": (*pre_report.steps, *tail_records),
+                    "warnings": combined_warnings,
+                }
+            )
     finally:
         if mmap_temp is not None:
             try:
@@ -668,14 +993,75 @@ def develop_frame_service(
                     mmap_temp.unlink()
             except OSError:
                 pass
-    from scientific_raw.provenance.hashing import canonical_sha256
+    from scientific_raw.provenance.hashing import canonical_sha256, sha256_file
 
     clean_recipe = recipe_for_exec.model_copy(update={"steps": tuple(recipe_steps_for_hash)})
-    report = report.model_copy(
-        update={"recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json")),
-                "chart_calibration": chart_evidence,
-                "recipe_transfer": recipe_authorization.model_dump(mode="json") if recipe_authorization is not None else None}
-    )
+    update_fields: dict[str, Any] = {
+        "recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json")),
+        "chart_calibration": chart_evidence,
+        "recipe_transfer": (
+            recipe_authorization.model_dump(mode="json")
+            if recipe_authorization is not None
+            else None
+        ),
+    }
+
+    if collect_scientific_metrics or proxy_enabled:
+        import os
+
+        export_diag = report.steps[-1].diagnostics if report.steps else {}
+        dcp_step = next((s for s in report.steps if s.operator_id == "color.dcp_transform"), None)
+        effective_neutral = (
+            dcp_step.resolved_params.get("camera_neutral")
+            if dcp_step is not None
+            else None
+        )
+        if effective_neutral is None and profile is not None and profile.effective_camera_neutral is not None:
+            effective_neutral = list(profile.effective_camera_neutral)
+        is_linear = (
+            color_space in ("xyz_d50", "srgb_linear", "adobe_rgb_linear", "prophoto_linear")
+            and chart_tone_nodes is None
+        )
+        update_fields["capture"] = _build_capture_metadata_block(frame, capture_metadata_sources)
+        update_fields["radiometry"] = {
+            "ev100": _compute_ev100(frame),
+            "is_radiometrically_linear": is_linear,
+            "camera_neutral_effective": effective_neutral,
+            "raw_saturated_fraction": _compute_raw_saturated_fraction(frame, pattern),
+            "out_of_range_below_zero_fraction": export_diag.get("out_of_range_below_zero_fraction"),
+            "out_of_range_above_one_fraction": export_diag.get("out_of_range_above_one_fraction"),
+            "channel_stats": _compute_channel_stats(out_buf),
+        }
+        master_h, master_w = out_buf.data.shape[:2]
+        artifacts: dict[str, Any] = {
+            "master": {
+                "relative_path": output_path.name,
+                "sha256": sha256_file(output_path) if output_path.is_file() else None,
+                "dimensions": [int(master_w), int(master_h)],
+                "color_space": color_space,
+                "encoding": encoding if output_format == "tiff" else "uint8",
+                "clipped_low_fraction": export_diag.get("clipped_low_fraction"),
+                "clipped_high_fraction": export_diag.get("clipped_high_fraction"),
+            }
+        }
+        if proxy_diag is not None and proxy_path_obj is not None:
+            proxy_dims = proxy_diag.get("dimensions") or [int(master_w), int(master_h)]
+            p_w, p_h = int(proxy_dims[0]), int(proxy_dims[1])
+            exact_1to1 = p_w == int(master_w) and p_h == int(master_h)
+            artifacts["proxy"] = {
+                "relative_path": os.path.relpath(proxy_path_obj, output_path.parent).replace("\\", "/"),
+                "sha256": sha256_file(proxy_path_obj) if proxy_path_obj.is_file() else None,
+                "dimensions": [p_w, p_h],
+                "scale_factor": 1.0 if exact_1to1 else (float(p_w) / float(master_w) if master_w else None),
+                "coordinate_mapping": "pixel_exact_1to1" if exact_1to1 else "scaled",
+                "color_space": "srgb",
+                "jpeg_quality": proxy_quality_val,
+                "clipped_low_fraction": proxy_diag.get("clipped_low_fraction"),
+                "clipped_high_fraction": proxy_diag.get("clipped_high_fraction"),
+            }
+        update_fields["artifacts"] = artifacts
+
+    report = report.model_copy(update=update_fields)
     return out_buf, report, resolution
 
 
@@ -716,6 +1102,9 @@ def develop_raw_service(
     output_format: Literal["tiff", "jpeg"] = "tiff",
     jpeg_quality: int = 95,
     target_dtype: Literal["float64", "float32"] = "float64",
+    resample_options: dict[str, Any] | None = None,
+    proxy_options: dict[str, Any] | None = None,
+    collect_scientific_metrics: bool = False,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Decode a real RAW file and execute the full H07 pipeline."""
     insp = inspect_raw_service(raw_path)
@@ -764,4 +1153,8 @@ def develop_raw_service(
         jpeg_quality=jpeg_quality,
         camera_whitebalance=insp.camera_whitebalance,
         input_label=raw_path.name,
+        resample_options=resample_options,
+        proxy_options=proxy_options,
+        collect_scientific_metrics=collect_scientific_metrics,
+        capture_metadata_sources=insp.capture_metadata_sources,
     )

@@ -78,6 +78,7 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 | `scientific-raw inspect <raw_path>` | Ruta al RAW/DNG | `0`: JSON `RawInspectionReport` completo; `2`: error de lectura/dominio; `1`: error inesperado |
 | `scientific-raw validate` | `--manifest <json>`, `--profile <dcp>`, `--raw <raw>`, `--mode strict|standard` (`strict`) | `0`: `CalibrationResolution` JSON; `2`: error de validación o falta de fuentes |
 | `scientific-raw develop <raw_path> --output <tif>` | `--demosaicing` (`malvar2004`), `--manifest`, `--profile`, `--report`, `--encoding float32|uint16` (`float32`), `--precision float64|float32` (`float64`), `--denoise`, `--denoise-strength` (`0.3`), `--denoise-backend cpu|gpu` (`cpu`), `--wb evaluator|measured|camera` (`evaluator`), `--color-space` (`xyz_d50`), `--mode strict|standard` (`strict`) | `0`: resumen JSON + escritura `.report.json` si se indica `--report`; `2`: error científico |
+| `scientific-raw batch` | `--spec <job.json>` o `<recipe> --input-dir <dir> --output-dir <dir>` con `--recursive`, `--format tiff|jpeg`, `--color-space`, `--encoding`, `--quality`, `--collision skip|overwrite|suffix`, `--scale` / `--max-edge`, `--resample-method`, `--proxy-1to1` / `--proxy-max-edge` / `--proxy-factor`, `--accept-deviations`, `--on-mismatch`, `--manifest-noise-policy`, `--workers`, `--audit-only` | `0`: `BatchAuditReport` o `BatchManifest` JSON; `2`: error de contrato o lote abortado/fallido |
 | `scientific-raw gui` | `--mcp`, `--mcp-host` (`127.0.0.1`), `--mcp-port` (`8766`) | `0` al cerrar ventana |
 | `scientific-raw mcp serve` | `--transport stdio|http` (`stdio`), `--mode bridge|standalone` (`bridge`), `--host` (`127.0.0.1`), `--port` (`8766`) | `0` o `2` |
 | `scientific-raw mcp config` | `--host` (`127.0.0.1`), `--port` (`8766`), `--mode bridge|standalone` (`bridge`) | Imprime bloque JSON `mcpServers` para copiar en clientes MCP |
@@ -119,6 +120,10 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 | Ajuste experimental | `apply_chart_tone` | Escritura | Activa, desactiva o restablece ajuste tonal (activar exige modo `standard`) |
 | Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe `.report.json` |
 | Exportación | `get_export_status` / `cancel_export_noise` | Lectura/escritura | Consulta informe y estado GUI; solicita cancelar únicamente la etapa de ruido de una exportación iniciada en GUI |
+| Lotes (Batch) | `audit_batch_job` | Lectura | Audita un `BatchJobSpec` sobre el directorio de entrada sin decodificar píxeles |
+| Lotes (Batch) | `start_batch_job` | Escritura | Inicia un lote `BatchJobSpec` en segundo plano (`BatchJobManager`, independiente de `TaskCoordinator`) |
+| Lotes (Batch) | `get_batch_status` | Lectura | Consulta el progreso del lote activo o último lote y conteos de `batch_manifest.json` |
+| Lotes (Batch) | `cancel_batch_job` | Escritura | Solicita cancelación cooperativa del lote en curso sin quedar bloqueado por `TASK_BUSY` |
 
 La interfaz no muestra ese control durante la ventana de espera. La herramienta
 MCP conserva la cancelación cooperativa; cancelar no modifica la autorización ni
@@ -140,6 +145,7 @@ los parámetros del filtro.
 | Recurso | `raw-machine://measurements/chart-analysis` | Series y métricas de carta, OECF y WB |
 | Recurso | `raw-machine://ui/elements` | Identificadores semánticos (`element_id`) resaltables en Qt |
 | Recurso | `raw-machine://session/logs` | Consola científica y advertencias |
+| Recurso | `raw-machine://batch/status` | Estado en tiempo real del procesamiento por lotes |
 | Prompt | `scientific_raw_develop_workflow` | Guía paso a paso reproducible para revelar con parámetros (`output_path`, `color_space`, `demosaicing`) |
 | Prompt | `diagnose_chart_and_profile` | Diagnóstico completo de mediciones de carta, ΔE00, OECF y WB |
 

@@ -69,3 +69,10 @@ def register_default_resources(
         description="Últimas entradas del registro de ejecución y advertencias científicas.",
         reader=controller.get_console_logs,
     )
+
+    registry.register_resource(
+        uri="raw-machine://batch/status",
+        name="Estado del procesamiento por lotes",
+        description="Estado en tiempo real del lote activo y del último lote ejecutado.",
+        reader=controller.get_batch_status,
+    )

@@ -63,7 +63,7 @@ class RecipeExecutor:
                 simulated_corrections.append(desc.correction_id)
 
             planned.append((step.id, op, plan))
-            current_domain = desc.output_domain
+            current_domain = plan.output_domain
             if current_domain == Domain.LINEAR_CAMERA_RGB:
                 current_layout = Layout.LINEAR_RGB
             elif current_domain in (Domain.XYZ_D50, Domain.XYZ_SCENE_REFERRED):

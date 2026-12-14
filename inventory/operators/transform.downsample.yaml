@@ -1,0 +1,26 @@
+schema_version: '0.1.0'
+operator_id: transform.downsample
+method_id: export.downsample_image
+implementation_version: '1.0.0'
+status: implemented
+category: transform
+family: spatial_resampling
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: LINEAR_CAMERA_RGB | XYZ_D50 | WORKING_LINEAR_RGB
+  output_domain: LINEAR_CAMERA_RGB | XYZ_D50 | WORKING_LINEAR_RGB
+  layouts: [LINEAR_RGB, XYZ, RGB]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+validation:
+  requirement_ids: [BATCH-001]
+  evidence_ids: [tests/numerical/test_downsample_operator.py]
+limitations:
+  - 'Solo opera después de demosaicing sobre buffers RGB/XYZ de 3 canales; no realiza upscaling.'
+  - 'Propaga máscaras invalid/saturated/near_saturated de forma conservadora por soporte de filtro.'

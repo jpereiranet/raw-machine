@@ -250,6 +250,19 @@ class _DevelopExportArgs(BaseModel):
     )
 
 
+class _BatchSpecArgs(BaseModel):
+    job_spec: dict[str, Any] = Field(
+        description="Especificación declarativa BatchJobSpec (recipe_path, input, output, resample, proxy, policy, execution)."
+    )
+
+
+class _BatchIdArgs(BaseModel):
+    batch_id: str | None = Field(
+        default=None,
+        description="Identificador opcional del lote; si se omite consulta/cancela el lote activo o más reciente.",
+    )
+
+
 class _SelectGuiTabArgs(BaseModel):
     preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = Field(
         default=None, description="Pestaña principal del área de previsualización/análisis."
@@ -635,6 +648,47 @@ def register_default_tools(
         stage="export",
         read_only=False,
         tags=("develop", "export"),
+    )
+
+    registry.register_tool(
+        name="audit_batch_job",
+        description="Audita un lote BatchJobSpec contra los RAW del directorio sin decodificar píxeles.",
+        args_model=_BatchSpecArgs,
+        handler=lambda args: controller.audit_batch_job(**args),
+        stage="export",
+        read_only=True,
+        tags=("batch", "audit"),
+        run_on_main_thread=False,
+    )
+    registry.register_tool(
+        name="start_batch_job",
+        description="Inicia un proceso por lotes BatchJobSpec en segundo plano sin bloquear la sesión GUI.",
+        args_model=_BatchSpecArgs,
+        handler=lambda args: controller.start_batch_job(**args),
+        stage="export",
+        read_only=False,
+        tags=("batch", "export"),
+        run_on_main_thread=False,
+    )
+    registry.register_tool(
+        name="get_batch_status",
+        description="Consulta el progreso del lote activo o del último lote ejecutado y sus conteos.",
+        args_model=_BatchIdArgs,
+        handler=lambda args: controller.get_batch_status(**args),
+        stage="export",
+        read_only=True,
+        tags=("batch", "status"),
+        run_on_main_thread=False,
+    )
+    registry.register_tool(
+        name="cancel_batch_job",
+        description="Solicita la cancelación cooperativa del proceso por lotes en curso.",
+        args_model=_BatchIdArgs,
+        handler=lambda args: controller.cancel_batch_job(**args),
+        stage="export",
+        read_only=False,
+        tags=("batch", "cancellation"),
+        run_on_main_thread=False,
     )
 
     registry.register_tool(

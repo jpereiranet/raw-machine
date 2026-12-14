@@ -1,0 +1,996 @@
+"""Decoupled batch processing auditor and runner (no Qt or HTTP dependencies)."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Lock
+from typing import Any, Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from scientific_raw.batch.schemas import (
+    BatchAuditItem,
+    BatchAuditReport,
+    BatchInputSpec,
+    BatchJobSpec,
+    BatchManifest,
+    BatchManifestEntry,
+    BatchProgressSnapshot,
+)
+from scientific_raw.calibration import (
+    load_manifest_json,
+    resolve_calibration,
+)
+from scientific_raw.calibration.capture_audit import audit_capture
+from scientific_raw.calibration.manifest import ManifestProfileAdapter
+from scientific_raw.color.profile import ProfileDefinition
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.metadata import SensorMetadata
+from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
+from scientific_raw.execution.cancellation import CancellationToken
+from scientific_raw.provenance.develop_recipe import (
+    DevelopRecipe,
+    RecipeCaptureAuthorization,
+    read_recipe,
+)
+from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
+from scientific_raw.workflows.pipeline import (
+    develop_raw_service,
+    inspect_raw_service,
+)
+
+
+class _StrictRecipeParams(BaseModel):
+    """UI-independent validation mirror of DevelopParameters saved inside .recipe."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    mode: Literal["strict", "standard"]
+    wb_mode: Literal["evaluator", "measured", "camera"]
+    apply_hue_sat_map: bool
+    apply_look_table: bool
+    apply_tone_curve: bool
+    demosaicing: Literal[
+        "superpixel",
+        "bilinear",
+        "malvar2004",
+        "menon2007",
+        "mlri",
+        "dlmmse2005",
+        "ari",
+        "dcb",
+        "ahd",
+        "vng4",
+    ]
+    demosaicing_params: dict[str, Any] = Field(default_factory=dict)
+    denoise_enabled: bool
+    denoise_radius: int = Field(ge=0, le=18)
+    denoise_strength: float = Field(ge=0.0, le=1.0)
+    denoise_h: float = Field(ge=0.1, le=4.0)
+    denoise_patch_size: int = Field(ge=1, le=31)
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL"]
+    denoise_backend: Literal["cpu", "gpu"]
+    denoise_sigma_r: float = Field(ge=0.0, le=1.0)
+    denoise_sigma_g1: float = Field(ge=0.0, le=1.0)
+    denoise_sigma_g2: float = Field(ge=0.0, le=1.0)
+    denoise_sigma_b: float = Field(ge=0.0, le=1.0)
+    denoise_signal_min: float = Field(ge=0.0, le=16.0)
+    denoise_signal_max: float = Field(ge=0.0, le=16.0)
+    lca_enabled: bool
+    lca_domain: Literal["cfa"]
+    exposure_ev: float = Field(ge=-4.0, le=4.0)
+    exposure_authorized: bool
+    target_dtype: Literal["float64", "float32"]
+    output_format: Literal["tiff", "jpeg"]
+    color_space: Literal[
+        "xyz_d50",
+        "srgb_linear",
+        "srgb",
+        "adobe_rgb_linear",
+        "adobe_rgb",
+        "prophoto_linear",
+        "prophoto",
+    ]
+    encoding: Literal["float32", "uint16", "uint8"]
+    jpeg_quality: int = Field(ge=1, le=100)
+    export_report_json: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedBatchRecipe:
+    """Validated recipe, manifest, profile, and resolved output settings."""
+
+    recipe: DevelopRecipe
+    manifest: dict[str, Any]
+    manifest_sha256: str
+    profile: ProfileDefinition
+    source_capture_sha256: str
+    recipe_camera_make: str | None
+    recipe_camera_model: str | None
+    parameters: dict[str, Any]
+    resolved_output: dict[str, Any]
+    noise_options: dict[str, Any] | None
+    chart_neutral: tuple[float, float, float] | None
+    chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None
+    chart_exposure_gain: float | None
+    chart_evidence: dict[str, Any] | None
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    temp_name: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            delete=False,
+        ) as stream:
+            temp_name = stream.name
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, path)
+    finally:
+        if temp_name is not None and os.path.exists(temp_name):
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+
+
+def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | None:
+    if not p["denoise_enabled"]:
+        return None
+    if p["denoise_radius"] % 2 != 0:
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "denoise_radius must be a non-negative even integer",
+        )
+    if p["denoise_patch_size"] % 2 != 1:
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "denoise_patch_size must be an odd integer",
+        )
+    if p["target_dtype"] != "float64" and p["denoise_strength"] > 0:
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "CFA-NLM requires target_dtype='float64'",
+        )
+    opts: dict[str, Any] = {
+        "enabled": True,
+        "authorized": True,
+        "source": p["denoise_source"],
+        "strength": float(p["denoise_strength"]),
+        "search_radius_raw": int(p["denoise_radius"]),
+        "backend": p["denoise_backend"],
+        "h": float(p["denoise_h"]),
+        "patch_size_raw": int(p["denoise_patch_size"]),
+    }
+    if p["denoise_source"] == "MANUAL":
+        if not (0.0 <= p["denoise_signal_min"] < p["denoise_signal_max"] <= 16.0):
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "Manual noise signal range must be increasing in [0, 16]",
+            )
+        sigmas = (
+            p["denoise_sigma_r"],
+            p["denoise_sigma_g1"],
+            p["denoise_sigma_g2"],
+            p["denoise_sigma_b"],
+        )
+        opts["manual_model"] = {
+            "model_type": "gaussian_constant",
+            "channels": {
+                plane: {
+                    "variance": float(sigma) ** 2,
+                    "usable_range": [
+                        float(p["denoise_signal_min"]),
+                        float(p["denoise_signal_max"]),
+                    ],
+                }
+                for plane, sigma in zip(("R", "G1", "G2", "B"), sigmas, strict=True)
+            },
+        }
+    return opts
+
+
+def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
+    """Read, verify, and resolve a .recipe together with BatchOutputSpec overrides."""
+    try:
+        recipe, manifest_bytes, dcp_bytes = read_recipe(spec.recipe_path)
+    except (OSError, ValueError, TypeError) as exc:
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            f"Invalid or unreadable recipe {spec.recipe_path}: {exc}",
+        ) from exc
+
+    try:
+        validated_params = _StrictRecipeParams.model_validate(recipe.parameters).model_dump()
+    except Exception as exc:
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            f"Recipe parameters are incomplete or invalid: {exc}",
+        ) from exc
+
+    if {"visible_pattern", "target_dtype", "memmap_path"} & set(validated_params["demosaicing_params"]):
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "Recipe demosaicing_params contains reserved keys",
+        )
+
+    manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+    source = manifest.get("source_capture")
+    source_sha = source.get("sha256") if isinstance(source, dict) else None
+    if not isinstance(source_sha, str) or not source_sha:
+        raise ScientificRawError(
+            ErrorCode.MISSING_CALIBRATION_CONTEXT,
+            "Recipe CAL manifest does not identify source_capture.sha256",
+        )
+
+    try:
+        validate_recipe_adjustments(
+            recipe.chart_adjustments,
+            source_sha256=source_sha,
+            manifest_sha256=manifest_sha,
+        )
+    except ValueError as exc:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, str(exc)) from exc
+
+    profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+    p = validated_params
+    for key in ("wb_evidence", "tone_evidence"):
+        evidence = recipe.chart_adjustments[key]
+        if evidence is not None and evidence.get("profile_sha256") != profile.profile_sha256:
+            raise ScientificRawError(
+                ErrorCode.PROFILE_HASH_MISMATCH,
+                f"Recipe chart {key} does not match profile SHA-256",
+            )
+    tone_ev = recipe.chart_adjustments["tone_evidence"]
+    if tone_ev is not None and "wb_mode" in tone_ev:
+        if (
+            tone_ev["wb_mode"] != p["wb_mode"]
+            or tone_ev.get("camera_neutral_override") != recipe.chart_adjustments["neutral"]
+        ):
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "Recipe tonal adjustment does not match recipe white balance",
+            )
+
+    if p["exposure_ev"] != 0 and (not p["exposure_authorized"] or p["mode"] != "standard"):
+        raise ScientificRawError(
+            ErrorCode.CORRECTION_NOT_AUTHORIZED,
+            "Manual exposure requires exposure_authorized=True and mode='standard'",
+        )
+    if p["exposure_ev"] != 0 and (
+        recipe.chart_adjustments["tone_nodes"] is not None
+        or recipe.chart_adjustments["exposure_gain"] is not None
+    ):
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "Manual exposure cannot be combined with chart tonal adjustment",
+        )
+    if p["mode"] != "standard" and any(
+        recipe.chart_adjustments.get(k) is not None
+        for k in ("neutral", "tone_nodes", "exposure_gain")
+    ):
+        raise ScientificRawError(
+            ErrorCode.CORRECTION_NOT_AUTHORIZED,
+            "Chart adjustments require mode='standard'",
+        )
+    if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            "LCA requires 'bilinear' or 'malvar2004' demosaicing",
+        )
+    if (
+        (p["apply_hue_sat_map"] and profile.has_hue_sat_map)
+        or (p["apply_look_table"] and profile.has_look_table)
+        or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)
+    ):
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_PROFILE_TAG,
+            "Recipe enables an unimplemented active DCP layer (HueSatMap/LookTable/ToneCurve)",
+        )
+
+    noise_opts = _noise_options_from_recipe_params(p)
+
+    # Resolve output overrides against recipe defaults
+    eff_format = spec.output.format or p["output_format"]
+    eff_color_space = spec.output.color_space or p["color_space"]
+    if eff_format == "jpeg":
+        if eff_color_space == "xyz_d50":
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "JPEG output requires an RGB color space, not 'xyz_d50'",
+            )
+        if spec.proxy.enabled:
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "Proxy JPEG generation requires a TIFF master (output.format='tiff')",
+            )
+        eff_encoding = spec.output.encoding or "uint8"
+        if eff_encoding != "uint8":
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                f"JPEG output requires encoding='uint8', got {eff_encoding!r}",
+            )
+    else:
+        raw_enc = spec.output.encoding or p["encoding"]
+        eff_encoding = raw_enc if raw_enc in ("float32", "uint16") else "float32"
+
+    eff_quality = (
+        int(spec.output.jpeg_quality)
+        if spec.output.jpeg_quality is not None
+        else int(p["jpeg_quality"])
+    )
+
+    adj = recipe.chart_adjustments
+    neutral = tuple(float(v) for v in adj["neutral"]) if adj["neutral"] is not None else None
+    nodes = (
+        tuple(tuple(float(x) for x in row) for row in adj["tone_nodes"])
+        if adj["tone_nodes"] is not None
+        else None
+    )
+    gain = float(adj["exposure_gain"]) if adj["exposure_gain"] is not None else None
+    chart_ev_raw = {"wb": adj["wb_evidence"], "tone": adj["tone_evidence"]}
+    chart_ev = chart_ev_raw if any(chart_ev_raw.values()) else None
+
+    device = manifest.get("device") if isinstance(manifest.get("device"), dict) else {}
+    return ResolvedBatchRecipe(
+        recipe=recipe,
+        manifest=manifest,
+        manifest_sha256=manifest_sha,
+        profile=profile,
+        source_capture_sha256=source_sha,
+        recipe_camera_make=device.get("manufacturer"),
+        recipe_camera_model=device.get("model"),
+        parameters=p,
+        resolved_output={
+            "format": eff_format,
+            "color_space": eff_color_space,
+            "encoding": eff_encoding,
+            "jpeg_quality": eff_quality,
+        },
+        noise_options=noise_opts,
+        chart_neutral=neutral,  # type: ignore[arg-type]
+        chart_tone_nodes=nodes,
+        chart_exposure_gain=gain,
+        chart_evidence=chart_ev,
+    )
+
+
+def discover_raw_files(input_spec: BatchInputSpec) -> list[Path]:
+    """Deterministically discover RAW files in input_spec.directory."""
+    root = input_spec.directory
+    if not root.is_dir():
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            f"Batch input directory does not exist: {root}",
+        )
+    exts = set(input_spec.extensions)
+    candidates = root.rglob("*") if input_spec.recursive else root.iterdir()
+    files = [
+        p
+        for p in candidates
+        if p.is_file() and p.suffix.lower() in exts
+    ]
+    files.sort(
+        key=lambda p: (
+            p.relative_to(root).as_posix().lower(),
+            p.relative_to(root).as_posix(),
+        )
+    )
+    return files
+
+
+def _classify_item(
+    raw_path: Path,
+    *,
+    input_root: Path,
+    resolved: ResolvedBatchRecipe,
+    spec: BatchJobSpec,
+    inspection: RawInspectionReport | None = None,
+    inspect_error: str | None = None,
+) -> tuple[BatchAuditItem, RawInspectionReport | None]:
+    rel = raw_path.relative_to(input_root).as_posix()
+    if inspect_error is not None or inspection is None:
+        return (
+            BatchAuditItem(
+                source_raw=str(raw_path),
+                relative_path=rel,
+                audit_status="error",
+                decision="abort" if spec.policy.on_mismatch == "abort" else "skip",
+                reasons=(inspect_error or "INSPECTION_FAILED",),
+            ),
+            None,
+        )
+
+    audit = audit_capture(resolved.manifest, inspection)
+    checks_by_field = {c["field"]: c["status"] for c in audit["checks"]}
+    camera_match = (
+        checks_by_field.get("camera_make") == "match"
+        and checks_by_field.get("camera_model") == "match"
+    )
+    is_source = inspection.file_sha256 == resolved.source_capture_sha256
+
+    sensor = SensorMetadata(
+        camera_make=inspection.camera_make,
+        camera_model=inspection.camera_model,
+        cfa_pattern=inspection.cfa_pattern_string,
+        black_level_per_plane=inspection.black_level_per_plane,
+        white_level_per_plane=inspection.white_level_per_plane,
+    )
+    cal_res = resolve_calibration(
+        resolved.manifest,
+        resolved.manifest_sha256,
+        profile=resolved.profile,
+        sensor=sensor,
+        mode=resolved.parameters["mode"],
+    )
+
+    reasons: list[str] = []
+    decision: Literal["process", "skip", "abort", "requires_authorization"] = "process"
+    eff_denoise: str | None = (
+        resolved.parameters["denoise_source"] if resolved.noise_options else None
+    )
+
+    if resolved.parameters["mode"] == "strict" and cal_res.binding_status == "incompatible":
+        reasons.append("CALIBRATION_INCOMPATIBLE_STRICT")
+        decision = "abort" if spec.policy.on_mismatch == "abort" else "skip"
+    elif not is_source:
+        if not spec.policy.accept_capture_deviations:
+            reasons.append("REQUIRES_CAPTURE_TRANSFER_AUTHORIZATION")
+            if spec.policy.on_mismatch == "abort":
+                decision = "abort"
+            else:
+                decision = "requires_authorization"
+        else:
+            if spec.policy.on_mismatch == "authorize_same_camera":
+                if not camera_match:
+                    reasons.append("CAMERA_MISMATCH")
+                    decision = "skip"
+                elif audit["status"] != "match":
+                    reasons.append("ACQUISITION_DEVIATION_AUTHORIZED_SAME_CAMERA")
+            elif spec.policy.on_mismatch == "skip":
+                if audit["status"] != "match":
+                    reasons.append("CAPTURE_AUDIT_NOT_MATCH")
+                    decision = "skip"
+            elif spec.policy.on_mismatch == "abort":
+                if audit["status"] != "match":
+                    reasons.append("CAPTURE_AUDIT_NOT_MATCH")
+                    decision = "abort"
+
+    if (
+        decision == "process"
+        and not is_source
+        and resolved.noise_options is not None
+        and resolved.parameters["denoise_source"] == "MANIFEST"
+    ):
+        if spec.policy.manifest_noise_policy == "reject":
+            reasons.append("MANIFEST_NOISE_BOUND_TO_SOURCE_CAPTURE")
+            eff_denoise = "rejected"
+            decision = "abort" if spec.policy.on_mismatch == "abort" else "skip"
+        elif spec.policy.manifest_noise_policy == "fallback_auto":
+            reasons.append("MANIFEST_NOISE_FALLBACK_AUTO")
+            eff_denoise = "AUTO"
+        elif spec.policy.manifest_noise_policy == "disable":
+            reasons.append("MANIFEST_NOISE_DISABLED")
+            eff_denoise = "disabled"
+
+    return (
+        BatchAuditItem(
+            source_raw=str(raw_path),
+            relative_path=rel,
+            capture_sha256=inspection.file_sha256,
+            camera_make=inspection.camera_make,
+            camera_model=inspection.camera_model,
+            is_source_capture=is_source,
+            camera_match=camera_match,
+            audit_status=audit["status"],
+            decision=decision,
+            reasons=tuple(reasons),
+            effective_denoise_source=eff_denoise,
+            checks=tuple(audit["checks"]),
+        ),
+        inspection,
+    )
+
+
+def audit_batch(spec: BatchJobSpec) -> BatchAuditReport:
+    """Validate recipe, scan directory, and classify every RAW without decoding pixels."""
+    resolved = load_and_validate_batch_recipe(spec)
+    files = discover_raw_files(spec.input)
+    items: list[BatchAuditItem] = []
+
+    for raw_path in files:
+        try:
+            insp = inspect_raw_service(raw_path)
+            item, _ = _classify_item(
+                raw_path,
+                input_root=spec.input.directory,
+                resolved=resolved,
+                spec=spec,
+                inspection=insp,
+            )
+        except (ScientificRawError, OSError, ValueError) as exc:
+            item, _ = _classify_item(
+                raw_path,
+                input_root=spec.input.directory,
+                resolved=resolved,
+                spec=spec,
+                inspect_error=str(exc),
+            )
+        items.append(item)
+
+    process_count = sum(1 for i in items if i.decision == "process")
+    skip_count = sum(1 for i in items if i.decision == "skip")
+    abort_count = sum(1 for i in items if i.decision == "abort")
+    req_auth_count = sum(1 for i in items if i.decision == "requires_authorization")
+    error_count = sum(1 for i in items if i.audit_status == "error")
+
+    warnings: list[str] = []
+    if (
+        resolved.noise_options is not None
+        and resolved.parameters["denoise_source"] == "MANIFEST"
+        and any(not i.is_source_capture for i in items)
+    ):
+        warnings.append(
+            f"Recipe uses denoise_source='MANIFEST'; policy={spec.policy.manifest_noise_policy}"
+        )
+    if req_auth_count > 0:
+        warnings.append(
+            f"{req_auth_count} capture(s) differ from source_capture and require "
+            "accept_capture_deviations=True"
+        )
+    if resolved.chart_evidence is not None and any(
+        "reference_sha256" in ev and ev["reference_sha256"] != resolved.manifest_sha256
+        for ev in resolved.chart_evidence.values()
+        if isinstance(ev, dict)
+    ):
+        warnings.append("Recipe chart evidence used an external CGATS reference not embedded in CAL")
+
+    can_run = abort_count == 0 and (req_auth_count == 0 or spec.policy.on_mismatch == "skip")
+    return BatchAuditReport(
+        recipe_path=str(spec.recipe_path),
+        recipe_sha256=resolved.recipe.payload_sha256,
+        manifest_sha256=resolved.manifest_sha256,
+        profile_sha256=resolved.profile.profile_sha256,
+        source_capture_sha256=resolved.source_capture_sha256,
+        recipe_camera_make=resolved.recipe_camera_make,
+        recipe_camera_model=resolved.recipe_camera_model,
+        recipe_denoise_enabled=bool(resolved.noise_options),
+        recipe_denoise_source=(
+            resolved.parameters["denoise_source"] if resolved.noise_options else None
+        ),
+        resolved_output=resolved.resolved_output,
+        total_files=len(items),
+        process_count=process_count,
+        skip_count=skip_count,
+        abort_count=abort_count,
+        requires_authorization_count=req_auth_count,
+        error_count=error_count,
+        can_run=can_run,
+        warnings=tuple(warnings),
+        items=tuple(items),
+    )
+
+
+def _resolve_target_paths(
+    raw_path: Path,
+    *,
+    spec: BatchJobSpec,
+    master_ext: str,
+) -> tuple[Path, Path, Path | None, bool]:
+    """Compute (master_path, report_path, proxy_path, skip_due_to_collision)."""
+    rel_parent = raw_path.relative_to(spec.input.directory).parent
+    stem = raw_path.stem
+    out_dir = spec.output.directory / rel_parent
+    proxy_dir = (
+        spec.output.directory / spec.proxy.subfolder / rel_parent
+        if spec.proxy.enabled
+        else None
+    )
+
+    def _candidate(suffix_str: str) -> tuple[Path, Path, Path | None]:
+        name_stem = f"{stem}{suffix_str}"
+        m_path = out_dir / f"{name_stem}{master_ext}"
+        r_path = out_dir / f"{name_stem}.json"
+        p_path = (proxy_dir / f"{name_stem}.jpg") if proxy_dir is not None else None
+        return m_path, r_path, p_path
+
+    master_path, report_path, proxy_path = _candidate("")
+    exists = (
+        master_path.exists()
+        or report_path.exists()
+        or (proxy_path is not None and proxy_path.exists())
+    )
+    if not exists or spec.output.collision_policy == "overwrite":
+        return master_path, report_path, proxy_path, False
+    if spec.output.collision_policy == "skip":
+        return master_path, report_path, proxy_path, True
+
+    idx = 1
+    while True:
+        cand_m, cand_r, cand_p = _candidate(f"_{idx}")
+        if not (
+            cand_m.exists()
+            or cand_r.exists()
+            or (cand_p is not None and cand_p.exists())
+        ):
+            return cand_m, cand_r, cand_p, False
+        idx += 1
+
+
+def _build_authorization(
+    resolved: ResolvedBatchRecipe,
+    item: BatchAuditItem,
+) -> RecipeCaptureAuthorization:
+    assert item.capture_sha256 is not None
+    return RecipeCaptureAuthorization(
+        recipe_sha256=resolved.recipe.payload_sha256,
+        manifest_sha256=resolved.manifest_sha256,
+        source_capture_sha256=resolved.source_capture_sha256,
+        target_capture_sha256=item.capture_sha256,
+        accepted_deviations=True,
+        audit={
+            "audit_status": item.audit_status,
+            "camera_match": item.camera_match,
+            "checks": list(item.checks),
+        },
+    )
+
+
+def _process_single_item(
+    raw_path: Path,
+    *,
+    spec: BatchJobSpec,
+    resolved: ResolvedBatchRecipe,
+    scratch_directory: Path | None,
+    cancel_token: CancellationToken | None,
+    path_lock: Lock,
+) -> BatchManifestEntry:
+    out_root = spec.output.directory
+    master_ext = ".jpg" if resolved.resolved_output["format"] == "jpeg" else ".tif"
+
+    insp = inspect_raw_service(raw_path)
+    item, _ = _classify_item(
+        raw_path,
+        input_root=spec.input.directory,
+        resolved=resolved,
+        spec=spec,
+        inspection=insp,
+    )
+
+    if item.decision == "abort":
+        raise ScientificRawError(
+            ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+            f"Batch aborted for {raw_path.name}: {', '.join(item.reasons)}",
+        )
+    if item.decision in ("skip", "requires_authorization"):
+        return BatchManifestEntry(
+            source_raw=str(raw_path),
+            source_capture_sha256=item.capture_sha256,
+            status="skipped",
+            warnings=item.reasons,
+        )
+
+    with path_lock:
+        master_path, report_path, proxy_path, should_skip = _resolve_target_paths(
+            raw_path,
+            spec=spec,
+            master_ext=master_ext,
+        )
+        if should_skip:
+            return BatchManifestEntry(
+                source_raw=str(raw_path),
+                source_capture_sha256=item.capture_sha256,
+                status="skipped",
+                warnings=("OUTPUT_COLLISION_SKIPPED",),
+            )
+        master_path.parent.mkdir(parents=True, exist_ok=True)
+        if proxy_path is not None:
+            proxy_path.parent.mkdir(parents=True, exist_ok=True)
+
+    recipe_auth = None if item.is_source_capture else _build_authorization(resolved, item)
+
+    p = resolved.parameters
+    eff_noise = dict(resolved.noise_options) if resolved.noise_options is not None else None
+    item_warnings: list[str] = []
+    if eff_noise is not None and not item.is_source_capture and p["denoise_source"] == "MANIFEST":
+        if spec.policy.manifest_noise_policy == "fallback_auto":
+            eff_noise["source"] = "AUTO"
+            item_warnings.append(
+                "Manifest noise model bound to source capture; fell back to denoise_source='AUTO'."
+            )
+        elif spec.policy.manifest_noise_policy == "disable":
+            eff_noise = None
+            item_warnings.append(
+                "Manifest noise model bound to source capture; denoising disabled by batch policy."
+            )
+
+    resample_opts = (
+        {
+            "enabled": True,
+            "mode": spec.resample.mode,
+            "value": spec.resample.value,
+            "method": spec.resample.method,
+        }
+        if spec.resample.enabled
+        else None
+    )
+    proxy_opts = (
+        {
+            "enabled": True,
+            "output_path": str(proxy_path),
+            "resolution_mode": spec.proxy.resolution_mode,
+            "max_edge": spec.proxy.max_edge,
+            "scale_factor": spec.proxy.scale_factor,
+            "method": spec.proxy.method,
+            "jpeg_quality": spec.proxy.jpeg_quality,
+            "embed_basic_exif": spec.proxy.embed_basic_exif,
+        }
+        if spec.proxy.enabled and proxy_path is not None
+        else None
+    )
+
+    _, report, _ = develop_raw_service(
+        raw_path,
+        output_path=master_path,
+        scratch_directory=scratch_directory,
+        manifest_path=spec.recipe_path,
+        profile_path=None,
+        recipe_authorization=recipe_auth,
+        demosaicing=p["demosaicing"],
+        demosaicing_params=dict(p["demosaicing_params"]),
+        lca_enabled=p["lca_enabled"],
+        noise_options=eff_noise,
+        noise_cancellation_token=cancel_token,
+        encoding=resolved.resolved_output["encoding"],
+        mode=p["mode"],
+        wb_mode=p["wb_mode"],
+        exposure_ev=p["exposure_ev"],
+        exposure_authorized=p["exposure_authorized"],
+        camera_neutral_override=resolved.chart_neutral,
+        chart_tone_nodes=resolved.chart_tone_nodes,
+        chart_exposure_gain=resolved.chart_exposure_gain,
+        chart_evidence=resolved.chart_evidence,
+        color_space=resolved.resolved_output["color_space"],
+        output_format=resolved.resolved_output["format"],
+        jpeg_quality=resolved.resolved_output["jpeg_quality"],
+        target_dtype=p["target_dtype"],
+        resample_options=resample_opts,
+        proxy_options=proxy_opts,
+        collect_scientific_metrics=True,
+    )
+
+    if item_warnings:
+        report = report.model_copy(
+            update={"warnings": (*report.warnings, *item_warnings)}
+        )
+
+    # Ensure artifact paths inside the sidecar are strictly relative to the sidecar's folder
+    if report.artifacts is not None:
+        updated_artifacts = dict(report.artifacts)
+        if "master" in updated_artifacts:
+            m_art = dict(updated_artifacts["master"])
+            m_art["relative_path"] = os.path.relpath(master_path, report_path.parent).replace("\\", "/")
+            updated_artifacts["master"] = m_art
+        if "proxy" in updated_artifacts and proxy_path is not None:
+            p_art = dict(updated_artifacts["proxy"])
+            p_art["relative_path"] = os.path.relpath(proxy_path, report_path.parent).replace("\\", "/")
+            updated_artifacts["proxy"] = p_art
+        report = report.model_copy(update={"artifacts": updated_artifacts})
+
+    _atomic_write_json(report_path, report.model_dump(mode="json"))
+
+    return BatchManifestEntry(
+        source_raw=str(raw_path),
+        source_capture_sha256=insp.file_sha256,
+        status="succeeded",
+        report_relative_path=os.path.relpath(report_path, out_root).replace("\\", "/"),
+        master_relative_path=os.path.relpath(master_path, out_root).replace("\\", "/"),
+        proxy_relative_path=(
+            os.path.relpath(proxy_path, out_root).replace("\\", "/")
+            if proxy_path is not None and proxy_path.is_file()
+            else None
+        ),
+        warnings=report.warnings,
+    )
+
+
+class BatchRunner:
+    """Stateless orchestrator for batch auditing and execution."""
+
+    def audit(self, spec: BatchJobSpec) -> BatchAuditReport:
+        return audit_batch(spec)
+
+    def run(
+        self,
+        spec: BatchJobSpec,
+        *,
+        cancel_token: CancellationToken | None = None,
+        on_progress: Callable[[BatchProgressSnapshot], None] | None = None,
+        scratch_directory: Path | None = None,
+        batch_id: str | None = None,
+    ) -> BatchManifest:
+        return run_batch(
+            spec,
+            cancel_token=cancel_token,
+            on_progress=on_progress,
+            scratch_directory=scratch_directory,
+            batch_id=batch_id,
+        )
+
+
+def run_batch(
+    spec: BatchJobSpec,
+    *,
+    cancel_token: CancellationToken | None = None,
+    on_progress: Callable[[BatchProgressSnapshot], None] | None = None,
+    scratch_directory: Path | None = None,
+    batch_id: str | None = None,
+) -> BatchManifest:
+    """Execute a validated BatchJobSpec over all discovered RAW files."""
+    resolved = load_and_validate_batch_recipe(spec)
+    files = discover_raw_files(spec.input)
+    run_id = batch_id or uuid4().hex
+    started_utc = datetime.now(UTC).isoformat()
+    spec.output.directory.mkdir(parents=True, exist_ok=True)
+    manifest_path = spec.output.directory / "batch_manifest.json"
+    job_spec_dump = spec.model_dump(mode="json")
+
+    entries_by_index: dict[int, BatchManifestEntry] = {}
+    path_lock = Lock()
+    state_lock = Lock()
+    abort_reason: str | None = None
+
+    def _build_manifest(
+        status: Literal["running", "completed", "failed", "cancelled"],
+    ) -> BatchManifest:
+        ordered = tuple(entries_by_index[idx] for idx in sorted(entries_by_index))
+        succeeded = sum(1 for e in ordered if e.status == "succeeded")
+        skipped = sum(1 for e in ordered if e.status == "skipped")
+        failed = sum(1 for e in ordered if e.status == "failed")
+        return BatchManifest(
+            batch_id=run_id,
+            created_utc=started_utc,
+            status=status,
+            recipe_sha256=resolved.recipe.payload_sha256,
+            manifest_sha256=resolved.manifest_sha256,
+            profile_sha256=resolved.profile.profile_sha256,
+            job_spec=job_spec_dump,
+            counts={
+                "total": len(files),
+                "completed": len(ordered),
+                "succeeded": succeeded,
+                "skipped": skipped,
+                "failed": failed,
+            },
+            entries=ordered,
+        )
+
+    def _emit_progress(
+        status: Literal["running", "completed", "failed", "cancelled"],
+        *,
+        current_file: str | None = None,
+        finished_utc: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        if on_progress is None:
+            return
+        ordered = list(entries_by_index.values())
+        snap = BatchProgressSnapshot(
+            batch_id=run_id,
+            status=status,
+            started_utc=started_utc,
+            finished_utc=finished_utc,
+            total=len(files),
+            completed=len(ordered),
+            succeeded=sum(1 for e in ordered if e.status == "succeeded"),
+            skipped=sum(1 for e in ordered if e.status == "skipped"),
+            failed=sum(1 for e in ordered if e.status == "failed"),
+            current_file=current_file,
+            manifest_path=str(manifest_path),
+            error=error,
+        )
+        on_progress(snap)
+
+    _atomic_write_json(manifest_path, _build_manifest("running").model_dump(mode="json"))
+    _emit_progress("running")
+
+    def _run_index(idx: int, raw_path: Path) -> BatchManifestEntry:
+        if cancel_token is not None and cancel_token.is_cancelled():
+            return BatchManifestEntry(
+                source_raw=str(raw_path),
+                status="cancelled",
+                error="Batch cancelled",
+            )
+        try:
+            return _process_single_item(
+                raw_path,
+                spec=spec,
+                resolved=resolved,
+                scratch_directory=scratch_directory,
+                cancel_token=cancel_token,
+                path_lock=path_lock,
+            )
+        except Exception as exc:
+            return BatchManifestEntry(
+                source_raw=str(raw_path),
+                status="failed",
+                error=str(exc),
+            )
+
+    max_workers = int(spec.execution.max_workers)
+    if max_workers <= 1 or len(files) <= 1:
+        for idx, raw_path in enumerate(files):
+            if cancel_token is not None and cancel_token.is_cancelled():
+                break
+            _emit_progress("running", current_file=raw_path.name)
+            entry = _run_index(idx, raw_path)
+            entries_by_index[idx] = entry
+            _atomic_write_json(manifest_path, _build_manifest("running").model_dump(mode="json"))
+            _emit_progress("running", current_file=raw_path.name)
+            if entry.status == "failed" and spec.policy.on_mismatch == "abort":
+                abort_reason = entry.error or "Batch aborted on mismatch"
+                break
+    else:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            pending: dict[Future[BatchManifestEntry], tuple[int, Path]] = {}
+            next_idx = 0
+            while (next_idx < len(files) and len(pending) < max_workers) or pending:
+                while (
+                    next_idx < len(files)
+                    and len(pending) < max_workers
+                    and abort_reason is None
+                    and not (cancel_token is not None and cancel_token.is_cancelled())
+                ):
+                    raw_path = files[next_idx]
+                    _emit_progress("running", current_file=raw_path.name)
+                    fut = pool.submit(_run_index, next_idx, raw_path)
+                    pending[fut] = (next_idx, raw_path)
+                    next_idx += 1
+
+                if not pending:
+                    break
+                done_set, _ = wait(pending.keys(), return_when=FIRST_COMPLETED)
+                for fut in done_set:
+                    idx, raw_path = pending.pop(fut)
+                    entry = fut.result()
+                    with state_lock:
+                        entries_by_index[idx] = entry
+                        _atomic_write_json(
+                            manifest_path, _build_manifest("running").model_dump(mode="json")
+                        )
+                        _emit_progress("running", current_file=raw_path.name)
+                        if entry.status == "failed" and spec.policy.on_mismatch == "abort":
+                            abort_reason = entry.error or "Batch aborted on mismatch"
+
+    was_cancelled = cancel_token is not None and cancel_token.is_cancelled()
+    final_status: Literal["completed", "failed", "cancelled"]
+    if was_cancelled:
+        final_status = "cancelled"
+    elif abort_reason is not None:
+        final_status = "failed"
+    else:
+        final_status = "completed"
+
+    final_manifest = _build_manifest(final_status)
+    _atomic_write_json(manifest_path, final_manifest.model_dump(mode="json"))
+    _emit_progress(
+        final_status,
+        finished_utc=datetime.now(UTC).isoformat(),
+        error=abort_reason,
+    )
+    return final_manifest

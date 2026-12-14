@@ -142,6 +142,7 @@ class ScientificRawAgentController:
         ui_highlight_callback: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         ui_list_elements_callback: Callable[[str | None], list[dict[str, str]]] | None = None,
         ui_window_provider: Callable[[], Any] | None = None,
+        batch_manager: Any | None = None,
     ) -> None:
         self.session: Any = session if session is not None else HeadlessSessionState()
         if preview_service is None:
@@ -179,6 +180,12 @@ class ScientificRawAgentController:
         self._headless_noise_token: Any = None
         self._headless_noise_generation = 0
         self._noise_lock = threading.RLock()
+        if batch_manager is None:
+            from scientific_raw.batch.manager import BatchJobManager
+
+            self.batch_manager: BatchJobManager = BatchJobManager()
+        else:
+            self.batch_manager = batch_manager
 
     def _invalidate_headless_noise(self) -> None:
         if self._window() is not None:
@@ -2584,5 +2591,101 @@ class ScientificRawAgentController:
             action="clear_ui_highlights",
             stage="ui",
             summary="Resaltados del agente limpiados.",
+            data=res,
+        )
+
+    def _parse_batch_spec(self, job_spec: dict[str, Any]) -> Any:
+        import json
+        from pydantic import ValidationError
+        from scientific_raw.batch.schemas import parse_batch_job_spec_json
+
+        try:
+            raw_json = json.dumps(job_spec, ensure_ascii=False, allow_nan=False)
+            return parse_batch_job_spec_json(raw_json)
+        except (TypeError, ValueError, ValidationError) as exc:
+            raise McpParameterError(
+                f"BatchJobSpec inválido: {exc}",
+                stage="export",
+                parameter="job_spec",
+            ) from exc
+
+    def audit_batch_job(self, *, job_spec: dict[str, Any]) -> dict[str, Any]:
+        """Audit a batch job specification against discovered RAWs without decoding pixels."""
+        from scientific_raw.batch.runner import audit_batch
+
+        spec = self._parse_batch_spec(job_spec)
+        try:
+            report = audit_batch(spec)
+        except (ScientificRawError, OSError, ValueError) as exc:
+            code = exc.code.value if isinstance(exc, ScientificRawError) else "BATCH_AUDIT_ERROR"
+            err_code = exc.code if isinstance(exc, ScientificRawError) else ErrorCode.INVALID_PARAMETER
+            raise ScientificRawMcpError(
+                str(exc), code=code, error_code=err_code, stage="export"
+            ) from exc
+        data = report.model_dump(mode="json")
+        return self._envelope(
+            action="audit_batch_job",
+            stage="export",
+            summary=(
+                f"Auditoría batch: {report.total_files} archivo(s), "
+                f"{report.process_count} listos para procesar, {report.skip_count} omitidos."
+            ),
+            data=data,
+            warnings=report.warnings,
+        )
+
+    def start_batch_job(self, *, job_spec: dict[str, Any]) -> dict[str, Any]:
+        """Start a background batch job without blocking the interactive GUI session."""
+        spec = self._parse_batch_spec(job_spec)
+        scratch_dir = None
+        if hasattr(self.session, "scratch") and self.session.scratch is not None:
+            try:
+                scratch_dir = self.session.scratch.directory
+            except Exception:
+                scratch_dir = None
+        try:
+            snap = self.batch_manager.start_job(spec, scratch_directory=scratch_dir)
+        except (ScientificRawError, OSError, ValueError) as exc:
+            code = exc.code.value if isinstance(exc, ScientificRawError) else "BATCH_START_ERROR"
+            err_code = exc.code if isinstance(exc, ScientificRawError) else ErrorCode.INVALID_PARAMETER
+            raise ScientificRawMcpError(
+                str(exc), code=code, error_code=err_code, stage="export"
+            ) from exc
+        self._record_log(f"Lote iniciado ({snap.batch_id[:8]}): {spec.input.directory}")
+        return self._envelope(
+            action="start_batch_job",
+            stage="export",
+            summary=f"Proceso por lotes iniciado en segundo plano ({snap.batch_id[:8]}).",
+            data={
+                "status": snap.status,
+                "batch_id": snap.batch_id,
+                "manifest_path": snap.manifest_path,
+                "result_tool": "get_batch_status",
+            },
+        )
+
+    def get_batch_status(self, *, batch_id: str | None = None) -> dict[str, Any]:
+        """Return live or last batch job progress and manifest counts."""
+        status_payload = self.batch_manager.get_status(batch_id=batch_id)
+        req = status_payload.get("requested")
+        state_str = req["status"] if isinstance(req, dict) else "idle"
+        return self._envelope(
+            action="get_batch_status",
+            stage="export",
+            summary=f"Estado del lote: {state_str}.",
+            data=status_payload,
+        )
+
+    def cancel_batch_job(self, *, batch_id: str | None = None) -> dict[str, Any]:
+        """Request cooperative cancellation of the running batch job."""
+        res = self.batch_manager.cancel_job(batch_id=batch_id)
+        return self._envelope(
+            action="cancel_batch_job",
+            stage="export",
+            summary=(
+                f"Cancelación solicitada para lote {res.get('batch_id')}."
+                if res.get("cancelled")
+                else "No hay ningún lote activo que cancelar."
+            ),
             data=res,
         )
