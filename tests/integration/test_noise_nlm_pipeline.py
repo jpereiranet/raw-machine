@@ -53,7 +53,7 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     np.testing.assert_array_equal(auto.data, baseline.data)
     auto_step = next(step for step in report_auto.steps if step.operator_id == "noise.cfa_nlm")
     assert auto_step.diagnostics["status"] == "bypass"
-    assert [a["source"] for a in auto_step.diagnostics["source_attempts"]] == ["manifest"]
+    assert [a["source"] for a in auto_step.diagnostics["source_attempts"]][0] == "manifest"
     manual = {"model_type": "gaussian_constant", "channels": {
         p: {"variance": 0.0004, "usable_range": [0.01, 0.9]} for p in ("R", "G1", "G2", "B")}}
     patch = PatchRegion("P1", Region(4, 4, 28, 28), Region(8, 8, 56, 56),

@@ -80,8 +80,9 @@ class ResolutionTests(unittest.TestCase):
         result = resolve_noise_model(raw, manifest={"noise_statistics": {"broken": True}},
                                      current_rois=rois, chart_config=ChartConfig(bootstrap_replicates=0))
         self.assertEqual(result["status"], "bypass")
-        self.assertEqual([x["source"] for x in result["source_attempts"]], ["manifest"])
+        self.assertEqual([x["source"] for x in result["source_attempts"]], ["manifest", "external_adobe"])
         self.assertEqual(result["source_attempts"][0]["reasons"], ["INVALID_NOISE_CONTRACT"])
+        self.assertEqual(result["source_attempts"][1]["reasons"], ["NO_EXTERNAL_PROFILE"])
         single = resolve_noise_model(raw, options=ResolveOptions(source="MANIFEST"))
         self.assertEqual(len(single["source_attempts"]), 1)
 

@@ -68,9 +68,9 @@ def denoise_cfa(raw: RawNoiseInput, resolved: dict[str, Any], config: NlmConfig 
     model = resolved.get("model")
     if not isinstance(model, dict) or model.get("model_type") not in ("gaussian_constant", "poisson_gaussian"):
         raise ValueError("invalid resolved noise model")
-    if resolved.get("source") == "user_supplied":
+    if resolved.get("source") in ("user_supplied", "external_adobe"):
         _validate_manual(model)
-    elif resolved.get("source") != "manifest" or model.get("model_type") != "poisson_gaussian":
+    elif resolved.get("source") not in ("manifest", "manifest_mixed") or model.get("model_type") != "poisson_gaussian":
         raise ValueError("unsupported resolved model source")
     channels = model.get("channels")
     if not isinstance(channels, dict) or set(channels) != set(PHASES):

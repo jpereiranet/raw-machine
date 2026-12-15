@@ -33,8 +33,11 @@ evidence:
   - docs/analysis/ruido_e2_evidencia.md
   - docs/analysis/ruido_e5_evidencia.md
   - docs/analysis/ruido_e6_e7_evidencia.md
+  - docs/analysis/ruido_fuente_externa_evidencia.md
+  - packages/sensor-noise-core/tests/test_external.py
   - tests/numerical/test_noise_gpu.py
 limitations:
+  - External (DNG/Adobe-style) profile source and mixed-b policy are code-prepared only; the profile database does not exist yet and thresholds of the robust chart estimator are uncalibrated initial values.
   - Chart and blind estimators are diagnostic only; CFA-NLM includes bounded CPU float64, tiled execution and optional GPU float32; physical validation is pending.
   - Structural rejection requires calibration; black clipping detection requires an explicit mask.
   - Real-image rasterization equivalence remains unverified; synthetic producer masks are checked.

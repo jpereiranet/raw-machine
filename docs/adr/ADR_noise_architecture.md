@@ -77,3 +77,7 @@ La validación debe incluir campos planos a múltiples niveles, carta y escenas 
 - Documentar requisito → implementación → prueba → evidencia, actualizar README e inventario; al cambiar controles, algoritmos o flujos, actualizar el playbook aplicable y `inventory/playbooks_trazabilidad.md` en el mismo cambio.
 - No guardar RAW privados, seriales o rutas personales en fixtures, documentación o informes; usar sintéticos redistribuibles o referencias externas por hash.
 - No se ha ejecutado ningún test en E0: esta decisión documenta inspección estática, no prueba de ejecución, exactitud ni rendimiento.
+
+## Adenda: fuente externa en la resolución AUTO
+
+El orden AUTO implementado es `MANIFEST → EXTERNAL`; `CHART` y `BLIND` permanecen como orígenes explícitos y de solo diagnóstico (el código anterior ya solo probaba `MANIFEST`, lo que discrepaba de D4). `EXTERNAL` es un perfil genérico DNG transportado al dominio CFA; no es una medición de la captura y no entra en el manifiesto (no cambia el contrato 1.1). Con `NOISE_B_NOT_IDENTIFIED:<fase>` en el manifiesto, la resolución puede sustituir solo `b` por el del perfil externo (`manifest_mixed`). Detalle y evidencia: `docs/analysis/ruido_fuente_externa_evidencia.md`.

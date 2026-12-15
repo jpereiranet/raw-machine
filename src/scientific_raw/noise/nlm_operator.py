@@ -104,12 +104,15 @@ class CfaNlmOperator:
                 chart_error = "CHART_INPUT_UNVERIFIED"
         token = context.metadata.get("noise_cancellation_token")
         cancelled = token.is_cancelled if token is not None else None
+        # Only forwarded when supplied, so a core older than 0.7 keeps working until it is reinstalled.
+        external_kwargs = ({"external_profile": params["external_profile"]}
+                           if params.get("external_profile") is not None else {})
         try:
             if cancelled is not None and cancelled():
                 raise InterruptedError("CFA denoising cancelled")
             selected = resolve_noise_model(raw, manifest=context.metadata.get("noise_manifest"),
                                            current_rois=rois, manual_model=params.get("manual_model"), options=options,
-                                           cancelled=cancelled)
+                                           cancelled=cancelled, **external_kwargs)
             requested_strength = config.strength
             needs_gpu_tiles = (params.get("backend", "cpu") == "gpu"
                                and buffer.data.size * 160 > params.get("max_vram_bytes", 536_870_912))
@@ -162,7 +165,10 @@ class CfaNlmOperator:
             selected_model = selected["model"]
             diagnostics["resolved_model"] = {"model_type": selected_model["model_type"],
                 "channels": selected_model["channels"], "domain_id": raw.domain.domain_id,
-                "capture_scope": "current_capture" if selected["source"] == "user_supplied" else selected_model["applicability"]["transfer_scope"]}
+                "capture_scope": ("current_capture" if selected["source"] == "user_supplied"
+                                  else "external_generic_profile" if selected["source"] == "external_adobe"
+                                  else selected_model["applicability"]["transfer_scope"]),
+                "mixed_b_from_external": selected.get("mixed")}
         if "gpu_pool_allocated_bytes" in outcome:
             diagnostics["gpu_pool_allocated_bytes"] = outcome["gpu_pool_allocated_bytes"]
         if chart_error:
@@ -184,6 +190,10 @@ class CfaNlmOperator:
             warnings.append("NOISE_BLACK_CLIPPING_UNVERIFIED")
         if selected.get("source") == "user_supplied":
             warnings.append("NOISE_USER_SUPPLIED_NOT_VALIDATED")
+        if selected.get("source") == "external_adobe":
+            warnings.append("NOISE_EXTERNAL_PROFILE_NOT_MEASURED_ON_CAPTURE")
+        if selected.get("source") == "manifest_mixed":
+            warnings.append("NOISE_MIXED_MODEL_B_FROM_EXTERNAL_PROFILE")
         if params.get("backend", "cpu") == "gpu":
             warnings.append("NOISE_GPU_FLOAT32_SYNTHETIC_VALIDATION_ONLY")
         if outcome["status"] != "applied":
