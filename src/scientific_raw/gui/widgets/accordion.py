@@ -47,21 +47,21 @@ class AccordionSection(QWidget):
         self.toggle_btn.setStyleSheet(
             """
             QToolButton {
-                background-color: #2c2c30;
-                color: #ebebeb;
-                border: 1px solid #3f3f46;
-                border-radius: 4px;
+                background-color: #242427;
+                color: #d8d8de;
+                border: none;
+                border-top: 1px solid #1a1a1c;
                 padding: 6px 8px;
                 font-weight: 600;
                 text-align: left;
             }
             QToolButton:hover {
-                background-color: #36363c;
-                border-color: #2a82da;
+                background-color: #2c2c30;
+                color: #ffffff;
             }
             QToolButton:checked {
-                border-bottom-left-radius: 0px;
-                border-bottom-right-radius: 0px;
+                background-color: #28282b;
+                color: #f0f0f4;
             }
             """
         )
@@ -72,16 +72,13 @@ class AccordionSection(QWidget):
         self.body_frame.setStyleSheet(
             """
             QFrame#accordion_body {
-                background-color: #1e1e1e;
-                border: 1px solid #3f3f46;
-                border-top: none;
-                border-bottom-left-radius: 4px;
-                border-bottom-right-radius: 4px;
+                background-color: #242426;
+                border: none;
             }
             """
         )
         self.body_layout = QVBoxLayout(self.body_frame)
-        self.body_layout.setContentsMargins(8, 8, 8, 8)
+        self.body_layout.setContentsMargins(6, 4, 6, 6)
         self.body_layout.setSpacing(6)
         self.body_frame.setVisible(expanded)
         root.addWidget(self.body_frame)
