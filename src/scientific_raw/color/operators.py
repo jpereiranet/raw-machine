@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from scientific_raw.color.evaluator import (
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
+    resolve_illuminant_mix,
 )
 from scientific_raw.color.profile import ProfileDefinition
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
@@ -141,6 +143,9 @@ class DcpTransformOperator:
             if buffer.masks is not None
             else MaskSet(negative=(xyz < 0.0).any(axis=-1))
         )
+        mix = resolve_illuminant_mix(
+            profile, camera_neutral=params.get("camera_neutral"), mode=mode
+        )
         out_desc = buffer.descriptor.model_copy(
             update={
                 "domain": Domain.XYZ_D50,
@@ -168,6 +173,7 @@ class DcpTransformOperator:
                 "payload_source": profile.payload_source,
                 "binary_integrity": profile.binary_integrity,
                 "camera_to_xyz_d50": mat.tolist(),
+                "illuminant_mix": None if mix is None else asdict(mix),
             },
             applied_correction_id=self.descriptor.correction_id,
         )

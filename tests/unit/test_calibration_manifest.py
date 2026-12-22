@@ -40,7 +40,23 @@ def test_noise_contract_revision_does_not_change_color_profile() -> None:
     parsed, _ = load_manifest_json(raw_text=json.dumps(revised))
     assert ManifestProfileAdapter.from_manifest(parsed) == ManifestProfileAdapter.from_manifest(old)
     with pytest.raises(ScientificRawError):
-        load_manifest_json(raw_text='{"schema_version":"1.3.0"}')
+        load_manifest_json(raw_text='{"schema_version":"1.4.0"}')
+
+
+def test_schema_1_3_final_manifest_resolves_to_the_same_profile() -> None:
+    old, _ = load_manifest_json(FIXTURE_PATH)
+    revised = copy.deepcopy(old)
+    revised.update(schema_version="1.3.0", manifest_stage="final", prepared_dataset=None)
+    parsed, _ = load_manifest_json(raw_text=json.dumps(revised))
+    assert ManifestProfileAdapter.from_manifest(parsed) == ManifestProfileAdapter.from_manifest(old)
+
+
+@pytest.mark.parametrize("stage", ["colorimetry", None])
+def test_schema_1_3_without_final_stage_is_rejected(stage: str | None) -> None:
+    document = {"schema_version": "1.3.0", "manifest_stage": stage}
+    with pytest.raises(ScientificRawError) as exc_info:
+        load_manifest_json(raw_text=json.dumps(document))
+    assert exc_info.value.code == ErrorCode.UNSUPPORTED_INPUT
 
 
 def test_cal_t07_rejects_nan_in_manifest() -> None:

@@ -6,6 +6,12 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from scientific_raw.color.illuminants import (
+    IlluminantMix,
+    estimate_mix,
+    illuminant_cct,
+    weight_of_first,
+)
 from scientific_raw.color.profile import ProfileDefinition
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 
@@ -84,6 +90,86 @@ def compute_camera_neutral(
     return neutral
 
 
+def _resolve_neutral(
+    profile: ProfileDefinition,
+    camera_neutral: Sequence[float] | np.ndarray | None,
+    color_matrix_1: np.ndarray,
+    analog_balance: np.ndarray,
+    camera_calibration: np.ndarray,
+) -> np.ndarray:
+    ctx = profile.evaluator_context
+    if camera_neutral is not None:
+        neutral = np.asarray(camera_neutral, dtype=np.float64)
+    elif profile.effective_camera_neutral is not None:
+        neutral = np.asarray(profile.effective_camera_neutral, dtype=np.float64)
+    elif ctx.source_white_xyz is not None:
+        neutral = compute_camera_neutral(
+            color_matrix_1,
+            ctx.source_white_xyz,
+            analog_balance=analog_balance,
+            camera_calibration=camera_calibration,
+        )
+    else:
+        raise ScientificRawError(
+            ErrorCode.MISSING_CALIBRATION_CONTEXT,
+            "No camera_neutral or source_white_xyz provided to evaluate DCP",
+        )
+
+    if neutral.shape != (3,) or not np.all(np.isfinite(neutral)) or np.any(neutral <= 0.0):
+        raise ScientificRawError(
+            ErrorCode.INVALID_NUMERICAL_DOMAIN,
+            f"camera_neutral must be finite and strictly positive, got {neutral.tolist()}",
+        )
+    return neutral
+
+
+def resolve_illuminant_mix(
+    profile: ProfileDefinition,
+    *,
+    camera_neutral: Sequence[float] | np.ndarray | None = None,
+    mode: str = "colorimetric",
+) -> IlluminantMix | None:
+    """Mix of the two matrix sets used for a shot; ``None`` when only set 1 applies.
+
+    An explicit ``target_cct`` wins. Without it the temperature comes from the camera neutral,
+    except in ``evaluator_reproduction``: there the producer's contract is that no requested
+    temperature means set 1, which is how its test vectors were computed.
+    """
+    if profile.color_matrix_2 is None:
+        return None
+    ctx = profile.evaluator_context
+    if ctx.target_cct is None and mode == "evaluator_reproduction":
+        return None
+    cct_1 = illuminant_cct(profile.calibration_illuminant_1)
+    cct_2 = illuminant_cct(profile.calibration_illuminant_2)
+    if ctx.target_cct is not None:
+        weight = weight_of_first(cct_1, cct_2, ctx.target_cct)
+        return IlluminantMix(weight, float(ctx.target_cct), "target_cct")
+    ab = np.asarray(ctx.analog_balance, dtype=np.float64)
+    cc = np.asarray(ctx.camera_calibration, dtype=np.float64)
+    cm1 = _check_matrix_invertible(
+        np.asarray(profile.color_matrix_1, dtype=np.float64), "ColorMatrix1"
+    )
+    cm2 = _check_matrix_invertible(
+        np.asarray(profile.color_matrix_2, dtype=np.float64), "ColorMatrix2"
+    )
+    neutral = _resolve_neutral(profile, camera_neutral, cm1, ab, cc)
+    return estimate_mix(neutral, cm1, cm2, cct_1, cct_2, camera_from_reference=ab @ cc)
+
+
+def _mixed(
+    first: object | None, second: object | None, mix: IlluminantMix | None
+) -> np.ndarray | None:
+    """Weighted matrix; a set that only has one of the two keeps the one it has."""
+    a = None if first is None else np.asarray(first, dtype=np.float64)
+    if mix is None:
+        return a
+    b = None if second is None else np.asarray(second, dtype=np.float64)
+    if a is None or b is None:
+        return b if a is None else a
+    return mix.weight_first * a + (1.0 - mix.weight_first) * b
+
+
 def compute_camera_to_xyz_d50_matrix(
     profile: ProfileDefinition,
     *,
@@ -130,28 +216,11 @@ def compute_camera_to_xyz_d50_matrix(
         np.asarray(profile.color_matrix_1, dtype=np.float64), "ColorMatrix1"
     )
 
-    if camera_neutral is not None:
-        neutral = np.asarray(camera_neutral, dtype=np.float64)
-    elif profile.effective_camera_neutral is not None:
-        neutral = np.asarray(profile.effective_camera_neutral, dtype=np.float64)
-    elif ctx.source_white_xyz is not None:
-        neutral = compute_camera_neutral(
-            cm1, ctx.source_white_xyz, analog_balance=ab, camera_calibration=cc
-        )
-    else:
-        raise ScientificRawError(
-            ErrorCode.MISSING_CALIBRATION_CONTEXT,
-            "No camera_neutral or source_white_xyz provided to evaluate DCP",
-        )
+    neutral = _resolve_neutral(profile, camera_neutral, cm1, ab, cc)
+    mix = resolve_illuminant_mix(profile, camera_neutral=neutral, mode=mode)
 
-    if neutral.shape != (3,) or not np.all(np.isfinite(neutral)) or np.any(neutral <= 0.0):
-        raise ScientificRawError(
-            ErrorCode.INVALID_NUMERICAL_DOMAIN,
-            f"camera_neutral must be finite and strictly positive, got {neutral.tolist()}",
-        )
-
-    if profile.forward_matrix_1 is not None:
-        fm1 = np.asarray(profile.forward_matrix_1, dtype=np.float64)
+    fm1 = _mixed(profile.forward_matrix_1, profile.forward_matrix_2, mix)
+    if fm1 is not None:
         if fm1.shape != (3, 3) or not np.all(np.isfinite(fm1)):
             raise ScientificRawError(
                 ErrorCode.INVALID_NUMERICAL_DOMAIN,
@@ -167,13 +236,19 @@ def compute_camera_to_xyz_d50_matrix(
         return fm1 @ diag_inv @ p_inv
 
     # Fallback when ForwardMatrix1 is absent (DCP-002)
-    src_white = (
-        np.asarray(ctx.source_white_xyz, dtype=np.float64)
-        if ctx.source_white_xyz is not None
-        else D50_WHITE_XYZ
-    )
+    color_matrix = _mixed(profile.color_matrix_1, profile.color_matrix_2, mix)
+    if mix is not None:
+        # The white of this shot, not the one the profile was evaluated with.
+        src_white = np.linalg.solve(p_mat @ color_matrix, neutral)
+        src_white = src_white / src_white[1]
+    else:
+        src_white = (
+            np.asarray(ctx.source_white_xyz, dtype=np.float64)
+            if ctx.source_white_xyz is not None
+            else D50_WHITE_XYZ
+        )
     cat = _bradford_adaptation_matrix(src_white, D50_WHITE_XYZ)
-    return cat @ np.linalg.inv(p_mat @ cm1)
+    return cat @ np.linalg.inv(p_mat @ color_matrix)
 
 
 def evaluate_camera_rgb_to_xyz_d50(

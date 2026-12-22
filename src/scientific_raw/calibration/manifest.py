@@ -14,9 +14,12 @@ import numpy as np
 from scientific_raw.color.dcp_parser import (
     TAG_BASELINE_EXPOSURE_OFFSET,
     TAG_CALIBRATION_ILLUMINANT_1,
+    TAG_CALIBRATION_ILLUMINANT_2,
     TAG_COLOR_MATRIX_1,
+    TAG_COLOR_MATRIX_2,
     TAG_DEFAULT_BLACK_RENDER,
     TAG_FORWARD_MATRIX_1,
+    TAG_FORWARD_MATRIX_2,
     TAG_PROFILE_HUE_SAT_MAP_DATA_1,
     TAG_PROFILE_HUE_SAT_MAP_DIMS,
     TAG_PROFILE_LOOK_TABLE_DATA,
@@ -26,6 +29,7 @@ from scientific_raw.color.dcp_parser import (
     TAG_UNIQUE_CAMERA_MODEL,
     BinaryDcpAdapter,
 )
+from scientific_raw.color.illuminants import DNG_ILLUMINANT_NAMES
 from scientific_raw.color.profile import (
     EvaluatorContext,
     Matrix3x3,
@@ -97,10 +101,18 @@ def load_manifest_json(
         )
 
     schema_ver = str(data.get("schema_version", ""))
-    if re.fullmatch(r"1\.(?:0|1|2)\.\d+", schema_ver) is None:
+    if re.fullmatch(r"1\.(?:0|1|2|3)\.\d+", schema_ver) is None:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
-            f"Unsupported manifest schema_version {schema_ver!r}; expected '1.0.x', '1.1.x' or '1.2.x'",
+            f"Unsupported manifest schema_version {schema_ver!r}; "
+            "expected '1.0.x', '1.1.x', '1.2.x' or '1.3.x'",
+        )
+    # 1.3 also covers the producer's partial exchange files (.col), which carry no profile.
+    if schema_ver.startswith("1.3.") and data.get("manifest_stage") != "final":
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            f"Manifest stage {data.get('manifest_stage')!r} is not a finished calibration; "
+            "export a .cal from the producer and load that file",
         )
 
     return data, sha256_hex(raw_bytes)
@@ -188,15 +200,6 @@ def _parse_json_matrix(block: dict[str, Any], key: str) -> Matrix3x3:
     )
 
 
-_DNG_ILLUMINANT_NAMES: dict[int, str] = {
-    17: "A",
-    19: "D55",
-    20: "D50",
-    21: "D65",
-    22: "D75",
-}
-
-
 def _extract_illuminants(
     profile_block: dict[str, Any],
 ) -> tuple[int | str | None, int | str | None]:
@@ -220,6 +223,8 @@ def _check_binary_semantics(
     dcp_bytes: bytes,
     cm1: Matrix3x3,
     fm1: Matrix3x3 | None,
+    cm2: Matrix3x3 | None = None,
+    fm2: Matrix3x3 | None = None,
 ) -> None:
     """Verify semantic equivalence between manifest profile JSON and binary DCP tags."""
     insp = BinaryDcpAdapter.inspect_bytes(dcp_bytes)
@@ -248,6 +253,26 @@ def _check_binary_semantics(
             raise ScientificRawError(
                 ErrorCode.PROFILE_SEMANTIC_MISMATCH,
                 "ForwardMatrix1 mismatch between manifest JSON and binary DCP",
+            )
+
+    for label, tag, declared in (
+        ("ColorMatrix2", TAG_COLOR_MATRIX_2, cm2),
+        ("ForwardMatrix2", TAG_FORWARD_MATRIX_2, fm2),
+    ):
+        if (tag in tags) != (declared is not None):
+            raise ScientificRawError(
+                ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+                f"{label} is present in only one of manifest JSON and binary DCP",
+            )
+        if declared is not None and not np.allclose(
+            np.asarray(tags[tag], dtype=np.float64).reshape(3, 3),
+            np.asarray(declared, dtype=np.float64),
+            atol=1e-12,
+            rtol=0.0,
+        ):
+            raise ScientificRawError(
+                ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+                f"{label} mismatch between manifest JSON and binary DCP",
             )
 
     if TAG_UNIQUE_CAMERA_MODEL in tags and profile_block.get("unique_camera_model") is not None:
@@ -281,21 +306,29 @@ def _check_binary_semantics(
             f"LookTable presence mismatch (JSON={json_has_lt}, binary={bin_has_lt})",
         )
 
-    if TAG_CALIBRATION_ILLUMINANT_1 in tags:
-        bin_ill1 = int(tags[TAG_CALIBRATION_ILLUMINANT_1])
-        json_ill1, _ = _extract_illuminants(profile_block)
-        if isinstance(json_ill1, int):
-            if bin_ill1 != json_ill1:
+    json_illuminants = _extract_illuminants(profile_block)
+    for number, tag, declared in zip(
+        (1, 2),
+        (TAG_CALIBRATION_ILLUMINANT_1, TAG_CALIBRATION_ILLUMINANT_2),
+        json_illuminants,
+        strict=True,
+    ):
+        if tag not in tags:
+            continue
+        code = int(tags[tag])
+        if isinstance(declared, int):
+            if code != declared:
                 raise ScientificRawError(
                     ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                    "CalibrationIlluminant1 mismatch between JSON and binary DCP",
+                    f"CalibrationIlluminant{number} mismatch between JSON and binary DCP",
                 )
-        elif isinstance(json_ill1, str):
-            mapped = _DNG_ILLUMINANT_NAMES.get(bin_ill1)
-            if mapped is not None and mapped != json_ill1:
+        elif isinstance(declared, str):
+            mapped = DNG_ILLUMINANT_NAMES.get(code)
+            if mapped is not None and mapped != declared:
                 raise ScientificRawError(
                     ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                    f"CalibrationIlluminant1 mismatch (JSON={json_ill1!r}, binary={mapped!r})",
+                    f"CalibrationIlluminant{number} mismatch "
+                    f"(JSON={declared!r}, binary={mapped!r})",
                 )
 
     if TAG_BASELINE_EXPOSURE_OFFSET in tags and profile_block.get(
@@ -371,14 +404,14 @@ class ManifestProfileAdapter:
         semantic_equiv = "not_checked"
 
         if embedded_bytes is not None:
-            _check_binary_semantics(profile, embedded_bytes, cm1, fm1)
+            _check_binary_semantics(profile, embedded_bytes, cm1, fm1, cm2, fm2)
             binary_integrity = "verified"
             semantic_equiv = "verified"
 
         if external_dcp_bytes is not None:
             ext_sha = sha256_hex(external_dcp_bytes)
             _verify_cross_hashes(manifest, ext_sha)
-            _check_binary_semantics(profile, external_dcp_bytes, cm1, fm1)
+            _check_binary_semantics(profile, external_dcp_bytes, cm1, fm1, cm2, fm2)
             binary_integrity = "verified"
             semantic_equiv = "verified"
 

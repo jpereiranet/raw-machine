@@ -61,6 +61,10 @@ $$u_p = \frac{L(d_p) - b_p}{W_{\text{plano}(p)} - \max_{\text{plano}(p)}(b)}$$
 
 El selector **CAL** de `9.1` escribe un único JSON: genera y evalúa un DCP temporal, incorpora sus bytes y elimina el archivo temporal. La exportación DCP independiente y las vías CLI/MCP que generan un manifiesto asociado a un DCP externo mantienen sus propios comportamientos. El esquema sigue siendo `1.0.0`; los campos nuevos no están garantizados en manifiestos anteriores ni en todas las vías de generación.
 
+### 4.0. Versiones de esquema admitidas
+
+El revelador lee `schema_version` `1.0.x`, `1.1.x`, `1.2.x` y `1.3.x`. El esquema `1.3.x` añade `manifest_stage` y `prepared_dataset`. Solo se admite `manifest_stage: "final"` (archivo `.cal`); `"colorimetry"` (archivo `.col`) es un intercambio parcial sin perfil y se rechaza al cargar. `prepared_dataset` se conserva en el documento, pero no se aplica ni se usa para reajustar modelos.
+
 ### 4.1. DCP incorporado y tablas HueSatMap
 
 - `profile.storage == "embedded_base64"` identifica la variante con DCP incorporado. `profile.embedded_dcp_base64` contiene los bytes completos codificados en Base64. Decodificarlos y verificar su SHA-256 antes de utilizarlos. `profile.file` y `test_vectors[*].dcp_file` pueden contener el nombre del archivo temporal; en esta variante no indican que exista un archivo junto al JSON.

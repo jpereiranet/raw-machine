@@ -29,7 +29,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 
 1. Imagen RAW cargada (o ruta de archivo RAW cuando se valide mediante CLI o MCP).
 2. Al menos una fuente colorimétrica de entre las siguientes:
-   - **Manifiesto JSON de calibración (`schema_version` `1.0.x` o `1.1.x`):** vía preferida del flujo científico; puede contener el DCP embebido en Base64 (`profile.storage == "embedded_base64"`), ir acompañado de un archivo `.dcp` externo verificable o evaluarse de forma autónoma mediante sus matrices y `evaluator_context`. La versión 1.1 incorpora diagnóstico de ruido, que todavía no se aplica en el revelado.
+   - **Manifiesto JSON de calibración (`schema_version` `1.0.x` a `1.3.x`; en `1.3.x` solo `manifest_stage: "final"`):** vía preferida del flujo científico; puede contener el DCP embebido en Base64 (`profile.storage == "embedded_base64"`), ir acompañado de un archivo `.dcp` externo verificable o evaluarse de forma autónoma mediante sus matrices y `evaluator_context`. La versión 1.1 incorpora diagnóstico de ruido, que todavía no se aplica en el revelado.
    - **Perfil binario `.dcp` externo (modo `dcp_only`):** admitido como perfil estándar DNG, aunque sin evidencia declarada de transferencia ni comprobación del identificador de dominio de cámara del manifiesto.
 3. Conocer si el flujo exige modo `strict` (bloquea incompatibilidades o modificaciones experimentales no autorizadas) o `standard`.
 
@@ -71,7 +71,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 1. **Carga y validación estructural del manifiesto (`load_manifest_json` + `ManifestProfileAdapter`):**
-   - Rechaza archivos superiores a `32 MiB`, constantes JSON no finitas (`NaN`, `Infinity`) y versiones de esquema distintas de `1.0.x`.
+   - Rechaza archivos superiores a `32 MiB`, constantes JSON no finitas (`NaN`, `Infinity`) y versiones de esquema distintas de `1.0.x` a `1.3.x`. En `1.3.x` exige además `manifest_stage: "final"`: un intercambio de colorimetría (`.col`) no contiene perfil y se rechaza. El bloque `prepared_dataset` de `1.3.x` no interviene en el revelado. Los perfiles con `HueSatMap` activa (modelos no matriciales del productor) se cargan, pero su evaluación sigue sin admitirse. Si el perfil declara dos iluminantes, las matrices se mezclan según el balance de blancos de la toma (lineal en la inversa de la temperatura de color, sin extrapolar); un iluminante sin temperatura conocida impide evaluar el perfil. El peso aplicado todavía no se muestra en la interfaz.
    - Comprueba consistencia exacta de hashes SHA-256 entre `profile.sha256`, `applicability.profile_sha256` y los vectores de prueba que declaren `dcp_sha256`.
    - Si `profile.storage == "embedded_base64"`, decodifica en memoria sin escribir archivos temporales (límite `16 MiB`), comprueba `size_bytes` y SHA-256 real y contrasta sus etiquetas IFD con el contenido del JSON: presencia de `ColorMatrix1` (`50721`), `ForwardMatrix1` (`50964`) con tolerancia `1e-12`, `UniqueCameraModel`, `ProfileName`, presencia de `HueSatMap`/`LookTable`, iluminante, `BaselineExposureOffset`, `DefaultBlackRender` e identidad declarada de `ProfileToneCurve` (`[0.0, 0.0, 1.0, 1.0]`).
 2. **Carga opcional de `.dcp` binario (`BinaryDcpAdapter`):**

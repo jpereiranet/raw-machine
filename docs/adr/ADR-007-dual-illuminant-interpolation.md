@@ -1,0 +1,7 @@
+# ADR-007: Interpolación de perfiles de doble iluminante
+
+- **Estado:** Aceptada
+- **Contexto:** los perfiles DCP y los manifiestos del productor pueden declarar `ColorMatrix2`, `ForwardMatrix2` y un segundo iluminante. El evaluador los leía, pero calculaba siempre con el primer conjunto.
+- **Decisión:** mezclar ambos conjuntos con un peso lineal en la inversa de la temperatura de color (DNG 1.7.1.0, pp. 100–103), recortado al intervalo calibrado. La temperatura se toma de `evaluator_context.target_cct`; si falta, se deduce del neutro de cámara iterando sobre la `ColorMatrix` mezclada, con McCamy 1992 y las temperaturas nominales del productor. En modo `evaluator_reproduction` sin `target_cct` se conserva el primer conjunto, porque así se calculan los vectores de prueba del manifiesto.
+- **Consecuencias:** cambiar el balance de blancos de un perfil dual cambia también las matrices. Un iluminante sin temperatura conocida (por ejemplo, `255`) deja de evaluarse en silencio con el primer conjunto y produce `INCOMPLETE_PROFILE_PAYLOAD`. La verificación entre JSON y DCP compara también el segundo conjunto. La correspondencia de códigos EXIF queda como `20` = D55, `21` = D65, `22` = D75 y `23` = D50.
+- **Limitaciones:** McCamy no es el método de Robertson del DNG SDK, por lo que la temperatura puede diferir de la de otros reveladores. No se interpolan `CameraCalibration` por iluminante ni tablas `HueSatMap`. La interfaz y el MCP no muestran aún el peso ni la temperatura; solo constan en los diagnósticos del operador `color.dcp_transform`.
