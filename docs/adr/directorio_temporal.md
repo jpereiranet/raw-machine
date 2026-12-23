@@ -16,6 +16,10 @@ referencias y vistas mantienen vivos los mapas y su reserva temporal; se
 eliminan cuando el último consumidor los libera. GUI y MCP usan la misma ruta.
 La generación inicial, el RAW decodificado y las operaciones del visor siguen
 requiriendo memoria; no se garantiza un límite global ni un pico menor.
+En Windows, los arrays de 8 MiB o más se copian con varios hilos sobre el archivo
+NPY mapeado; NTFS reserva el archivo completo al crearlo, de modo que un disco
+lleno se sigue notificando como error. En otros sistemas, y para arrays menores,
+se usa `np.save`.
 Una preview visible no impide cambiar el directorio; el anterior se conserva
 hasta que se liberen sus mapas. Trabajos en ejecución sí bloquean el cambio.
 

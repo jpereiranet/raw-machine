@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,8 @@ from scientific_raw.reconstruction.demosaicing.algorithms.mlri import demosaic_m
 from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
 from scientific_raw.reconstruction.demosaicing.algorithms.vng4 import demosaic_vng4
 from scientific_raw.reconstruction.demosaicing.patterns import resolve_bayer_pattern
+from scientific_raw.execution import gpu_kernels
+from scientific_raw.execution.gpu_kernels import GPU_DEMOSAICING
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -115,9 +118,19 @@ class _BaseBayerDemosaicOperator:
         pattern = resolve_bayer_pattern(params["visible_pattern"])
         target_dtype = plan.resolved_params["target_dtype"]
 
-        rgb, out_masks, diagnostics = self._run_algorithm(
-            buffer.data, pattern, buffer, params, target_dtype
-        )
+        step_warnings: tuple[str, ...] = ()
+        operator_id = self.descriptor.operator_id
+        if context.metadata.get("backend") == "gpu" and operator_id in GPU_DEMOSAICING:
+            rgb = gpu_kernels.demosaic(operator_id, buffer.data, pattern)
+            radius = 2 if operator_id == "reconstruction.malvar2004" else 1
+            out_masks = _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=radius)
+            diagnostics = {"scale": 1.0, **gpu_kernels.gpu_diagnostics()}
+        else:
+            if context.metadata.get("backend") == "gpu":
+                step_warnings = (f"GPU_NOT_IMPLEMENTED_RAN_ON_CPU:{operator_id}",)
+            rgb, out_masks, diagnostics = self._run_algorithm(
+                buffer.data, pattern, buffer, params, target_dtype
+            )
 
         h_out, w_out = rgb.shape[:2]
         in_geom = buffer.descriptor.geometry
@@ -147,7 +160,7 @@ class _BaseBayerDemosaicOperator:
             ),
             warnings=buffer.warnings,
         )
-        return OperatorResult(buffer=out_buf, diagnostics=diagnostics)
+        return OperatorResult(buffer=out_buf, diagnostics=diagnostics, warnings=step_warnings)
 
 
 def _propagate_fullres_masks(
@@ -172,6 +185,31 @@ def _propagate_fullres_masks(
         invalid=invalid,
         near_saturated=masks.near_saturated,
     )
+
+
+def _demosaic_tiled(
+    algorithm: Callable[..., np.ndarray],
+    arr: np.ndarray,
+    pattern: tuple[tuple[str, str], tuple[str, str]],
+    target_dtype: str,
+    memmap_path: str | None,
+) -> tuple[np.ndarray, int]:
+    """Run a local linear demosaicer over phase-preserving tiles on the CPU threads.
+
+    The halo exceeds the kernel radius and physical borders keep their own padding,
+    so the result equals the full-frame evaluation.
+    """
+    from scientific_raw.execution import execute_tiled_bayer_to_rgb
+
+    rgb, metrics = execute_tiled_bayer_to_rgb(
+        arr,
+        lambda sub: algorithm(sub, pattern, dtype=target_dtype),
+        tile_size=(512, 512),
+        halo=8,
+        dtype=target_dtype,
+        memmap_output_path=Path(memmap_path) if memmap_path is not None else None,
+    )
+    return rgb, metrics.tile_count
 
 
 class SuperpixelDemosaicOperator(_BaseBayerDemosaicOperator):
@@ -240,8 +278,14 @@ class BilinearDemosaicOperator(_BaseBayerDemosaicOperator):
         params: dict[str, Any],
         target_dtype: str,
     ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
-        rgb = demosaic_bilinear(arr, pattern, dtype=target_dtype)
-        return rgb, _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=1), {"scale": 1.0}
+        rgb, tile_count = _demosaic_tiled(
+            demosaic_bilinear, arr, pattern, target_dtype, params.get("memmap_path")
+        )
+        return (
+            rgb,
+            _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=1),
+            {"scale": 1.0, "tiled": tile_count > 1, "tile_count": tile_count},
+        )
 
 
 class Malvar2004DemosaicOperator(_BaseBayerDemosaicOperator):
@@ -271,26 +315,14 @@ class Malvar2004DemosaicOperator(_BaseBayerDemosaicOperator):
         params: dict[str, Any],
         target_dtype: str,
     ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
-        if arr.size >= 25_000_000:
-            from scientific_raw.execution import execute_tiled_bayer_to_rgb
-
-            mmap_param = params.get("memmap_path")
-            mmap_file = Path(mmap_param) if mmap_param is not None else None
-            rgb, metrics = execute_tiled_bayer_to_rgb(
-                arr,
-                lambda sub: demosaic_malvar2004(sub, pattern, dtype=target_dtype),
-                tile_size=(1024, 1024),
-                halo=8,
-                dtype=target_dtype,
-                memmap_output_path=mmap_file,
-            )
-            return (
-                rgb,
-                _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=2),
-                {"scale": 1.0, "halo_px": 2, "tiled": True, "tile_count": metrics.tile_count},
-            )
-        rgb = demosaic_malvar2004(arr, pattern, dtype=target_dtype)
-        return rgb, _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=2), {"scale": 1.0, "halo_px": 2}
+        rgb, tile_count = _demosaic_tiled(
+            demosaic_malvar2004, arr, pattern, target_dtype, params.get("memmap_path")
+        )
+        return (
+            rgb,
+            _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=2),
+            {"scale": 1.0, "halo_px": 2, "tiled": tile_count > 1, "tile_count": tile_count},
+        )
 
 
 class Menon2007DemosaicOperator(_BaseBayerDemosaicOperator):

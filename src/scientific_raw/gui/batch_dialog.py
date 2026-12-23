@@ -43,9 +43,12 @@ from scientific_raw.batch import (
     load_and_validate_batch_recipe,
 )
 from scientific_raw.calibration import load_manifest_json
+from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.execution.workers import recommended_batch_workers
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.provenance.develop_recipe import read_recipe
+from scientific_raw.workflows.pipeline import inspect_raw_service
 
 _CTX = "BatchDialog"
 
@@ -267,6 +270,17 @@ class BatchConfigDialog(QDialog):
         self.noise_policy_combo.addItem("", "disable")
         self.noise_policy_combo.setCurrentIndex(self.noise_policy_combo.findData("disable"))
         pol_form.addRow(self.noise_policy_lbl, self.noise_policy_combo)
+
+        self.workers_lbl = QLabel()
+        self.workers_spin = bind_ui_id(QSpinBox(), "batch.workers_spin")
+        self.workers_spin.setRange(0, 8)  # 0 = automatic, from free RAM and image size
+        pol_form.addRow(self.workers_lbl, self.workers_spin)
+
+        self.backend_lbl = QLabel()
+        self.backend_combo = bind_ui_id(QComboBox(), "batch.backend_combo")
+        self.backend_combo.addItem("", "cpu")
+        self.backend_combo.addItem("", "gpu")
+        pol_form.addRow(self.backend_lbl, self.backend_combo)
         layout.addWidget(self.policy_group)
 
         # 6. Audit summary
@@ -385,6 +399,22 @@ class BatchConfigDialog(QDialog):
             self.mismatch_combo.setItemText(1, tr_ui(_CTX, "batch.mismatch_combo.opt_skip", "Skip mismatched captures"))
             self.mismatch_combo.setItemText(2, tr_ui(_CTX, "batch.mismatch_combo.opt_abort", "Abort batch on mismatch"))
         self.noise_policy_lbl.setText(tr_ui(_CTX, "batch.noise_policy_lbl", "If recipe uses MANIFEST noise:"))
+        self.workers_lbl.setText(tr_ui(_CTX, "batch.workers_lbl", "Parallel files:"))
+        self.backend_lbl.setText(tr_ui(_CTX, "batch.backend_lbl", "Processing engine:"))
+        with QSignalBlocker(self.backend_combo):
+            self.backend_combo.setItemText(0, tr_ui(_CTX, "batch.backend_combo.opt_cpu", "CPU"))
+            self.backend_combo.setItemText(
+                1, tr_ui(_CTX, "batch.backend_combo.opt_gpu", "GPU (CUDA, float32 recipe)")
+            )
+        self.workers_spin.setSpecialValueText(tr_ui(_CTX, "batch.workers_spin.opt_auto", "Auto"))
+        self.workers_spin.setToolTip(
+            tr_ui(
+                _CTX,
+                "batch.workers_spin.tooltip",
+                "RAW files developed at the same time. "
+                "Auto chooses from free RAM and the size of the first RAW.",
+            )
+        )
         with QSignalBlocker(self.noise_policy_combo):
             self.noise_policy_combo.setItemText(0, tr_ui(_CTX, "batch.noise_policy_combo.opt_reject", "Reject other captures"))
             self.noise_policy_combo.setItemText(1, tr_ui(_CTX, "batch.noise_policy_combo.opt_auto", "Fallback to AUTO noise"))
@@ -622,6 +652,23 @@ class BatchConfigDialog(QDialog):
         self.proxy_max_edge_spin.setEnabled(enabled and mode == "max_edge")
         self.proxy_factor_spin.setEnabled(enabled and mode == "factor")
 
+    def _resolve_workers(self, directory: Path, recursive: bool) -> int:
+        """Return the chosen parallel file count, resolving 'Auto' from the first RAW."""
+        chosen = int(self.workers_spin.value())
+        if chosen:
+            return chosen
+        try:
+            files = discover_raw_files(
+                BatchInputSpec(directory=directory, recursive=recursive,
+                               extensions=DEFAULT_RAW_EXTENSIONS)
+            )
+            if len(files) <= 1:
+                return 1
+            width, height = inspect_raw_service(files[0]).geometry.visible_size
+        except (OSError, ScientificRawError):
+            return 1  # audit and run report the problem themselves
+        return recommended_batch_workers(width * height)
+
     def build_job_spec(self) -> BatchJobSpec:
         """Construct a validated BatchJobSpec from the current dialog controls."""
         recipe_data = self.recipe_combo.currentData()
@@ -685,7 +732,10 @@ class BatchConfigDialog(QDialog):
                 on_mismatch=str(self.mismatch_combo.currentData() or "authorize_same_camera"),  # type: ignore[arg-type]
                 manifest_noise_policy=str(self.noise_policy_combo.currentData() or "reject"),  # type: ignore[arg-type]
             ),
-            execution=BatchExecutionSpec(max_workers=1),
+            execution=BatchExecutionSpec(
+                max_workers=self._resolve_workers(Path(in_dir), self.recursive_chk.isChecked()),
+                backend=str(self.backend_combo.currentData()),
+            ),
         )
 
     def _on_audit_clicked(self) -> None:

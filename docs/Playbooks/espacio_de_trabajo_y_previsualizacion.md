@@ -228,3 +228,13 @@ calibrada hasta corregirla.
 La preview, HFP y exportación usan la autorización y los ajustes de carta restaurados. La exposición manual requiere autorización y modo calibrated para exportarse; no se combina con curva o ganancia tonal de carta. El modelo de ruido del CAL no se transfiere automáticamente a otra captura; el modo MANIFEST en esa situación se rechaza. Si una receta solicita una LUT o curva DCP activa que el revelado todavía no implementa, se rechaza la carga. Una referencia CGATS externa no se incluye en la receta: si la evidencia de carta no apunta al CAL, la ventana lo advierte y los gráficos utilizan la referencia del CAL. El informe de ejecución ya no se ofrece en el panel de salida; MCP mantiene su opción explícita.
 
 Verificado con pruebas sintéticas; la aplicación a imágenes reales y la equivalencia física de distintas capturas siguen sin verificar.
+
+## Motor de previsualización (CPU o GPU) {#preview_engine}
+
+En `7. Precisión`, el control **Motor de previsualización** elige `CPU` (inicial) o `GPU (NVIDIA CUDA)`. Es una preferencia del equipo para la sesión: no se guarda en recetas ni afecta a la exportación (que tiene su [propio selector](exportacion_formatos_y_provenance.md#export_engine)), a la vista de alta fidelidad ni a las mediciones de carta. Por MCP se cambia con `update_parameters(preview_backend=...)` y se consulta en `get_parameters` (`preview_backend` y, con GPU, `gpu`).
+
+Con GPU se calculan en float32 la matriz de color o el balance, la ganancia, la exposición, el recorte estadístico y la curva sRGB de la preview superpixel. La decodificación, la normalización, el superpixel y LCA siguen en CPU. Con curva tonal de carta, la preview se calcula en CPU; el registro indica el motor usado en cada preview. Si la GPU no está disponible, el control vuelve a `CPU` y muestra el motivo; si falla durante el cálculo, se muestra el error sin recalcular en CPU.
+
+Instalación opcional: `python -m pip install -e ".[gpu]"`. Requiere una GPU NVIDIA con driver compatible con CUDA 12.1.
+
+**Verificado** en una RTX 3060 Laptop con driver 531.14 y un NEF de 24 MP: diferencia máxima con la CPU de 4,8e-7 en RGB lineal y de 1 nivel en la imagen de 8 bits. **Pendiente:** otras GPU y drivers, sensores mayores y memoria de vídeo insuficiente.

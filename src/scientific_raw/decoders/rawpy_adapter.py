@@ -191,9 +191,19 @@ class RawPyDecoder:
                 daylight_whitebalance=day_wb,
             )
 
-    def decode(self, path: Path) -> RawFrame:
-        """Decode RAW file into an immutable RawFrame without postprocessing."""
-        report = self.inspect(path)
+    def decode(self, path: Path, *, report: RawInspectionReport | None = None) -> RawFrame:
+        """Decode RAW file into an immutable RawFrame without postprocessing.
+
+        An inspection already made of this file may be passed to avoid repeating it;
+        it is accepted only while the file bytes still match its SHA-256.
+        """
+        if report is None:
+            report = self.inspect(path)
+        elif sha256_file(path) != report.file_sha256:
+            raise ScientificRawError(
+                ErrorCode.UNSUPPORTED_INPUT,
+                f"RAW file changed after inspection: {path.name}",
+            )
         _, raw = self._open_rawpy(path)
 
         with raw:

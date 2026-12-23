@@ -12,9 +12,9 @@ from scientific_raw.gui.sections.input_calibration import _format_exposure_time
     (1.0, "1s"),
     (2.5, "2.5s"),
     (0.4, "0.4s"),
-    (None, "desconocido"),
-    (0.0, "desconocido"),
-    (float("nan"), "desconocido"),
+    (None, "unknown"),
+    (0.0, "unknown"),
+    (float("nan"), "unknown"),
 ])
 def test_exposure_display(seconds: float | None, expected: str) -> None:
     assert _format_exposure_time(seconds) == expected

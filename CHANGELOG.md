@@ -1,3 +1,32 @@
+# Escritura y estadísticas en paralelo (2026-12-23)
+
+- Exportación un 30 a 35 % más rápida, en CPU y en GPU, con archivos y estadísticas idénticos.
+
+---
+
+# GPU en exportación y batch, fase 2 (2026-12-23)
+
+- Motor de exportación CPU/GPU en GUI, batch, CLI (`--backend`) y MCP (`export_backend`, `execution.backend`): demosaico bilineal/Malvar, matriz y curvas en float32. No cambia las recetas.
+
+---
+
+# GPU en la previsualización, fase 1 (2026-12-23)
+
+- Motor de previsualización seleccionable CPU/GPU (GUI y MCP); extra opcional `gpu` con CuPy y CUDA 12.1.
+- La escritura temporal de la preview usa varios hilos en Windows.
+- El reductor CFA-NLM en GPU deja de fallar al compilar cuando hay un CUDA Toolkit de sistema más nuevo que el driver.
+
+---
+
+# Aceleración en CPU, fase 0 (2026-12-23)
+
+- Demosaicing bilineal y Malvar por tiles en hasta 8 hilos y curva de salida multihilo; mismos valores que antes.
+- La preview reutiliza la RGB de cámara al mover controles; el batch inspecciona cada RAW una sola vez.
+- Nuevo control de archivos en paralelo en el diálogo de lotes (`Auto` según RAM libre).
+- Corregido: revelar con perfil a sRGB, Adobe RGB o ProPhoto fallaba con `DOMAIN_MISMATCH` porque la conversión de color se añadía dos veces.
+
+---
+
 # Fase 0 — Organización del repositorio e integración documental (2026-12-03)
 
 - Promovido el paquete `scientific_raw_H00/` a la estructura raíz del proyecto (`docs/`, `tools/`, `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `CHANGELOG.md`).

@@ -36,6 +36,7 @@ from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import SensorMetadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 from scientific_raw.execution.cancellation import CancellationToken
+from scientific_raw.execution.parallel import limit_tile_threads, tile_threads
 from scientific_raw.provenance.develop_recipe import (
     DevelopRecipe,
     RecipeCaptureAuthorization,
@@ -44,6 +45,7 @@ from scientific_raw.provenance.develop_recipe import (
 from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
 from scientific_raw.workflows.pipeline import (
     develop_raw_service,
+    require_export_backend,
     inspect_raw_service,
 )
 
@@ -772,6 +774,8 @@ def _process_single_item(
         resample_options=resample_opts,
         proxy_options=proxy_opts,
         collect_scientific_metrics=True,
+        inspection=insp,
+        backend=spec.execution.backend,
     )
 
     if item_warnings:
@@ -843,6 +847,7 @@ def run_batch(
 ) -> BatchManifest:
     """Execute a validated BatchJobSpec over all discovered RAW files."""
     resolved = load_and_validate_batch_recipe(spec)
+    require_export_backend(spec.execution.backend, resolved.parameters["target_dtype"])
     files = discover_raw_files(spec.input)
     run_id = batch_id or uuid4().hex
     started_utc = datetime.now(UTC).isoformat()
@@ -917,14 +922,15 @@ def run_batch(
                 error="Batch cancelled",
             )
         try:
-            return _process_single_item(
-                raw_path,
-                spec=spec,
-                resolved=resolved,
-                scratch_directory=scratch_directory,
-                cancel_token=cancel_token,
-                path_lock=path_lock,
-            )
+            with limit_tile_threads(threads_per_file):
+                return _process_single_item(
+                    raw_path,
+                    spec=spec,
+                    resolved=resolved,
+                    scratch_directory=scratch_directory,
+                    cancel_token=cancel_token,
+                    path_lock=path_lock,
+                )
         except Exception as exc:
             return BatchManifestEntry(
                 source_raw=str(raw_path),
@@ -933,6 +939,8 @@ def run_batch(
             )
 
     max_workers = int(spec.execution.max_workers)
+    # Files running side by side share the cores instead of each using all of them.
+    threads_per_file = max(1, tile_threads() // max(1, min(max_workers, len(files))))
     if max_workers <= 1 or len(files) <= 1:
         for idx, raw_path in enumerate(files):
             if cancel_token is not None and cancel_token.is_cancelled():

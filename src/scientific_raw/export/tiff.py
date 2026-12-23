@@ -13,6 +13,7 @@ from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.parallel import map_row_blocks
 from scientific_raw.export.validity import invalidity_summary, invalidity_warnings
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
@@ -42,32 +43,30 @@ def export_scientific_tiff(
 
     raw_arr = np.asarray(buffer.data)
     total = int(raw_arr.size)
-    height = raw_arr.shape[0] if raw_arr.ndim >= 1 else 1
-    chunk_rows = 512
-
-    below_zero_cnt = 0
-    above_one_cnt = 0
-    clipped_low_cnt = 0
-    clipped_high_cnt = 0
-
+    scale = float(uint16_scale)
     if encoding == "float32":
         out_arr = raw_arr.astype(np.float32, copy=False)
-        for y0 in range(0, height, chunk_rows):
-            chunk = raw_arr[y0 : y0 + chunk_rows]
-            below_zero_cnt += int(np.count_nonzero(chunk < 0.0))
-            above_one_cnt += int(np.count_nonzero(chunk > 1.0))
     else:
         out_arr = np.empty(raw_arr.shape, dtype=np.uint16)
-        scale = float(uint16_scale)
-        for y0 in range(0, height, chunk_rows):
-            y1 = min(y0 + chunk_rows, height)
-            chunk = np.asarray(raw_arr[y0:y1], dtype=np.float64)
-            below_zero_cnt += int(np.count_nonzero(chunk < 0.0))
-            above_one_cnt += int(np.count_nonzero(chunk > 1.0))
-            scaled = chunk * scale
-            clipped_low_cnt += int(np.count_nonzero(scaled < 0.0))
-            clipped_high_cnt += int(np.count_nonzero(scaled > 65535.0))
-            out_arr[y0:y1] = np.clip(np.rint(scaled), 0.0, 65535.0).astype(np.uint16)
+
+    def _process(rows: slice) -> tuple[int, int, int, int]:
+        if encoding == "float32":
+            chunk = raw_arr[rows]
+            return (np.count_nonzero(chunk < 0.0), np.count_nonzero(chunk > 1.0), 0, 0)
+        chunk = np.asarray(raw_arr[rows], dtype=np.float64)
+        scaled = chunk * scale
+        out_arr[rows] = np.clip(np.rint(scaled), 0.0, 65535.0).astype(np.uint16)
+        return (
+            np.count_nonzero(chunk < 0.0),
+            np.count_nonzero(chunk > 1.0),
+            np.count_nonzero(scaled < 0.0),
+            np.count_nonzero(scaled > 65535.0),
+        )
+
+    counts = map_row_blocks(_process, raw_arr.shape[0])
+    below_zero_cnt, above_one_cnt, clipped_low_cnt, clipped_high_cnt = (
+        int(sum(block[i] for block in counts)) for i in range(4)
+    )
 
     below_zero = float(below_zero_cnt / total) if total else 0.0
     above_one = float(above_one_cnt / total) if total else 0.0

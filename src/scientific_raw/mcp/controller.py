@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import io
+import threading
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from importlib.resources import files
-import hashlib
-import base64
-import io
-import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -18,9 +18,9 @@ import numpy as np
 from scientific_raw.auth.manager import KnowledgeAuthManager
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
-from scientific_raw.execution.tasks import TaskCoordinator
 from scientific_raw.decoders import RawInspectionReport
-from scientific_raw.scratch import ScratchSession, save_directory, validate_directory
+from scientific_raw.execution.backend import PROCESSING_BACKENDS, gpu_status
+from scientific_raw.execution.tasks import TaskCoordinator
 from scientific_raw.mcp.exceptions import (
     McpParameterError,
     McpPreconditionError,
@@ -41,6 +41,7 @@ from scientific_raw.measurement.reference_color import (
 )
 from scientific_raw.measurement.regions import measure_cfa
 from scientific_raw.measurement.tonal import ExposureDiagnostic
+from scientific_raw.scratch import ScratchSession, save_directory, validate_directory
 from scientific_raw.workflows import (
     build_default_registry,
     develop_raw_service,
@@ -115,6 +116,8 @@ class HeadlessSessionState:
     noise_analysis_error: str | None = None
     noise_analysis_context: dict[str, Any] | None = None
     noise_revision: int = 0
+    preview_backend: str = "cpu"
+    export_backend: str = "cpu"
     last_export_report: dict[str, Any] | None = None
     last_export_context: dict[str, Any] | None = None
 
@@ -358,7 +361,13 @@ class ScientificRawAgentController:
             summary="Parámetros activos de procesado y exportación.",
             data={
                 "parameters": asdict(self.session.params),
+                "preview_backend": self.session.preview_backend,
+                "export_backend": self.session.export_backend,
+                "gpu": (gpu_status() if "gpu" in (self.session.preview_backend,
+                                                  self.session.export_backend) else None),
                 "parameter_effects": {
+                    "preview_backend": {"preview": True, "export": False},
+                    "export_backend": {"preview": False, "export": True},
                     "exposure_ev": {"preview": True, "export": True},
                     "exposure_authorized": {"preview": False, "export": True},
                     "apply_hue_sat_map": {"preview": False, "export": False},
@@ -374,6 +383,8 @@ class ScientificRawAgentController:
                     "demosaicing": list(VALID_DEMOSAICING),
                     "denoise_source": ["AUTO", "MANIFEST", "MANUAL"],
                     "denoise_backend": ["cpu", "gpu"],
+                    "preview_backend": list(PROCESSING_BACKENDS),
+                    "export_backend": list(PROCESSING_BACKENDS),
                     "lca_domain": list(VALID_LCA_DOMAINS),
                     "target_dtype": list(VALID_DTYPES),
                     "output_format": list(VALID_OUTPUT_FORMATS),
@@ -389,6 +400,18 @@ class ScientificRawAgentController:
         clean = {k: v for k, v in updates.items() if v is not None}
         if not clean:
             return self.get_parameters()
+        engines = {k: clean.pop(k) for k in ("preview_backend", "export_backend") if k in clean}
+        for name, engine in engines.items():
+            if engine not in PROCESSING_BACKENDS:
+                raise McpParameterError(
+                    f"{name} inválido.", parameter=name, allowed=PROCESSING_BACKENDS,
+                )
+            if engine == "gpu" and not gpu_status()["available"]:
+                raise McpParameterError(
+                    f"GPU no disponible: {gpu_status()['reason']}", parameter=name,
+                    allowed=("cpu",),
+                )
+        preview_backend = engines.get("preview_backend")
 
         unknown = set(clean) - set(asdict(p))
         if unknown:
@@ -518,9 +541,15 @@ class ScientificRawAgentController:
             setattr(p, k, v)
         if clean:
             self._invalidate_headless_noise()
+        backend_changed = preview_backend is not None and preview_backend != self.session.preview_backend
+        if backend_changed:
+            self.session.preview_backend = preview_backend
+        if "export_backend" in engines:
+            self.session.export_backend = engines["export_backend"]
 
-        refresh_preview = bool({"wb_mode", "exposure_ev"} & set(clean))
-        self._notify_ui("params_updated", {"changed": sorted(clean), "refresh_preview": refresh_preview})
+        refresh_preview = backend_changed or bool({"wb_mode", "exposure_ev"} & set(clean))
+        changed = sorted([*clean, *engines])
+        self._notify_ui("params_updated", {"changed": changed, "refresh_preview": refresh_preview})
 
         validation_task = None
         if "mode" in clean and (
@@ -535,12 +564,15 @@ class ScientificRawAgentController:
         if self._window() is None and refresh_preview and self.session.raw_path is not None:
             self.render_preview()
 
-        self._record_log(f"Parámetros actualizados: {sorted(clean)}")
+        self._record_log(f"Parámetros actualizados: {changed}")
         return self._envelope(
             action="update_parameters",
             stage="parameters",
-            summary=f"Actualizados {len(clean)} parámetros ({', '.join(sorted(clean))}).",
-            data={"updated": sorted(clean), "parameters": asdict(p), "validation_task_id": validation_task},
+            summary=f"Actualizados {len(changed)} parámetros ({', '.join(changed)}).",
+            data={"updated": changed, "parameters": asdict(p),
+                  "preview_backend": self.session.preview_backend,
+                  "export_backend": self.session.export_backend,
+                  "validation_task_id": validation_task},
         )
 
     def _revalidate_calibration(self) -> CalibrationResolution | None:
@@ -610,9 +642,16 @@ class ScientificRawAgentController:
 
     def save_develop_recipe(self, recipe_path: str | None = None) -> dict[str, Any]:
         """Save the current calibration and effective session settings."""
-        from scientific_raw.provenance.develop_recipe import create_recipe, read_recipe, write_recipe
-        from scientific_raw.workflows.pipeline import require_manifest_capture, resolve_authorized_recipe_inputs
         from scientific_raw.calibration.manifest import load_manifest_json
+        from scientific_raw.provenance.develop_recipe import (
+            create_recipe,
+            read_recipe,
+            write_recipe,
+        )
+        from scientific_raw.workflows.pipeline import (
+            require_manifest_capture,
+            resolve_authorized_recipe_inputs,
+        )
 
         if self.session.manifest_path is None or self.session.inspection is None:
             raise McpPreconditionError("Se necesitan RAW y CAL cargados.", stage="calibration",
@@ -1236,6 +1275,7 @@ class ScientificRawAgentController:
                 chart_tone_nodes=self.session.chart_tone_nodes,
                 chart_exposure_gain=self.session.chart_exposure_gain,
                 lca_enabled=p.lca_enabled,
+                **({"backend": "gpu"} if self.session.preview_backend == "gpu" else {}),
             )
         except (ScientificRawError, OSError, ValueError) as exc:
             raise ScientificRawMcpError(
@@ -2428,6 +2468,7 @@ class ScientificRawAgentController:
                     output_format=p.output_format,
                     jpeg_quality=p.jpeg_quality,
                     target_dtype=p.target_dtype,
+                    backend=self.session.export_backend,
                 )
         except (ScientificRawError, OSError, ValueError) as exc:
             code = exc.code.value if isinstance(exc, ScientificRawError) else "EXPORT_ERROR"
@@ -2596,7 +2637,9 @@ class ScientificRawAgentController:
 
     def _parse_batch_spec(self, job_spec: dict[str, Any]) -> Any:
         import json
+
         from pydantic import ValidationError
+
         from scientific_raw.batch.schemas import parse_batch_job_spec_json
 
         try:

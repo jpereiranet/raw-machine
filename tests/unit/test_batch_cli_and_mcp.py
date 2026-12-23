@@ -128,7 +128,7 @@ def _setup_synthetic_batch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> t
         )
 
     class FakeDecoder:
-        def decode(self, path: Path) -> RawFrame:
+        def decode(self, path: Path, **_kwargs: object) -> RawFrame:
             return frames[Path(path)]
 
     monkeypatch.setattr("scientific_raw.batch.runner.inspect_raw_service", fake_inspect)

@@ -16,6 +16,7 @@ from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.parallel import map_row_blocks
 from scientific_raw.export.validity import invalidity_summary, invalidity_warnings
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
@@ -117,7 +118,7 @@ def export_derived_jpeg(
             f"JPEG quality must be in [1, 100], got {quality}",
         )
 
-    arr = np.asarray(buffer.data, dtype=np.float64)
+    arr = np.asarray(buffer.data)
     if arr.ndim != 3 or arr.shape[2] != 3:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
@@ -125,13 +126,23 @@ def export_derived_jpeg(
         )
 
     total = int(arr.size) if arr.size else 1
-    below_zero = float(np.count_nonzero(arr < 0.0) / total)
-    above_one = float(np.count_nonzero(arr > 1.0) / total)
+    u8 = np.empty(arr.shape, dtype=np.uint8)
 
-    scaled = arr * 255.0
-    clipped_low = float(np.count_nonzero(scaled < 0.0) / total)
-    clipped_high = float(np.count_nonzero(scaled > 255.0) / total)
-    u8 = np.clip(np.rint(scaled), 0.0, 255.0).astype(np.uint8)
+    def _quantize(rows: slice) -> tuple[int, int, int, int]:
+        block = np.asarray(arr[rows], dtype=np.float64)
+        scaled = block * 255.0
+        u8[rows] = np.clip(np.rint(scaled), 0.0, 255.0).astype(np.uint8)
+        return (
+            np.count_nonzero(block < 0.0),
+            np.count_nonzero(block > 1.0),
+            np.count_nonzero(scaled < 0.0),
+            np.count_nonzero(scaled > 255.0),
+        )
+
+    counts = map_row_blocks(_quantize, arr.shape[0])
+    below_zero, above_one, clipped_low, clipped_high = (
+        float(sum(block[i] for block in counts) / total) for i in range(4)
+    )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     img = Image.fromarray(u8, mode="RGB")

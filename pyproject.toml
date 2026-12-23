@@ -23,6 +23,11 @@ dependencies = [
 
 [project.optional-dependencies]
 noise = ["sensor-noise-core==0.6.1.dev0"]
+gpu = [
+    "cupy-cuda12x==14.0.1",
+    "nvidia-cuda-nvrtc-cu12==12.1.105",
+    "nvidia-cuda-runtime-cu12==12.1.105",
+]
 noise-gpu = ["sensor-noise-core==0.6.1.dev0", "cupy-cuda12x==14.0.1"]
 gui = [
     "PySide6>=6.6",

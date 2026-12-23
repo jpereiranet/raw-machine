@@ -28,6 +28,8 @@ from scientific_raw.color import (
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import CalibrationContext, ProcessingContext, SensorMetadata
+from scientific_raw.execution.backend import PROCESSING_BACKENDS, load_cupy
+from scientific_raw.execution.parallel import run_tiles
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
 from scientific_raw.export import DownsampleOperator, ExportJpegOperator, ExportTiffOperator
@@ -374,21 +376,28 @@ def _compute_channel_stats(buf: ImageBuffer) -> dict[str, dict[str, float]] | No
     arr = np.asarray(buf.data, dtype=np.float64)
     if arr.ndim != 3 or arr.size == 0:
         return None
-    stats: dict[str, dict[str, float]] = {}
     channels = buf.descriptor.channels
-    for idx in range(arr.shape[2]):
-        name = channels[idx] if idx < len(channels) else f"ch{idx}"
+    results: list[dict[str, float] | None] = [None] * arr.shape[2]
+
+    def _channel(idx: int) -> None:
         ch = arr[:, :, idx]
         finite = ch[np.isfinite(ch)]
         if finite.size == 0:
-            continue
+            return
         p01, p99 = np.percentile(finite, [1.0, 99.0])
-        stats[name] = {
+        results[idx] = {
             "min": float(np.min(finite)),
             "max": float(np.max(finite)),
             "p01": float(p01),
             "p99": float(p99),
         }
+
+    run_tiles(_channel, range(arr.shape[2]))
+    stats = {
+        (channels[idx] if idx < len(channels) else f"ch{idx}"): result
+        for idx, result in enumerate(results)
+        if result is not None
+    }
     return stats or None
 
 
@@ -466,6 +475,19 @@ def _execute_step_tail(
     return current_buffer, records, warnings
 
 
+def require_export_backend(backend: str, target_dtype: str) -> None:
+    """Reject an unusable export engine before any work; there is no silent fallback."""
+    if backend not in PROCESSING_BACKENDS:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Unknown backend {backend!r}")
+    if backend == "gpu":
+        if target_dtype != "float32":
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER,
+                "GPU export requires float32 precision; select float32 or use the CPU",
+            )
+        load_cupy()
+
+
 def develop_frame_service(
     frame: RawFrame,
     visible_pattern: str | tuple[tuple[str, str], tuple[str, str]],
@@ -510,8 +532,14 @@ def develop_frame_service(
     proxy_options: dict[str, Any] | None = None,
     collect_scientific_metrics: bool = False,
     capture_metadata_sources: dict[str, str] | None = None,
+    backend: str = "cpu",
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
-    """Run the full H07 scientific pipeline on a RawFrame and export TIFF."""
+    """Run the full H07 scientific pipeline on a RawFrame and export TIFF.
+
+    ``backend="gpu"`` runs demosaicing (bilinear, Malvar) and the colour matrices and
+    curves on CUDA in float32. It is an execution choice and is not part of the recipe.
+    """
+    require_export_backend(backend, target_dtype)
     pattern = resolve_bayer_pattern(visible_pattern)
     black = frame.sensor.black_level_per_plane
     white = frame.sensor.white_level_per_plane
@@ -701,27 +729,6 @@ def develop_frame_service(
             steps.append(RecipeStep(id="manual_exposure", operator="tone.exposure_gain", params={
                 "gain": float(2.0 ** exposure_ev), "authorized": True,
             }))
-
-        if color_space != "xyz_d50":
-            if color_space in ("prophoto", "prophoto_linear"):
-                cs_name = "prophoto"
-            elif color_space in ("adobe_rgb", "adobe_rgb_linear"):
-                cs_name = "adobe_rgb"
-            else:
-                cs_name = "srgb"
-            apply_trc = color_space in ("srgb", "adobe_rgb", "prophoto")
-            steps.append(
-                RecipeStep(
-                    id="working_rgb",
-                    operator="color.xyz_to_working_rgb",
-                    params={
-                        "color_space": cs_name,
-                        "apply_srgb_trc": color_space == "srgb",
-                        "apply_trc": apply_trc,
-                        "target_dtype": target_dtype,
-                    },
-                )
-            )
     elif camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None or exposure_ev != 0:
         raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El ajuste de carta requiere un perfil")
     elif color_space != "xyz_d50":
@@ -877,7 +884,8 @@ def develop_frame_service(
         metadata={"noise_frame": frame, "noise_manifest": manifest,
                   "noise_chart_regions": noise_chart_regions,
                   "noise_chart_capture_sha256": noise_chart_capture_sha256,
-                  "noise_cancellation_token": noise_cancellation_token},
+                  "noise_cancellation_token": noise_cancellation_token,
+                  "backend": backend},
     )
 
     proxy_diag: dict[str, Any] | None = None
@@ -1105,15 +1113,18 @@ def develop_raw_service(
     resample_options: dict[str, Any] | None = None,
     proxy_options: dict[str, Any] | None = None,
     collect_scientific_metrics: bool = False,
+    inspection: RawInspectionReport | None = None,
+    backend: str = "cpu",
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Decode a real RAW file and execute the full H07 pipeline."""
-    insp = inspect_raw_service(raw_path)
+    require_export_backend(backend, target_dtype)
+    insp = inspection if inspection is not None else inspect_raw_service(raw_path)
     if insp.cfa_pattern_string not in BAYER_PATTERNS and insp.cfa_pattern_visible is None:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
             f"Unsupported RAW layout {insp.layout.value} for H07 Bayer pipeline",
         )
-    frame = RawPyDecoder().decode(raw_path)
+    frame = RawPyDecoder().decode(raw_path, report=insp)
     pattern = (
         insp.cfa_pattern_visible
         if insp.cfa_pattern_visible is not None
@@ -1153,6 +1164,7 @@ def develop_raw_service(
         jpeg_quality=jpeg_quality,
         camera_whitebalance=insp.camera_whitebalance,
         input_label=raw_path.name,
+        backend=backend,
         resample_options=resample_options,
         proxy_options=proxy_options,
         collect_scientific_metrics=collect_scientific_metrics,

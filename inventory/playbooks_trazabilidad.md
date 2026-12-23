@@ -158,3 +158,23 @@ Las etiquetas de entrada `CAL` y selección de referencia `Usar CAL` se definen 
 Lectura de manifiestos 1.3.x: `src/scientific_raw/calibration/manifest.py` admite el esquema con `manifest_stage: "final"` y rechaza el intercambio de colorimetría; documentado en `calibracion_json_dcp_y_color.md` y en el contrato del consumidor. Pruebas en `tests/unit/test_calibration_manifest.py`. Verificado con `.cal` generados por el productor a partir de dos capturas: los modelos matriciales cargan y reproducen sus vectores; los perfiles con `HueSatMap` activa cargan pero no se evalúan. Sin interpolación de dos iluminantes.
 
 Doble iluminante: `color/illuminants.py` y `color/evaluator.py` interpolan las dos matrices según el neutro de la toma; decisión en `docs/adr/ADR-007-dual-illuminant-interpolation.md` y comportamiento en `calibracion_json_dcp_y_color.md`. Pruebas sintéticas en `tests/numerical/test_dual_illuminant.py`. Contrastado con un perfil dual del productor (A y D50): misma temperatura inferida y misma matriz. Sin validación con una captura bajo luz intermedia ni presentación en GUI o MCP.
+
+## Aceleración en CPU (fase 0)
+
+- Implementación propia: `execution/{parallel,workers,cpu_executor}.py`, `reconstruction/demosaicing/operators.py`, `color/transforms.py`, `gui/{preview_service,batch_dialog}.py`, `decoders/rawpy_adapter.py`, `batch/runner.py`. Sin dependencias nuevas.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md`, `exportacion_formatos_y_provenance.md`. Medidas y alcance en `docs/analysis/plan_aceleracion_gpu.md`.
+- MCP: sin herramientas nuevas; el paralelismo de lotes ya se expone como `execution.max_workers`.
+- Pruebas: `tests/unit/test_cpu_acceleration.py` (igualdad exacta entre tiles e imagen completa, TRC, caché de preview, control de lotes e inspección caducada).
+
+## GPU en la previsualización (fase 1)
+
+- Implementación propia: `execution/backend.py`, `gui/preview_gpu.py`, `gui/{preview_service,state,main_window}.py`, `gui/sections/precision_exec.py`, MCP (`preview_backend`).
+- Dependencias opcionales (extra `gpu`): CuPy (MIT), librerías CUDA 12.1 de NVIDIA (EULA propietaria), véase `THIRD_PARTY_NOTICES.md`.
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#preview_engine`, `optica_ruido_y_ejecucion_por_tiles.md`.
+- Pruebas: `tests/unit/test_gpu_preview.py` (NumPy siempre; CuPy si hay GPU), `tests/numerical/test_noise_gpu.py`, `tests/conftest.py`.
+
+## GPU en la exportación y el batch (fase 2)
+
+- Implementación propia: `execution/gpu_kernels.py`, operadores de demosaico y color, `workflows/pipeline.py`, `batch/{schemas,runner}.py`, CLI (`--backend`), MCP (`export_backend`), GUI (`precision.export_backend_combo`, `batch.backend_combo`). Sin dependencias nuevas.
+- Playbook: `exportacion_formatos_y_provenance.md#export_engine`.
+- Pruebas: `tests/unit/test_gpu_export.py`, `tests/integration/test_batch_dual_output_and_runner.py` (variante GPU).

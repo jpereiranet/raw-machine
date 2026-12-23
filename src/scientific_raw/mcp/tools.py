@@ -154,6 +154,8 @@ class _UpdateParametersArgs(BaseModel):
     denoise_sigma_b: float | None = Field(default=None, ge=0, le=1)
     denoise_signal_min: float | None = Field(default=None, ge=0, le=16)
     denoise_signal_max: float | None = Field(default=None, ge=0, le=16)
+    preview_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Cálculo de la vista previa: CPU o GPU float32. No afecta a la exportación ni se guarda en recetas.")
+    export_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Cálculo de la exportación de una imagen: CPU, o GPU float32 (requiere target_dtype=float32). En batch usar execution.backend.")
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
     lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
     exposure_ev: float | None = Field(

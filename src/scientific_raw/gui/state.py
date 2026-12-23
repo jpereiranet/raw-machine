@@ -164,6 +164,9 @@ class GuiSessionState(QObject):
         self.last_export_report: dict[str, Any] | None = None
         self.last_export_context: dict[str, Any] | None = None
         self.params = DevelopParameters()
+        # Machine preference, deliberately outside DevelopParameters: recipes must not carry it.
+        self.preview_backend: Literal["cpu", "gpu"] = "cpu"
+        self.export_backend: Literal["cpu", "gpu"] = "cpu"
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""

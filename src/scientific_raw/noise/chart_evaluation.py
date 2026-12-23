@@ -106,6 +106,9 @@ def evaluate_neutral_regions(raw: RawNoiseInput, rois: list[PatchROI], resolved:
         local = replace(roi, sampling_polygon=roi.sampling_polygon - [x0, y0], raster_origin=(x-x0, y-y0))
         if apply and resolved.get("status") == "usable":
             if backend == "gpu":
+                from scientific_raw.execution.backend import prepare_cupy_environment
+
+                prepare_cupy_environment()
                 from sensor_noise_core.gpu import denoise_cfa_gpu
                 outcome = denoise_cfa_gpu(cropped, resolved, config, cancelled=cancelled)
             else:

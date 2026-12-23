@@ -14,3 +14,6 @@ Este archivo registra las dependencias externas y sus licencias conforme a `docs
 | `jsonschema` | MIT | Validación de contratos JSON | Núcleo |
 | `tifffile` | BSD-3-Clause | Exportación TIFF / BigTIFF | Núcleo |
 | `pyyaml` | MIT | Lectura del inventario científico YAML | Núcleo |
+| `cupy-cuda12x` 14.0.1 | MIT | Backend GPU opcional | Extra `gpu`; no se redistribuye con el proyecto |
+| `nvidia-cuda-nvrtc-cu12`, `nvidia-cuda-runtime-cu12` 12.1.105 | NVIDIA CUDA Toolkit EULA (propietaria) | Compilación y ejecución de kernels | Extra `gpu`; revisar la EULA antes de distribuirlos en un instalador |
+| `cuda-pathfinder` | Apache-2.0 | Localización de librerías CUDA (dependencia de CuPy) | Extra `gpu` |

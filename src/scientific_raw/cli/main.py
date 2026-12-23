@@ -37,6 +37,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     p_develop = sub.add_parser("develop", help="Develop a RAW file to scientific TIFF")
+    p_develop.add_argument("--backend", choices=("cpu", "gpu"), default="cpu",
+                           help="gpu requires --precision float32")
     p_develop.add_argument("raw_path", type=Path, help="Path to RAW file")
     p_develop.add_argument("--output", type=Path, required=True, help="Output TIFF path")
     p_develop.add_argument(
@@ -165,6 +167,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default="disable",
     )
     p_batch.add_argument("--workers", type=int, default=1)
+    p_batch.add_argument("--backend", choices=("cpu", "gpu"), default="cpu",
+                         help="gpu requires a float32 recipe")
     p_batch.add_argument("--audit-only", action="store_true", help="Audit batch without writing images")
 
     p_mcp = sub.add_parser("mcp", help="Run or inspect the Scientific RAW MCP agent server")
@@ -309,7 +313,7 @@ def _build_batch_spec_from_args(
             on_mismatch=args.on_mismatch,
             manifest_noise_policy=args.manifest_noise_policy,
         ),
-        execution=BatchExecutionSpec(max_workers=int(args.workers)),
+        execution=BatchExecutionSpec(max_workers=int(args.workers), backend=args.backend),
     )
 
 
@@ -411,6 +415,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 wb_mode=args.wb,
                 color_space=args.color_space,
                 target_dtype=args.precision,
+                backend=args.backend,
             )
             report_json = json.dumps(
                 proc_report.model_dump(mode="json"), indent=2, ensure_ascii=False

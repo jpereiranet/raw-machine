@@ -7,17 +7,24 @@ from scientific_raw.execution.memory_budget import (
     check_memory_budget,
     estimate_array_bytes,
 )
+from scientific_raw.execution.parallel import limit_tile_threads, run_tiles, tile_threads
 from scientific_raw.execution.resource_monitor import ExecutionMetrics, monitor_execution
 from scientific_raw.execution.tile_scheduler import TileSpec, compute_bayer_tiles
+from scientific_raw.execution.workers import available_ram_bytes, recommended_batch_workers
 
 __all__ = [
     "CancellationToken",
     "ExecutionMetrics",
     "MemoryBudget",
     "TileSpec",
+    "available_ram_bytes",
+    "recommended_batch_workers",
     "check_memory_budget",
     "compute_bayer_tiles",
     "estimate_array_bytes",
     "execute_tiled_bayer_to_rgb",
+    "limit_tile_threads",
     "monitor_execution",
+    "run_tiles",
+    "tile_threads",
 ]

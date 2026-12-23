@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import weakref
 from pathlib import Path
@@ -14,12 +15,16 @@ from scientific_raw.color import (
     apply_working_trc,
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
+    xyz_d50_to_working_matrix,
     xyz_d50_to_working_rgb,
 )
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
+from scientific_raw.execution.backend import PROCESSING_BACKENDS, load_cupy
+from scientific_raw.execution.parallel import run_tiles
+from scientific_raw.gui.preview_gpu import render_display
 from scientific_raw.i18n import tr_ui
 from scientific_raw.measurement.tone_curve import (
     apply_proportional_tail_curve,
@@ -54,6 +59,7 @@ class PreviewResult:
         calibrated_rgb: bool = False,
         xyz_d50: NDArray[np.float32] | None = None,
         lca_diagnostics: dict[str, Any] | None = None,
+        backend: str = "cpu",
     ) -> None:
         self.display_rgb_u8 = display_rgb_u8
         self.linear_rgb = linear_rgb
@@ -63,7 +69,31 @@ class PreviewResult:
         self.calibrated_rgb = calibrated_rgb
         self.xyz_d50 = xyz_d50
         self.lca_diagnostics = lca_diagnostics
+        self.backend = backend
         self.storage = "memory"
+
+
+_MAPPED_WRITE_BYTES = 8 * 1024 * 1024
+_MAPPED_WRITE_ROWS = 64
+
+
+def _write_npy(path: Path, array: np.ndarray) -> None:
+    """Write one preview array; large ones are copied into the file by several threads.
+
+    Only on Windows: NTFS reserves the whole file when it is mapped, so a full disk is
+    reported as an OSError. A sparse file elsewhere could fail while pages are written.
+    """
+    if os.name != "nt" or array.nbytes < _MAPPED_WRITE_BYTES:
+        np.save(path, array, allow_pickle=False)
+        return
+    target = np.lib.format.open_memmap(path, mode="w+", dtype=array.dtype, shape=array.shape)
+    try:
+        def _copy(y0: int) -> None:
+            target[y0 : y0 + _MAPPED_WRITE_ROWS] = array[y0 : y0 + _MAPPED_WRITE_ROWS]
+
+        run_tiles(_copy, range(0, array.shape[0], _MAPPED_WRITE_ROWS))
+    finally:
+        target._mmap.close()
 
 
 def store_preview_on_disk(result: PreviewResult, scratch: Any) -> PreviewResult:
@@ -77,7 +107,7 @@ def store_preview_on_disk(result: PreviewResult, scratch: Any) -> PreviewResult:
     try:
         for name, array in arrays:
             path = directory / f"{name}.npy"
-            np.save(path, array, allow_pickle=False)
+            _write_npy(path, array)
             mapping = np.load(path, mmap_mode="r", allow_pickle=False)
             if not isinstance(mapping, np.memmap):
                 raise TypeError(
@@ -122,6 +152,9 @@ class PreviewService:
         self._cached_frame: RawFrame | None = None
         self._cached_insp: RawInspectionReport | None = None
         self._cached_pattern: tuple[tuple[str, str], tuple[str, str]] | None = None
+        # (frame, lca_enabled, camera RGB, LCA diagnostics)
+        self._cached_camera_rgb: tuple[RawFrame, bool, np.ndarray, dict | None] | None = None
+        self._gpu_camera_rgb: tuple[np.ndarray, Any] | None = None  # (host, device)
 
     def invalidate(self) -> None:
         """Clear cached decoded frame."""
@@ -129,6 +162,67 @@ class PreviewService:
         self._cached_frame = None
         self._cached_insp = None
         self._cached_pattern = None
+        self._cached_camera_rgb = None
+        self._gpu_camera_rgb = None
+
+    @staticmethod
+    def _check_chart_gain(gain: float, exposure_ev: float) -> None:
+        if exposure_ev != 0:
+            raise ValueError(
+                tr_ui(
+                    _CTX,
+                    "preview.err_gain_plus_ev",
+                    "Chart tonal gain cannot be combined with preview exposure",
+                )
+            )
+        if not np.isfinite(gain) or gain <= 0.0:
+            raise ValueError(
+                tr_ui(_CTX, "preview.err_gain_positive", "Tonal gain must be finite and positive")
+            )
+
+    def _render_gpu(
+        self,
+        xp: Any,
+        cam_rgb: np.ndarray,
+        lca_diagnostics: dict | None,
+        *,
+        wb_applied: bool,
+        calibrated_rgb: bool,
+        **maths: Any,
+    ) -> PreviewResult:
+        cached = self._gpu_camera_rgb
+        if cached is None or cached[0] is not cam_rgb:
+            cached = self._gpu_camera_rgb = (cam_rgb, xp.asarray(cam_rgb))
+        return PreviewResult(
+            **render_display(xp, cached[1], **maths),
+            wb_applied=wb_applied,
+            calibrated_rgb=calibrated_rgb,
+            lca_diagnostics=lca_diagnostics,
+            backend="gpu",
+        )
+
+    def _camera_rgb(
+        self,
+        frame: RawFrame,
+        pattern: tuple[tuple[str, str], tuple[str, str]],
+        lca_enabled: bool,
+    ) -> tuple[np.ndarray, dict | None]:
+        """Superpixel camera RGB, which no WB, profile or tone control changes."""
+        cached = self._cached_camera_rgb
+        if cached is not None and cached[0] is frame and cached[1] == lca_enabled:
+            return cached[2], cached[3]
+        buf = self.normalized_cfa(frame, pattern, require_levels=lca_enabled)
+        lca_diagnostics = None
+        if lca_enabled:
+            from scientific_raw.optics.lca_adapter import analyze_lca
+
+            buf, lca_result = analyze_lca(buf, pattern)
+            lca_diagnostics = lca_result.to_dict()
+        # Fast 2x2 superpixel demosaic in float32
+        cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
+        cam_rgb.setflags(write=False)
+        self._cached_camera_rgb = (frame, lca_enabled, cam_rgb, lca_diagnostics)
+        return cam_rgb, lca_diagnostics
 
     def _load_frame(
         self,
@@ -141,7 +235,7 @@ class PreviewService:
 
         decoder = RawPyDecoder()
         insp = decoder.inspect(raw_path)
-        frame = decoder.decode(raw_path)
+        frame = decoder.decode(raw_path, report=insp)
         pattern = (
             insp.cfa_pattern_visible
             if insp.cfa_pattern_visible is not None
@@ -190,20 +284,16 @@ class PreviewService:
         chart_exposure_gain: float | None = None,
         exposure_ev: float = 0.0,
         lca_enabled: bool = False,
+        backend: Literal["cpu", "gpu"] = "cpu",
     ) -> PreviewResult:
         """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
+        if backend not in PROCESSING_BACKENDS:
+            raise ValueError(f"Unsupported preview backend {backend!r}")
+        # The chart tone curve has no GPU implementation; the result states the backend used.
+        use_gpu = backend == "gpu" and chart_tone_nodes is None
+        xp = load_cupy() if use_gpu else None
         frame, insp, pattern = self._load_frame(raw_path)
-        buf = self.normalized_cfa(frame, pattern, require_levels=lca_enabled)
-
-        lca_diagnostics = None
-        if lca_enabled:
-            from scientific_raw.optics.lca_adapter import analyze_lca
-
-            buf, lca_result = analyze_lca(buf, pattern)
-            lca_diagnostics = lca_result.to_dict()
-
-        # Fast 2x2 superpixel demosaic in float32
-        cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
+        cam_rgb, lca_diagnostics = self._camera_rgb(frame, pattern, lca_enabled)
         wb_applied = False
         calibrated_rgb = False
         xyz_d50: NDArray[np.float32] | None = None
@@ -243,6 +333,17 @@ class PreviewService:
                     camera_neutral=neutral,
                     mode="colorimetric",
                 )
+                if use_gpu:
+                    if chart_exposure_gain is not None:
+                        self._check_chart_gain(float(chart_exposure_gain), exposure_ev)
+                    return self._render_gpu(
+                        xp, cam_rgb, lca_diagnostics,
+                        camera_to_xyz=mat,
+                        xyz_to_rgb=xyz_d50_to_working_matrix("srgb"),
+                        xyz_gain=chart_exposure_gain,
+                        ev_scale=2.0**exposure_ev,
+                        wb_applied=True, calibrated_rgb=True,
+                    )
                 xyz = evaluate_camera_rgb_to_xyz_d50(
                     cam_rgb,
                     mat,
@@ -268,23 +369,8 @@ class PreviewService:
                     curve = build_tone_candidate(*chart_tone_nodes)
                     xyz = apply_proportional_tail_curve(curve, xyz).astype(np.float32)
                 elif chart_exposure_gain is not None:
-                    if exposure_ev != 0:
-                        raise ValueError(
-                            tr_ui(
-                                _CTX,
-                                "preview.err_gain_plus_ev",
-                                "Chart tonal gain cannot be combined with preview exposure",
-                            )
-                        )
                     gain = float(chart_exposure_gain)
-                    if not np.isfinite(gain) or gain <= 0.0:
-                        raise ValueError(
-                            tr_ui(
-                                _CTX,
-                                "preview.err_gain_positive",
-                                "Tonal gain must be finite and positive",
-                            )
-                        )
+                    self._check_chart_gain(gain, exposure_ev)
                     xyz = (xyz.astype(np.float64) * gain).astype(np.float32)
                 xyz_d50 = xyz
                 rgb = xyz_d50_to_working_rgb(
@@ -305,22 +391,29 @@ class PreviewService:
                 tr_ui(_CTX, "preview.err_chart_requires_profile", "Chart adjustment requires a camera profile")
             )
 
-        if not wb_applied and insp.camera_whitebalance is not None and len(insp.camera_whitebalance) >= 3:
-            r_g, g_g, b_g = (
-                float(insp.camera_whitebalance[0]),
-                float(insp.camera_whitebalance[1]),
-                float(insp.camera_whitebalance[2]),
-            )
+        wb_gains = None
+        if (not wb_applied and insp.camera_whitebalance is not None
+                and len(insp.camera_whitebalance) >= 3):
+            r_g, g_g, b_g = (float(v) for v in insp.camera_whitebalance[:3])
             if r_g > 0.0 and g_g > 0.0 and b_g > 0.0:
-                gains = np.array([r_g / g_g, 1.0, b_g / g_g], dtype=np.float32)
-                rgb = rgb * gains[None, None, :]
+                wb_gains = np.array([r_g / g_g, 1.0, b_g / g_g], dtype=np.float32)
                 wb_applied = True
+        if use_gpu:
+            return self._render_gpu(
+                xp, cam_rgb, lca_diagnostics, wb_gains=wb_gains, ev_scale=2.0**exposure_ev,
+                wb_applied=wb_applied, calibrated_rgb=calibrated_rgb,
+            )
+        if wb_gains is not None:
+            rgb = rgb * wb_gains[None, None, :]
 
         if exposure_ev != 0.0:
             ev_scale = np.float32(2.0**exposure_ev)
             rgb = rgb * ev_scale
             if xyz_d50 is not None:
                 xyz_d50 = xyz_d50 * ev_scale
+
+        if rgb is cam_rgb:
+            rgb = cam_rgb.copy()  # the caller owns the result; the cache stays private
 
         total = int(rgb.size) if rgb.size else 1
         below_zero = float(np.count_nonzero(rgb < 0.0) / total)

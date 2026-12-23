@@ -190,3 +190,31 @@ def test_develop_with_wb_measured_and_srgb_linear(tmp_path: Path) -> None:
     center = arr[6, 6]
     # Under measured WB, the measured neutral should have near-equal R, G, B in linear sRGB!
     np.testing.assert_allclose(center / center[1], [1.0, 1.0, 1.0], atol=5e-3)
+
+
+@pytest.mark.parametrize("color_space", [
+    "srgb_linear", "srgb", "adobe_rgb_linear", "adobe_rgb", "prophoto_linear", "prophoto",
+])
+def test_profile_develop_converts_to_working_rgb_exactly_once(tmp_path: Path, color_space) -> None:
+    pattern = BAYER_PATTERNS["GBRG"]
+    planes = ("R", "G1", "G2", "B")
+    frame = RawFrame(buffer=ImageBuffer(data=np.full((12, 12), 1500.0), descriptor=SignalDescriptor(
+        domain=Domain.DECODED_CFA_DN, layout=Layout.BAYER, channels=planes, unit="DN",
+        encoding="raw_native", white_balance_state=WhiteBalanceState.UNBALANCED,
+        coordinate_system=CoordinateSystem.RAW_VISIBLE, geometry=Geometry(visible_size=(12, 12)),
+        dtype="float64")),
+        sensor=SensorMetadata(camera_model="NIKON CORPORATION NIKON D90", cfa_pattern="GBRG",
+                              black_level_per_plane=dict.fromkeys(planes, 0.0),
+                              white_level_per_plane=dict.fromkeys(planes, 3827.0)),
+        source_sha256="acd70bbbabd0b109c03e01603058969f164ae962196af606d1867ce66dcb8053")
+    common = dict(manifest_path=FIXTURE_PATH, mode="standard")
+    xyz, _, _ = develop_frame_service(frame, pattern, output_path=tmp_path / "xyz.tif", **common)
+    rgb, report, _ = develop_frame_service(frame, pattern, output_path=tmp_path / "rgb.tif",
+                                           color_space=color_space, **common)
+    assert [s.operator_id for s in report.steps].count("color.xyz_to_working_rgb") == 1
+    expected = xyz_d50_to_working_rgb(
+        xyz.data,
+        color_space=color_space.removesuffix("_linear"),
+        apply_trc=not color_space.endswith("_linear"),
+    )
+    np.testing.assert_allclose(rgb.data, expected, rtol=0, atol=1e-12)

@@ -177,12 +177,12 @@ def test_hfp_tab_is_independent_and_becomes_stale(
         assert not window.chart_controls.measure_button.isEnabled()
         window.state.notify_params_changed(refresh_preview=False)
         assert window._hfp_stale
-        assert "obsoleta" in window.histogram.hfp_button.text()
+        assert "stale" in window.histogram.hfp_button.text()
         assert (
             window.mcp_bridge.registry.call_tool("get_high_fidelity_preview", {})["data"]["status"]
             == "stale"
         )
-        assert "obsoleta" in window.hfp_canvas.sample_label.text()
+        assert "Stale preview" in window.hfp_canvas.sample_label.text()
         window.preview_tabs.setCurrentIndex(0)
         assert window.chart_controls.place_button.isEnabled()
     finally:
@@ -220,7 +220,7 @@ def test_hfp_rejects_superpixel(tmp_path: Path) -> None:
     controller = ScientificRawAgentController()
     _prepare(controller.session, tmp_path)
     controller.session.params.demosaicing = "superpixel"
-    with pytest.raises(ValueError, match="resolución completa"):
+    with pytest.raises(ValueError, match="full-resolution"):
         capture_hfp_request(controller.session)
 
 
@@ -230,7 +230,7 @@ def test_hfp_rejects_changed_capture(tmp_path: Path) -> None:
     controller.session.raw_path.write_bytes(b"modified")
     controller.session.inspection = SimpleNamespace(file_sha256="0" * 64)
     request = capture_hfp_request(controller.session)
-    with pytest.raises(ValueError, match="RAW ha cambiado"):
+    with pytest.raises(ValueError, match="RAW file changed"):
         render_hfp(request, controller.session.scratch)
 
 

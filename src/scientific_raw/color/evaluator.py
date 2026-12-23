@@ -14,6 +14,7 @@ from scientific_raw.color.illuminants import (
 )
 from scientific_raw.color.profile import ProfileDefinition
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.parallel import map_row_blocks
 
 # Standard CIE D50 white point (Y=1.0)
 D50_WHITE_XYZ = np.array([0.9642, 1.0, 0.8249], dtype=np.float64)
@@ -263,13 +264,23 @@ def evaluate_camera_rgb_to_xyz_d50(
             ErrorCode.INVALID_PARAMETER,
             f"Unsupported dtype {dtype!r}; expected 'float64' or 'float32'",
         )
-    arr = np.asarray(rgb, dtype=np.float64)
+    arr = np.asarray(rgb)
+    if arr.ndim != 3:
+        arr = arr.astype(np.float64, copy=False)
     if arr.shape[-1] != 3:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
             f"Expected last dimension 3 for RGB input, got shape {arr.shape}",
         )
     mat = np.asarray(camera_to_xyz_d50, dtype=np.float64)
+    if arr.ndim == 3:
+        out = np.empty(arr.shape, dtype=dtype)
+
+        def _block(rows: slice) -> None:
+            out[rows] = np.asarray(arr[rows], dtype=np.float64) @ mat.T
+
+        map_row_blocks(_block, arr.shape[0])
+        return out
     xyz = arr @ mat.T
     if dtype == "float32":
         return xyz.astype(np.float32)

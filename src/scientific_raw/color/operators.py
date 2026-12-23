@@ -15,6 +15,7 @@ from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import Domain, Layout, WhiteBalanceState
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.parallel import negative_mask
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -131,17 +132,23 @@ class DcpTransformOperator:
             camera_neutral=params.get("camera_neutral"),
             mode=mode,
         )
-        xyz = evaluate_camera_rgb_to_xyz_d50(buffer.data, mat, dtype=target_dtype)
+        use_gpu = context.metadata.get("backend") == "gpu"
+        if use_gpu:
+            from scientific_raw.execution import gpu_kernels
+
+            xyz = gpu_kernels.transform_pixels(buffer.data, mat)
+        else:
+            xyz = evaluate_camera_rgb_to_xyz_d50(buffer.data, mat, dtype=target_dtype)
 
         masks = (
             MaskSet(
                 saturated=buffer.masks.saturated,
-                negative=(xyz < 0.0).any(axis=-1),
+                negative=negative_mask(xyz),
                 invalid=buffer.masks.invalid,
                 near_saturated=buffer.masks.near_saturated,
             )
             if buffer.masks is not None
-            else MaskSet(negative=(xyz < 0.0).any(axis=-1))
+            else MaskSet(negative=negative_mask(xyz))
         )
         mix = resolve_illuminant_mix(
             profile, camera_neutral=params.get("camera_neutral"), mode=mode
@@ -174,6 +181,7 @@ class DcpTransformOperator:
                 "binary_integrity": profile.binary_integrity,
                 "camera_to_xyz_d50": mat.tolist(),
                 "illuminant_mix": None if mix is None else asdict(mix),
+                **(gpu_kernels.gpu_diagnostics() if use_gpu else {}),
             },
             applied_correction_id=self.descriptor.correction_id,
         )

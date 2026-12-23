@@ -8,8 +8,13 @@ from scientific_raw.core.buffers import ImageBuffer, MaskSet, RawFrame
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.backend import prepare_cupy_environment
 from scientific_raw.registry.contracts import (
-    ExecutionPlan, OperatorDescriptor, OperatorResult, ValidationReport, validate_operator_contract,
+    ExecutionPlan,
+    OperatorDescriptor,
+    OperatorResult,
+    ValidationReport,
+    validate_operator_contract,
 )
 
 
@@ -77,8 +82,16 @@ class CfaNlmOperator:
 
     def execute(self, buffer: ImageBuffer, params: dict[str, Any], context: ProcessingContext) -> OperatorResult:
         self.plan(buffer, params, context)
+        from sensor_noise_core import (
+            NlmConfig,
+            ResolveOptions,
+            compare_noise,
+            denoise_cfa,
+            denoise_cfa_tiled,
+            resolve_noise_model,
+        )
+
         from scientific_raw.noise.adapters import adapt_current_chart_regions, adapt_noise_input
-        from sensor_noise_core import NlmConfig, ResolveOptions, compare_noise, denoise_cfa, denoise_cfa_tiled, resolve_noise_model
 
         frame = context.metadata.get("noise_frame")
         if not isinstance(frame, RawFrame):
@@ -107,6 +120,8 @@ class CfaNlmOperator:
         # Only forwarded when supplied, so a core older than 0.7 keeps working until it is reinstalled.
         external_kwargs = ({"external_profile": params["external_profile"]}
                            if params.get("external_profile") is not None else {})
+        if params.get("backend", "cpu") == "gpu":
+            prepare_cupy_environment()
         try:
             if cancelled is not None and cancelled():
                 raise InterruptedError("CFA denoising cancelled")

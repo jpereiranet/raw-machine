@@ -147,7 +147,7 @@ def test_gui_preferences_save_directory(tmp_path: Path, monkeypatch: pytest.Monk
     app = QApplication.instance() or QApplication([])
     window = ScientificRawMainWindow()
     try:
-        assert "Opciones" in [action.text() for action in window.menuBar().actions()]
+        assert "Options" in [action.text() for action in window.menuBar().actions()]
 
         def accept_preferences() -> None:
             dialog = app.activeModalWidget()
@@ -314,3 +314,38 @@ def test_headless_mcp_preview_reports_disk_storage(
     gc.collect()
     controller.session.scratch.close()
     assert not root.exists()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_large_preview_arrays_are_written_exactly_or_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    import gc
+
+    import numpy as np
+
+    from scientific_raw.gui import preview_service
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    session = scratch.ScratchSession()
+    linear = np.random.default_rng(4).random((1001, 997, 3)).astype(np.float32)
+    assert linear.nbytes >= preview_service._MAPPED_WRITE_BYTES
+    preview = preview_service.PreviewResult(
+        np.zeros((2, 2, 3), np.uint8), linear.copy(), 0, 0, False
+    )
+    if fail:
+        def _no_space(*args: object, **kwargs: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(np.lib.format, "open_memmap", _no_space)
+        monkeypatch.setattr(np, "save", _no_space)
+        with pytest.raises(OSError, match="disk full"):
+            preview_service.store_preview_on_disk(preview, session)
+        assert session.status()["active_previews"] == 0
+    else:
+        stored = preview_service.store_preview_on_disk(preview, session)
+        assert isinstance(stored.linear_rgb, np.memmap) and not stored.linear_rgb.flags.writeable
+        np.testing.assert_array_equal(stored.linear_rgb, linear)
+        del stored, preview
+        gc.collect()
+    session.close()

@@ -2515,6 +2515,7 @@ class ScientificRawMainWindow(QMainWindow):
             chart_tone_nodes=self.state.chart_tone_nodes,
             chart_exposure_gain=self.state.chart_exposure_gain,
             lca_enabled=p.lca_enabled,
+            **({"backend": "gpu"} if self.state.preview_backend == "gpu" else {}),
             signals_parent=self,
         )
         self._track_task_worker(worker, task_id)
@@ -2527,6 +2528,12 @@ class ScientificRawMainWindow(QMainWindow):
         if generation != self._preview_generation:
             return
         self._latest_preview = result
+        if self.state.preview_backend == "gpu":
+            self._log(
+                tr_ui(_CTX, "preview.log.backend", "Preview computed on: {backend}").format(
+                    backend=result.backend.upper()
+                )
+            )
         self.lca_tab.show_diagnostics(result.lca_diagnostics)
         reset_zoom = not self._has_preview_image
         self._has_preview_image = True

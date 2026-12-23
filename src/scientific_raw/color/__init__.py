@@ -13,6 +13,7 @@ from scientific_raw.color.transforms import (
     D65_WHITE_XYZ,
     XyzToWorkingRgbOperator,
     apply_working_trc,
+    xyz_d50_to_working_matrix,
     xyz_d50_to_working_rgb,
 )
 
@@ -29,5 +30,6 @@ __all__ = [
     "compute_camera_neutral",
     "compute_camera_to_xyz_d50_matrix",
     "evaluate_camera_rgb_to_xyz_d50",
+    "xyz_d50_to_working_matrix",
     "xyz_d50_to_working_rgb",
 ]

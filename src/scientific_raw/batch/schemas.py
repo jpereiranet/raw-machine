@@ -172,6 +172,7 @@ class BatchExecutionSpec(StrictModel):
 
     max_workers: int = Field(default=1, ge=1, le=16)
     memory_budget_mb: int | None = Field(default=None, ge=64)
+    backend: Literal["cpu", "gpu"] = "cpu"  # gpu needs a float32 recipe
 
 
 class BatchJobSpec(StrictModel):

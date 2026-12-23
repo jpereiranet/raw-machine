@@ -292,6 +292,10 @@ class GuiMcpBridge(QObject):
             w.noise_section.signal_min.setEnabled(p.denoise_source == "MANUAL")
             w.noise_section.signal_max.setEnabled(p.denoise_source == "MANUAL")
             _set_combo_by_data(w.precision_section.precision_combo, p.target_dtype)
+            _set_combo_by_data(w.precision_section.backend_combo, w.state.preview_backend)
+            _set_combo_by_data(
+                w.precision_section.export_backend_combo, w.state.export_backend
+            )
 
             _set_combo_by_data(w.export_section.format_combo, p.output_format)
             is_tiff = p.output_format == "tiff"

@@ -14,8 +14,9 @@ from scientific_raw.execution.memory_budget import (
     check_memory_budget,
     estimate_array_bytes,
 )
+from scientific_raw.execution.parallel import run_tiles
 from scientific_raw.execution.resource_monitor import ExecutionMetrics, monitor_execution
-from scientific_raw.execution.tile_scheduler import compute_bayer_tiles
+from scientific_raw.execution.tile_scheduler import TileSpec, compute_bayer_tiles
 
 
 def execute_tiled_bayer_to_rgb(
@@ -75,23 +76,25 @@ def execute_tiled_bayer_to_rgb(
     else:
         out = np.empty(out_shape, dtype=dtype)
 
+    def _process(tile: TileSpec) -> None:
+        if cancel_token is not None:
+            cancel_token.check()
+
+        sub_cfa = arr[tile.halo_y0 : tile.halo_y1, tile.halo_x0 : tile.halo_x1]
+        sub_rgb = demosaic_fn(sub_cfa)
+        core_rgb = sub_rgb[
+            tile.local_core_y0 : tile.local_core_y1,
+            tile.local_core_x0 : tile.local_core_x1,
+        ]
+        if pixel_transform_fn is not None:
+            core_rgb = pixel_transform_fn(core_rgb)
+
+        out[tile.core_y0 : tile.core_y1, tile.core_x0 : tile.core_x1] = core_rgb.astype(
+            dtype, copy=False
+        )
+
     with monitor_execution() as mon:
-        for tile in tiles:
-            if cancel_token is not None:
-                cancel_token.check()
-
-            sub_cfa = arr[tile.halo_y0 : tile.halo_y1, tile.halo_x0 : tile.halo_x1]
-            sub_rgb = demosaic_fn(sub_cfa)
-            core_rgb = sub_rgb[
-                tile.local_core_y0 : tile.local_core_y1,
-                tile.local_core_x0 : tile.local_core_x1,
-            ]
-            if pixel_transform_fn is not None:
-                core_rgb = pixel_transform_fn(core_rgb)
-
-            out[tile.core_y0 : tile.core_y1, tile.core_x0 : tile.core_x1] = core_rgb.astype(
-                dtype, copy=False
-            )
+        run_tiles(_process, tiles)
 
         if isinstance(out, np.memmap):
             out.flush()

@@ -89,9 +89,9 @@ def test_validate_calibration_reports_capture_identity_and_metadata(monkeypatch)
     state.manifest_path = fixture
     panel = InputCalibrationSection(state, QThreadPool())
     state.set_calibration(result)
-    assert "CAL de esta captura (SHA-256)" in panel.info_label.text()
-    assert "Metadatos: 2 coinciden · 0 difieren · 3 sin verificar" in panel.info_label.text()
-    assert "modelo coincidente (condicional)" in panel.info_label.text()
+    assert "CAL from this capture (SHA-256)" in panel.info_label.text()
+    assert "Metadata: 2 match · 0 differ · 3 unverified" in panel.info_label.text()
+    assert "matching model (conditional)" in panel.info_label.text()
     panel.close()
     report = report.model_copy(update={"file_sha256": "f" * 64})
     with pytest.raises(ScientificRawError, match="SHA-256"):

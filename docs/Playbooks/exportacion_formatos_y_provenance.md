@@ -107,13 +107,31 @@ En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP
 
 ### Flujo por lotes y salida dual (`TIFF` + `Proxy JPEG`) {#batch_dual_output}
 
-1. **Especificación declarativa (`BatchJobSpec`):** define `recipe_path` (`.recipe`), `input` (`directory`, `recursive`, `extensions`), `output` (`directory`, `format`, `color_space`, `encoding`, `jpeg_quality`, `collision_policy`: `skip` | `overwrite` | `suffix`), `resample` (`enabled`, `mode`: `factor` | `max_edge`, `value`, `method`: `area` | `lanczos3` | `bilinear`), `proxy` (`enabled`, `subfolder`, `resolution_mode`: `match_1to1` | `max_edge` | `factor`, `jpeg_quality`, `embed_basic_exif`), `policy` (`accept_capture_deviations`, `on_mismatch`, `manifest_noise_policy`) y `execution` (`max_workers`).
+1. **Especificación declarativa (`BatchJobSpec`):** define `recipe_path` (`.recipe`), `input` (`directory`, `recursive`, `extensions`), `output` (`directory`, `format`, `color_space`, `encoding`, `jpeg_quality`, `collision_policy`: `skip` | `overwrite` | `suffix`), `resample` (`enabled`, `mode`: `factor` | `max_edge`, `value`, `method`: `area` | `lanczos3` | `bilinear`), `proxy` (`enabled`, `subfolder`, `resolution_mode`: `match_1to1` | `max_edge` | `factor`, `jpeg_quality`, `embed_basic_exif`), `policy` (`accept_capture_deviations`, `on_mismatch`, `manifest_noise_policy`) y `execution` (`max_workers`, de 1 a 16).
 2. **Pre-auditoría (`audit_batch`):** valida la receta `.recipe` por SHA-256, escanea la carpeta sin decodificar píxeles y clasifica cada RAW respecto al `source_capture`, modelo de cámara y política de ruido `MANIFEST` (`reject` | `fallback_auto` | `disable`).
 3. **Reescalado lineal (`transform.downsample`):** operador post-demosaicing en `float64` de referencia (filtros `area`, `lanczos3`, `bilinear`), sin upscaling y con propagación conservadora de máscaras `invalid`, `saturated` y `near_saturated`.
 4. **Decodificación única con salida dual (*single-decode, dual-output*):** cuando se habilita `proxy` junto a un máster `TIFF` calibrado, el servicio decodifica y revela una sola vez hasta `XYZ D50`, exporta el máster `TIFF` y bifurca en memoria hacia `color.xyz_to_working_rgb` (`srgb` con TRC) y `export.jpeg` con etiquetas EXIF básicas (`Make`, `Model`, `LensModel`, `FocalLength`, `FNumber`, `ExposureTime`, `ISOSpeedRatings`, `DateTimeOriginal`).
 5. **Artefactos y portabilidad:** escribe `<stem>.json` por cada imagen con rutas relativas en `artifacts` y actualiza `batch_manifest.json` de forma incremental en la carpeta de salida. En la GUI (`Herramientas -> Procesamiento por lotes...` o botón `Procesamiento por lotes...` en Sección `8`), la ejecución corre en segundo plano (`BatchJobManager`) sin bloquear la apertura ni previsualización de imágenes individuales en el visor.
 
+### Archivos en paralelo {#batch_parallel}
+
+El control **Archivos en paralelo** del diálogo de lotes admite `Auto` (valor inicial) o de 1 a 8. `Auto` mira la RAM libre y el tamaño del primer RAW, reserva unos 160 bytes por píxel y archivo, y no pasa de 4 ni de la mitad de los hilos de la CPU; si no puede leer el primer RAW o la RAM, usa 1. El número resuelto es el que se guarda al exportar el trabajo en JSON. CLI (`--workers`, 1 por defecto) y MCP (`execution.max_workers` en `start_batch_job`) reciben un número explícito. Con varios archivos a la vez, los hilos de cálculo se reparten entre ellos.
+
+La estimación de memoria procede de un revelado con proxy de un RAW de 24 MP; no se ha medido con reducción de ruido, LCA, otros demosaicers ni sensores mayores. Un número manual alto puede agotar la memoria.
+
 ### Alcance verificado y límites del modo batch {#batch_limits}
 
 - **Verificado en pruebas sintéticas:** validación estricta de `BatchJobSpec`, precisión `float64` de `transform.downsample` y propagación de máscaras, salida dual con EXIF en proxy `JPEG`, transferencia autorizada por cámara (`RecipeCaptureAuthorization`), políticas de colisión y cancelación cooperativa.
 - **Pendiente / limitaciones:** falta validación con lotes reales de cámaras en disco; la transferencia de una receta a otra captura no demuestra equivalencia física de iluminación ni de unidad. Por defecto, el modo por lotes parte de `accept_capture_deviations=True`, `on_mismatch="authorize_same_camera"` y `manifest_noise_policy="disable"` (desactivando el denoising de manifiesto en otras tomas hasta definir una política validada de extrapolación del ruido).
+
+## Motor de exportación (CPU o GPU) {#export_engine}
+
+En `7. Precisión`, **Motor de exportación** elige `CPU` (inicial) o `GPU (CUDA, solo float32)`. En lotes es **Motor de procesado** del diálogo batch (`execution.backend` del trabajo). Por CLI: `develop --backend gpu --precision float32` o `batch --backend gpu`. Por MCP: `update_parameters(export_backend="gpu")`, y `execution.backend` en el trabajo batch. Es una elección de ejecución: no forma parte de la receta ni de su hash.
+
+Con GPU se calculan el demosaico bilineal o Malvar, la matriz de color y la conversión al espacio de trabajo con su curva. El resto (decodificación, normalización, LCA, ruido, ajustes de carta, estadísticas y escritura TIFF/JPEG) sigue en CPU. Cada paso calculado en GPU lo registra en el informe (`diagnostics.backend`, dispositivo y versión de CuPy). Con superpíxel o Menon, el demosaico se hace en CPU y el informe lo avisa con `GPU_NOT_IMPLEMENTED_RAN_ON_CPU`.
+
+Requisitos: instalación `.[gpu]` y precisión float32. Con float64 se rechaza antes de empezar. Como la reducción de ruido CFA-NLM exige float64, no puede combinarse con la exportación en GPU. Si falta memoria de vídeo, la operación falla con error; no se repite en CPU.
+
+La escritura, la cuantización TIFF/JPEG y las estadísticas usan varios hilos de CPU con cualquiera de los dos motores, sin cambiar el contenido de los archivos.
+
+**Verificado** en una RTX 3060 Laptop con un NEF de 24 MP y perfil: diferencia máxima de 1,3e-6 en el resultado float32, 1 código en TIFF uint16 y 4 niveles en menos del 0,01 % de las muestras del JPEG; máscaras idénticas. **Pendiente:** otras GPU, sensores mayores, memoria insuficiente real y lotes largos.

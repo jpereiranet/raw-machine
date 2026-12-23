@@ -310,6 +310,7 @@ class ExportOutputSection(QWidget):
                 output_format=p.output_format,
                 jpeg_quality=p.jpeg_quality,
                 target_dtype=p.target_dtype,
+                backend=self._state.export_backend,
             )
             if p.export_report_json:
                 report_path = out_path.with_suffix(".report.json")

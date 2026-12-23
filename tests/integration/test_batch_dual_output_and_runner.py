@@ -12,6 +12,7 @@ import pytest
 from PIL import Image
 
 from scientific_raw.batch import (
+    BatchExecutionSpec,
     BatchInputSpec,
     BatchJobSpec,
     BatchOutputSpec,
@@ -26,6 +27,7 @@ from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.domains import CoordinateSystem, Domain, Layout, WhiteBalanceState
 from scientific_raw.core.metadata import CaptureMetadata, Geometry, SensorMetadata, SignalDescriptor
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
+from scientific_raw.execution.backend import gpu_status
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.provenance.develop_recipe import create_recipe, write_recipe
 from scientific_raw.workflows import develop_frame_service
@@ -168,8 +170,13 @@ def test_develop_frame_single_decode_dual_output_and_exif(tmp_path: Path) -> Non
     assert report.artifacts["proxy"]["scale_factor"] == 1.0
 
 
+@pytest.mark.parametrize(
+    "backend",
+    ["cpu", pytest.param("gpu", marks=pytest.mark.skipif(
+        not gpu_status()["available"], reason="no CUDA GPU"))],
+)
 def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, backend: str
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
     manifest_bytes = fixture.read_bytes()
@@ -218,7 +225,7 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
         )
 
     class FakeDecoder:
-        def decode(self, path: Path) -> RawFrame:
+        def decode(self, path: Path, **_kwargs: object) -> RawFrame:
             return frames_by_path[Path(path)]
 
     monkeypatch.setattr("scientific_raw.batch.runner.inspect_raw_service", fake_inspect)
@@ -233,7 +240,10 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
         "wb_evidence": None,
         "tone_evidence": None,
     }
-    recipe = create_recipe(manifest_bytes, _default_recipe_parameters(), adjustments)
+    dtype = "float32" if backend == "gpu" else "float64"
+    recipe = create_recipe(
+        manifest_bytes, _default_recipe_parameters(target_dtype=dtype), adjustments
+    )
     write_recipe(recipe_path, recipe)
 
     out_dir = tmp_path / "batch_out"
@@ -273,6 +283,7 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
             accept_capture_deviations=True,
             on_mismatch="authorize_same_camera",
         ),
+        execution=BatchExecutionSpec(backend=backend),
     )
     audit2 = audit_batch(spec)
     assert audit2.process_count == 2
@@ -307,6 +318,8 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
     assert sidecar["artifacts"]["proxy"]["dimensions"] == [16, 12]
     assert sidecar["artifacts"]["proxy"]["coordinate_mapping"] == "scaled"
     assert sidecar["recipe_transfer"]["accepted_deviations"] is True
+    used = {step["diagnostics"].get("backend") for step in sidecar["steps"]}
+    assert ("gpu" in used) is (backend == "gpu")
 
     # 3. Run again with collision_policy="suffix" -> writes _1 suffixed outputs
     manifest_res_2 = run_batch(spec)
