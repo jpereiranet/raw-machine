@@ -55,6 +55,7 @@ TAG_FORWARD_MATRIX_1 = 50964
 TAG_FORWARD_MATRIX_2 = 50965
 TAG_PROFILE_LOOK_TABLE_DIMS = 50981
 TAG_PROFILE_LOOK_TABLE_DATA = 50982
+TAG_PROFILE_LOOK_TABLE_ENCODING = 51108
 TAG_BASELINE_EXPOSURE_OFFSET = 51109
 TAG_DEFAULT_BLACK_RENDER = 51110
 
@@ -233,6 +234,11 @@ class BinaryDcpAdapter:
         ]
         has_lt = TAG_PROFILE_LOOK_TABLE_DIMS in tags or TAG_PROFILE_LOOK_TABLE_DATA in tags
 
+        look_table = None
+        if TAG_PROFILE_LOOK_TABLE_DIMS in tags and TAG_PROFILE_LOOK_TABLE_DATA in tags:
+            look_table = make_table(tags[TAG_PROFILE_LOOK_TABLE_DIMS], tags[TAG_PROFILE_LOOK_TABLE_DATA],
+                                    tags.get(TAG_PROFILE_LOOK_TABLE_ENCODING, 0))
+
         src_mode = (
             "embedded_binary" if payload_source == "embedded_binary" else "external_binary"
         )
@@ -253,6 +259,8 @@ class BinaryDcpAdapter:
             hue_sat_map_1=tables[0],
             hue_sat_map_2=tables[1],
             has_look_table=has_lt,
+            look_table=look_table,
+            tone_curve=tuple(float(v) for v in tone_curve) if has_non_identity_tc else None,
             has_non_identity_tone_curve=has_non_identity_tc,
             baseline_exposure_offset_ev=float(tags.get(TAG_BASELINE_EXPOSURE_OFFSET, 0.0)),
             default_black_render=(

@@ -15,8 +15,10 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
+from scientific_raw.color.rendering import active_layers
 from scientific_raw.auth.manager import KnowledgeAuthManager
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.catalog.snapshot import catalog_color_status
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, gpu_status
@@ -48,7 +50,7 @@ from scientific_raw.workflows import (
     inspect_raw_service,
     validate_calibration_service,
 )
-from scientific_raw.workflows.pipeline import discover_adjacent_cal
+from scientific_raw.workflows.pipeline import discover_adjacent_cal, session_color_source
 
 if TYPE_CHECKING:
     from scientific_raw.gui.preview_service import PreviewResult, PreviewService
@@ -371,8 +373,9 @@ class ScientificRawAgentController:
                     "exposure_ev": {"preview": True, "export": True},
                     "exposure_authorized": {"preview": False, "export": True},
                     "apply_hue_sat_map": {"preview": True, "export": True},
-                    "apply_look_table": {"preview": False, "export": False},
-                    "apply_tone_curve": {"preview": False, "export": False},
+                    "apply_look_table": {"preview": True, "export": True},
+                    "apply_tone_curve": {"preview": True, "export": True},
+                    "apply_baseline_exposure": {"preview": True, "export": True},
                     "denoise_enabled": {"preview": False, "chart_evaluation": True, "export": True},
                     "lca_enabled": {"preview": True, "export": True},
                     **{key: {"preview": True, "export": True} for key in
@@ -382,6 +385,7 @@ class ScientificRawAgentController:
                 "allowed_domains": {
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
+                    "color_source": ["auto", "cal", "dcp", "catalog"],
                     "demosaicing": list(VALID_DEMOSAICING),
                     "denoise_source": ["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"],
                     "denoise_backend": ["cpu", "gpu"],
@@ -426,6 +430,9 @@ class ScientificRawAgentController:
 
         if "mode" in clean and clean["mode"] not in VALID_MODES:
             raise McpParameterError("Modo inválido.", parameter="mode", allowed=VALID_MODES)
+        if "color_source" in clean and clean["color_source"] not in ("auto", "cal", "dcp", "catalog"):
+            raise McpParameterError("Origen de color inválido.", parameter="color_source",
+                                    allowed=("auto", "cal", "dcp", "catalog"))
         if "wb_mode" in clean and clean["wb_mode"] not in VALID_WB_MODES:
             raise McpParameterError("wb_mode inválido.", parameter="wb_mode", allowed=VALID_WB_MODES)
         if "demosaicing" in clean and clean["demosaicing"] not in VALID_DEMOSAICING:
@@ -534,8 +541,18 @@ class ScientificRawAgentController:
         if _validate_only:
             return clean
 
+        source_changed = "color_source" in clean and clean["color_source"] != p.color_source
+        if (source_changed and clean["color_source"] in ("dcp", "catalog")
+                and clean.get("wb_mode", p.wb_mode) in ("evaluator", "measured")):
+            # Those sources have no neutral of their own, and the CAL's one belongs to the CAL.
+            clean["wb_mode"] = "camera"
+            message = "Balance de blancos cambiado a «camera»: el origen elegido no tiene neutral propio."
+            if self._window() is not None:
+                self.session.warning_occurred.emit(message)
+            else:
+                self._record_log(message)
         if self._window() is None and any(key in clean and clean[key] != getattr(p, key)
-                                          for key in ("wb_mode", "exposure_ev")):
+                                          for key in ("wb_mode", "exposure_ev", "color_source")):
             self.session.chart_neutral = None
             self.session.chart_tone_nodes = None
             self.session.chart_exposure_gain = None
@@ -551,14 +568,13 @@ class ScientificRawAgentController:
         if "export_backend" in engines:
             self.session.export_backend = engines["export_backend"]
 
-        refresh_preview = backend_changed or bool({"wb_mode", "exposure_ev"} & set(clean))
+        refresh_preview = backend_changed or bool({"wb_mode", "exposure_ev", "color_source"} & set(clean))
         changed = sorted([*clean, *engines])
         self._notify_ui("params_updated", {"changed": changed, "refresh_preview": refresh_preview})
 
         validation_task = None
-        if "mode" in clean and (
-            self.session.manifest_path is not None or self.session.profile_path is not None
-        ):
+        if source_changed or ("mode" in clean and (
+                self.session.calibration is not None or self._has_color_inputs())):
             win = self._window()
             if win is not None:
                 validation_task = win.input_section._revalidate_calibration()
@@ -579,8 +595,32 @@ class ScientificRawAgentController:
                   "validation_task_id": validation_task},
         )
 
+    def _color_source(self) -> str:
+        """The color source the engine is asked for with the current session."""
+        report = self.session.inspection
+        return session_color_source(
+            self.session.params.color_source, manifest_path=self.session.manifest_path,
+            profile_path=self.session.profile_path, make=report.camera_make if report else None,
+            model=report.camera_model if report else None, mode=self.session.params.mode)
+
+    def _has_color_inputs(self) -> bool:
+        return (self.session.manifest_path is not None or self.session.profile_path is not None
+                or self._color_source() == "catalog")
+
+    def _sensor_metadata(self) -> Any:
+        from scientific_raw.core.metadata import SensorMetadata
+
+        report = self.session.inspection
+        return SensorMetadata(camera_make=report.camera_make, camera_model=report.camera_model,
+                              cfa_pattern=report.cfa_pattern_string,
+                              black_level_per_plane=report.black_level_per_plane,
+                              white_level_per_plane=report.white_level_per_plane)
+
     def _revalidate_calibration(self) -> CalibrationResolution | None:
-        if self.session.manifest_path is None and self.session.profile_path is None:
+        from scientific_raw.gui.state import use_camera_wb_without_neutral
+
+        use_camera_wb_without_neutral(self.session)
+        if not self._has_color_inputs():
             self.session.calibration = None
             self.session.calibration_validation_pending = False
             self._notify_ui("calibration_updated", {"resolution": None})
@@ -591,6 +631,7 @@ class ScientificRawAgentController:
                 profile_path=self.session.profile_path,
                 raw_path=self.session.raw_path,
                 mode=self.session.params.mode,
+                color_source=self._color_source(),
                 **({"recipe_authorization": self.session.recipe_authorization}
                    if self.session.recipe_authorization else {}),
             )
@@ -644,9 +685,32 @@ class ScientificRawAgentController:
             data={"raw_path": str(target), "inspection": report.model_dump(mode="json")},
         )
 
+    def _catalog_snapshot(self, manifest_path: Path | None, *, color: bool = False) -> dict[str, Any] | None:
+        """Catalogue data behind the current settings, to be embedded in the recipe."""
+        from scientific_raw.catalog.client import CatalogUnavailable
+        from scientific_raw.catalog.snapshot import build_snapshot
+        from scientific_raw.gui.state import lens_options_from_parameters, noise_options_from_parameters
+        from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
+
+        params = self.session.params
+        report = self.session.inspection
+        noise = noise_options_from_parameters(params)
+        lens = lens_options_from_parameters(params)
+        exposure = bool(params.apply_baseline_exposure and self.session.raw_path is not None
+                        and self.session.raw_path.suffix.lower() != ".dng")
+        uses_noise = bool(noise and noise.get("catalog") and params.denoise_strength > 0)
+        if not report.camera_make or not report.camera_model:
+            return None
+        try:
+            return build_snapshot(report.camera_make, report.camera_model, noise=uses_noise,
+                                  lens_id=lens["lens_id"] if lens else None, color=color, exposure=exposure,
+                                  previous=recipe_catalog_snapshot(manifest_path))
+        except (CatalogUnavailable, KeyError, TypeError) as exc:
+            raise ValueError(f"No se pueden incluir en la receta los datos de cámara: {exc}") from exc
+
     def save_develop_recipe(self, recipe_path: str | None = None) -> dict[str, Any]:
-        """Save the current calibration and effective session settings."""
-        from scientific_raw.calibration.manifest import load_manifest_json
+        """Save the effective session settings with the CAL, or without one with a DCP or database color."""
+        from scientific_raw.calibration.manifest import ManifestProfileAdapter, load_manifest_json
         from scientific_raw.provenance.develop_recipe import (
             create_recipe,
             read_recipe,
@@ -657,9 +721,9 @@ class ScientificRawAgentController:
             resolve_authorized_recipe_inputs,
         )
 
-        if self.session.manifest_path is None or self.session.inspection is None:
-            raise McpPreconditionError("Se necesitan RAW y CAL cargados.", stage="calibration",
-                                       missing_prerequisite="raw_and_manifest")
+        if self.session.inspection is None:
+            raise McpPreconditionError("Se necesita un RAW cargado.", stage="input",
+                                       missing_prerequisite="raw")
         if recipe_path is None:
             if self.session.raw_path is None:
                 raise McpPreconditionError("Se necesita la ruta del RAW para proponer el nombre.",
@@ -670,18 +734,48 @@ class ScientificRawAgentController:
                                            stage="calibration", missing_prerequisite="recipe_path")
         try:
             manifest_path = self.session.manifest_path
-            if manifest_path.suffix.lower() == ".recipe":
-                _, manifest_bytes, dcp = read_recipe(manifest_path)
+            manifest_bytes = dcp = source_capture = None
+            if manifest_path is not None and manifest_path.suffix.lower() == ".recipe":
+                loaded, manifest_bytes, dcp = read_recipe(manifest_path)
+                source_capture = loaded.source_capture
                 resolve_authorized_recipe_inputs(manifest_path, self.session.inspection.file_sha256,
-                                                 self.session.recipe_authorization)
-            else:
+                                                 self.session.recipe_authorization,
+                                                 sensor=self._sensor_metadata())
+            elif manifest_path is not None:
                 manifest_bytes = manifest_path.read_bytes()
-                dcp = self.session.profile_path.read_bytes() if self.session.profile_path else None
-            manifest, manifest_hash = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-            if manifest_path.suffix.lower() != ".recipe":
-                require_manifest_capture(manifest, self.session.inspection.file_sha256)
-            if self.session.calibration is None or self.session.calibration.manifest_sha256 != manifest_hash:
-                raise ValueError("El CAL debe estar validado y no haber cambiado desde su carga")
+            if self.session.profile_path is not None:
+                dcp = self.session.profile_path.read_bytes()
+            manifest = manifest_hash = None
+            if manifest_bytes is not None:
+                manifest, manifest_hash = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+                if manifest_path.suffix.lower() != ".recipe":
+                    require_manifest_capture(manifest, self.session.inspection.file_sha256)
+                if self.session.calibration is None or self.session.calibration.manifest_sha256 != manifest_hash:
+                    raise ValueError("El CAL debe estar validado y no haber cambiado desde su carga")
+            elif (self.session.calibration is None or self.session.calibration_validation_pending
+                    or self.session.calibration.profile_source not in ("dcp_only", "catalog")):
+                raise ValueError("Sin CAL, elija como origen del color un DCP o la base de datos")
+            # The recipe keeps the source that was actually used, never "auto".
+            used = {"manifest": "cal", "dcp_only": "dcp", "catalog": "catalog"}[
+                self.session.calibration.profile_source]
+            if manifest is None:
+                report = self.session.inspection
+                if source_capture is None:
+                    if not report.camera_make or not report.camera_model:
+                        raise ValueError("El RAW no identifica la cámara; sin CAL no se puede guardar la receta")
+                    source_capture = {"sha256": report.file_sha256, "manufacturer": report.camera_make,
+                                      "model": report.camera_model}
+                if used != "dcp":
+                    dcp = None
+                source_sha = source_capture["sha256"]
+            else:
+                source_capture = None
+                source_sha = manifest.get("source_capture", {}).get("sha256")
+                if used != "dcp" and dcp is not None:
+                    try:
+                        ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp)
+                    except ScientificRawError:
+                        dcp = None  # a loaded DCP that is not the CAL's companion was not used
             adjustments = {"neutral": self.session.chart_neutral,
                            "tone_nodes": self.session.chart_tone_nodes,
                            "exposure_gain": self.session.chart_exposure_gain,
@@ -693,13 +787,14 @@ class ScientificRawAgentController:
                  self.session.chart_tone_evidence),
             ):
                 if value is not None and (not isinstance(evidence, dict)
-                        or evidence.get("capture_sha256") != manifest.get("source_capture", {}).get("sha256")
+                        or evidence.get("capture_sha256") != source_sha
                         or evidence.get("manifest_sha256") != manifest_hash):
                     raise ValueError(f"La evidencia activa de {name} no coincide con la captura y el CAL")
-            recipe = create_recipe(manifest_bytes, asdict(self.session.params), adjustments,
-                                   dcp_bytes=dcp)
+            recipe = create_recipe(manifest_bytes, {**asdict(self.session.params), "color_source": used},
+                                   adjustments, dcp_bytes=dcp, source_capture=source_capture,
+                                   catalog_snapshot=self._catalog_snapshot(manifest_path, color=used == "catalog"))
             write_recipe(Path(recipe_path), recipe)
-            if (self.session.recipe_authorization is not None
+            if (self.session.recipe_authorization is not None and manifest_path is not None
                     and manifest_path.resolve() == Path(recipe_path).resolve()):
                 self.session.recipe_authorization = self.session.recipe_authorization.model_copy(
                     update={"recipe_sha256": recipe.payload_sha256})
@@ -723,8 +818,15 @@ class ScientificRawAgentController:
     def audit_develop_recipe(self, recipe_path: str) -> dict[str, Any]:
         """Verify a recipe and compare it with the current capture and CAL."""
         from scientific_raw.calibration.manifest import load_manifest_json
-        from scientific_raw.calibration.recipe_audit import audit_recipe
-        from scientific_raw.provenance.develop_recipe import read_recipe
+        from scientific_raw.calibration.recipe_audit import audit_recipe, audit_recipe_without_cal
+        from scientific_raw.provenance.develop_recipe import (
+            has_cal,
+            read_recipe,
+            recipe_accepts_camera,
+            recipe_binding,
+            recipe_color_source,
+            recipe_profile,
+        )
         from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
 
         if self.session.inspection is None:
@@ -735,28 +837,34 @@ class ScientificRawAgentController:
             from scientific_raw.mcp.tools import _UpdateParametersArgs
 
             expected_params = set(asdict(self.session.params))
-            if set(recipe.parameters) != expected_params or any(v is None for v in recipe.parameters.values()):
+            # Recipes written before the color selector do not carry it.
+            stored = {"color_source": "auto", "apply_baseline_exposure": False, **recipe.parameters}
+            if set(stored) != expected_params or any(v is None for v in stored.values()):
                 raise ValueError("La receta no contiene todos los parámetros de sesión")
-            validated_params = _UpdateParametersArgs.model_validate(recipe.parameters, strict=True).model_dump()
+            validated_params = _UpdateParametersArgs.model_validate(stored, strict=True).model_dump()
             clean_params = self.update_parameters(_validate_only=True, **validated_params)
-            if clean_params != recipe.parameters:
+            if clean_params != stored:
                 raise ValueError("Los parámetros de receta requieren una conversión implícita")
             if {"visible_pattern", "target_dtype", "memmap_path"} & set(clean_params["demosaicing_params"]):
                 raise ValueError("Los parámetros de demosaicing incluyen campos reservados")
-            manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+            manifest, manifest_sha = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+                                      if manifest_bytes is not None else (None, None))
             current, current_sha = (load_manifest_json(self.session.manifest_path)
-                                    if self.session.manifest_path is not None else (None, None))
-            result = audit_recipe(manifest, self.session.inspection, current)
-            source = manifest.get("source_capture")
-            source_sha = source.get("sha256") if isinstance(source, dict) else None
+                                    if has_cal(self.session.manifest_path) else (None, None))
+            if manifest is not None:
+                result = audit_recipe(manifest, self.session.inspection, current)
+            else:
+                report = self.session.inspection
+                if not recipe_accepts_camera(recipe, report.camera_make, report.camera_model):
+                    raise ValueError("La receta es de otro modelo de cámara")
+                result = audit_recipe_without_cal(recipe.source_capture, report)
+            source_sha = recipe_binding(recipe, manifest).get("sha256")
             if not isinstance(source_sha, str) or not source_sha:
                 raise ValueError("El CAL de la receta no identifica su captura original")
             validate_recipe_adjustments(recipe.chart_adjustments, source_sha256=source_sha,
                                         manifest_sha256=manifest_sha)
-            from scientific_raw.calibration.manifest import ManifestProfileAdapter
-
-            profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
-            p = recipe.parameters
+            profile = recipe_profile(manifest, dcp_bytes, recipe_color_source(recipe), recipe.catalog_snapshot)
+            p = stored
             for name in ("wb_evidence", "tone_evidence"):
                 evidence = recipe.chart_adjustments[name]
                 if evidence is not None and evidence.get("profile_sha256") != profile.profile_sha256:
@@ -787,9 +895,9 @@ class ScientificRawAgentController:
             if (p["denoise_enabled"] and p["denoise_source"] == "MANIFEST"
                     and source_sha != self.session.inspection.file_sha256):
                 raise ValueError("El modelo de ruido del CAL está vinculado a otra captura")
-            if ((p["apply_look_table"] and profile.has_look_table)
-                    or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)):
-                raise ValueError("Una capa DCP activa de la receta aún no se aplica en el revelado")
+            look_on, tone_on = active_layers(profile, p["apply_look_table"], p["apply_tone_curve"])
+            if (look_on or tone_on or p.get("apply_baseline_exposure")) and p["mode"] != "standard":
+                raise ValueError("BaselineExposure, LookTable y curva tonal requieren modo calibrated")
             result.update({"recipe_sha256": recipe.payload_sha256, "manifest_sha256": manifest_sha,
                            "chart_adjustments_status": "validated",
                            "parameters_status": "validated",
@@ -809,7 +917,11 @@ class ScientificRawAgentController:
         """Apply a reviewed recipe to one inspected capture, after explicit acceptance."""
         from scientific_raw.calibration.manifest import load_manifest_json
         from scientific_raw.core.metadata import SensorMetadata
-        from scientific_raw.provenance.develop_recipe import RecipeCaptureAuthorization, read_recipe
+        from scientific_raw.provenance.develop_recipe import (
+            RecipeCaptureAuthorization,
+            read_recipe,
+            recipe_binding,
+        )
         from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
 
         if not accept_deviations:
@@ -830,8 +942,9 @@ class ScientificRawAgentController:
             recipe, manifest_bytes, _ = read_recipe(Path(recipe_path))
             if recipe.payload_sha256 != accepted_recipe_sha256:
                 raise ValueError("La receta cambió durante la carga")
-            manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-            source_sha = manifest["source_capture"]["sha256"]
+            manifest, manifest_sha = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+                                      if manifest_bytes is not None else (None, None))
+            source_sha = recipe_binding(recipe, manifest)["sha256"]
             approval = RecipeCaptureAuthorization(recipe_sha256=recipe.payload_sha256,
                 manifest_sha256=manifest_sha, source_capture_sha256=source_sha,
                 target_capture_sha256=capture_sha, accepted_deviations=True,
@@ -846,16 +959,14 @@ class ScientificRawAgentController:
                 raise ValueError("Los ajustes de carta requieren modo calibrated")
             if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
                 raise ValueError("LCA requiere bilinear o Malvar")
-            sensor = SensorMetadata(cfa_pattern=self.session.inspection.cfa_pattern_string,
-                black_level_per_plane=self.session.inspection.black_level_per_plane,
-                white_level_per_plane=self.session.inspection.white_level_per_plane)
+            sensor = self._sensor_metadata()
             _, _, profile, resolution, _ = resolve_authorized_recipe_inputs(
                 Path(recipe_path), capture_sha, approval, sensor=sensor, mode=p["mode"])
             if p["mode"] == "strict" and resolution.binding_status == "incompatible":
                 raise ValueError("El perfil es incompatible en modo estricto")
-            if ((p["apply_look_table"] and profile.has_look_table)
-                    or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)):
-                raise ValueError("Una capa DCP activa de la receta aún no se aplica en el revelado")
+            look_on, tone_on = active_layers(profile, p["apply_look_table"], p["apply_tone_curve"])
+            if (look_on or tone_on or p.get("apply_baseline_exposure")) and p["mode"] != "standard":
+                raise ValueError("BaselineExposure, LookTable y curva tonal requieren modo calibrated")
             params = type(self.session.params)(**deepcopy(p))
             a = recipe.chart_adjustments
             neutral = tuple(a["neutral"]) if a["neutral"] is not None else None
@@ -1169,6 +1280,9 @@ class ScientificRawAgentController:
             self.session.cal_discovery = None
         if clear_profile:
             self.session.profile_path = None
+        if ((clear_manifest and self.session.params.color_source == "cal")
+                or (clear_profile and self.session.params.color_source == "dcp")):
+            self.session.params.color_source = "auto"
         self._invalidate_headless_noise()
         if self._window() is None:
             self._headless_measurements = None
@@ -1211,7 +1325,8 @@ class ScientificRawAgentController:
         pf = Path(profile_path) if profile_path else self.session.profile_path
         rw = Path(raw_path) if raw_path else self.session.raw_path
         md = mode or self.session.params.mode
-        if mf is None and pf is None:
+        source = "auto" if manifest_path or profile_path else self._color_source()
+        if mf is None and pf is None and source != "catalog":
             raise McpPreconditionError(
                 "Se requiere al menos un manifiesto JSON o un archivo DCP para validar.",
                 stage="calibration",
@@ -1221,12 +1336,13 @@ class ScientificRawAgentController:
         if win is not None:
             task_id = win._start_mcp_read_task("Validando calibración", lambda: {
                 "calibration": validate_calibration_service(manifest_path=mf, profile_path=pf,
-                                                               raw_path=rw, mode=md).model_dump(mode="json")})
+                                                               raw_path=rw, mode=md,
+                                                               color_source=source).model_dump(mode="json")})
             return self._envelope(action="validate_calibration", stage="calibration", summary="Validación iniciada.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_task_status"})
         try:
             res = validate_calibration_service(
-                manifest_path=mf, profile_path=pf, raw_path=rw, mode=md
+                manifest_path=mf, profile_path=pf, raw_path=rw, mode=md, color_source=source
             )
         except (ScientificRawError, OSError) as exc:
             raise ScientificRawMcpError(
@@ -1271,6 +1387,7 @@ class ScientificRawAgentController:
                 raw_path,
                 manifest_path=self.session.manifest_path,
                 profile_path=self.session.profile_path,
+                color_source=self._color_source(),
                 **({"recipe_authorization": self.session.recipe_authorization} if self.session.recipe_authorization else {}),
                 wb_mode=p.wb_mode,
                 exposure_ev=p.exposure_ev,
@@ -1279,6 +1396,9 @@ class ScientificRawAgentController:
                 chart_exposure_gain=self.session.chart_exposure_gain,
                 lca_enabled=p.lca_enabled,
                 apply_hue_sat_map=p.apply_hue_sat_map,
+                apply_look_table=p.apply_look_table,
+                apply_tone_curve=p.apply_tone_curve,
+                apply_baseline_exposure=p.apply_baseline_exposure,
                 lens_options=lens_options_from_parameters(p),
                 **({"backend": "gpu"} if self.session.preview_backend == "gpu" else {}),
             )
@@ -1690,6 +1810,52 @@ class ScientificRawAgentController:
                               data={"exif_lens": report.capture.lens_model, "total": len(lenses),
                                     "lenses": lenses[:limit]})
 
+    def _camera_identity(self) -> tuple[str, str]:
+        report = self.session.inspection
+        if report is None or not report.camera_make or not report.camera_model:
+            raise McpPreconditionError("Cargue primero un RAW con identidad de cámara.",
+                                       stage="input", missing_prerequisite="raw_loaded")
+        return report.camera_make, report.camera_model
+
+    def get_camera_data_status(self) -> dict[str, Any]:
+        """Downloaded camera data for the loaded capture; never connects."""
+        from scientific_raw.catalog import client
+
+        identity = self._camera_identity()
+        calibration = self.session.calibration
+        status = {**client.camera_status(*identity), "color": catalog_color_status(*identity),
+                  "color_source": self.session.params.color_source,
+                  "active_color": calibration.profile_source if calibration else "none"}
+        summary = (f"Datos de cámara descargados el {status['downloaded_at'][:10]}."
+                   if status["cached"] else "Sin datos de cámara descargados.")
+        return self._envelope(action="get_camera_data_status", stage="input", summary=summary, data=status)
+
+    def update_camera_data(self, lens_id: str | None = None) -> dict[str, Any]:
+        """Download the camera data again; nothing is applied."""
+        from scientific_raw.catalog import client
+
+        camera = self._camera_identity()
+        try:
+            result = client.update_camera(*camera, lens_id=lens_id or self.session.params.lens_id or None)
+        except client.CatalogUnavailable as exc:
+            raise ScientificRawMcpError(f"No se pudieron actualizar los datos de cámara: {exc}",
+                                        code=str(exc), stage="input") from exc
+        self.preview_service.drop_lens_data()
+        return self._envelope(action="update_camera_data", stage="input",
+                              summary="Datos de cámara actualizados.", data=result)
+
+    def set_catalog_offline(self, offline: bool) -> dict[str, Any]:
+        """Forbid or allow connections to the profile service in this session."""
+        from scientific_raw.catalog import client
+
+        client.set_offline(offline)
+        win = self._window()
+        if win is not None:
+            win.input_section.catalog_offline.setChecked(offline)
+        return self._envelope(action="set_catalog_offline", stage="input",
+                              summary="Modo sin red activado." if offline else "Modo sin red desactivado.",
+                              data={"offline": offline})
+
     def get_lca_diagnostics(self) -> dict[str, Any]:
         """Return the most recently completed preview diagnostics."""
         win = self._window()
@@ -2028,11 +2194,13 @@ class ScientificRawAgentController:
             )
             for p in patches
         ]
+        from scientific_raw.provenance.develop_recipe import has_cal
+
         reference: LabReference | None = None
         if preview.calibrated_rgb and self._headless_chart_id:
             if self._headless_cgats_table is not None:
                 reference = cgats_reference(self._headless_cgats_table, self._headless_chart_id)
-            elif self.session.manifest_path is not None:
+            elif has_cal(self.session.manifest_path):
                 reference = manifest_reference(self.session.manifest_path, self._headless_chart_id)
             if reference is not None:
                 for ident, _, color in measurements:
@@ -2476,6 +2644,7 @@ class ScientificRawAgentController:
                     scratch_directory=scratch_directory,
                     manifest_path=self.session.manifest_path,
                     profile_path=self.session.profile_path,
+                    color_source=self._color_source(),
                     **({"recipe_authorization": self.session.recipe_authorization} if self.session.recipe_authorization else {}),
                     demosaicing=p.demosaicing,
                     demosaicing_params=deepcopy(p.demosaicing_params),
@@ -2489,6 +2658,9 @@ class ScientificRawAgentController:
                     mode=p.mode,
                     wb_mode=p.wb_mode,
                     apply_hue_sat_map=p.apply_hue_sat_map,
+                    apply_look_table=p.apply_look_table,
+                    apply_tone_curve=p.apply_tone_curve,
+                    apply_baseline_exposure=p.apply_baseline_exposure,
                     exposure_ev=p.exposure_ev,
                     exposure_authorized=p.exposure_authorized,
                     camera_neutral_override=self.session.chart_neutral,

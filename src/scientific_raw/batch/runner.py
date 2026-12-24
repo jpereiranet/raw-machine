@@ -29,9 +29,9 @@ from scientific_raw.calibration import (
     load_manifest_json,
     resolve_calibration,
 )
-from scientific_raw.calibration.capture_audit import audit_capture
-from scientific_raw.calibration.manifest import ManifestProfileAdapter
+from scientific_raw.calibration.capture_audit import audit_camera, audit_capture
 from scientific_raw.color.profile import ProfileDefinition
+from scientific_raw.color.rendering import active_layers
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import SensorMetadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
@@ -41,6 +41,8 @@ from scientific_raw.provenance.develop_recipe import (
     DevelopRecipe,
     RecipeCaptureAuthorization,
     read_recipe,
+    recipe_binding,
+    recipe_profile,
 )
 from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
 from scientific_raw.workflows.pipeline import (
@@ -58,8 +60,10 @@ class _StrictRecipeParams(BaseModel):
     mode: Literal["strict", "standard"]
     wb_mode: Literal["evaluator", "measured", "camera"]
     apply_hue_sat_map: bool
+    color_source: Literal["auto", "cal", "dcp", "catalog"] = "auto"
     apply_look_table: bool
     apply_tone_curve: bool
+    apply_baseline_exposure: bool = False
     demosaicing: Literal[
         "superpixel",
         "bilinear",
@@ -117,8 +121,8 @@ class ResolvedBatchRecipe:
     """Validated recipe, manifest, profile, and resolved output settings."""
 
     recipe: DevelopRecipe
-    manifest: dict[str, Any]
-    manifest_sha256: str
+    manifest: dict[str, Any] | None  # None: recipe made without a CAL
+    manifest_sha256: str | None
     profile: ProfileDefinition
     source_capture_sha256: str
     recipe_camera_make: str | None
@@ -239,9 +243,10 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
             "Recipe demosaicing_params contains reserved keys",
         )
 
-    manifest, manifest_sha = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-    source = manifest.get("source_capture")
-    source_sha = source.get("sha256") if isinstance(source, dict) else None
+    manifest, manifest_sha = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+                              if manifest_bytes is not None else (None, None))
+    binding = recipe_binding(recipe, manifest)
+    source_sha = binding.get("sha256")
     if not isinstance(source_sha, str) or not source_sha:
         raise ScientificRawError(
             ErrorCode.MISSING_CALIBRATION_CONTEXT,
@@ -257,7 +262,7 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
     except ValueError as exc:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, str(exc)) from exc
 
-    profile = ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+    profile = recipe_profile(manifest, dcp_bytes, validated_params["color_source"], recipe.catalog_snapshot)
     p = validated_params
     for key in ("wb_evidence", "tone_evidence"):
         evidence = recipe.chart_adjustments[key]
@@ -303,13 +308,11 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
             ErrorCode.UNSUPPORTED_INPUT,
             "LCA requires 'bilinear' or 'malvar2004' demosaicing",
         )
-    if (
-        (p["apply_look_table"] and profile.has_look_table)
-        or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)
-    ):
+    look_on, tone_on = active_layers(profile, p["apply_look_table"], p["apply_tone_curve"])
+    if (look_on or tone_on or p["apply_baseline_exposure"]) and p["mode"] != "standard":
         raise ScientificRawError(
-            ErrorCode.UNSUPPORTED_PROFILE_TAG,
-            "Recipe enables an unimplemented active DCP layer (LookTable/ToneCurve)",
+            ErrorCode.CORRECTION_NOT_AUTHORIZED,
+            "BaselineExposure, LookTable and ToneCurve require mode='standard'",
         )
 
     noise_opts = _noise_options_from_recipe_params(p)
@@ -355,15 +358,14 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
     chart_ev_raw = {"wb": adj["wb_evidence"], "tone": adj["tone_evidence"]}
     chart_ev = chart_ev_raw if any(chart_ev_raw.values()) else None
 
-    device = manifest.get("device") if isinstance(manifest.get("device"), dict) else {}
     return ResolvedBatchRecipe(
         recipe=recipe,
         manifest=manifest,
         manifest_sha256=manifest_sha,
         profile=profile,
         source_capture_sha256=source_sha,
-        recipe_camera_make=device.get("manufacturer"),
-        recipe_camera_model=device.get("model"),
+        recipe_camera_make=binding.get("manufacturer"),
+        recipe_camera_model=binding.get("model"),
         parameters=p,
         resolved_output={
             "format": eff_format,
@@ -425,7 +427,8 @@ def _classify_item(
             None,
         )
 
-    audit = audit_capture(resolved.manifest, inspection)
+    audit = (audit_capture(resolved.manifest, inspection) if resolved.manifest is not None
+             else audit_camera(resolved.recipe.source_capture, inspection))
     checks_by_field = {c["field"]: c["status"] for c in audit["checks"]}
     camera_match = (
         checks_by_field.get("camera_make") == "match"
@@ -440,9 +443,11 @@ def _classify_item(
         black_level_per_plane=inspection.black_level_per_plane,
         white_level_per_plane=inspection.white_level_per_plane,
     )
+    without_cal = resolved.manifest is None
+    own_color = resolved.parameters["color_source"] in ("auto", "cal")
     cal_res = resolve_calibration(
-        resolved.manifest,
-        resolved.manifest_sha256,
+        resolved.manifest if own_color else None,
+        resolved.manifest_sha256 if own_color else None,
         profile=resolved.profile,
         sensor=sensor,
         mode=resolved.parameters["mode"],
@@ -454,7 +459,11 @@ def _classify_item(
         resolved.parameters["denoise_source"] if resolved.noise_options else None
     )
 
-    if resolved.parameters["mode"] == "strict" and cal_res.binding_status == "incompatible":
+    if without_cal and not camera_match:
+        # Without a CAL the camera model is the only binding left: no policy overrides it.
+        reasons.append("CAMERA_MISMATCH")
+        decision = "abort" if spec.policy.on_mismatch == "abort" else "skip"
+    elif resolved.parameters["mode"] == "strict" and cal_res.binding_status == "incompatible":
         reasons.append("CALIBRATION_INCOMPATIBLE_STRICT")
         decision = "abort" if spec.policy.on_mismatch == "abort" else "skip"
     elif not is_source:
@@ -464,6 +473,8 @@ def _classify_item(
                 decision = "abort"
             else:
                 decision = "requires_authorization"
+        elif without_cal:
+            reasons.append("CAPTURE_CONDITIONS_UNVERIFIED_NO_CAL")
         else:
             if spec.policy.on_mismatch == "authorize_same_camera":
                 if not camera_match:
@@ -778,6 +789,9 @@ def _process_single_item(
         mode=p["mode"],
         wb_mode=p["wb_mode"],
         apply_hue_sat_map=p["apply_hue_sat_map"],
+        apply_look_table=p["apply_look_table"],
+        apply_tone_curve=p["apply_tone_curve"],
+        apply_baseline_exposure=p["apply_baseline_exposure"],
         exposure_ev=p["exposure_ev"],
         exposure_authorized=p["exposure_authorized"],
         camera_neutral_override=resolved.chart_neutral,

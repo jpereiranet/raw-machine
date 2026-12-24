@@ -20,15 +20,27 @@ En `5. Óptica`: pulse **Cargar objetivos del catálogo** y elija su objetivo; e
 
 Solo aparecen objetivos con datos para la cámara y, con **Solo objetivos para N mm** activado, los que por su nombre admiten la focal de la toma. El estado indica cuánto cambia la toma completa (desplazamiento máximo en píxeles y aclarado máximo) o avisa en ámbar de que la imagen no se ha corregido. Cambios de pocos píxeles solo se ven ampliando la vista. Si cambia la cámara o el nombre EXIF del objetivo al abrir otro RAW, la elección se borra.
 
-Para cada corrección se usa el perfil Adobe y, si no lo hay para esa focal, el de Lensfun; el estado de la sección dice cuál se aplicó y por qué falta alguna. La focal se interpola entre puntos calibrados y nunca se extrapola. Sin distancia de enfoque en el EXIF se usa la calibración más lejana (`FOCUS_DISTANCE_UNKNOWN_FARTHEST_USED`). La apertura fuera de rango se mantiene en el extremo (`APERTURE_HELD_AT_END`).
+Los perfiles proceden de la base de datos (Adobe y, si no lo hay para esa focal, Lensfun; el informe JSON indica cuál); el estado de la sección dice qué correcciones se aplicaron y por qué falta alguna. La focal se interpola entre puntos calibrados y nunca se extrapola. Sin distancia de enfoque en el EXIF se usa la calibración más lejana (`FOCUS_DISTANCE_UNKNOWN_FARTHEST_USED`). La apertura fuera de rango se mantiene en el extremo (`APERTURE_HELD_AT_END`).
 
 La corrección se hace después del demosaico y antes del color, con un solo remuestreo. Los píxeles cuyo origen cae fuera de la toma quedan en negro y marcados como inválidos; no hay autoescalado. No se combina la TCA del perfil con la corrección LCA automática (`DUPLICATE_CORRECTION`). No se leen ni aplican opcodes DNG.
 
 Mientras haya una carta colocada, la vista previa no aplica distorsión ni TCA, porque las posiciones de la carta se leen en el RAW. El primer intento de colocar o detectar una carta con la corrección visible la oculta; repita la acción. La exportación corrige siempre.
 
-La consulta envía solo marca y modelo de cámara e id del objetivo; las respuestas se guardan en caché. La receta conserva los coeficientes usados, así que se puede repetir sin red.
+La consulta envía solo marca y modelo de cámara e id del objetivo; las respuestas se guardan y se reutilizan sin volver a conectar (véase [datos de cámara](#camera_data)). La receta conserva todas las calibraciones del objetivo elegido, así que se puede repetir sin caché ni red.
 
 Limitaciones: comprobado contra las ecuaciones publicadas, no contra la librería Lensfun ni el software de Adobe, ni contra mediciones del objetivo; Adobe y Lensfun pueden diferir varios píxeles en un mismo objetivo. Solo CPU: unos 15 s en 12 Mpx a float64.
+
+## Datos de cámara descargados {#camera_data}
+
+Los perfiles de ruido y de objetivo se descargan una vez y se reutilizan: solo se conecta si falta la copia o está dañada, o si se pide actualizar. La copia no caduca. En `1. Entrada y Calibración`, **Datos de cámara** muestra la fecha de descarga; **Actualizar** vuelve a descargar los datos de la cámara y los de los objetivos ya usados, y si falla conserva la copia anterior. **Sin red** impide cualquier conexión durante la sesión; para fijarlo, `SCIENTIFIC_RAW_PROFILES_OFFLINE=1`. Sin red y sin copia, el ruido queda sin perfil de catálogo y la corrección de objetivo indica `CATALOG_OFFLINE_NOT_CACHED`. Descargar o actualizar no aplica nada. En Windows la copia se guarda cifrada para el usuario actual (DPAPI), sin claves que gestionar; las copias en JSON plano anteriores se siguen leyendo. No protege frente a programas del mismo usuario, las recetas siguen en claro y en otros sistemas la caché no se cifra.
+
+CLI: `scientific-raw profiles <raw>` muestra el estado y con `--update` (y `--lens-id`) descarga de nuevo; `develop` y `lens-list` admiten `--offline-profiles`. MCP: `get_camera_data_status`, `update_camera_data` y `set_catalog_offline`.
+
+### Datos en la receta {#recipe_camera_data}
+
+Al guardar una receta (1.2.0) se incluyen los datos que usan los ajustes: todos los perfiles de ruido de la cámara si la reducción toma el catálogo, y todas las calibraciones del objetivo elegido. Al cargarla, se usan esos datos sin consultar caché ni red, también en otra toma de la misma cámara con distinto ISO, focal o apertura. **Actualizar** no los sustituye: para usar datos nuevos, parta del CAL y guarde otra receta. Si se cambia de objetivo, el nuevo se consulta en el catálogo. Si el catálogo no se puede leer al guardar, la receta no se guarda. Si el [origen del color](calibracion_json_dcp_y_color.md#color_source) es la base de datos, la receta incluye también ese perfil y no necesita un CAL.
+
+Verificado con respuestas sintéticas; sin revisión visual de estos controles.
 
 ## Ruido CFA {#noise}
 
@@ -58,9 +70,9 @@ Fuente externa (perfil genérico DNG/Adobe): en AUTO el orden es manifiesto comp
 
 ### Perfiles de cámara {#noise_catalog}
 
-La consulta es opcional y está desactivada. Se activa con la casilla **Perfiles de cámara** (origen Automático) o eligiendo el origen **Base de perfiles de cámara (Adobe)**; en CLI, `develop --denoise --denoise-catalog` o `--denoise-source EXTERNAL`; en lote, los parámetros `denoise_catalog` y `denoise_source` de la receta; en MCP, los mismos nombres en la actualización de parámetros. Al servicio solo se envían la marca y el modelo de la cámara.
+La consulta es opcional y está desactivada. Se activa con la casilla **Perfiles de cámara** (origen Automático) o eligiendo el origen **Base de perfiles de cámara**; en CLI, `develop --denoise --denoise-catalog` o `--denoise-source EXTERNAL`; en lote, los parámetros `denoise_catalog` y `denoise_source` de la receta; en MCP, los mismos nombres en la actualización de parámetros. Al servicio solo se envían la marca y el modelo de la cámara.
 
-En Automático, el CAL de la misma captura sigue mandando y el perfil solo aporta `b` en las fases que no lo identifican; sin CAL aplicable se usa el perfil completo. No se interpola entre ISO: sin un único perfil para el modo de sensor y el ISO exactos no se aplica ninguno y el informe indica el motivo en `catalog.reason` (aviso `NOISE_CATALOG_PROFILE_UNAVAILABLE`). La profundidad de bits se toma de la captura o, si falta, se deduce del nivel de blanco (`bit_depth_source`). La última respuesta se guarda en caché y se usa si el servicio no responde (`origin = cache`).
+En Automático, el CAL de la misma captura sigue mandando y el perfil solo aporta `b` en las fases que no lo identifican; sin CAL aplicable se usa el perfil completo. No se interpola entre ISO: sin un único perfil para el modo de sensor y el ISO exactos no se aplica ninguno y el informe indica el motivo en `catalog.reason` (aviso `NOISE_CATALOG_PROFILE_UNAVAILABLE`). La profundidad de bits se toma de la captura o, si falta, se deduce del nivel de blanco (`bit_depth_source`). La respuesta descargada se reutiliza sin conectar (`origin = cache`; `network` al descargarla y `recipe` cuando procede de la receta cargada).
 
 La dirección se cambia con `SCIENTIFIC_RAW_PROFILES_URL` y la caché con `SCIENTIFIC_RAW_PROFILES_CACHE`. Los perfiles proceden de Adobe DNG Converter, no de una medición de la cámara, y no tienen validación física. No se lee todavía el `NoiseProfile` incluido en un DNG.
 

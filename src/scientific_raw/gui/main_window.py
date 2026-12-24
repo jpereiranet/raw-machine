@@ -9,7 +9,7 @@ from dataclasses import asdict
 from datetime import datetime
 
 import numpy as np
-from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QSignalBlocker, QEvent, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -47,6 +47,7 @@ from scientific_raw.gui.agent_highlighter import (
 )
 from scientific_raw.gui.knowledge_auth_dialog import KnowledgeAuthDialog
 from scientific_raw.gui.preview_service import PreviewResult, PreviewService, render_stored_preview
+from scientific_raw.provenance.develop_recipe import has_cal
 from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
 from scientific_raw.gui.sections import (
     ColorWbSection,
@@ -565,6 +566,11 @@ class ScientificRawMainWindow(QMainWindow):
         for decision in resolution.skipped_corrections:
             self._warning(f"{decision.id} ({decision.policy}): {decision.reason}")
 
+    def _sync_color_wb_combo(self) -> None:
+        with QSignalBlocker(self.color_section.wb_combo):
+            self.color_section.wb_combo.setCurrentIndex(
+                self.color_section.wb_combo.findData(self.state.params.wb_mode))
+
     def _build_sidebar(self) -> None:
         self.input_section = InputCalibrationSection(self.state, self.pool)
         self.input_section.task_started.connect(self._show_task)
@@ -816,7 +822,11 @@ class ScientificRawMainWindow(QMainWindow):
 
         self.input_section.raw_selected.connect(self._on_new_raw_selected)
         self.input_section.recipe_discarded.connect(self._on_recipe_discarded)
+        self.input_section.catalog_updated.connect(self._on_catalog_updated)
+        self.optics_section.catalog_read.connect(self.input_section.refresh_catalog_status)
         self.input_section.calibration_source_changed.connect(self._drop_chart_wb)
+        self.input_section.wb_changed.connect(self._sync_color_wb_combo)
+        self.input_section.color_source_changed.connect(self._drop_chart_wb)
         self.export_section.batch_requested.connect(self._open_batch_dialog)
         self.state.preview_requested.connect(self._schedule_preview)
         self.state.status_message.connect(self.statusBar().showMessage)
@@ -849,6 +859,14 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.status_message.emit(
             tr_ui(_CTX, "recipe.save.ok", "Recipe saved: {path}").format(path=path)
         )
+
+    def _on_catalog_updated(self) -> None:
+        self.input_section.refresh_catalog_status()
+        self.preview_service.drop_lens_data()
+        self.optics_section.reload_if_loaded()
+        if self.state.engine_color_source() == "catalog":
+            self.input_section._revalidate_calibration()
+        self.state.preview_requested.emit()
 
     def _load_develop_recipe(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -890,6 +908,14 @@ class ScientificRawMainWindow(QMainWindow):
                                 right=right,
                             )
                         )
+            if result["calibration"].get("reason") == "recipe_without_cal":
+                lines.append(
+                    tr_ui(
+                        _CTX,
+                        "recipe.audit.without_cal",
+                        "The recipe has no CAL: only the camera model can be checked.",
+                    )
+                )
             lines.append(
                 tr_ui(
                     _CTX,
@@ -1558,7 +1584,7 @@ class ScientificRawMainWindow(QMainWindow):
                 chart_id = self.chart_controls.chart_combo.currentData()
                 if self.chart_controls.cgats_table is not None:
                     reference = cgats_reference(self.chart_controls.cgats_table, chart_id)
-                elif self.state.manifest_path is not None:
+                elif has_cal(self.state.manifest_path):
                     reference = manifest_reference(self.state.manifest_path, chart_id)
                 else:
                     raise ValueError(
@@ -1958,6 +1984,7 @@ class ScientificRawMainWindow(QMainWindow):
         raw_path = self.state.raw_path
         manifest_path, profile_path = self.state.manifest_path, self.state.profile_path
         wb_mode = self.state.params.wb_mode
+        color_source = self.state.engine_color_source()
         exposure = self.state.params.exposure_ev
         neutral_override = self.state.chart_neutral
         patches = tuple(self._chart_patches)
@@ -1970,7 +1997,8 @@ class ScientificRawMainWindow(QMainWindow):
                 if frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
                     raise ValueError("missing per-plane RAW levels")
                 manifest, manifest_sha, profile, _ = _resolve_profile_inputs(
-                    manifest_path, profile_path, sensor=frame.sensor, mode="standard")
+                    manifest_path, profile_path, sensor=frame.sensor, mode="standard",
+                    color_source=color_source)
                 if profile is None:
                     raise ValueError("missing camera profile")
                 initial = neutral_override if kind == "tone" else None
@@ -2100,6 +2128,7 @@ class ScientificRawMainWindow(QMainWindow):
                 self.state.profile_path,
                 sensor=frame.sensor,
                 mode="standard",
+                color_source=self.state.engine_color_source(),
             )
             if profile is None:
                 raise ValueError("missing camera profile")
@@ -2355,7 +2384,8 @@ class ScientificRawMainWindow(QMainWindow):
             if _computed is not None and _computed[3] is not None:
                 raise _computed[3]
             manifest, manifest_sha, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
-                                                               sensor=frame.sensor, mode="standard")
+                                                               sensor=frame.sensor, mode="standard",
+                                                               color_source=self.state.engine_color_source())
             if profile is None:
                 raise ValueError("missing camera profile")
             if _computed is not None and (manifest_sha != _computed[0] or profile.profile_sha256 != _computed[1]):
@@ -2470,7 +2500,8 @@ class ScientificRawMainWindow(QMainWindow):
         if frame is None or frame.source_sha256 is None:
             raise ValueError("falta el hash de la captura")
         _, manifest_hash, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
-                                                               sensor=frame.sensor, mode="standard")
+                                                               sensor=frame.sensor, mode="standard",
+                                                               color_source=self.state.engine_color_source())
         if profile is None or profile.profile_sha256 is None:
             raise ValueError("falta el hash del perfil")
         wanted = set(patch_ids)
@@ -2542,6 +2573,7 @@ class ScientificRawMainWindow(QMainWindow):
             raw_path,
             manifest_path=self.state.manifest_path,
             profile_path=self.state.profile_path,
+            color_source=self.state.engine_color_source(),
             **({"recipe_authorization": self.state.recipe_authorization} if self.state.recipe_authorization else {}),
             wb_mode=p.wb_mode,
             exposure_ev=p.exposure_ev,
@@ -2550,6 +2582,9 @@ class ScientificRawMainWindow(QMainWindow):
             chart_exposure_gain=self.state.chart_exposure_gain,
             lca_enabled=p.lca_enabled,
             apply_hue_sat_map=p.apply_hue_sat_map,
+            apply_look_table=p.apply_look_table,
+            apply_tone_curve=p.apply_tone_curve,
+            apply_baseline_exposure=p.apply_baseline_exposure,
             **self._preview_lens_kwargs(),
             **({"backend": "gpu"} if self.state.preview_backend == "gpu" else {}),
             signals_parent=self,

@@ -28,6 +28,15 @@ class _ListLensArgs(BaseModel):
     limit: int = Field(default=50, ge=1, le=200)
 
 
+class _CatalogOfflineArgs(BaseModel):
+    offline: bool = Field(description="true: usar solo datos ya descargados, sin conexiones.")
+
+
+class _UpdateCameraDataArgs(BaseModel):
+    lens_id: str | None = Field(default=None, max_length=64,
+                                description="Objetivo a descargar además de los ya descargados.")
+
+
 class _AnalyzeLcaArgs(BaseModel):
     mode: Literal["auto", "auto_roi", "manual", "profile"] = "auto"
     roi: tuple[int, int, int, int] | None = Field(default=None, description="ROI CFA (x0,y0,x1,y1), extremos finales exclusivos.")
@@ -135,9 +144,12 @@ class _UpdateParametersArgs(BaseModel):
     wb_mode: Literal["evaluator", "measured", "camera"] | None = Field(
         default=None, description="Origen del balance de blancos."
     )
-    apply_hue_sat_map: bool | None = Field(default=None, description="Aplicar HueSatMap DCP.")
+    color_source: Literal["auto", "cal", "dcp", "catalog"] | None = Field(default=None, description="Origen del color: auto (CAL, después DCP; sin ellos y fuera de strict, la base de datos descargada), cal, dcp o catalog (datos de cámara ya descargados).")
+    apply_hue_sat_map: bool | None = Field(default=None, description="Aplicar HueSatMap del perfil.")
     apply_look_table: bool | None = Field(default=None, description="Aplicar LookTable DCP.")
     apply_tone_curve: bool | None = Field(default=None, description="Aplicar ToneCurve DCP.")
+    apply_baseline_exposure: bool | None = Field(
+        default=None, description="Aplicar BaselineExposure (DNG o base de datos) y el offset del perfil; modo standard.")
     demosaicing: str | None = Field(
         default=None,
         description="Algoritmo de demosaicing ('malvar2004', 'bilinear', 'superpixel', 'menon2007', 'mlri', 'dlmmse2005', 'ari', 'dcb', 'ahd', 'vng4').",
@@ -152,7 +164,7 @@ class _UpdateParametersArgs(BaseModel):
     )
     denoise_h: float | None = Field(default=None, ge=0.1, le=4, description="Selectividad CFA-NLM.")
     denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Tamaño RAW impar del bloque.")
-    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Fuente del modelo de ruido; EXTERNAL usa el perfil Adobe de la base de cámaras.")
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Fuente del modelo de ruido; EXTERNAL usa la base de perfiles de cámara.")
     denoise_catalog: bool | None = Field(default=None, description="En AUTO, consultar el perfil de la cámara (envía solo marca y modelo al servicio).")
     denoise_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Backend de ruido; GPU usa float32 experimental.")
     denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
@@ -412,7 +424,7 @@ def register_default_tools(
     )
 
     registry.register_tool(
-        name="save_develop_recipe", description="Guarda CAL y ajustes actuales en un documento .recipe.",
+        name="save_develop_recipe", description="Guarda los ajustes en un .recipe, con el CAL o sin él (color de un DCP o de la base de datos).",
         args_model=_SaveRecipeArgs, handler=lambda args: controller.save_develop_recipe(**args),
         stage="calibration", read_only=False, tags=("recipe", "calibration"),
     )
@@ -541,6 +553,26 @@ def register_default_tools(
         args_model=_ListLensArgs, handler=lambda args: controller.list_lens_profiles(**args),
         stage="optics", read_only=True, tags=("optics", "lens", "catalog"),
         run_on_main_thread=False,
+    )
+
+    registry.register_tool(
+        name="get_camera_data_status",
+        description="Indica qué datos de cámara hay descargados para el RAW cargado, su fecha y si el modo sin red está activo. No conecta.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.get_camera_data_status(),
+        stage="input", read_only=True, tags=("catalog", "cache"),
+    )
+    registry.register_tool(
+        name="update_camera_data",
+        description="Vuelve a descargar los datos de cámara y de los objetivos en uso (envía solo marca, modelo e id de objetivo). No aplica nada; una receta cargada conserva sus datos.",
+        args_model=_UpdateCameraDataArgs, handler=lambda args: controller.update_camera_data(**args),
+        stage="input", read_only=False, tags=("catalog", "cache"),
+        run_on_main_thread=False,
+    )
+    registry.register_tool(
+        name="set_catalog_offline",
+        description="Activa o desactiva el modo sin red de los datos de cámara para esta sesión.",
+        args_model=_CatalogOfflineArgs, handler=lambda args: controller.set_catalog_offline(**args),
+        stage="input", read_only=False, tags=("catalog", "cache"),
     )
 
     registry.register_tool(

@@ -52,8 +52,9 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 |---|---|---|---|
 | `Origen WB:` | `Evaluador del manifiesto` (`evaluator`), `WB medido de carta` (`measured`), `WB de cámara` (`camera`) | `evaluator` | Selecciona el vector `camera_neutral` enviado una sola vez al evaluador matricial DCP |
 | `Aplicar HueSatMap (perfil)` | Casilla de verificación | Marcado (`True`) | Activa o desactiva la tabla `HueSatMap` del perfil en previsualización y exportación (véase `#hue_sat_map`) |
-| `Aplicar LookTable (opcional)` | Casilla de verificación | Desmarcado (`False`) | Control de preferencia en estado GUI/MCP; desactivado por defecto para preservar respuesta lineal objetiva |
-| `Aplicar ToneCurve DCP (opcional)` | Casilla de verificación | Desmarcado (`False`) | Control de preferencia en estado GUI/MCP; la curva artística DCP permanece excluida de evaluación lineal |
+| `Aplicar LookTable` | Casilla de verificación | Desmarcado (`False`) | Aplica la `LookTable` del DCP en previsualización y exportación (véase `#rendering_layers`) |
+| `Aplicar ToneCurve DCP` | Casilla de verificación | Desmarcado (`False`) | Aplica la curva tonal del DCP en previsualización y exportación |
+| `Aplicar BaselineExposure` | Casilla de verificación | Desmarcado (`False`) | Escala la exposición con el valor del DNG o de la base de datos más el offset del perfil |
 | Subsección de ajuste experimental WB | `Estimar WB` / `Aplicar WB a sesión` + `Reset WB` | Desactivado hasta medir carta | Ajusta o restablece el neutral candidato sobre la sesión (detallado en el playbook de cartas) |
 
 ### Espacio de color de salida (`8. Salida y Exportación` y CLI `--color-space`) {#output_color_space_options}
@@ -132,14 +133,26 @@ el resultado es condicional y no demuestra equivalencia del dominio RAW.
 ### Automatización disponible {#automation_scope}
 
 - **CLI:** `scientific-raw validate --manifest <json> --profile <dcp> --raw <raw> --mode strict|standard` ejecuta la resolución formal devolviendo `CalibrationResolution` en JSON y código de salida `0` (válido) o `2` (error de compatibilidad). En revelado, `scientific-raw develop ... --wb evaluator|measured|camera --color-space ...`.
-- **MCP:** herramientas `load_calibration_manifest`, `load_dcp_profile`, `clear_calibration_sources`, `validate_calibration` y actualización vía `update_parameters` (`wb_mode`, `color_space`).
+- **MCP:** herramientas `load_calibration_manifest`, `load_dcp_profile`, `clear_calibration_sources`, `validate_calibration` y actualización vía `update_parameters` (`color_source`, `wb_mode`, `color_space`). Véase [origen del color](#color_source).
 
 ### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
 
 - **Comportamiento verificado:** validación estricta de hashes y etiquetas IFD binarias de DCP en memoria, detección automática de DCP embebido en Base64, cálculo matricial común en `float64` (con y sin `ForwardMatrix1`), reproducción de vectores sintéticos y reales negativos o superiores a `1.0`, prevención de doble balance de blancos y transformación exacta a los siete espacios de salida.
 - **Pendientes y limitaciones conocidas:**
-  - **Tablas no lineales DCP:** `HueSatMap` se evalúa (véase `#hue_sat_map`); `LookTable` y `ProfileToneCurve` no se aplican durante el revelado de producción.
-  - **Desconexión parcial entre casillas GUI y exportación actual:** las casillas `Aplicar LookTable (opcional)` y `Aplicar ToneCurve DCP (opcional)` actualizan el estado en GUI/MCP, pero no llegan al revelado.
+  - **Capas de presentación:** `LookTable`, curva tonal y `BaselineExposure` están desactivadas por defecto (véase `#rendering_layers`); no se han comparado con el resultado de software de Adobe.
+
+<a id="rendering_layers"></a>
+### LookTable, curva tonal y BaselineExposure
+
+- Cambian la colorimetría a propósito: desactivadas por defecto y exportables solo en modo `calibrated`.
+- Orden: matriz y `HueSatMap` → exposición (`BaselineExposure` y manual) → `LookTable` → curva tonal.
+- `LookTable` y curva tonal salen del fichero DCP (también del DCP embebido en un `.cal`). La base de datos no entrega sus datos: si el perfil declara la capa y se pide, el revelado se rechaza.
+- La curva tonal conserva el tono en ProPhoto lineal; por encima de 1 sigue en proporción al final de la curva, sin recortar.
+- `BaselineExposure`: etiqueta 50730 del DNG; si el RAW no la trae, valor de los datos de cámara ya descargados (debe ser único entre modos de sensor). Se suma el `BaselineExposureOffset` del perfil. La receta guarda el valor de la base de datos.
+- La curva tonal y `BaselineExposure` no se combinan con el ajuste tonal de carta.
+- CLI: `develop --mode standard --look-table --tone-curve --baseline-exposure`. MCP: `apply_look_table`, `apply_tone_curve`, `apply_baseline_exposure`.
+- Los `opcodes` de la base de datos no se aplican: no identifican el objetivo y podrían corregir con los datos de otro.
+- Con estas capas la previsualización usa CPU aunque esté elegida la GPU (`LookTable` y curva).
 
 <a id="hue_sat_map"></a>
 ### HueSatMap
@@ -154,3 +167,23 @@ el resultado es condicional y no demuestra equivalencia del dominio RAW.
 
 
 El selector abre por defecto manifiestos `.cal`, cuyo contenido sigue siendo JSON. Los manifiestos JSON anteriores siguen admitidos seleccionando todos los archivos o mediante CLI/MCP.
+
+### Color de la base de perfiles de cámara {#catalog_color}
+
+El motor convierte el perfil de color de la base de datos (matrices, iluminantes y `HueSatMap`) en un perfil equivalente a un DCP, como perfil genérico de la cámara y vinculación `conditional`; no es una calibración de la unidad. No entrega `LookTable` ni curva tonal; `BaselineExposure` es una casilla aparte.
+
+#### Elegir el origen del color {#color_source}
+
+En `1. Entrada y Calibración`, **Origen del color** ofrece **Automático**, **CAL**, **DCP** y **Base de cámaras**; solo se activan los disponibles. El resumen muestra **Color activo**. Vista previa, vista de alta fidelidad, mediciones de carta y exportación usan el mismo origen.
+
+- **Automático** usa el CAL y, si no lo hay, el DCP. Sin ninguno, en modo calibrado usa los datos de cámara descargados; en modo estricto la base de datos solo se usa si se elige.
+- **Descargar** / **Actualizar** no cambia el origen. Elegir el origen no descarga. Abrir un RAW no descarga.
+- Con **DCP** o **Base de cámaras**, los balances `evaluator` y `measured` pasan a **cámara**, con aviso. Al cambiar de origen se desactivan los ajustes de carta.
+- Un CAL cargado sigue vinculado a su captura y sirve de referencia de carta aunque no dé el color: con un CAL de otra captura hay que quitarlo (o usar una receta autorizada) para revelar.
+- El origen se guarda en la receta, con el color de la base de datos si es el elegido, y se repite sin caché ni red. Las recetas se pueden guardar con CAL o, con `DCP` o base de datos, sin él; sin CAL solo sirven para el mismo modelo de cámara y en otra captura piden confirmación.
+- CLI: descargar con `profiles <raw> --update` y revelar con `develop --color-source catalog` (también `validate`); con `dcp` o `catalog` el balance es `camera`.
+- MCP: `update_camera_data`, `get_camera_data_status` (`color`, `color_source`, `active_color`) y `update_parameters(color_source=...)`.
+
+Se rechaza con un motivo `CATALOG_COLOR_*`: sin perfil o con varios distintos, matrices que no sean 3×3, `CameraCalibration` distinta entre iluminantes, tablas no descargadas o dañadas y tablas que dependen de la luminosidad (la base no guarda su codificación). Con datos descargados antes de que el servicio entregara las tablas hay que **Actualizar** los datos de cámara. `CameraCalibration` se aplica solo a los valores por modelo del conversor de Adobe; la leída del archivo de una unidad se ignora (`CATALOG_COLOR_UNIT_CALIBRATION_IGNORED`).
+
+Comprobado con un perfil de la base frente al DCP Adobe Standard instalado (Nikon D90, D610, Canon EOS R5, Sony ILCE-7M3): resultado idéntico en float64 sin `CameraCalibration`. En R5 e ILCE-7M3 la base trae una `CameraCalibration` que el DCP no contiene y que cambia el resultado; que deba aplicarse a los RAW nativos no está verificado.

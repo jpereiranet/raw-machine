@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QRegularExpression, QSortFilterProxyModel, Qt, QThreadPool
+from PySide6.QtCore import QEvent, QRegularExpression, QSortFilterProxyModel, Qt, QThreadPool, Signal
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -40,6 +40,8 @@ class _WrappedLabel(QLabel):
 
 class OpticsSection(QWidget):
     """Controls for optics.lca_* and the catalogue lens correction."""
+
+    catalog_read = Signal()
 
     def __init__(self, state: GuiSessionState, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -230,8 +232,14 @@ class OpticsSection(QWidget):
         self._lens_worker = worker
         QThreadPool.globalInstance().start(worker)
 
+    def reload_if_loaded(self) -> None:
+        """Read the lens list again after the camera data was updated."""
+        if self._lenses:
+            self._load_lenses()
+
     def _lenses_ready(self, report: object, lenses: list) -> None:
         self.lens_load.setEnabled(True)
+        self.catalog_read.emit()
         if self._state.inspection is not report:
             return
         self._lenses = lenses
@@ -257,7 +265,8 @@ class OpticsSection(QWidget):
         names = {"distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
                  "chromatic": tr_ui(_CTX, "optics.lens.tca", "Chromatic aberration"),
                  "vignetting": tr_ui(_CTX, "optics.lens.vignetting", "Vignetting")}
-        lines = [f"{names[name]}: {part['source']}" + (f" ({', '.join(part['notes'])})" if part["notes"] else "")
+        profile = tr_ui(_CTX, "optics.lens.database_profile", "Camera database profile")
+        lines = [f"{names[name]}: {profile}" + (f" ({', '.join(part['notes'])})" if part["notes"] else "")
                  for name, part in diagnostics["applied"].items()]
         lines += [f"{names[name]}: {reason}" for name, reason in diagnostics["unavailable"].items()]
         effect = diagnostics.get("effect")

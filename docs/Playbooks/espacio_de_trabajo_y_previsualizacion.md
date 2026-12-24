@@ -216,14 +216,14 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 
 ## Metadatos y recetas de revelado
 
-El resumen de entrada muestra ISO, tiempo y apertura cuando están disponibles. El tiempo se presenta de forma compacta (por ejemplo, `1/250s` o `1s`); si no corresponde aproximadamente a un recíproco entero, se muestra en segundos decimales. Es solo formato visual: MCP conserva `exposure_time_s` en segundos. «Guardar receta» propone el nombre del RAW y permite cambiarlo; el `.recipe` incorpora el CAL como JSON, su texto original para verificar el hash y, si existe, el DCP binario.
+El resumen de entrada muestra ISO, tiempo y apertura cuando están disponibles. El tiempo se presenta de forma compacta (por ejemplo, `1/250s` o `1s`); si no corresponde aproximadamente a un recíproco entero, se muestra en segundos decimales. Es solo formato visual: MCP conserva `exposure_time_s` en segundos. «Guardar receta» propone el nombre del RAW y permite cambiarlo; el `.recipe` incorpora el CAL como JSON, su texto original para verificar el hash y, si existe, el DCP binario. Sin CAL se puede guardar si el [origen del color](calibracion_json_dcp_y_color.md#color_source) es un DCP o la base de datos: la receta anota entonces el RAW de origen y la cámara.
 
 Al cargar un RAW, Entrada selecciona y valida automáticamente el `.cal` homónimo
 de la misma carpeta si existe, y muestra su ruta completa. La ausencia no impide
 cargar el RAW; una validación fallida se muestra como error y no produce preview
 calibrada hasta corregirla.
 
-«Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad.
+«Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad. Una receta sin CAL solo puede comparar el modelo de cámara: se rechaza en otro modelo.
 
 La preview, HFP y exportación usan la autorización y los ajustes de carta restaurados. La exposición manual requiere autorización y modo calibrated para exportarse; no se combina con curva o ganancia tonal de carta. El modelo de ruido del CAL no se transfiere automáticamente a otra captura; el modo MANIFEST en esa situación se rechaza. Si una receta solicita una LUT o curva DCP activa que el revelado todavía no implementa, se rechaza la carga. Una referencia CGATS externa no se incluye en la receta: si la evidencia de carta no apunta al CAL, la ventana lo advierte y los gráficos utilizan la referencia del CAL. El informe de ejecución ya no se ofrece en el panel de salida; MCP mantiene su opción explícita.
 

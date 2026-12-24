@@ -3,325 +3,355 @@
   <context>
     <name>AgentUiHighlighter</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="598" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="621" />
       <source>Auto-detect</source>
       <comment>highlighter.chart.auto_button</comment>
       <translation>Detectar auto</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="606" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="629" />
       <source>Select CGATS</source>
       <comment>highlighter.chart.cgats_button</comment>
       <translation>Seleccionar CGATS</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="590" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="613" />
       <source>Chart selector</source>
       <comment>highlighter.chart.chart_combo</comment>
       <translation>Selector de carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="586" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="609" />
       <source>High-Fidelity Preview</source>
       <comment>highlighter.chart.hfp_button</comment>
       <translation>High-Fidelity Preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="602" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="625" />
       <source>Measure CFA</source>
       <comment>highlighter.chart.measure_button</comment>
       <translation>Medir CFA</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="594" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="617" />
       <source>Place chart</source>
       <comment>highlighter.chart.place_button</comment>
       <translation>Situar carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="610" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="633" />
       <source>Use CAL</source>
       <comment>highlighter.chart.reset_button</comment>
       <translation>Usar CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="614" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="637" />
       <source>Show or hide chart</source>
       <comment>highlighter.chart.visibility_button</comment>
       <translation>Mostrar u ocultar carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="436" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="449" />
+      <source>Apply BaselineExposure</source>
+      <comment>highlighter.color_wb.baseline_check</comment>
+      <translation>Aplicar BaselineExposure</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="459" />
       <source>Estimate/Apply WB</source>
       <comment>highlighter.color_wb.fine_tuning_btn</comment>
       <translation>Estimar/Aplicar WB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="422" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="441" />
       <source>Apply HueSatMap</source>
       <comment>highlighter.color_wb.hsm_check</comment>
       <translation>Aplicar HueSatMap</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="426" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="445" />
       <source>Apply LookTable</source>
       <comment>highlighter.color_wb.look_check</comment>
       <translation>Aplicar LookTable</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="440" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="463" />
       <source>Reset WB</source>
       <comment>highlighter.color_wb.reset_btn</comment>
       <translation>Restablecer WB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="430" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="453" />
       <source>Apply DCP ToneCurve</source>
       <comment>highlighter.color_wb.tone_check</comment>
       <translation>Aplicar ToneCurve del DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="418" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="437" />
       <source>WB source</source>
       <comment>highlighter.color_wb.wb_combo</comment>
       <translation>Origen WB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="472" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="495" />
       <source>Demosaicing algorithm</source>
       <comment>highlighter.demosaicing.algo_combo</comment>
       <translation>Algoritmo de demosaicing</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="579" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="602" />
       <source>Batch process</source>
       <comment>highlighter.export.batch_btn</comment>
       <translation>Procesamiento por lotes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="559" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="582" />
       <source>Color space</source>
       <comment>highlighter.export.cs_combo</comment>
       <translation>Espacio de color</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="563" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="586" />
       <source>Bit depth</source>
       <comment>highlighter.export.encoding_combo</comment>
       <translation>Profundidad de bit</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="575" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="598" />
       <source>Develop and export</source>
       <comment>highlighter.export.export_btn</comment>
       <translation>Revelar y exportar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="555" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="578" />
       <source>Output format</source>
       <comment>highlighter.export.format_combo</comment>
       <translation>Formato de salida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="567" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="590" />
       <source>JPEG quality</source>
       <comment>highlighter.export.quality_spin</comment>
       <translation>Calidad JPEG</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="571" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="594" />
       <source>Save JSON report</source>
       <comment>highlighter.export.report_check</comment>
       <translation>Guardar informe JSON</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="403" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="422" />
+      <source>Offline camera data</source>
+      <comment>highlighter.input.catalog_offline</comment>
+      <translation>Datos de cámara sin red</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="426" />
+      <source>Camera data status</source>
+      <comment>highlighter.input.catalog_status</comment>
+      <translation>Estado de los datos de cámara</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="418" />
+      <source>Update camera data</source>
+      <comment>highlighter.input.catalog_update</comment>
+      <translation>Actualizar datos de cámara</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="414" />
+      <source>Color source</source>
+      <comment>highlighter.input.color_source_combo</comment>
+      <translation>Origen del color</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="406" />
       <source>Load DCP profile</source>
       <comment>highlighter.input.dcp_btn</comment>
       <translation>Cargar perfil DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="399" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="402" />
       <source>DCP profile path</source>
       <comment>highlighter.input.dcp_edit</comment>
       <translation>Ruta del perfil DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="411" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="430" />
       <source>Calibration summary</source>
       <comment>highlighter.input.info_label</comment>
       <translation>Resumen de calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="395" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="398" />
       <source>Load CAL manifest</source>
       <comment>highlighter.input.manifest_btn</comment>
       <translation>Cargar manifiesto CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="391" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="394" />
       <source>CAL manifest path</source>
       <comment>highlighter.input.manifest_edit</comment>
       <translation>Ruta del manifiesto CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="407" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="410" />
       <source>Execution mode</source>
       <comment>highlighter.input.mode_combo</comment>
       <translation>Modo de ejecución</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="387" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="390" />
       <source>Load RAW</source>
       <comment>highlighter.input.raw_btn</comment>
       <translation>Cargar RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="383" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="386" />
       <source>RAW path</source>
       <comment>highlighter.input.raw_edit</comment>
       <translation>Ruta del RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="506" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="529" />
       <source>Noise backend</source>
       <comment>highlighter.noise.backend</comment>
       <translation>Backend de ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="502" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="525" />
       <source>Camera noise profiles</source>
       <comment>highlighter.noise.catalog_check</comment>
       <translation>Perfiles de ruido de cámara</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="486" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="509" />
       <source>CFA noise reduction</source>
       <comment>highlighter.noise.denoise_check</comment>
       <translation>Reducción de ruido CFA</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="490" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="513" />
       <source>Noise radius</source>
       <comment>highlighter.noise.denoise_radius</comment>
       <translation>Radio de ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="494" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="517" />
       <source>Noise strength</source>
       <comment>highlighter.noise.denoise_strength</comment>
       <translation>Fuerza de ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="526" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="549" />
       <source>Evaluate noise</source>
       <comment>highlighter.noise.evaluate_button</comment>
       <translation>Evaluar ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="514" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="537" />
       <source>Noise patch size</source>
       <comment>highlighter.noise.patch_size</comment>
       <translation>Tamaño de bloque de ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="510" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="533" />
       <source>Noise selectivity</source>
       <comment>highlighter.noise.selectivity</comment>
       <translation>Selectividad de ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="532" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="555" />
       <source>Sigma B</source>
       <comment>highlighter.noise.sigma_b</comment>
       <translation>Sigma B</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="530" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="553" />
       <source>Sigma G1</source>
       <comment>highlighter.noise.sigma_g1</comment>
       <translation>Sigma G1</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="531" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="554" />
       <source>Sigma G2</source>
       <comment>highlighter.noise.sigma_g2</comment>
       <translation>Sigma G2</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="529" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="552" />
       <source>Sigma R</source>
       <comment>highlighter.noise.sigma_r</comment>
       <translation>Sigma R</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="522" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="545" />
       <source>Maximum signal</source>
       <comment>highlighter.noise.signal_max</comment>
       <translation>Señal máxima</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="518" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="541" />
       <source>Minimum signal</source>
       <comment>highlighter.noise.signal_min</comment>
       <translation>Señal mínima</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="498" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="521" />
       <source>Noise source</source>
       <comment>highlighter.noise.source</comment>
       <translation>Origen de ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="479" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="502" />
       <source>Automatic LCA correction</source>
       <comment>highlighter.optics.lca_check</comment>
       <translation>Corrección LCA automática</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="548" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="571" />
       <source>Numeric precision</source>
       <comment>highlighter.precision.precision_combo</comment>
       <translation>Precisión numérica</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="344" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="347" />
       <source>[AI Agent]</source>
       <comment>highlighter.prefix_ai_agent</comment>
       <translation>[Agente IA]</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="214" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="217" />
       <source>Running {tool_name}</source>
       <comment>highlighter.status_running_tool</comment>
       <translation>Ejecutando {tool_name}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="451" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="474" />
       <source>Authorize export gain</source>
       <comment>highlighter.tone.ev_auth_check</comment>
       <translation>Autorizar ganancia en exportación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="447" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="470" />
       <source>Exposure (EV)</source>
       <comment>highlighter.tone.ev_spin</comment>
       <translation>Exposición (EV)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="461" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="484" />
       <source>Estimate/Apply Tone</source>
       <comment>highlighter.tone.fine_tuning_btn</comment>
       <translation>Estimar/Aplicar Tonal</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="465" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="488" />
       <source>Reset Tone</source>
       <comment>highlighter.tone.reset_btn</comment>
       <translation>Restablecer Tonal</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="455" />
+      <location filename="../../src/scientific_raw/gui/agent_highlighter.py" line="478" />
       <source>Tone model</source>
       <comment>highlighter.tone.tone_model_combo</comment>
       <translation>Modelo tonal</translation>
@@ -336,49 +366,49 @@
       <translation>Explicación y diagnóstico</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="538" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="540" />
       <source>Patch</source>
       <comment>analysis.delta_e.axis.x</comment>
       <translation>Parche</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="537" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="539" />
       <source>ΔE00</source>
       <comment>analysis.delta_e.axis.y</comment>
       <translation>ΔE00</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="517" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="519" />
       <source>Max ΔE00</source>
       <comment>analysis.delta_e.card.max</comment>
       <translation>ΔE00 máximo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="516" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="518" />
       <source>Mean ΔE00</source>
       <comment>analysis.delta_e.card.mean</comment>
       <translation>ΔE00 medio</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="518" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="520" />
       <source>Min ΔE00</source>
       <comment>analysis.delta_e.card.min</comment>
       <translation>ΔE00 mínimo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="519" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="521" />
       <source>Matched patches</source>
       <comment>analysis.delta_e.card.patches</comment>
       <translation>Parches asociados</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="577" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="579" />
       <source>Plot pending; place the chart and click Measure CFA.</source>
       <comment>analysis.delta_e.detail.empty</comment>
       <translation>Gráfico pendiente; sitúe la carta y pulse Medir CFA.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="709" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="711" />
       <source>Reference: {status}.
 Guidance scale (CIE ΔE00): &lt; 1.0 barely perceptible difference; 1.0–2.0 slight deviation; &gt; 2.0 noticeable chromatic difference.
 Provisional measurement on superpixel preview; bar colors approximated in display sRGB.</source>
@@ -388,133 +418,133 @@ Escala orientativa (CIE ΔE00): &lt; 1,0 diferencia apenas perceptible; 1,0–2,
 Medición provisional sobre preview superpixel; colores de barras aproximados en sRGB de pantalla.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="604" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="606" />
       <source>No valid ΔE00 pairs ({status}). Load a compatible profile and a D50/2° Lab reference.</source>
       <comment>analysis.delta_e.detail.no_pairs</comment>
       <translation>Sin pares ΔE00 válidos ({status}). Cargue un perfil compatible y una referencia Lab D50/2°.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="661" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="663" />
       <source>After (hatched)</source>
       <comment>analysis.delta_e.legend.after</comment>
       <translation>Después (rayado)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="657" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="659" />
       <source>Before (solid color)</source>
       <comment>analysis.delta_e.legend.before</comment>
       <translation>Antes (color sólido)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="514" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="516" />
       <source>ΔE00 error per patch</source>
       <comment>analysis.delta_e.plot_title</comment>
       <translation>Error ΔE00 por parche</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="664" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="666" />
       <source>Provisional ΔE00 — Before → After</source>
       <comment>analysis.delta_e.state.before_after</comment>
       <translation>ΔE00 provisional — Antes → Después</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="692" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="694" />
       <source>Provisional ΔE00 — current measurement</source>
       <comment>analysis.delta_e.state.current</comment>
       <translation>ΔE00 provisional — medición actual</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="563" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="565" />
       <source>ΔE00 — unmeasured</source>
       <comment>analysis.delta_e.state.empty</comment>
       <translation>ΔE00 — sin medición</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="367" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="369" />
       <source>Edge index</source>
       <comment>analysis.lca.axis.x</comment>
       <translation>Índice de borde</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="364" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="366" />
       <source>Projected shift</source>
       <comment>analysis.lca.axis.y</comment>
       <translation>Desplazamiento proyectado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="351" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="353" />
       <source>B RMS before → after</source>
       <comment>analysis.lca.card.b_rms</comment>
       <translation>B RMS antes → después</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="349" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="351" />
       <source>Accepted edges</source>
       <comment>analysis.lca.card.edges</comment>
       <translation>Bordes aceptados</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="350" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="352" />
       <source>R RMS before → after</source>
       <comment>analysis.lca.card.r_rms</comment>
       <translation>R RMS antes → después</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="348" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="350" />
       <source>Status</source>
       <comment>analysis.lca.card.status</comment>
       <translation>Estado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="464" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="466" />
       <source>Projected shifts along the normals of accepted edges. RMS uses only verified regions; it is not an independent physical validation. Preview uses float32; export recomputes the fit.</source>
       <comment>analysis.lca.detail.base</comment>
       <translation>Desplazamientos proyectados sobre las normales de bordes aceptados. El RMS usa solo las regiones verificadas; no es una validación física independiente. La vista previa utiliza float32; la exportación vuelve a calcular el ajuste.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="394" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="396" />
       <source>Enable LCA in Optics to analyze the preview CFA image.</source>
       <comment>analysis.lca.detail.empty</comment>
       <translation>Active LCA en Óptica para analizar la imagen CFA de previsualización.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="478" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="480" />
       <source>Insufficient coverage to fit the full field; no correction applied. Edges: {count} (minimum {minimum}); sectors: {sectors} of 8 (minimum 4); max radius: {radius} (coverage reference 0.65); max radial sensitivity: {leverage} (minimum 0.12). Radius is normalized to the farthest corner. Many edges clustered in one area do not guarantee spatial coverage; a central chart may be insufficient. Sensitivity also depends on edge orientation.</source>
       <comment>analysis.lca.detail.insufficient_coverage</comment>
       <translation>Cobertura insuficiente para ajustar el campo completo; no se ha aplicado corrección. Bordes: {count} (mínimo {minimum}); sectores: {sectors} de 8 (mínimo 4); radio máximo: {radius} (referencia de cobertura 0.65); sensibilidad radial máxima: {leverage} (mínimo 0.12). El radio se normaliza a la esquina más alejada. Muchos bordes concentrados en una zona no garantizan cobertura espacial; una carta central puede ser insuficiente. La sensibilidad depende también de la orientación de los bordes.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="498" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="500" />
       <source>Limited radial coverage (max radius {radius}, reference 0.65). The linear fit is extrapolated outside measured zones; the result only has local evidence and does not guarantee corner accuracy.</source>
       <comment>analysis.lca.detail.low_radial_coverage</comment>
       <translation>Cobertura radial limitada (radio máximo {radius}, referencia 0.65). El ajuste lineal se extrapola fuera de las zonas medidas; el resultado solo tiene evidencia local, no garantiza precisión en las esquinas.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="421" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="423" />
       <source>{channel} after</source>
       <comment>analysis.lca.legend.after</comment>
       <translation>{channel} después</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="420" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="422" />
       <source>{channel} before</source>
       <comment>analysis.lca.legend.before</comment>
       <translation>{channel} antes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="346" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="348" />
       <source>LCA: projected shift</source>
       <comment>analysis.lca.plot_title</comment>
       <translation>LCA: desplazamiento proyectado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="384" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="386" />
       <source>LCA — no analysis</source>
       <comment>analysis.lca.state.empty</comment>
       <translation>LCA — sin análisis</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="409" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="411" />
       <source>LCA — preview diagnostics</source>
       <comment>analysis.lca.state.ready</comment>
       <translation>LCA — diagnóstico de previsualización</translation>
@@ -616,7 +646,7 @@ Medición provisional sobre preview superpixel; colores de barras aproximados en
       <translation>Sitúe una carta y pulse Medir CFA.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="331" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="333" />
       <source>Same CFA masks on neutral patches. Spatial dispersion; does not measure temporal noise or texture preservation.</source>
       <comment>analysis.noise.detail.measured</comment>
       <translation>Mismas máscaras CFA en parches neutrales. Dispersión espacial; no mide ruido temporal ni preservación de textura.</translation>
@@ -644,6 +674,12 @@ Medición provisional sobre preview superpixel; colores de barras aproximados en
       <source>Noise: variance vs signal</source>
       <comment>analysis.noise.plot_title</comment>
       <translation>Ruido: varianza frente a señal</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="329" />
+      <source>Camera database profile</source>
+      <comment>analysis.noise.source.database</comment>
+      <translation>Perfil de base de datos</translation>
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="326" />
@@ -676,79 +712,79 @@ Medición provisional sobre preview superpixel; colores de barras aproximados en
       <translation>Ensayo local</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="754" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="756" />
       <source>Reference relative Y</source>
       <comment>analysis.oecf.axis.x</comment>
       <translation>Y relativa de referencia</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="757" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="759" />
       <source>Measured Y / reference white</source>
       <comment>analysis.oecf.axis.y</comment>
       <translation>Y medida / blanco de referencia</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="728" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="730" />
       <source>Gain / ΔEV</source>
       <comment>analysis.oecf.card.gain</comment>
       <translation>Ganancia / ΔEV</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="731" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="733" />
       <source>Global ΔE00</source>
       <comment>analysis.oecf.card.global_de</comment>
       <translation>ΔE00 global</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1005" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1007" />
       <source>Global ΔE00 ({count} p.)</source>
       <comment>analysis.oecf.card.global_de_count</comment>
       <translation>ΔE00 global ({count} p.)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="999" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1001" />
       <source>Global ΔE00 ({count} p.) — NOT REC.</source>
       <comment>analysis.oecf.card.global_de_not_rec</comment>
       <translation>ΔE00 global ({count} p.) — NO REC.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="924" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="926" />
       <source>Neutral levels</source>
       <comment>analysis.oecf.card.neutral_levels</comment>
       <translation>Niveles neutrales</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="730" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="732" />
       <source>Max nonlinearity</source>
       <comment>analysis.oecf.card.nonlin</comment>
       <translation>No linealidad máx.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="729" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="731" />
       <source>RMSE Y</source>
       <comment>analysis.oecf.card.rmse</comment>
       <translation>RMSE Y</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="906" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="908" />
       <source>RMSE Y (before → actual)</source>
       <comment>analysis.oecf.card.rmse_before_after</comment>
       <translation>RMSE Y (antes → real)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="976" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="978" />
       <source>Current RMSE Y</source>
       <comment>analysis.oecf.card.rmse_current</comment>
       <translation>RMSE Y actual</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1091" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1093" />
       <source>RMSE Y (base → scalar)</source>
       <comment>analysis.oecf.card.rmse_scalar</comment>
       <translation>RMSE Y (base → escalar)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="928" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="930" />
       <source>{status}. {count}/{total} neutral patches.
 Reference Y derived from L*; not measured density.</source>
       <comment>analysis.oecf.detail.applied_no_diag</comment>
@@ -756,7 +792,7 @@ Reference Y derived from L*; not measured density.</source>
 Y de referencia derivada de L*; no es densidad medida.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="981" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="983" />
       <source>{status}. {count}/{total} neutral patches.
 Reference Y derived from L*; not measured density.
 Click «Estimate Tone» to evaluate EV gain and candidate curve.</source>
@@ -766,199 +802,199 @@ Y de referencia derivada de L*; no es densidad medida.
 Pulse «Estimar Tonal» para evaluar ganancia EV y curva candidata.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="815" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="817" />
       <source>Plot pending; place the chart, click Measure CFA, and then Estimate Tone.</source>
       <comment>analysis.oecf.detail.empty</comment>
       <translation>Gráfico pendiente; sitúe la carta, pulse Medir CFA y luego Estimar Tonal.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="844" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="846" />
       <source>The chart does not declare a neutral sequence in the catalog.</source>
       <comment>analysis.oecf.detail.no_neutral_catalog</comment>
       <translation>La carta no declara secuencia neutral en el catálogo.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="850" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="852" />
       <source>No valid neutral scale pairs.</source>
       <comment>analysis.oecf.detail.no_neutral_pairs</comment>
       <translation>Sin pares válidos de la escala neutral.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="889" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="891" />
       <source>After (actual applied)</source>
       <comment>analysis.oecf.legend.after_applied</comment>
       <translation>Después (aplicada real)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="881" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="883" />
       <source>Before (no curve)</source>
       <comment>analysis.oecf.legend.before</comment>
       <translation>Antes (sin curva)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="956" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="958" />
       <source>Current measurement</source>
       <comment>analysis.oecf.legend.current</comment>
       <translation>Medida actual</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1051" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1053" />
       <source>Gain proposal ({ev_shift} EV)</source>
       <comment>analysis.oecf.legend.gain_proposal</comment>
       <translation>Propuesta ganancia ({ev_shift} EV)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="875" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="877" />
       <source>Ideal (y = x)</source>
       <comment>analysis.oecf.legend.ideal</comment>
       <translation>Ideal (y = x)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1064" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1066" />
       <source>PCHIP curve (nodes)</source>
       <comment>analysis.oecf.legend.pchip_nodes</comment>
       <translation>Curva PCHIP (nodos)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1043" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1045" />
       <source>Current (uncorrected)</source>
       <comment>analysis.oecf.legend.uncorrected</comment>
       <translation>Actual (sin corregir)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="726" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="728" />
       <source>Tone response (OECF)</source>
       <comment>analysis.oecf.plot_title</comment>
       <translation>Respuesta tonal (OECF)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1108" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1110" />
       <source>Tone status: Applied in preview and export</source>
       <comment>analysis.oecf.state.applied</comment>
       <translation>Estado tonal: Aplicada en preview y exportación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="898" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="900" />
       <source>Tone status: Curve applied (Before → Actual after)</source>
       <comment>analysis.oecf.state.applied_before_after</comment>
       <translation>Estado tonal: Curva aplicada (Antes → Después real)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="964" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="966" />
       <source>Tone status: Baseline measurement (not estimated)</source>
       <comment>analysis.oecf.state.base</comment>
       <translation>Estado tonal: Medición base (sin estimar)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="801" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="803" />
       <source>Tone status: unmeasured</source>
       <comment>analysis.oecf.state.empty</comment>
       <translation>Estado tonal: sin medición</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1131" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1133" />
       <source>Tone status: Estimated proposal (not applied)</source>
       <comment>analysis.oecf.state.not_applied</comment>
       <translation>Estado tonal: Propuesta estimada (no aplicada)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1117" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1119" />
       <source>Tone status: Estimated proposal (not recommended)</source>
       <comment>analysis.oecf.state.not_recommended</comment>
       <translation>Estado tonal: Propuesta estimada (no recomendada)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1174" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1176" />
       <source>Reference relative Y</source>
       <comment>analysis.wb.axis.x</comment>
       <translation>Y relativa de referencia</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1177" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1179" />
       <source>Lab deviation (measured − reference)</source>
       <comment>analysis.wb.axis.y</comment>
       <translation>Desviación Lab (medida − referencia)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1361" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1363" />
       <source>R/G | B/G adjustment</source>
       <comment>analysis.wb.card.gain_adj</comment>
       <translation>Ajuste R/G | B/G</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1439" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1441" />
       <source>Global ΔE00</source>
       <comment>analysis.wb.card.global_de</comment>
       <translation>ΔE00 global</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1447" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1449" />
       <source>Global ΔE00 ({count} p.)</source>
       <comment>analysis.wb.card.global_de_count</comment>
       <translation>ΔE00 global ({count} p.)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1445" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1447" />
       <source>Global ΔE00 ({count} p.) — NOT REC.</source>
       <comment>analysis.wb.card.global_de_not_rec</comment>
       <translation>ΔE00 global ({count} p.) — NO REC.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1449" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1451" />
       <source>{mean_before} → {mean_after} (max {max_after})</source>
       <comment>analysis.wb.card.global_de_val</comment>
       <translation>{mean_before} → {mean_after} (máx. {max_after})</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1147" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1149" />
       <source>Mean Δa*</source>
       <comment>analysis.wb.card.mean_da</comment>
       <translation>Δa* medio</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1510" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1512" />
       <source>Mean Δa* / Δb*</source>
       <comment>analysis.wb.card.mean_da_db</comment>
       <translation>Δa* / Δb* medio</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1148" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1150" />
       <source>Mean Δb*</source>
       <comment>analysis.wb.card.mean_db</comment>
       <translation>Δb* medio</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1150" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1152" />
       <source>Neutral patches</source>
       <comment>analysis.wb.card.neutral_patches</comment>
       <translation>Parches neutrales</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1149" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1151" />
       <source>RMS ΔC*ab</source>
       <comment>analysis.wb.card.rms_dc</comment>
       <translation>RMS ΔC*ab</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1352" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1354" />
       <source>RMS ΔC*ab (actual)</source>
       <comment>analysis.wb.card.rms_dc_actual</comment>
       <translation>RMS ΔC*ab (real)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1515" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1517" />
       <source>RMS ΔC*ab (predicted)</source>
       <comment>analysis.wb.card.rms_dc_pred</comment>
       <translation>RMS ΔC*ab (predicho)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1376" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1378" />
       <source>{status}. Curves measured after applying the candidate WB.</source>
       <comment>analysis.wb.detail.applied_no_diag</comment>
       <translation>{status}. Curvas medidas tras aplicar el WB candidato.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1428" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1430" />
       <source>{recommendation}
 Reference: {status}.
 Click «Estimate WB» to compute the proposal and compare before vs. predicted.</source>
@@ -968,121 +1004,121 @@ Referencia: {status}.
 Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1243" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1245" />
       <source>Plot pending; place the chart, click Measure CFA, and then Estimate WB.</source>
       <comment>analysis.wb.detail.empty</comment>
       <translation>Gráfico pendiente; sitúe la carta, pulse Medir CFA y luego Estimar WB.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1271" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1273" />
       <source>The chart does not declare a neutral sequence in the catalog.</source>
       <comment>analysis.wb.detail.no_neutral_catalog</comment>
       <translation>La carta no declara secuencia neutral en el catálogo.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1290" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1292" />
       <source>{status}. No valid neutral Lab pairs.</source>
       <comment>analysis.wb.detail.no_neutral_pairs</comment>
       <translation>{status}. Sin pares neutrales válidos en Lab.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1277" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1279" />
       <source>No compatible reference ({status}).</source>
       <comment>analysis.wb.detail.no_reference</comment>
       <translation>Sin referencia compatible ({status}).</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1318" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1320" />
       <source>Δa* after (actual)</source>
       <comment>analysis.wb.legend.da_after_actual</comment>
       <translation>Δa* después (real)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1392" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1394" />
       <source>Δa* green − / magenta +</source>
       <comment>analysis.wb.legend.da_axis</comment>
       <translation>Δa* verde − / magenta +</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1306" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1308" />
       <source>Δa* before</source>
       <comment>analysis.wb.legend.da_before</comment>
       <translation>Δa* antes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1475" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1477" />
       <source>Current Δa*</source>
       <comment>analysis.wb.legend.da_current</comment>
       <translation>Δa* actual</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1495" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1497" />
       <source>Predicted Δa*</source>
       <comment>analysis.wb.legend.da_pred</comment>
       <translation>Δa* predicho</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1326" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1328" />
       <source>Δb* after (actual)</source>
       <comment>analysis.wb.legend.db_after_actual</comment>
       <translation>Δb* después (real)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1400" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1402" />
       <source>Δb* blue − / yellow +</source>
       <comment>analysis.wb.legend.db_axis</comment>
       <translation>Δb* azul − / amarillo +</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1312" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1314" />
       <source>Δb* before</source>
       <comment>analysis.wb.legend.db_before</comment>
       <translation>Δb* antes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1483" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1485" />
       <source>Current Δb*</source>
       <comment>analysis.wb.legend.db_current</comment>
       <translation>Δb* actual</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1501" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1503" />
       <source>Predicted Δb*</source>
       <comment>analysis.wb.legend.db_pred</comment>
       <translation>Δb* predicho</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1145" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1147" />
       <source>Neutral chromatic deviation (WB)</source>
       <comment>analysis.wb.plot_title</comment>
       <translation>Desviación cromática neutral (WB)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1335" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1337" />
       <source>WB status: Applied in preview and export</source>
       <comment>analysis.wb.state.applied</comment>
       <translation>Estado WB: Aplicado en preview y exportación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1407" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1409" />
       <source>WB status: Baseline measurement (not estimated)</source>
       <comment>analysis.wb.state.base</comment>
       <translation>Estado WB: Medición base (sin estimar)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1229" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1231" />
       <source>WB status: unmeasured</source>
       <comment>analysis.wb.state.empty</comment>
       <translation>Estado WB: sin medición</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1566" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1568" />
       <source>WB status: Estimated proposal (not applied)</source>
       <comment>analysis.wb.state.not_applied</comment>
       <translation>Estado WB: Propuesta estimada (no aplicada)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1552" />
+      <location filename="../../src/scientific_raw/gui/widgets/analysis_tabs.py" line="1554" />
       <source>WB status: Estimated proposal (not recommended)</source>
       <comment>analysis.wb.state.not_recommended</comment>
       <translation>Estado WB: Propuesta estimada (no recomendada)</translation>
@@ -1109,7 +1145,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Pulse «Auditar lote» para comprobar compatibilidad de cámara y políticas antes de iniciar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="751" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="752" />
       <source>Total: {total} | Process: {proc} | Skip: {skip} | Abort: {abort} | Needs auth: {auth} | Errors: {err}</source>
       <comment>batch.audit_summary_line</comment>
       <translation>Total: {total} | Procesar: {proc} | Omitir: {skip} | Abortar: {abort} | Req. autorización: {auth} | Errores: {err}</translation>
@@ -1199,37 +1235,37 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Procesamiento por lotes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="747" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="748" />
       <source>Batch audit failed</source>
       <comment>batch.dlg_audit_error</comment>
       <translation>Error en la auditoría del lote</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="783" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="784" />
       <source>Export Batch Job JSON</source>
       <comment>batch.dlg_export_spec_title</comment>
       <translation>Exportar especificación JSON del lote</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="577" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="578" />
       <source>Select Input RAW Folder</source>
       <comment>batch.dlg_select_input_dir</comment>
       <translation>Seleccionar carpeta de entrada RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="588" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="589" />
       <source>Select Output Folder</source>
       <comment>batch.dlg_select_output_dir</comment>
       <translation>Seleccionar carpeta de salida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="567" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="568" />
       <source>Select Processing Recipe</source>
       <comment>batch.dlg_select_recipe</comment>
       <translation>Seleccionar receta de revelado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="778" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="779" />
       <source>Invalid batch configuration</source>
       <comment>batch.dlg_spec_error</comment>
       <translation>Configuración de lote no válida</translation>
@@ -1253,19 +1289,19 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Profundidad de bits:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="683" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="684" />
       <source>Select an input folder containing RAW files.</source>
       <comment>batch.err_missing_input</comment>
       <translation>Seleccione primero una carpeta de entrada con archivos RAW.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="687" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="688" />
       <source>Select an output folder.</source>
       <comment>batch.err_missing_output</comment>
       <translation>Seleccione una carpeta de salida.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="677" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="678" />
       <source>Select a valid .recipe file first.</source>
       <comment>batch.err_missing_recipe</comment>
       <translation>Seleccione primero un archivo .recipe válido.</translation>
@@ -1277,7 +1313,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Exportar JSON de trabajo...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="569" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="570" />
       <source>Recipe (*.recipe);;All files (*.*)</source>
       <comment>batch.filter_recipe</comment>
       <translation>Receta (*.recipe);;Todos los archivos (*.*)</translation>
@@ -1307,7 +1343,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>2. Carpetas de entrada y salida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="535" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="536" />
       <source>Warning: this recipe uses denoise_source='MANIFEST', which is bound by SHA-256 to the source RAW. Choose a manifest noise policy below for other captures.</source>
       <comment>batch.manifest_noise_warn_text</comment>
       <translation>Aviso: esta receta usa denoise_source='MANIFEST', vinculado por SHA-256 al RAW de origen. Elija debajo la política de ruido para otras capturas.</translation>
@@ -1451,13 +1487,13 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Calidad JPEG:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="609" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="610" />
       <source>Detected RAWs: {count}</source>
       <comment>batch.raw_count_fmt</comment>
       <translation>RAWs detectados: {count}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="598" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="599" />
       <source>Detected RAWs: 0</source>
       <comment>batch.raw_count_none</comment>
       <translation>RAWs detectados: 0</translation>
@@ -1475,7 +1511,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>1. Receta de revelado (.recipe)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="508" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="509" />
       <source>Invalid recipe: {error}</source>
       <comment>batch.recipe_invalid</comment>
       <translation>Receta no válida: {error}</translation>
@@ -1493,7 +1529,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>No se encontraron archivos .recipe en la carpeta del RAW activo. Pulse Examinar... para elegir una.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="519" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="520" />
       <source>Camera: {camera} | Mode: {mode} | Demosaic: {demosaic} | Denoise: {denoise} | Recipe output: {fmt} ({cs})</source>
       <comment>batch.recipe_summary_fmt</comment>
       <translation>Cámara: {camera} | Modo: {mode} | Demosaicing: {demosaic} | Ruido: {denoise} | Salida receta: {fmt} ({cs})</translation>
@@ -1583,37 +1619,37 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Archivos RAW revelados a la vez. Auto elige según la RAM libre y el tamaño del primer RAW.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="857" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="858" />
       <source>Cancel Batch</source>
       <comment>batch_progress.cancel_btn</comment>
       <translation>Cancelar lote</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="858" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="859" />
       <source>Close</source>
       <comment>batch_progress.close_btn</comment>
       <translation>Cerrar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="886" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="887" />
       <source>Succeeded: {ok} | Skipped: {skip} | Failed: {fail}</source>
       <comment>batch_progress.counts_fmt</comment>
       <translation>Completados: {ok} | Omitidos: {skip} | Fallidos: {fail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="862" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="863" />
       <source>No batch job running.</source>
       <comment>batch_progress.idle</comment>
       <translation>No hay ningún lote en ejecución.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="878" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="879" />
       <source>Status: {status} ({completed}/{total}){current}</source>
       <comment>batch_progress.status_fmt</comment>
       <translation>Estado: {status} ({completed}/{total}){current}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="856" />
+      <location filename="../../src/scientific_raw/gui/batch_dialog.py" line="857" />
       <source>Batch Progress</source>
       <comment>batch_progress.window_title</comment>
       <translation>Progreso del lote</translation>
@@ -1628,7 +1664,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Carta:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="216" />
+      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="219" />
       <source>Select CGATS reference</source>
       <comment>chart.dlg_select_cgats</comment>
       <translation>Seleccionar referencia CGATS</translation>
@@ -1640,31 +1676,31 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>No se puede cargar catálogo: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="230" />
+      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="233" />
       <source>Invalid CGATS: {exc}</source>
       <comment>chart.err_invalid_cgats</comment>
       <translation>CGATS no válido: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="199" />
+      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="202" />
       <source>Manifest chart missing from catalog; manual selection required</source>
       <comment>chart.err_manifest_chart_missing</comment>
       <translation>Carta del manifiesto ausente en el catálogo; seleccione manualmente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="208" />
+      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="211" />
       <source>Cannot read manifest chart: {exc}</source>
       <comment>chart.err_manifest_chart_read</comment>
       <translation>No se puede leer la carta del manifiesto: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="187" />
+      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="190" />
       <source>manifest too large</source>
       <comment>chart.err_manifest_too_large</comment>
       <translation>manifiesto demasiado grande</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="218" />
+      <location filename="../../src/scientific_raw/gui/widgets/chart_controls.py" line="221" />
       <source>CGATS (*.txt *.cgats *.ti3 *.it8);;All (*.*)</source>
       <comment>chart.filter_cgats</comment>
       <translation>CGATS (*.txt *.cgats *.ti3 *.it8);;Todos (*.*)</translation>
@@ -1745,73 +1781,85 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
   <context>
     <name>ColorWbSection</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="89" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="92" />
+      <source>Apply BaselineExposure (off by default)</source>
+      <comment>color_wb.baseline_check</comment>
+      <translation>Aplicar BaselineExposure (desactivado por defecto)</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="98" />
       <source>Estimate WB</source>
       <comment>color_wb.fine_tuning_btn</comment>
       <translation>Estimar WB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="97" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="106" />
       <source>Apply the estimated candidate WB to preview and export.</source>
       <comment>color_wb.fine_tuning_btn.tooltip_apply</comment>
       <translation>Aplicar el WB candidato estimado a la preview y exportación.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="92" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="101" />
       <source>Compute a WB proposal from the CFA chart measurement.</source>
       <comment>color_wb.fine_tuning_btn.tooltip_est</comment>
       <translation>Calcular una propuesta de WB a partir de la medición CFA de la carta.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="91" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="100" />
       <source>WB applied ✓</source>
       <comment>color_wb.fine_tuning_btn_applied</comment>
       <translation>WB aplicado ✓</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="90" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="99" />
       <source>Apply WB</source>
       <comment>color_wb.fine_tuning_btn_apply</comment>
       <translation>Aplicar WB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="80" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="83" />
       <source>Apply HueSatMap (if available)</source>
       <comment>color_wb.hsm_check</comment>
       <translation>Aplicar HueSatMap (si disponible)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="83" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="95" />
+      <source>Changes the colorimetry on purpose; export needs calibrated mode.</source>
+      <comment>color_wb.layers.tooltip</comment>
+      <translation>Cambia la colorimetría a propósito; para exportar hace falta el modo calibrado.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="86" />
       <source>Apply LookTable (off by default)</source>
       <comment>color_wb.look_check</comment>
       <translation>Aplicar LookTable (por defecto off)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="86" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="89" />
       <source>Apply DCP ToneCurve (off by default)</source>
       <comment>color_wb.tone_check</comment>
       <translation>Aplicar ToneCurve del DCP (por defecto off)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="77" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="80" />
       <source>Camera (EXIF)</source>
       <comment>color_wb.wb_combo.opt_camera</comment>
       <translation>Cámara (EXIF)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="71" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="74" />
       <source>Evaluator (nominal profile)</source>
       <comment>color_wb.wb_combo.opt_evaluator</comment>
       <translation>Evaluador (perfil nominal)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="74" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="77" />
       <source>Measured (JSON measured_neutral)</source>
       <comment>color_wb.wb_combo.opt_measured</comment>
       <translation>Medido (JSON measured_neutral)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="68" />
+      <location filename="../../src/scientific_raw/gui/sections/color_wb.py" line="71" />
       <source>WB source:</source>
       <comment>color_wb.wb_lbl</comment>
       <translation>Origen WB:</translation>
@@ -1973,31 +2021,31 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Espacio de color:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="231" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="230" />
       <source>Export JPEG</source>
       <comment>export.dlg_export_jpeg</comment>
       <translation>Exportar JPEG</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="235" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="234" />
       <source>Export TIFF</source>
       <comment>export.dlg_export_tiff</comment>
       <translation>Exportar TIFF</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="220" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="219" />
       <source>JPEG requires an RGB space (sRGB, Adobe RGB, or ProPhoto), not XYZ D50.</source>
       <comment>export.dlg_incompatible_space_body</comment>
       <translation>JPEG requiere un espacio RGB (sRGB, Adobe RGB o ProPhoto), no XYZ D50.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="219" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="218" />
       <source>Incompatible space</source>
       <comment>export.dlg_incompatible_space_title</comment>
       <translation>Espacio incompatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="209" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="208" />
       <source>Missing calibration profile</source>
       <comment>export.dlg_missing_profile_title</comment>
       <translation>Falta perfil de calibración</translation>
@@ -2045,7 +2093,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>CFA-NLM requiere precisión float64</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="198" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="197" />
       <source>The selected color space requires a calibration profile. Load a calibration JSON or DCP profile before exporting. For an uncalibrated TIFF, select XYZ D50; its data remain in uncalibrated camera RGB.</source>
       <comment>export.err_missing_profile</comment>
       <translation>El espacio de color seleccionado requiere un perfil de calibración. Cargue un JSON de calibración o un perfil DCP antes de exportar. Para obtener un TIFF sin calibrar, seleccione XYZ D50; sus datos permanecen en RGB de cámara sin calibrar.</translation>
@@ -2075,13 +2123,13 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Guardar informe de receta (*.report.json)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="386" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="390" />
       <source>Cancellation requested; checked during noise analysis or filtering.</source>
       <comment>export.status_cancel_requested</comment>
       <translation>Cancelación solicitada; se comprueba al evaluar o filtrar ruido.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="370" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="374" />
       <source>Export completed: {filename}</source>
       <comment>export.status_completed</comment>
       <translation>Exportación completada: {filename}</translation>
@@ -2093,25 +2141,25 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>Procesando y exportando {filename}...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="353" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="357" />
       <source>Step {step_id}: {op_id} v{version}; {in_dom} -&gt; {out_dom}; params={params}; dtype={dtype}</source>
       <comment>export.status_step</comment>
       <translation>Paso {step_id}: {op_id} v{version}; {in_dom} -&gt; {out_dom}; params={params}; dtype={dtype}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="241" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="240" />
       <source>Exporting image</source>
       <comment>export.task_exporting</comment>
       <translation>Exportando imagen</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="249" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="248" />
       <source>Exporting image...</source>
       <comment>export.task_exporting_ellipsis</comment>
       <translation>Exportando imagen...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="215" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="214" />
       <source>JPEG requires an RGB space, not XYZ D50.</source>
       <comment>export.warn_jpeg_rgb</comment>
       <translation>JPEG requiere un espacio RGB, no XYZ D50.</translation>
@@ -2123,7 +2171,7 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
       <translation>No se puede exportar: cargue una imagen RAW primero.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="245" />
+      <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="244" />
       <source>Another task is running; please wait until it finishes.</source>
       <comment>export.warn_task_busy</comment>
       <translation>Hay otra tarea en curso; espere a que termine.</translation>
@@ -2171,49 +2219,49 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
   <context>
     <name>GuiState</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="92" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="94" />
       <source>CFA radius must be a non-negative even integer</source>
       <comment>state.err_cfa_radius</comment>
       <translation>El radio CFA debe ser un entero par no negativo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="101" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="103" />
       <source>Selectivity h must be between 0.1 and 4</source>
       <comment>state.err_h_range</comment>
       <translation>La selectividad h debe estar entre 0.1 y 4</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="114" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="116" />
       <source>Invalid noise backend</source>
       <comment>state.err_noise_backend</comment>
       <translation>Backend de ruido no válido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="112" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="114" />
       <source>Invalid noise source</source>
       <comment>state.err_noise_source</comment>
       <translation>Origen de ruido no válido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="105" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="107" />
       <source>RAW patch size must be an odd integer between 1 and 31</source>
       <comment>state.err_patch_size</comment>
       <translation>El tamaño de parche RAW debe ser un entero impar entre 1 y 31</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="135" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="137" />
       <source>Each manual sigma must be between 0 and 1</source>
       <comment>state.err_sigma_range</comment>
       <translation>Cada sigma manual debe estar entre 0 y 1</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="125" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="127" />
       <source>Manual signal range must be increasing and non-negative</source>
       <comment>state.err_signal_range</comment>
       <translation>El rango de señal manual debe ser creciente y no negativo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/state.py" line="97" />
+      <location filename="../../src/scientific_raw/gui/state.py" line="99" />
       <source>Strength must be between 0 and 1</source>
       <comment>state.err_strength_range</comment>
       <translation>La fuerza debe estar entre 0 y 1</translation>
@@ -2222,55 +2270,55 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
   <context>
     <name>HfpService</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="45" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="46" />
       <source>Select sRGB, Adobe RGB, or ProPhoto RGB in Export</source>
       <comment>hfp.err_color_space</comment>
       <translation>Selecciona sRGB, Adobe RGB o ProPhoto RGB en Salida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="49" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="50" />
       <source>Select a full-resolution demosaicing for HFP</source>
       <comment>hfp.err_demosaicing</comment>
       <translation>Selecciona un demosaicing de resolución completa para HFP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="57" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="59" />
       <source>CFA-NLM requires float64 precision</source>
       <comment>hfp.err_float64_required</comment>
       <translation>CFA-NLM requiere precisión float64</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="41" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="42" />
       <source>Load a RAW file before generating preview</source>
       <comment>hfp.err_load_raw</comment>
       <translation>Carga un archivo RAW antes de generar la vista previa</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="161" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="168" />
       <source>Develop did not produce a three-channel RGB image</source>
       <comment>hfp.err_not_rgb</comment>
       <translation>El revelado no produjo una imagen RGB de tres canales</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="53" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="55" />
       <source>Preview requires a JSON or DCP calibration profile</source>
       <comment>hfp.err_profile_required</comment>
       <translation>La vista previa requiere un JSON o perfil DCP de calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="120" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="123" />
       <source>RAW file changed since inspection; reload it</source>
       <comment>hfp.err_raw_changed</comment>
       <translation>El archivo RAW cambió desde la inspección; recárgalo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="102" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="105" />
       <source>Review the checks and select a compatible calibration.</source>
       <comment>hfp.msg_blocked_action</comment>
       <translation>Revisa las comprobaciones y selecciona una calibración compatible.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="95" />
+      <location filename="../../src/scientific_raw/gui/hfp_service.py" line="98" />
       <source>HFP blocked: calibration is incompatible with capture in strict mode.</source>
       <comment>hfp.msg_blocked_strict</comment>
       <translation>HFP bloqueada: calibración incompatible con la captura en modo estricto.</translation>
@@ -2336,232 +2384,346 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
   <context>
     <name>InputCalibrationSection</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="397" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="573" />
       <source>compatible</source>
       <comment>input.binding_compatible</comment>
       <translation>compatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="390" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="566" />
       <source>matching model (conditional)</source>
       <comment>input.binding_conditional</comment>
       <translation>modelo coincidente (condicional)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="393" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="569" />
       <source>incompatible model</source>
       <comment>input.binding_incompatible</comment>
       <translation>modelo incompatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="398" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="574" />
       <source>not applicable</source>
       <comment>input.binding_not_applicable</comment>
       <translation>no aplicable</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="396" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="572" />
       <source>unverified model</source>
       <comment>input.binding_unverified</comment>
       <translation>modelo sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="139" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="225" />
+      <source>Download</source>
+      <comment>input.catalog_download</comment>
+      <translation>Descargar</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="237" />
+      <source>Downloaded on {date}</source>
+      <comment>input.catalog_downloaded</comment>
+      <translation>Descargados el {date}</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="241" />
+      <source>Update failed: {reason}. The downloaded copy is kept.</source>
+      <comment>input.catalog_failed</comment>
+      <translation>No se pudo actualizar: {reason}. Se conserva la copia descargada.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="192" />
+      <source>Camera data:</source>
+      <comment>input.catalog_lbl</comment>
+      <translation>Datos de cámara:</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="239" />
+      <source>Not downloaded yet</source>
+      <comment>input.catalog_missing</comment>
+      <translation>Todavía no descargados</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="228" />
+      <source>Load a RAW file first</source>
+      <comment>input.catalog_no_camera</comment>
+      <translation>Cargue primero un archivo RAW</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="196" />
+      <source>Offline</source>
+      <comment>input.catalog_offline</comment>
+      <translation>Sin red</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="197" />
+      <source>Use only data already downloaded; never connect to the profile service.</source>
+      <comment>input.catalog_offline.tooltip</comment>
+      <translation>Usa solo los datos ya descargados; nunca conecta con el servicio de perfiles.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="224" />
+      <source>Update</source>
+      <comment>input.catalog_update</comment>
+      <translation>Actualizar</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="193" />
+      <source>Download the camera profile data again. Only the camera make and model and the lens id are sent.</source>
+      <comment>input.catalog_update.tooltip</comment>
+      <translation>Vuelve a descargar los datos del perfil de la cámara. Solo se envían la marca, el modelo y el id del objetivo.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="230" />
+      <source>Updating camera data…</source>
+      <comment>input.catalog_updating</comment>
+      <translation>Actualizando los datos de cámara…</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="183" />
+      <source>Automatic</source>
+      <comment>input.color_source.opt_auto</comment>
+      <translation>Automático</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="184" />
+      <source>CAL</source>
+      <comment>input.color_source.opt_cal</comment>
+      <translation>CAL</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="186" />
+      <source>Camera database</source>
+      <comment>input.color_source.opt_catalog</comment>
+      <translation>Base de cámaras</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="185" />
+      <source>DCP</source>
+      <comment>input.color_source.opt_dcp</comment>
+      <translation>DCP</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="188" />
+      <source>Automatic uses the CAL, then the DCP. Without them, calibrated mode uses downloaded camera data; strict mode only if you choose it.</source>
+      <comment>input.color_source.tooltip</comment>
+      <translation>Automático usa el CAL y, si no, el DCP. Sin ellos, el modo calibrado usa los datos de cámara descargados; el modo estricto solo si los elige.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="180" />
+      <source>Color source:</source>
+      <comment>input.color_source_lbl</comment>
+      <translation>Origen del color:</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="174" />
       <source>Load DCP profile</source>
       <comment>input.dcp_btn.tooltip</comment>
       <translation>Cargar perfil DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="230" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="398" />
       <source>Select CAL manifest</source>
       <comment>input.dlg_select_cal</comment>
       <translation>Seleccionar manifiesto CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="254" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="422" />
       <source>Select DCP profile</source>
       <comment>input.dlg_select_dcp</comment>
       <translation>Seleccionar perfil DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="150" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="318" />
       <source>Select RAW image</source>
       <comment>input.dlg_select_raw</comment>
       <translation>Seleccionar imagen RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="343" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="516" />
       <source>Calibration incompatible with camera in strict mode</source>
       <comment>input.err_incompatible_strict</comment>
       <translation>Calibración incompatible con la cámara en modo estricto</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="232" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="400" />
       <source>CAL manifest (*.cal);;All files (*.*)</source>
       <comment>input.filter_cal</comment>
       <translation>Manifiesto CAL (*.cal);;Todos (*.*)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="456" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="632" />
       <source>No RAW or profile loaded.</source>
       <comment>input.info_label</comment>
       <translation>Sin RAW ni perfil cargado.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="134" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="169" />
       <source>Load CAL manifest</source>
       <comment>input.manifest_btn.tooltip</comment>
       <translation>Cargar manifiesto CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="143" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="178" />
       <source>strict (scientific)</source>
       <comment>input.mode_combo.opt_strict</comment>
       <translation>strict (científico)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="140" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="175" />
       <source>Mode:</source>
       <comment>input.mode_lbl</comment>
       <translation>Modo:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="35" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="39" />
       <source>unknown</source>
       <comment>input.msg_unknown</comment>
       <translation>desconocido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="137" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="172" />
       <source>Optional DCP profile (*.dcp)...</source>
       <comment>input.placeholder_dcp_path</comment>
       <translation>Perfil DCP opcional (*.dcp)...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="131" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="166" />
       <source>CAL manifest (*.cal)...</source>
       <comment>input.placeholder_manifest_path</comment>
       <translation>Manifiesto CAL (*.cal)...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="127" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="162" />
       <source>Select RAW file...</source>
       <comment>input.placeholder_raw_path</comment>
       <translation>Seleccionar archivo RAW...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="129" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="164" />
       <source>Load RAW image</source>
       <comment>input.raw_btn.tooltip</comment>
       <translation>Cargar imagen RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="412" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="588" />
       <source>CAL from this capture (SHA-256)</source>
       <comment>input.sha_compatible</comment>
       <translation>CAL de esta captura (SHA-256)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="415" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="591" />
       <source>CAL from another capture (SHA-256)</source>
       <comment>input.sha_incompatible</comment>
       <translation>CAL de otra captura (SHA-256)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="418" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="594" />
       <source>Source capture unverified</source>
       <comment>input.sha_unverified</comment>
       <translation>Captura origen sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="244" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="412" />
       <source>CAL selected: {filename}</source>
       <comment>input.status_cal_selected</comment>
       <translation>CAL seleccionado: {filename}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="265" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="433" />
       <source>DCP selected: {filename}</source>
       <comment>input.status_dcp_selected</comment>
       <translation>DCP seleccionado: {filename}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="180" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="348" />
       <source>Inspecting {filename}...</source>
       <comment>input.status_inspecting</comment>
       <translation>Inspeccionando {filename}...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="445" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="621" />
       <source>Calibration: validation error</source>
       <comment>input.summary_cal_error</comment>
       <translation>Calibración: error de validación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="447" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="623" />
       <source>Calibration: pending validation or unavailable</source>
       <comment>input.summary_cal_pending</comment>
       <translation>Calibración: validación pendiente o no disponible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="376" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="550" />
       <source>ISO: {iso} | Time: {time} | f/: {fnum}</source>
       <comment>input.summary_capture_meta</comment>
       <translation>ISO: {iso} | Tiempo: {time} | f/: {fnum}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="428" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="604" />
       <source>Metadata: {ok} match · {diff} differ · {unv} unverified</source>
       <comment>input.summary_metadata_counts</comment>
       <translation>Metadatos: {ok} coinciden · {diff} difieren · {unv} sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="440" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="616" />
       <source>Metadata: unverified</source>
       <comment>input.summary_metadata_unverified</comment>
       <translation>Metadatos: sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="404" />
-      <source>Profile: {source} · {binding}</source>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="580" />
+      <source>Active color: {source} · {binding}</source>
       <comment>input.summary_profile</comment>
-      <translation>Perfil: {source} · {binding}</translation>
+      <translation>Color activo: {source} · {binding}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="160" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="328" />
       <source>Inspecting RAW</source>
       <comment>input.task_inspecting_raw</comment>
       <translation>Inspeccionando RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="173" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="341" />
       <source>Inspecting RAW...</source>
       <comment>input.task_inspecting_raw_ellipsis</comment>
       <translation>Inspeccionando RAW...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="297" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="469" />
       <source>Validating calibration</source>
       <comment>input.task_validating_cal</comment>
       <translation>Validando calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="310" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="482" />
       <source>Validating calibration...</source>
       <comment>input.task_validating_cal_ellipsis</comment>
       <translation>Validando calibración...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="214" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="382" />
       <source>Could not search for CAL: {error}</source>
       <comment>input.warn_cal_search</comment>
       <translation>No se pudo buscar CAL: {error}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="164" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="289" />
+      <source>Chart adjustments disabled: they were measured with another color source.</source>
+      <comment>input.warn_chart_disabled</comment>
+      <translation>Ajustes de carta desactivados: se midieron con otro origen de color.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="332" />
       <source>Another task is running; please wait until it finishes.</source>
       <comment>input.warn_task_busy</comment>
       <translation>Hay otra tarea en curso; espere a que termine.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="300" />
+      <source>White balance set to camera: the chosen source has no neutral of its own.</source>
+      <comment>input.warn_wb_camera</comment>
+      <translation>Balance de blancos cambiado a cámara: el origen elegido no tiene neutral propio.</translation>
     </message>
   </context>
   <context>
@@ -2816,463 +2978,463 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
   <context>
     <name>MainWindow</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2652" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2687" />
       <source>Active tasks: {tasks}</source>
       <comment>agent.active_tasks</comment>
       <translation>Tareas activas: {tasks}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="316" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="317" />
       <source>Active tasks: none</source>
       <comment>agent.active_tasks_none</comment>
       <translation>Tareas activas: ninguna</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2653" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2688" />
       <source>none</source>
       <comment>agent.none</comment>
       <translation>ninguna</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2642" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2677" />
       <source>Failed</source>
       <comment>agent.status.failed</comment>
       <translation>Fallida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2640" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2675" />
       <source>Finished</source>
       <comment>agent.status.finished</comment>
       <translation>Finalizada</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2630" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2665" />
       <source>Started</source>
       <comment>agent.status.started</comment>
       <translation>Iniciada</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2928" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2963" />
       <source>Batch {status}: {ok} succeeded, {skip} skipped, {fail} failed.</source>
       <comment>batch.log_finished</comment>
       <translation>Lote {status}: {ok} completados, {skip} omitidos, {fail} fallidos.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2902" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2937" />
       <source>Batch job started ({batch_id}).</source>
       <comment>batch.log_started</comment>
       <translation>Lote iniciado ({batch_id}).</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2908" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2943" />
       <source>Batch Error</source>
       <comment>batch.start_error_title</comment>
       <translation>Error de lote</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="687" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="693" />
       <source>Cancel</source>
       <comment>batch.status_cancel_btn</comment>
       <translation>Cancelar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="686" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="692" />
       <source>Details</source>
       <comment>batch.status_details_btn</comment>
       <translation>Detalles</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2954" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2989" />
       <source>Batch {status}: {completed}/{total}</source>
       <comment>batch.status_done_fmt</comment>
       <translation>Lote {status}: {completed}/{total}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2948" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2983" />
       <source>Batch: {completed}/{total}{current}</source>
       <comment>batch.status_running_fmt</comment>
       <translation>Lote: {completed}/{total}{current}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1358" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1384" />
       <source>Image or chart changed during detection; result discarded.</source>
       <comment>chart.detect.discarded</comment>
       <translation>La imagen o carta cambió durante la detección; resultado descartado.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1409" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1435" />
       <source>Detection error</source>
       <comment>chart.detect.error_generic</comment>
       <translation>Error de detección</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1412" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1438" />
       <source>Detection error: {detail}</source>
       <comment>chart.detect.error_status</comment>
       <translation>Error de detección: {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1417" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1443" />
       <source>Automatic chart detection error: {detail}</source>
       <comment>chart.detect.error_warning</comment>
       <translation>Error en detección automática de carta: {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1381" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1407" />
       <source>Detected {count} charts. Adjust the ROI manually.</source>
       <comment>chart.detect.multiple</comment>
       <translation>Se detectaron {count} cartas. Ajuste el ROI manualmente.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1286" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1312" />
       <source>Load a preview before detecting the chart</source>
       <comment>chart.detect.need_preview</comment>
       <translation>Cargue una preview antes de detectar la carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1332" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1358" />
       <source>Detection without a valid chart</source>
       <comment>chart.detect.no_valid_chart</comment>
       <translation>Detección sin una carta válida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1367" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1393" />
       <source>Could not find the ColorChecker chart in the image.</source>
       <comment>chart.detect.not_found_msg</comment>
       <translation>No se ha podido encontrar la carta ColorChecker en la imagen.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1375" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1401" />
       <source>Chart not found</source>
       <comment>chart.detect.not_found_title</comment>
       <translation>Carta no encontrada</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1292" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1318" />
       <source>Automatic detection requires ColorChecker Classic.</source>
       <comment>chart.detect.requires_classic</comment>
       <translation>La detección automática requiere ColorChecker Classic.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1319" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1345" />
       <source>Searching for ColorChecker chart…</source>
       <comment>chart.detect.searching</comment>
       <translation>Buscando carta ColorChecker…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1397" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1423" />
       <source>ColorChecker Classic chart detected automatically; verify the ROI before measuring.</source>
       <comment>chart.detect.success_log</comment>
       <translation>Carta ColorChecker Classic detectada automáticamente; revise el ROI antes de medir.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1308" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1334" />
       <source>Detecting chart</source>
       <comment>chart.detect.task_name</comment>
       <translation>Detectando carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1315" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1341" />
       <source>Detecting chart…</source>
       <comment>chart.detect.task_progress</comment>
       <translation>Detectando carta…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1261" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1287" />
       <source>Lens geometry is now hidden in the preview; place or detect the chart again</source>
       <comment>chart.lens_geometry_hold</comment>
       <translation>La geometría del objetivo se ha ocultado en la vista previa; coloque o detecte la carta de nuevo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1645" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1671" />
       <source>provisional preview RGB and Lab</source>
       <comment>chart.measure.detail_rgb_lab</comment>
       <translation>RGB y Lab provisionales de preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1647" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1673" />
       <source>provisional camera RGB; Lab unavailable</source>
       <comment>chart.measure.detail_rgb_only</comment>
       <translation>RGB de cámara provisional; Lab no disponible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1517" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1543" />
       <source>Cannot measure: {detail}</source>
       <comment>chart.measure.failed</comment>
       <translation>No se puede medir: {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1638" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1664" />
       <source>{count} patches measured; DN and provisional preview color, saturation not excluded.</source>
       <comment>chart.measure.log</comment>
       <translation>{count} parches medidos; DN y color provisional de preview, sin excluir saturación.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1565" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1591" />
       <source>Select a calibration JSON or CGATS</source>
       <comment>chart.measure.need_cal_or_cgats</comment>
       <translation>Seleccione un JSON de calibración o CGATS</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1463" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1489" />
       <source>Load an up-to-date preview and place a compatible chart</source>
       <comment>chart.measure.need_preview</comment>
       <translation>Cargue una preview actualizada y sitúe una carta compatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1554" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1580" />
       <source>No profile: Lab unavailable</source>
       <comment>chart.measure.no_profile_lab</comment>
       <translation>Sin perfil: Lab no disponible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1654" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1680" />
       <source>{count} patches measured; {detail}.</source>
       <comment>chart.measure.status</comment>
       <translation>{count} parches medidos; {detail}.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1471" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1497" />
       <source>Measuring chart</source>
       <comment>chart.measure.task_name</comment>
       <translation>Midiendo carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1480" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1506" />
       <source>Measuring chart and computing results…</source>
       <comment>chart.measure.task_progress</comment>
       <translation>Midiendo carta y calculando resultados…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1448" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1474" />
       <source>{count} patches; yellow: readout (60 % per side). Unverified.</source>
       <comment>chart.regions.summary</comment>
       <translation>{count} parches; amarillo: lectura (60 % por lado). Sin verificar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1270" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1296" />
       <source>Select a chart from the catalog</source>
       <comment>chart.select_from_catalog</comment>
       <translation>Seleccione una carta del catálogo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1838" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1864" />
       <source>Strict mode active: switch Mode to «calibrated» in 1. Input &amp; Calibration to apply.</source>
       <comment>chart.strict_blocked</comment>
       <translation>Modo «strict» activo: cambie Modo a «calibrated» en 1. Entrada y Calibración para aplicar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1827" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1853" />
       <source>Strict mode: chart adjustments disabled (candidates preserved).</source>
       <comment>chart.strict_disabled</comment>
       <translation>Modo estricto: ajustes de carta desactivados (candidatos conservados).</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1906" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1932" />
       <source>Tone curve or gain requires a candidate and calibrated mode</source>
       <comment>chart.tone.require_candidate</comment>
       <translation>La curva o ganancia tonal requiere un candidato y modo calibrated</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1870" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1896" />
       <source>Chart WB requires a candidate and calibrated mode</source>
       <comment>chart.wb.require_candidate</comment>
       <translation>El WB de carta requiere un candidato y modo calibrated</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="328" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="329" />
       <source>Clear console</source>
       <comment>console.clear</comment>
       <translation>Borrar consola</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="323" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="324" />
       <source>Agent</source>
       <comment>console.tab.agent</comment>
       <translation>Agente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="305" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="306" />
       <source>Execution log</source>
       <comment>console.tab.log</comment>
       <translation>Registro de ejecución</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="309" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="310" />
       <source>Scientific warnings ({count})</source>
       <comment>console.tab.warnings</comment>
       <translation>Advertencias científicas ({count})</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="477" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="478" />
       <source>Warning: {message}</source>
       <comment>console.warning_prefix</comment>
       <translation>Advertencia: {message}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2161" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2190" />
       <source>switch Mode to «calibrated» in 1. Input &amp; Calibration to apply.</source>
       <comment>diag.hint_switch_mode</comment>
       <translation>cambie Modo a «calibrated» en 1. Entrada y Calibración para poder aplicar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2066" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2094" />
       <source>First measure the chart with a compatible profile and reference</source>
       <comment>diag.measure_first</comment>
       <translation>Primero mida la carta con perfil y referencia compatibles</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2032" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2060" />
       <source>Diagnostics returned no valid candidate</source>
       <comment>diag.no_valid_candidate</comment>
       <translation>Diagnóstico sin candidato válido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2207" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2236" />
       <source>Candidate curve: {levels} levels, measured range [{y0}, {y1}]; explicit proportional extrapolation; {hint} Linear RAW assumed and final demosaicing unverified.</source>
       <comment>diag.tone.curve_note</comment>
       <translation>Curva candidata: {levels} niveles, intervalo medido [{y0}, {y1}]; extrapolación proporcional explícita; {hint} RAW lineal supuesto y demosaicing final no verificados.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2220" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2249" />
       <source>Candidate curve unavailable: {reason}.</source>
       <comment>diag.tone.curve_unavailable</comment>
       <translation>Curva candidata no disponible: {reason}.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2048" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2076" />
       <source>Disable tone adjustment and re-measure before recalculating</source>
       <comment>diag.tone.disable_first</comment>
       <translation>Desactive el ajuste tonal y vuelva a medir antes de recalcularlo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2155" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2184" />
       <source>enable «Apply Tone» in calibrated mode.</source>
       <comment>diag.tone.hint_calibrated</comment>
       <translation>active «Aplicar Tonal» en modo calibrated.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2242" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2271" />
       <source>Provisional tone diagnostics: gain {gain}; RMSE Y {rmse_before} → {rmse_after}; {count} patches. Not applied; saturation and final render unverified. Candidate curve unavailable: {reason}.</source>
       <comment>diag.tone.provisional</comment>
       <translation>Diagnóstico tonal provisional: ganancia {gain}; RMSE Y {rmse_before} → {rmse_after}; {count} parches. No aplicada; saturación y revelado final sin verificar. Curva candidata no disponible: {reason}.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2185" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2214" />
       <source>Selected model: scalar gain ({gain}×); {hint} Linear RAW assumed and final demosaicing unverified.</source>
       <comment>diag.tone.scalar_note</comment>
       <translation>Modelo seleccionado: ganancia escalar ({gain}×); {hint} RAW lineal supuesto y demosaicing final no verificados.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2140" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2169" />
       <source>Tone diagnostics (CFA float64, L* cauchy): gain {gain}; RMSE Y {rmse_before} → {rmse_after}; {used_count} patches used, {rejected_count} excluded. Not applied; saturation excluded and final render unverified.</source>
       <comment>diag.tone.summary</comment>
       <translation>Diagnóstico tonal (CFA float64, L* cauchy): ganancia {gain}; RMSE Y {rmse_before} → {rmse_after}; {used_count} parches utilizados, {rejected_count} excluidos. No aplicada; saturación excluida y revelado final sin verificar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2235" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2264" />
       <source>Tone diagnostics unavailable: {detail}</source>
       <comment>diag.tone.unavailable_detail</comment>
       <translation>Diagnóstico tonal no disponible: {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2076" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2104" />
       <source>Tone diagnostics unavailable: missing reference or neutral sequence</source>
       <comment>diag.tone.unavailable_ref</comment>
       <translation>Diagnóstico tonal no disponible: falta referencia o secuencia neutral</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2058" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2086" />
       <source>Updating preview; wait for it to finish before diagnosing</source>
       <comment>diag.wait_preview</comment>
       <translation>Actualizando preview; espere a que termine antes de diagnosticar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2417" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2447" />
       <source>Candidate neutral {neutral}; {used_count} patches used, {rejected_count} excluded; search bounds 0.1×–10× initial neutral; robust soft_l1 loss and tapered weight in shadows (Y&lt;0.18). Assumes linear RAW and scalar black level, unverified; {hint} Not validated with final demosaicing.</source>
       <comment>diag.wb.candidate_note</comment>
       <translation>Neutral candidato {neutral}; {used_count} parches utilizados, {rejected_count} excluidos; límites de búsqueda 0,1×–10× el neutral inicial; pérdida robusta soft_l1 y ponderación atenuada en sombras (Y&lt;0,18). Asume RAW lineal y negro escalar, sin verificar; {hint} No validado con demosaicing final.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2286" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2315" />
       <source>Disable candidate WB and re-measure before recalculating</source>
       <comment>diag.wb.disable_first</comment>
       <translation>Desactive el WB candidato y vuelva a medir antes de recalcularlo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2409" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2439" />
       <source>enable «Apply WB» to apply in calibrated mode.</source>
       <comment>diag.wb.hint_calibrated</comment>
       <translation>active «Aplicar WB» para aplicar en modo calibrated.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2326" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2355" />
       <source>WB unavailable: at least two matched neutral patches are required</source>
       <comment>diag.wb.need_two_patches</comment>
       <translation>WB no disponible: se necesitan al menos dos parches neutrales asociados</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2431" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2461" />
       <source>Not recommended: global ΔE00 {mean_before} → {mean_after} (max {max_before} → {max_after} across {count} patches).</source>
       <comment>diag.wb.not_recommended</comment>
       <translation>No recomendado: ΔE00 global {mean_before} → {mean_after} (máx. {max_before} → {max_after} en {count} parches).</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2336" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2365" />
       <source>Provisional WB diagnostics: mean Δa* {da}, mean Δb* {db}; {count} patches.</source>
       <comment>diag.wb.provisional</comment>
       <translation>Diagnóstico WB provisional: Δa* medio {da}, Δb* medio {db}; {count} parches.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2447" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2477" />
       <source>WB candidate unavailable: {exc}. Not applied.</source>
       <comment>diag.wb.unavailable_reason</comment>
       <translation>Candidato WB no disponible: {exc}. No aplicado.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2314" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2343" />
       <source>WB unavailable: missing reference or neutral sequence</source>
       <comment>diag.wb.unavailable_ref</comment>
       <translation>WB no disponible: falta referencia o secuencia neutral</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="291" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="292" />
       <source>Scientific console &amp; warnings</source>
       <comment>dock.console.title</comment>
       <translation>Consola científica y advertencias</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2866" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2901" />
       <source>Scientific RAW Error</source>
       <comment>error.dialog_title</comment>
       <translation>Error en Scientific RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2855" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2890" />
       <source>Error: {message}</source>
       <comment>error.log_prefix</comment>
       <translation>Error: {message}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2862" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2897" />
       <source>Error: {detail}</source>
       <comment>error.status_prefix</comment>
       <translation>Error: {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2859" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2894" />
       <source>Unknown error</source>
       <comment>error.unknown</comment>
       <translation>Error desconocido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="968" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="994" />
       <source>HFP (stale)</source>
       <comment>hfp.button.stale</comment>
       <translation>HFP (obsoleta)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1087" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1113" />
       <source>Stale preview
 New HFP has not been generated.</source>
       <comment>hfp.canvas.not_generated</comment>
@@ -3280,7 +3442,7 @@ New HFP has not been generated.</source>
 La nueva HFP no se ha generado.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="971" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="997" />
       <source>Stale preview
 Settings changed. Generate a new High-Fidelity Preview.</source>
       <comment>hfp.canvas.stale</comment>
@@ -3288,37 +3450,37 @@ Settings changed. Generate a new High-Fidelity Preview.</source>
 La configuración ha cambiado. Genera una nueva High-Fidelity Preview.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="999" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1025" />
       <source>Generating High-Fidelity Preview</source>
       <comment>hfp.task.name</comment>
       <translation>Generando High-Fidelity Preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1007" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1033" />
       <source>Generating High-Fidelity Preview…</source>
       <comment>hfp.task.progress</comment>
       <translation>Generando High-Fidelity Preview…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1108" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1134" />
       <source>High quality: {width}×{height} px · {demosaicing} · {precision} · {working_space} · assumed sRGB display</source>
       <comment>hfp.zoom.status</comment>
       <translation>Alta calidad: {width}×{height} px · {demosaicing} · {precision} · {working_space} · pantalla sRGB asumida</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2718" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2753" />
       <source>no limit</source>
       <comment>kb.expires_never</comment>
       <translation>sin límite</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2700" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2735" />
       <source>[Knowledge DB] Signed out.</source>
       <comment>kb.signed_out</comment>
       <translation>[Knowledge DB] Sesión cerrada.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2709" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2744" />
       <source>Server: {server}
 Role: {role} | Visibilities: {vis}
 Expires: {expires}</source>
@@ -3328,37 +3490,37 @@ Rol: {role} | Visibilidades: {vis}
 Expira: {expires}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2728" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2763" />
       <source>Token has expired; sign in again.</source>
       <comment>kb.tooltip.expired</comment>
       <translation>El token ha caducado; vuelve a autenticarte.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2740" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2775" />
       <source>Sign in via AI Agent (MCP) -&gt; Knowledge DB Authentication...</source>
       <comment>kb.tooltip.unauthenticated</comment>
       <translation>Inicia sesión desde Agente IA (MCP) -&gt; Autenticación Knowledge DB...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="552" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="553" />
       <source>Calibration: source={source}, binding={binding}, integrity={integrity}</source>
       <comment>log.calibration_summary</comment>
       <translation>Calibración: fuente={source}, vinculación={binding}, integridad={integrity}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="549" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="550" />
       <source>No calibration selected.</source>
       <comment>log.no_calibration</comment>
       <translation>Sin calibración seleccionada.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="496" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="497" />
       <source>Parameter {name}: {old!r} → {new!r}</source>
       <comment>log.param_changed</comment>
       <translation>Parámetro {name}: {old!r} → {new!r}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2757" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2792" />
       <source>[MCP] Client configuration copied to clipboard:
 {text}</source>
       <comment>mcp.config_copied</comment>
@@ -3366,301 +3528,301 @@ Expira: {expires}</translation>
 {text}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2665" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2700" />
       <source>[MCP Error] Could not start MCP server: {exc}</source>
       <comment>mcp.start_error</comment>
       <translation>[MCP Error] No se pudo iniciar el servidor MCP: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="381" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="382" />
       <source>AI Agent (MCP)</source>
       <comment>menu.agent</comment>
       <translation>Agente IA (MCP)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="403" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="404" />
       <source>Clear agent highlights</source>
       <comment>menu.agent.clear_highlights</comment>
       <translation>Limpiar resaltados del agente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="410" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="411" />
       <source>Copy MCP client JSON configuration</source>
       <comment>menu.agent.copy_config</comment>
       <translation>Copiar configuración JSON para cliente MCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="394" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="395" />
       <source>Follow agent</source>
       <comment>menu.agent.follow</comment>
       <translation>Seguir al agente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="418" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="419" />
       <source>Knowledge DB Authentication...</source>
       <comment>menu.agent.kb_auth</comment>
       <translation>Autenticación Knowledge DB...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="425" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="426" />
       <source>Sign out of Knowledge DB</source>
       <comment>menu.agent.kb_logout</comment>
       <translation>Cerrar sesión Knowledge DB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="386" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="387" />
       <source>Enable local MCP server</source>
       <comment>menu.agent.mcp_toggle</comment>
       <translation>Activar servidor MCP local</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="259" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="260" />
       <source>Options</source>
       <comment>menu.options</comment>
       <translation>Opciones</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="262" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="263" />
       <source>Preferences…</source>
       <comment>menu.options.preferences</comment>
       <translation>Preferencias…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="267" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="268" />
       <source>Tools</source>
       <comment>menu.tools</comment>
       <translation>Herramientas</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="270" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="271" />
       <source>Batch Processing...</source>
       <comment>menu.tools.batch</comment>
       <translation>Procesamiento por lotes...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="336" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="337" />
       <source>View</source>
       <comment>menu.view</comment>
       <translation>Vista</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="340" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="341" />
       <source>Scientific console &amp; warnings</source>
       <comment>menu.view.console</comment>
       <translation>Consola científica y advertencias</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="346" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="347" />
       <source>Language</source>
       <comment>menu.view.language</comment>
       <translation>Idioma</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1740" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1766" />
       <source>Computing CFA statistics for the neutral scale…</source>
       <comment>noise.eval.computing</comment>
       <translation>Calculando estadísticas CFA de la escala neutral…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1699" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1725" />
       <source>Tick “Authorize CFA-NLM” in the Noise section before evaluating the chart.</source>
       <comment>noise.eval.enable_denoise</comment>
       <translation>Marque «Autorizar CFA-NLM» en la sección Ruido antes de evaluar la carta.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1753" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1779" />
       <source>Missing sensor-noise-core; install the local package packages/sensor-noise-core in the application environment to evaluate noise.</source>
       <comment>noise.eval.missing_core</comment>
       <translation>Falta sensor-noise-core; instale el paquete local packages/sensor-noise-core en el entorno de la aplicación para evaluar ruido.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1684" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1710" />
       <source>Place and measure a chart with an identified neutral sequence.</source>
       <comment>noise.eval.need_chart</comment>
       <translation>Sitúe y mida una carta con secuencia neutral identificada.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1714" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1740" />
       <source>Another task is running</source>
       <comment>noise.eval.task_busy</comment>
       <translation>Hay otra tarea en curso</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1710" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1736" />
       <source>Evaluating chart noise</source>
       <comment>noise.eval.task_name</comment>
       <translation>Evaluando ruido de carta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1719" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1745" />
       <source>Evaluating chart noise…</source>
       <comment>noise.eval.task_progress</comment>
       <translation>Evaluando ruido de carta…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2792" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2827" />
       <source>Browse…</source>
       <comment>prefs.browse</comment>
       <translation>Examinar…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2828" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2863" />
       <source>Wait for running jobs to finish before changing the directory</source>
       <comment>prefs.temp_dir.busy_error</comment>
       <translation>Espere a que terminen los trabajos antes de cambiar el directorio</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2812" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2847" />
       <source>Temporary directory</source>
       <comment>prefs.temp_dir.dialog_title</comment>
       <translation>Directorio temporal</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2824" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2859" />
       <source>Select a temporary directory</source>
       <comment>prefs.temp_dir.empty_error</comment>
       <translation>Seleccione un directorio temporal</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2797" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2832" />
       <source>Working files are stored in application-specific subfolders.</source>
       <comment>prefs.temp_dir.info</comment>
       <translation>Los archivos de trabajo se guardan en subcarpetas propias de la aplicación.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2795" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2830" />
       <source>Temporary directory:</source>
       <comment>prefs.temp_dir.label</comment>
       <translation>Directorio temporal:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2845" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2880" />
       <source>Temporary directory: {directory} · free: {free_bytes} bytes</source>
       <comment>prefs.temp_dir.updated</comment>
       <translation>Directorio temporal: {directory} · libre: {free_bytes} bytes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2788" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2823" />
       <source>Options</source>
       <comment>prefs.title</comment>
       <translation>Opciones</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2589" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2624" />
       <source>LCA applied</source>
       <comment>preview.lca.applied</comment>
       <translation>LCA aplicada</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2587" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2622" />
       <source>LCA disabled</source>
       <comment>preview.lca.disabled</comment>
       <translation>LCA desactivada</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2591" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2626" />
       <source>(local evidence)</source>
       <comment>preview.lca.local_evidence</comment>
       <translation>(evidencia local)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2597" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2632" />
       <source>no diagnostics</source>
       <comment>preview.lca.no_diagnostics</comment>
       <translation>sin diagnóstico</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2593" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2628" />
       <source>LCA not applied ({status})</source>
       <comment>preview.lca.not_applied</comment>
       <translation>LCA no aplicada ({status})</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2569" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2604" />
       <source>Preview computed on: {backend}</source>
       <comment>preview.log.backend</comment>
       <translation>Previsualización calculada en: {backend}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2601" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2636" />
       <source>Preview completed: {w}×{h} px; fraction &lt; 0: {below}, fraction &gt; 1: {above}; {lca}</source>
       <comment>preview.log.completed</comment>
       <translation>Vista previa completada: {w}×{h} px; fracción &lt; 0: {below}, fracción &gt; 1: {above}; {lca}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2530" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2561" />
       <source>Fast preview requested: RAW={raw_name}, WB={wb_mode}, exposure={ev} EV; algorithm=superpixel</source>
       <comment>preview.log.requested</comment>
       <translation>Vista previa rápida solicitada: RAW={raw_name}, WB={wb_mode}, exposición={ev} EV; algoritmo=superpixel</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2501" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2532" />
       <source>Updating preview; re-measurement pending...</source>
       <comment>preview.remeasure_pending</comment>
       <translation>Actualizando preview; remedición pendiente...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2504" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2535" />
       <source>Settings changed; please re-measure.</source>
       <comment>preview.settings_changed</comment>
       <translation>La configuración ha cambiado; vuelva a medir.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2622" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2657" />
       <source>Preview updated: {lca}.</source>
       <comment>preview.status.updated</comment>
       <translation>Vista previa actualizada: {lca}.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2520" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2551" />
       <source>Generating preview</source>
       <comment>preview.task_name</comment>
       <translation>Generando vista previa</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2525" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2556" />
       <source>Generating preview…</source>
       <comment>preview.task_progress</comment>
       <translation>Generando vista previa…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2510" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2541" />
       <source>Updating preview…</source>
       <comment>preview.updating</comment>
       <translation>Actualizando vista previa…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2614" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2649" />
       <source>Fast preview (superpixel): {w}×{h} px · {lca}</source>
       <comment>preview.zoom.status</comment>
       <translation>Preview rápida (superpixel): {w}×{h} px · {lca}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="866" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="884" />
       <source>Calibration</source>
       <comment>recipe.audit.calibration</comment>
       <translation>Calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="865" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="883" />
       <source>Capture</source>
       <comment>recipe.audit.capture</comment>
       <translation>Captura</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="918" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="944" />
       <source>Do you want to accept the differences and load the recipe for this image?</source>
       <comment>recipe.audit.confirm_question</comment>
       <translation>¿Desea asumir las diferencias y cargar la receta para esta imagen?</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="910" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="936" />
       <source>Evidence uses an unembedded external reference; charts will use the CAL reference.</source>
       <comment>recipe.audit.external_ref</comment>
       <translation>La evidencia usa una referencia externa no incluida; los gráficos usarán la referencia del CAL.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="882" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="900" />
       <source>  {field}: {status}
     Recipe: {left}
     Current: {right}</source>
@@ -3670,103 +3832,109 @@ Expira: {expires}</translation>
     Actual: {right}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="871" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="889" />
       <source>  No session CAL available for comparison.</source>
       <comment>recipe.audit.no_session_cal</comment>
       <translation>  No hay CAL de sesión para comparar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="902" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="928" />
       <source>Session CAL is not validated or has changed since validation.</source>
       <comment>recipe.audit.unvalidated_cal</comment>
       <translation>El CAL de sesión no está validado o ha cambiado desde su validación.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="894" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="920" />
       <source>Unit identity and illumination are not verified.</source>
       <comment>recipe.audit.unverified_identity</comment>
       <translation>La identidad de la unidad y la iluminación no están verificadas.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="949" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="913" />
+      <source>The recipe has no CAL: only the camera model can be checked.</source>
+      <comment>recipe.audit.without_cal</comment>
+      <translation>La receta no lleva CAL: solo se puede comprobar el modelo de cámara.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="975" />
       <source>Previous recipe deactivated; load it again for the new RAW.</source>
       <comment>recipe.discarded</comment>
       <translation>La receta anterior se desactivó; vuelva a cargarla para el nuevo RAW.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="836" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="846" />
       <source>Recipe (*.recipe)</source>
       <comment>recipe.file_filter</comment>
       <translation>Receta (*.recipe)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="926" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="952" />
       <source>Confirm recipe load</source>
       <comment>recipe.load.confirm_title</comment>
       <translation>Confirmar carga de receta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="942" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="968" />
       <source>Could not load recipe</source>
       <comment>recipe.load.failed</comment>
       <translation>No se pudo cargar la receta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="856" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="874" />
       <source>Load recipe</source>
       <comment>recipe.load.title</comment>
       <translation>Cargar receta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="846" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="856" />
       <source>Could not save recipe</source>
       <comment>recipe.save.failed</comment>
       <translation>No se pudo guardar la receta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="850" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="860" />
       <source>Recipe saved: {path}</source>
       <comment>recipe.save.ok</comment>
       <translation>Receta guardada: {path}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="834" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="844" />
       <source>Save recipe</source>
       <comment>recipe.save.title</comment>
       <translation>Guardar receta</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1172" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1198" />
       <source>Limit of 20 samples reached; clear samples to continue</source>
       <comment>sample.limit_reached</comment>
       <translation>Límite de 20 muestras; borre las muestras para continuar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1187" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1213" />
       <source>Cannot measure sample: {exc}</source>
       <comment>sample.measure_failed</comment>
       <translation>No se puede medir la muestra: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1154" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1180" />
       <source>Load an up-to-date preview to sample</source>
       <comment>sample.need_preview</comment>
       <translation>Cargue una preview actualizada para muestrear</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1193" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1219" />
       <source>Sample has no valid CFA cells</source>
       <comment>sample.no_cfa_cells</comment>
       <translation>Muestra sin celdas CFA válidas</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1163" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1189" />
       <source>No calibrated profile: Lab unavailable</source>
       <comment>sample.no_profile</comment>
       <translation>Sin perfil calibrado: Lab no disponible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1198" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1224" />
       <source>Lab D50 · preview
 No.      L*       a*       b*
 </source>
@@ -3776,157 +3944,157 @@ Nº       L*       a*       b*
 </translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="245" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="246" />
       <source>Could not clean up a temporary session: {failure}</source>
       <comment>scratch.cleanup_failed</comment>
       <translation>No se pudo limpiar una sesión temporal: {failure}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="253" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="254" />
       <source>Temporary directory unavailable: {exc}</source>
       <comment>scratch.unavailable</comment>
       <translation>Directorio temporal no disponible: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="582" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="588" />
       <source>2. White Balance &amp; Color</source>
       <comment>section.color_wb.title</comment>
       <translation>2. Balance de Blancos y Color</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="600" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="606" />
       <source>4. Demosaicing</source>
       <comment>section.demosaicing.title</comment>
       <translation>4. Demosaicing</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="638" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="644" />
       <source>8. Output &amp; Export</source>
       <comment>section.export.title</comment>
       <translation>8. Salida y Exportación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="573" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="579" />
       <source>1. Input &amp; Calibration</source>
       <comment>section.input.title</comment>
       <translation>1. Entrada y Calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="618" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="624" />
       <source>6. Noise</source>
       <comment>section.noise.title</comment>
       <translation>6. Ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="609" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="615" />
       <source>5. Optics</source>
       <comment>section.optics.title</comment>
       <translation>5. Óptica</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="627" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="633" />
       <source>7. Precision &amp; Execution</source>
       <comment>section.precision.title</comment>
       <translation>7. Precisión y Ejecución</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="591" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="597" />
       <source>3. Tone</source>
       <comment>section.tone.title</comment>
       <translation>3. Tono</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2724" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2759" />
       <source>KB: Session expired</source>
       <comment>status.kb.expired</comment>
       <translation>KB: Sesión caducada</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2737" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2772" />
       <source>KB: Not authenticated</source>
       <comment>status.kb.unauthenticated</comment>
       <translation>KB: No autenticado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2677" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2712" />
       <source>MCP: Active ({url})</source>
       <comment>status.mcp.active</comment>
       <translation>MCP: Activo ({url})</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="2685" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2720" />
       <source>MCP: Active ({url}) · Last action: {tool_name}</source>
       <comment>status.mcp.active_tool</comment>
       <translation>MCP: Activo ({url}) · Última acción: {tool_name}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="433" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="434" />
       <source>MCP: Inactive</source>
       <comment>status.mcp.inactive</comment>
       <translation>MCP: Inactivo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="285" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="286" />
       <source>Ready. Load a RAW file to begin.</source>
       <comment>status.ready</comment>
       <translation>Listo. Carga un archivo RAW para comenzar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="217" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="218" />
       <source>Delta-E</source>
       <comment>tab.delta_e</comment>
       <translation>Delta-E</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="220" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="221" />
       <source>LCA</source>
       <comment>tab.lca</comment>
       <translation>LCA</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="215" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="216" />
       <source>Measurements</source>
       <comment>tab.measurements</comment>
       <translation>Mediciones</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="221" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="222" />
       <source>Noise</source>
       <comment>tab.noise</comment>
       <translation>Ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="218" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="219" />
       <source>OECF</source>
       <comment>tab.oecf</comment>
       <translation>OECF</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="205" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="206" />
       <source>Preview</source>
       <comment>tab.preview</comment>
       <translation>Preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="219" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="220" />
       <source>WB</source>
       <comment>tab.wb</comment>
       <translation>WB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1003" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1029" />
       <source>Another task is running; please wait until it finishes.</source>
       <comment>task.busy</comment>
       <translation>Hay otra tarea en curso; espere a que termine.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="1502" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="1528" />
       <source>Result discarded: session changed</source>
       <comment>task.discarded</comment>
       <translation>Resultado descartado: la sesión ha cambiado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="123" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="124" />
       <source>Scientific RAW — Workbench</source>
       <comment>window.title</comment>
       <translation>Scientific RAW — Workbench</translation>
@@ -4035,9 +4203,9 @@ Nº       L*       a*       b*
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/sections/noise.py" line="167" />
-      <source>In automatic mode, look up the Adobe profile for this camera and ISO. Only the camera make and model are sent to the profile service.</source>
+      <source>In automatic mode, look up the database profile for this camera and ISO. Only the camera make and model are sent to the profile service.</source>
       <comment>noise.catalog_check.tooltip</comment>
-      <translation>En modo automático, consulta el perfil Adobe de esta cámara e ISO. Al servicio de perfiles solo se envían la marca y el modelo de la cámara.</translation>
+      <translation>En modo automático consulta el perfil de la base de datos para esta cámara e ISO. Al servicio de perfiles solo se envían la marca y el modelo de la cámara.</translation>
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/sections/noise.py" line="145" />
@@ -4119,9 +4287,9 @@ Nº       L*       a*       b*
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/sections/noise.py" line="161" />
-      <source>Camera profile database (Adobe)</source>
+      <source>Camera profile database</source>
       <comment>noise.source.opt_external</comment>
-      <translation>Base de perfiles de cámara (Adobe)</translation>
+      <translation>Base de perfiles de cámara</translation>
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/sections/noise.py" line="155" />
@@ -4151,109 +4319,115 @@ Nº       L*       a*       b*
   <context>
     <name>OpticsSection</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="113" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="131" />
       <source>Automatic LCA correction</source>
       <comment>optics.lca_check</comment>
       <translation>Corrección LCA automática</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="116" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="134" />
       <source>Available with bilinear or Malvar demosaicing; diagnostics in the LCA tab.</source>
       <comment>optics.lca_check.tooltip</comment>
       <translation>Disponible con demosaicing bilineal o Malvar; diagnóstico en pestaña LCA.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="104" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="268" />
+      <source>Camera database profile</source>
+      <comment>optics.lens.database_profile</comment>
+      <translation>Perfil de base de datos</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="122" />
       <source>Distortion</source>
       <comment>optics.lens.distortion</comment>
       <translation>Distorsión</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="249" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="274" />
       <source>Full frame: moves up to {shift} px, brightens up to {gain} %</source>
       <comment>optics.lens.effect</comment>
       <translation>Toma completa: desplaza hasta {shift} px y aclara hasta un {gain} %</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="224" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="248" />
       <source>{count} lenses; {matches} match the EXIF name “{exif}”</source>
       <comment>optics.lens.loaded</comment>
       <translation>{count} objetivos; {matches} coinciden con el nombre EXIF «{exif}»</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="208" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="226" />
       <source>Loading lenses…</source>
       <comment>optics.lens.loading</comment>
       <translation>Cargando objetivos…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="205" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="223" />
       <source>Load a RAW file first</source>
       <comment>optics.lens.need_raw</comment>
       <translation>Cargue primero un archivo RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="238" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="262" />
       <source>Image NOT corrected. {detail}</source>
       <comment>optics.lens.not_corrected</comment>
       <translation>Imagen SIN corregir. {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="153" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="171" />
       <source>Load the catalogue first</source>
       <comment>optics.lens.not_loaded</comment>
       <translation>Cargue antes el catálogo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="150" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="168" />
       <source>{count} lenses loaded — type to search</source>
       <comment>optics.lens.search_hint</comment>
       <translation>{count} objetivos cargados: escriba para buscar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="105" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="123" />
       <source>Chromatic aberration</source>
       <comment>optics.lens.tca</comment>
       <translation>Aberración cromática</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="106" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="124" />
       <source>Vignetting</source>
       <comment>optics.lens.vignetting</comment>
       <translation>Viñeteado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="102" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="120" />
       <source>Choose your lens; type part of its name to search.</source>
       <comment>optics.lens_combo.tooltip</comment>
       <translation>Elija su objetivo; escriba parte del nombre para buscar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="107" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="125" />
       <source>Apply lens correction</source>
       <comment>optics.lens_enabled</comment>
       <translation>Aplicar corrección del objetivo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="108" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="126" />
       <source>Turn off to compare with the captured image. Nothing is applied until a lens is chosen. While a chart is placed the preview keeps the captured geometry.</source>
       <comment>optics.lens_enabled.tooltip</comment>
       <translation>Desactívelo para comparar con la imagen capturada. No se aplica nada hasta elegir un objetivo.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="93" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="111" />
       <source>Only lenses for {focal} mm</source>
       <comment>optics.lens_focal</comment>
       <translation>Solo objetivos para {focal} mm</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="98" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="116" />
       <source>Load catalogue lenses</source>
       <comment>optics.lens_load</comment>
       <translation>Cargar objetivos del catálogo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="99" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="117" />
       <source>Asks the camera profile service; only the camera make and model are sent.</source>
       <comment>optics.lens_load.tooltip</comment>
       <translation>Consulta el servicio de perfiles de cámara; solo se envían la marca y el modelo de la cámara.</translation>
@@ -4358,55 +4532,55 @@ Nº       L*       a*       b*
   <context>
     <name>PreviewService</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="351" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="367" />
       <source>Authorization requires identified recipe and RAW</source>
       <comment>preview.err_auth_missing</comment>
       <translation>La autorización requiere receta y RAW identificados</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="435" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="464" />
       <source>Chart adjustment requires a camera profile</source>
       <comment>preview.err_chart_requires_profile</comment>
       <translation>El ajuste desde carta requiere perfil de cámara</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="184" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="194" />
       <source>Chart tonal gain cannot be combined with preview exposure</source>
       <comment>preview.err_gain_plus_ev</comment>
       <translation>La ganancia tonal de carta no se combina con exposición de preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="192" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="202" />
       <source>Tonal gain must be finite and positive</source>
       <comment>preview.err_gain_positive</comment>
       <translation>La ganancia tonal debe ser finita y positiva</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="288" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="298" />
       <source>LCA requires explicit black and white levels for each plane</source>
       <comment>preview.err_lca_levels</comment>
       <translation>LCA requiere niveles negro y blanco explícitos por plano</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="123" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="129" />
       <source>Temporary preview is not a memory map</source>
       <comment>preview.err_memmap</comment>
       <translation>La preview temporal no es un mapa de memoria</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="361" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="377" />
       <source>Recipe CAL has changed</source>
       <comment>preview.err_recipe_cal_changed</comment>
       <translation>El CAL de la receta ha cambiado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="407" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="431" />
       <source>Chart curve cannot be combined with preview exposure</source>
       <comment>preview.err_tone_plus_ev</comment>
       <translation>La curva de carta no se combina con exposición de preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="398" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="422" />
       <source>Cannot combine chart tone curve with chart scalar gain</source>
       <comment>preview.err_tone_plus_gain</comment>
       <translation>No se combinan curva tonal y ganancia escalar de carta</translation>

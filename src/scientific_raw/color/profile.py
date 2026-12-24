@@ -64,11 +64,13 @@ class ProfileDefinition(StrictModel):
     hue_sat_map_1: HueSatTable | None = None
     hue_sat_map_2: HueSatTable | None = None
     has_look_table: bool = False
+    look_table: HueSatTable | None = None  # data of the LookTable, when the source delivers it
+    tone_curve: tuple[float, ...] | None = None  # flat (input, output) pairs
     has_non_identity_tone_curve: bool = False
     baseline_exposure_offset_ev: float = 0.0
     default_black_render: int | None = None
     profile_sha256: str | None = None
-    payload_source: Literal["structured_json", "embedded_binary", "external_binary"] = (
+    payload_source: Literal["structured_json", "embedded_binary", "external_binary", "catalog"] = (
         "structured_json"
     )
     binary_integrity: Literal["verified", "not_checked", "failed"] = "not_checked"

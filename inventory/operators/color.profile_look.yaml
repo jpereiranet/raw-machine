@@ -1,0 +1,31 @@
+schema_version: '0.1.0'
+operator_id: color.profile_look
+method_id: color.dng_look_table_tone_curve
+implementation_version: '1.0.0'
+status: numerically_verified
+category: color
+family: profile_rendering
+sources:
+  - source_id: adobe_dng_1_7_1_0
+    role: normative_specification
+    reference: 'Adobe DNG Specification 1.7.1.0, ProfileLookTable and ProfileToneCurve'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications:
+    - 'Values above 1 are not clipped by the tone curve; they scale with the curve end.'
+contracts:
+  input_domain: XYZ_D50
+  output_domain: XYZ_D50
+  layouts: [XYZ]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: profile_look
+validation:
+  requirement_ids: [DCP-002]
+  evidence_ids: [tests/unit/test_rendering_layers.py]
+limitations:
+  - 'Not compared against Adobe software output. Data only from DCP files.'

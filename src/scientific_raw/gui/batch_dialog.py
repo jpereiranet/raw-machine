@@ -47,7 +47,7 @@ from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.execution.workers import recommended_batch_workers
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.i18n import bind_ui_id, tr_ui
-from scientific_raw.provenance.develop_recipe import read_recipe
+from scientific_raw.provenance.develop_recipe import read_recipe, recipe_binding
 from scientific_raw.workflows.pipeline import inspect_raw_service
 
 _CTX = "BatchDialog"
@@ -502,7 +502,8 @@ class BatchConfigDialog(QDialog):
         path = Path(str(data))
         try:
             recipe, manifest_bytes, _ = read_recipe(path)
-            manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+            manifest, _ = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+                           if manifest_bytes is not None else (None, None))
         except Exception as exc:
             self.recipe_summary_lbl.setText(
                 tr_ui(_CTX, "batch.recipe_invalid", "Invalid recipe: {error}").format(error=exc)
@@ -511,8 +512,8 @@ class BatchConfigDialog(QDialog):
             return
 
         p = recipe.parameters
-        device = manifest.get("device") if isinstance(manifest.get("device"), dict) else {}
-        cam = f"{device.get('manufacturer', '?')} {device.get('model', '?')}".strip()
+        device = recipe_binding(recipe, manifest)
+        cam = f"{device.get('manufacturer') or '?'} {device.get('model') or '?'}".strip()
         denoise_src = p.get("denoise_source", "AUTO")
         denoise_on = bool(p.get("denoise_enabled", False))
         self.recipe_summary_lbl.setText(

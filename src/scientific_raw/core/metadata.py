@@ -80,6 +80,7 @@ ProfileSourceMode = Literal[
     "dcp_only",
     "manifest_verified_binary",
     "manifest_plus_binary",
+    "catalog",
 ]
 
 

@@ -69,3 +69,52 @@ limitaciones. Las pruebas deben cubrir ida y vuelta, alteración de hashes,
 metadatos iguales, diferentes y desconocidos, rechazo y aceptación, cambio de
 imagen, parámetros realmente consumidos y paridad GUI/MCP. No ejecutar código u
 operadores arbitrarios incluidos en el JSON.
+
+## Receta 1.2.0: datos de catálogo (ADR-008)
+
+La receta 1.2.0 añade `catalog_snapshot`, `null` cuando el revelado no usa el
+catálogo. Las recetas 1.0.0 y 1.1.0 siguen abriendo como antes y no admiten ese
+campo.
+
+```text
+catalog_snapshot
+  camera   {manufacturer, model}                      identidad de la captura
+  color    {contract, downloaded_at, profile}          perfil de color con sus tablas
+  noise    {contract, downloaded_at, bundle}          o {unavailable: motivo}
+  lens     {contract, downloaded_at, lens_id, lens, crop_factor, optical_profiles}
+```
+
+- `noise.bundle` conserva todos los perfiles de ruido de la cámara con sus modos
+  de sensor y dominios RAW. `lens.optical_profiles` conserva todas las focales y
+  aperturas de la lente elegida. No se guarda la lista de lentes.
+- Solo se guarda lo que los ajustes usan. Si el catálogo no conoce la cámara, el
+  ruido queda como `unavailable` para que la repetición no cambie al aparecer
+  datos nuevos. Si no se puede leer el catálogo, la receta no se guarda.
+- Cuando la receta trae datos para la cámara (y, en lente, para el mismo
+  `lens_id`), el revelado no consulta caché ni red. Con otra cámara u otra lente
+  se consulta el catálogo.
+- Al volver a guardar una receta cargada se conservan sus datos; actualizar el
+  catálogo no los sustituye.
+- `payload_sha256` cubre el bloque completo.
+
+- `color.profile` es la fila de `development.color_profiles` usada, con
+  `hue_sat_maps`; la huella de cada tabla se comprueba al leer. Se escribe cuando
+  el origen de color es `catalog`.
+- `parameters.color_source` es `cal`, `dcp`, `catalog` o `auto`; si falta vale
+  `auto`. Al guardar se anota el origen efectivo. `dcp` exige el DCP en la receta
+  y `catalog` exige `catalog_snapshot.color` de la misma cámara.
+
+## Receta sin CAL
+
+En la 1.2.0 `manifest`, `manifest_original_json` y `manifest_sha256` pueden ser
+`null`. Entonces la receta añade `source_capture` (`sha256`, `manufacturer`,
+`model`) y cumple:
+
+- `color_source` es `dcp` o `catalog`, nunca `cal` ni `auto`.
+- El balance es el de cámara o el de carta; no hay ruido de origen `MANIFEST`.
+- Se aplica a su propia captura sin autorización. Otra captura exige el mismo
+  fabricante y modelo de cámara (sin distinguir mayúsculas) y aceptación
+  explícita; otro modelo se rechaza siempre, también en lote.
+- Con CAL, `source_capture` no aparece: la captura la declara el CAL.
+- `payload_sha256` cubre `source_capture`.
+

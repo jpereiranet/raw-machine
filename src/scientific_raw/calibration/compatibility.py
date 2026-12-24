@@ -122,6 +122,24 @@ def resolve_calibration(
             claims={"domain_equivalence": False, "independent_color_validation": False},
         )
 
+    if manifest is None and profile is not None and profile.payload_source == "catalog":
+        # Generic profile of the camera model, looked up with the RAW's own make and model.
+        return CalibrationResolution(
+            mode=mode,
+            profile_source="catalog",
+            profile_semantics="complex_profile" if profile.has_hue_sat_map else "catalog_generic",
+            binding_status="conditional",
+            binary_integrity=profile.binary_integrity,
+            checks=(
+                CompatibilityCheck(
+                    id="catalog_profile",
+                    status="conditional",
+                    reason="CATALOG_CAMERA_MODEL_PROFILE_NOT_UNIT_CALIBRATION",
+                ),
+            ),
+            claims={"domain_equivalence": False, "independent_color_validation": False},
+        )
+
     if manifest is None and profile is not None:
         # DCP-only mode (CAL-005, CAL-T08, CAL-T12)
         return CalibrationResolution(

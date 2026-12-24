@@ -2,8 +2,8 @@
 
 Like the noise catalogue, the workflow layer calls this and the operator never does: the chosen
 calibration rows are written into the recipe, so a run can be replayed offline. Only the camera
-make and model and the catalogue lens id are sent. Responses are cached on disk and reused when
-the service cannot be reached.
+make and model and the catalogue lens id are sent. Access and cache live in
+``scientific_raw.catalog``; a loaded recipe brings its own data.
 
 The lens is chosen explicitly. EXIF lens strings such as ``105.0 mm f/2.8`` fit several lenses,
 so they only order the list, never select from it.
@@ -11,74 +11,22 @@ so they only order the list, never select from it.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
 import re
-import urllib.error
-import urllib.parse
-import urllib.request
 import uuid
-from pathlib import Path
 from typing import Any
 
+from scientific_raw.catalog import client
+from scientific_raw.catalog.client import CONTRACT, LENS_CONTRACT
+from scientific_raw.catalog.snapshot import lens_section
 from scientific_raw.core.buffers import RawFrame
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
-from scientific_raw.noise.profile_catalog import (
-    CACHE_VARIABLE,
-    CONTRACT,
-    DEFAULT_URL,
-    URL_VARIABLE,
-    _cache_directory,
-    _store,
-)
 
-LENS_CONTRACT = "camera-lens-calibration/0.2"
 COMPONENTS = ("distortion", "chromatic", "vignetting")
-_MAX_BYTES = 32 * 1024 * 1024
+LensCatalogUnavailable = client.CatalogUnavailable
 
 
-class LensCatalogUnavailable(Exception):
-    """The reason code is the exception message."""
-
-
-def _fetch(path: str, query: dict[str, str], contract: str, *, base_url: str | None = None,
-           cache_dir: Path | None = None, timeout: float = 30.0) -> dict[str, Any]:
-    base = (base_url or os.environ.get(URL_VARIABLE) or DEFAULT_URL).rstrip("/")
-    if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
-        raise LensCatalogUnavailable("CATALOG_URL_INVALID")
-    url = f"{base}{path}?{urllib.parse.urlencode(query)}"
-    directory = cache_dir or (Path(os.environ[CACHE_VARIABLE]) if os.environ.get(CACHE_VARIABLE)
-                              else _cache_directory())
-    cache = directory / f"{hashlib.sha256(url.encode()).hexdigest()}.json"
-
-    def parse(payload: bytes) -> dict[str, Any]:
-        document = json.loads(payload.decode("utf-8"))
-        if not isinstance(document, dict) or document.get("contract") != contract:
-            raise LensCatalogUnavailable("CATALOG_CONTRACT_UNSUPPORTED")
-        return document
-
-    try:
-        request = urllib.request.Request(url, headers={"Accept": "application/json",
-                                                       "User-Agent": "scientific-raw"})
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme checked
-            payload = response.read(_MAX_BYTES + 1)
-        if len(payload) > _MAX_BYTES:
-            raise LensCatalogUnavailable("CATALOG_RESPONSE_TOO_LARGE")
-        document = parse(payload)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            raise LensCatalogUnavailable("CATALOG_NOT_FOUND") from exc
-        document = None
-    except (OSError, ValueError):
-        document = None
-    if document is None:
-        try:
-            return parse(cache.read_bytes())
-        except (OSError, ValueError) as exc:
-            raise LensCatalogUnavailable("CATALOG_UNREACHABLE") from exc
-    _store(cache, payload)
-    return document
+def _fetch(path: str, query: dict[str, str], contract: str, **options: Any) -> dict[str, Any]:
+    return client.fetch(path, query, contract, **options).document
 
 
 def _words(text: str) -> set[str]:
@@ -152,7 +100,7 @@ def effect(plan: dict[str, Any], width: int, height: int) -> dict[str, float]:
 
 
 def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPONENTS,
-                      **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+                      snapshot: dict[str, Any] | None = None, **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(plan, status)`` for one capture. Raises when nothing can be applied."""
     from optics_core import Image, select
 
@@ -172,11 +120,15 @@ def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPON
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lens_id must be a catalogue UUID") from exc
     if not set(components) <= set(COMPONENTS) or not components:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Lens components must be among {COMPONENTS}")
-    camera = {"manufacturer": make, "model": model}
+    camera = client.camera_query(make, model)
+    kept = lens_section(snapshot, make, model, str(lens_id))
     try:
-        bundle = _fetch("/v1/characterizations", camera, CONTRACT, **fetch)
-        document = _fetch(f"/v1/characterizations/lenses/{lens_id}", camera, LENS_CONTRACT, **fetch)
-        crop = float(bundle["device"]["crop_factor"])
+        if kept is None:
+            bundle = _fetch(client.CAMERA_PATH, camera, CONTRACT, **fetch)
+            document = _fetch(f"{client.CAMERA_PATH}/lenses/{lens_id}", camera, LENS_CONTRACT, **fetch)
+            crop = float(bundle["device"]["crop_factor"])
+        else:
+            document, crop = kept, float(kept["crop_factor"])
         width, height = frame.buffer.descriptor.geometry.visible_size
         plan = select(document["optical_profiles"], Image(width, height, crop),
                       focal_mm=float(capture.focal_length_mm), aperture=capture.aperture_f_number,

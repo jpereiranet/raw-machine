@@ -193,8 +193,7 @@ class ExportOutputSection(QWidget):
                 str(exc),
             )
             return
-        if (p.color_space != "xyz_d50" and self._state.manifest_path is None
-                and self._state.profile_path is None):
+        if p.color_space != "xyz_d50" and not self._state.has_color_inputs():
             message = tr_ui(
                 _CTX,
                 "export.err_missing_profile",
@@ -252,6 +251,7 @@ class ExportOutputSection(QWidget):
         raw_path = self._state.raw_path
         manifest_path = self._state.manifest_path
         profile_path = self._state.profile_path
+        color_source = self._state.engine_color_source()
         recipe_authorization = deepcopy(self._state.recipe_authorization)
         chart_neutral = self._state.chart_neutral
         chart_tone_nodes = self._state.chart_tone_nodes
@@ -289,6 +289,7 @@ class ExportOutputSection(QWidget):
                 scratch_directory=scratch_directory,
                 manifest_path=manifest_path,
                 profile_path=profile_path,
+                color_source=color_source,
                 **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}),
                 demosaicing=p.demosaicing,
                 demosaicing_params=p.demosaicing_params,
@@ -302,6 +303,9 @@ class ExportOutputSection(QWidget):
                 mode=p.mode,
                 wb_mode=p.wb_mode,
                 apply_hue_sat_map=p.apply_hue_sat_map,
+                apply_look_table=p.apply_look_table,
+                apply_tone_curve=p.apply_tone_curve,
+                apply_baseline_exposure=p.apply_baseline_exposure,
                 exposure_ev=p.exposure_ev,
                 exposure_authorized=p.exposure_authorized,
                 camera_neutral_override=chart_neutral,

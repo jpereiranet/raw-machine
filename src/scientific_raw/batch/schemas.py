@@ -228,7 +228,7 @@ class BatchAuditReport(StrictModel):
 
     recipe_path: str
     recipe_sha256: str
-    manifest_sha256: str
+    manifest_sha256: str | None = None  # None: recipe without CAL
     profile_sha256: str
     source_capture_sha256: str
     recipe_camera_make: str | None = None
@@ -268,7 +268,7 @@ class BatchManifest(StrictModel):
     created_utc: str
     status: Literal["running", "completed", "failed", "cancelled"]
     recipe_sha256: str
-    manifest_sha256: str
+    manifest_sha256: str | None = None  # None: recipe without CAL
     profile_sha256: str
     job_spec: dict[str, Any]
     counts: dict[str, int]

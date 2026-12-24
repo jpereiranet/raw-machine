@@ -52,7 +52,7 @@ def test_selects_the_mode_of_the_capture_and_never_interpolates():
         _select(_bundle(_profile(2, 20, 200.0), _profile(2, 20, 200.0)))
 
 
-def test_cache_is_used_only_when_the_service_cannot_be_reached(tmp_path, monkeypatch):
+def test_a_cached_response_is_reused_without_a_connection(tmp_path, monkeypatch):
     payload = json.dumps(_bundle()).encode()
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(payload))
     assert catalog.fetch_bundle("Make", "Model", cache_dir=tmp_path)[1] == "network"

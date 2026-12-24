@@ -84,6 +84,9 @@ QPushButton[agentHighlight="ok"] {
 # Mapping from MCP tool name -> (accordion section_key, optional semantic element_id to pulse)
 TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "list_lens_profiles": ("optics", "optics.lens_load"),
+    "get_camera_data_status": ("input", "input.catalog_status"),
+    "update_camera_data": ("input", "input.catalog_update"),
+    "set_catalog_offline": ("input", "input.catalog_offline"),
     "load_raw_file": ("input", "input.raw_btn"),
     "load_calibration_manifest": ("input", "input.manifest_btn"),
     "load_dcp_profile": ("input", "input.dcp_btn"),
@@ -407,6 +410,22 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             tr_ui(_CTX, "highlighter.input.mode_combo", "Execution mode"), "combo",
         )
         _reg(
+            sec, "color_source_combo", "input.color_source_combo", "input",
+            tr_ui(_CTX, "highlighter.input.color_source_combo", "Color source"), "combo",
+        )
+        _reg(
+            sec, "catalog_update", "input.catalog_update", "input",
+            tr_ui(_CTX, "highlighter.input.catalog_update", "Update camera data"), "button",
+        )
+        _reg(
+            sec, "catalog_offline", "input.catalog_offline", "input",
+            tr_ui(_CTX, "highlighter.input.catalog_offline", "Offline camera data"), "checkbox",
+        )
+        _reg(
+            sec, "catalog_status", "input.catalog_status", "input",
+            tr_ui(_CTX, "highlighter.input.catalog_status", "Camera data status"), "label",
+        )
+        _reg(
             sec, "info_label", "input.info_label", "input",
             tr_ui(_CTX, "highlighter.input.info_label", "Calibration summary"), "label",
         )
@@ -424,6 +443,10 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(
             sec, "look_check", "color_wb.look_check", "color_wb",
             tr_ui(_CTX, "highlighter.color_wb.look_check", "Apply LookTable"), "checkbox",
+        )
+        _reg(
+            sec, "baseline_check", "color_wb.baseline_check", "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.baseline_check", "Apply BaselineExposure"), "checkbox",
         )
         _reg(
             sec, "tone_check", "color_wb.tone_check", "color_wb",

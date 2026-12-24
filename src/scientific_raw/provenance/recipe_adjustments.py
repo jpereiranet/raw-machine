@@ -12,7 +12,7 @@ def _positive_number(value: Any) -> bool:
 
 
 def validate_recipe_adjustments(adjustments: dict[str, Any], *, source_sha256: str,
-                                manifest_sha256: str) -> None:
+                                manifest_sha256: str | None) -> None:
     """Reject missing, stale or contradictory evidence without modifying session state."""
     allowed = {"neutral", "tone_nodes", "exposure_gain", "wb_evidence", "tone_evidence"}
     if set(adjustments) != allowed:

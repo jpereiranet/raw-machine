@@ -129,7 +129,7 @@ Durante la auditoría del código fuente para garantizar que ningún playbook at
    - `OpticsSection`, `NoiseSection` y `McpCapabilityRegistry` (`update_parameters`) almacenan `lca_enabled`, `lca_domain`, `denoise_enabled`, `denoise_radius` y `denoise_strength` en `DevelopParameters`.
    - GUI y MCP transmiten LCA y las opciones de denoising al servicio de revelado. La correcci?n LCA exige bilineal o Malvar y exporta la m?scara auxiliar si se aplica.
 2. **Casillas de capas DCP (`ColorWbSection`) y autorización escalar (`ToneSection.ev_auth_check`):**
-   - `apply_hue_sat_map`, `apply_look_table`, `apply_tone_curve` y `exposure_authorized` se gestionan en `DevelopParameters` y `update_parameters`, pero `develop_raw_service` no recibe aún esos flags: el evaluador común (`color/evaluator.py`) lanza `UNSUPPORTED_PROFILE_TAG` si `HueSatMap` tiene payload activo, y la ganancia de exposición de carta se controla únicamente mediante `chart_exposure_gain` o `chart_tone_nodes` en modo `standard`.
+   - `apply_hue_sat_map`, `apply_look_table`, `apply_tone_curve` y `apply_baseline_exposure` llegan a previsualización, exportación, HFP, lote, MCP y CLI; la ganancia de carta sigue controlada por `chart_exposure_gain` o `chart_tone_nodes`.
 3. **Pixel-Shift multiframe (`reconstruction.pixel_shift@1.0.0`):**
    - El acumulador de 4 fases / 16 disparos, la detección de movimiento, el control de deriva fotométrica y el inspector de DNG combinado están implementados y registrados en biblioteca sobre protocolos sintéticos (`GENERIC_BAYER_4PHASE_V1`, `GFX100_16SHOT_SYNTHETIC_V1`), sin interfaz GUI ni subcomando CLI integrado todavía.
 4. **Exportación JPEG en CLI:**
@@ -189,3 +189,21 @@ HueSatMap DCP: `src/scientific_raw/color/{hue_sat_map,evaluator,operators,dcp_pa
 - Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#lens_profile`, `cli_mcp_y_base_de_conocimiento.md`. Inventario: `inventory/algorithms/optics.lens_profile.yaml`.
 - Verificado: `tests/unit/test_optics_core.py`, `tests/unit/test_lens_correction.py`; recorrido con una captura D90 por GUI sin pantalla, CLI y MCP.
 - Pendiente: comparación con la librería Lensfun, medición del objetivo, GPU, opcodes DNG.
+
+## Datos de cámara: caché primero y receta 1.2.0
+
+- Implementación: `src/scientific_raw/catalog/{client,snapshot}.py`, `noise/{profile_catalog,chart_evaluation}.py`, `optics/lens_catalog.py`, `provenance/develop_recipe.py`, `workflows/pipeline.py`, `gui/{sections/input_calibration,sections/optics,main_window,preview_service,agent_highlighter}.py`, CLI `profiles` y `--offline-profiles`, MCP `get_camera_data_status`, `update_camera_data`, `set_catalog_offline`.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#camera_data`, `#recipe_camera_data`, `cli_mcp_y_base_de_conocimiento.md`. Decisiones: `docs/adr/ADR-008-origen-color-catalogo-y-receta.md`.
+- Pruebas: `tests/unit/test_catalog_cache_and_snapshot.py`, `test_noise_profile_catalog.py`, `test_develop_recipe.py`.
+- Receta sin CAL: `provenance/develop_recipe.py`, `workflows/pipeline.py`, `calibration/{capture_audit,recipe_audit}.py`, `batch/{runner,schemas}.py`, `gui/{batch_dialog,main_window}.py`, `mcp/controller.py`, CLI `develop`. Playbooks: `espacio_de_trabajo_y_previsualizacion.md`, `exportacion_formatos_y_provenance.md#batch_processing`. Pruebas: `tests/unit/test_recipe_without_cal.py`; lote y carga con RAW Nikon D90 y D610.
+- Pendiente: revisión visual de la GUI.
+
+## Color de la base de perfiles de cámara y selector de origen
+
+- Implementación: `src/scientific_raw/color/catalog_profile.py`, `catalog/snapshot.py`, `calibration/compatibility.py`; tablas servidas por `api-camera-profile` (`hue_sat_maps`).
+- Selector: `gui/{state,hfp_service,main_window,preview_service,sections/input_calibration,sections/export_output}.py`, `workflows/pipeline.py`, `provenance/develop_recipe.py`, `batch/runner.py`, CLI `--color-source`, MCP `update_parameters(color_source)` y `get_camera_data_status`.
+- Playbook: `calibracion_json_dcp_y_color.md#catalog_color`, `#color_source`.
+- Verificado: `tests/unit/test_catalog_color.py`, `test_color_source_selection.py`; un RAW Nikon D90 con los tres orígenes (vista previa y exportación MCP sin interfaz); comparación con cuatro DCP Adobe Standard.
+- Pendiente: despliegue de la API, codificación de las tablas con varias divisiones en valor, validación del efecto de `CameraCalibration`.
+
+Capas opcionales y caché cifrada: `src/scientific_raw/color/rendering.py`, `src/scientific_raw/catalog/{protection,client,snapshot}.py`, `src/scientific_raw/workflows/pipeline.py`, `inventory/operators/color.profile_look.yaml`; pruebas en `tests/unit/test_rendering_layers.py`.

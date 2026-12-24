@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
-from scientific_raw.gui.state import lens_options_from_parameters, noise_options_from_parameters
+from scientific_raw.gui.state import engine_color_source, lens_options_from_parameters, noise_options_from_parameters
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
@@ -34,6 +34,7 @@ class HfpRequest:
     noise_capture: str | None
     capture_sha256: str | None
     recipe_authorization: Any = None
+    color_source: str = "auto"
 
 
 def capture_hfp_request(state: Any) -> HfpRequest:
@@ -48,7 +49,8 @@ def capture_hfp_request(state: Any) -> HfpRequest:
         raise ValueError(
             tr_ui(_CTX, "hfp.err_demosaicing", "Select a full-resolution demosaicing for HFP")
         )
-    if state.manifest_path is None and state.profile_path is None:
+    color_source = engine_color_source(state)
+    if state.manifest_path is None and state.profile_path is None and color_source != "catalog":
         raise ValueError(
             tr_ui(_CTX, "hfp.err_profile_required", "Preview requires a JSON or DCP calibration profile")
         )
@@ -63,6 +65,7 @@ def capture_hfp_request(state: Any) -> HfpRequest:
         raw_path=state.raw_path,
         manifest_path=state.manifest_path,
         profile_path=state.profile_path,
+        color_source=color_source,
         params=params,
         chart_neutral=deepcopy(state.chart_neutral),
         chart_tone_nodes=deepcopy(state.chart_tone_nodes),
@@ -132,6 +135,7 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             scratch_directory=work,
             manifest_path=request.manifest_path,
             profile_path=request.profile_path,
+            color_source=request.color_source,
             **({"recipe_authorization": request.recipe_authorization} if request.recipe_authorization else {}),
             demosaicing=p.demosaicing,
             demosaicing_params=p.demosaicing_params,
@@ -144,6 +148,9 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             mode=p.mode,
             wb_mode=p.wb_mode,
             apply_hue_sat_map=p.apply_hue_sat_map,
+            apply_look_table=p.apply_look_table,
+            apply_tone_curve=p.apply_tone_curve,
+            apply_baseline_exposure=p.apply_baseline_exposure,
             exposure_ev=p.exposure_ev,
             exposure_authorized=p.exposure_authorized,
             camera_neutral_override=request.chart_neutral,

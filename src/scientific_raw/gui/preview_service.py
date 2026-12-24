@@ -12,8 +12,14 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from scientific_raw.color.rendering import (
+    active_layers,
+    apply_rendering_layers,
+    camera_baseline_exposure,
+)
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.optics.lens_catalog import resolve_lens_plan
+from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
 from scientific_raw.optics.lens_operator import correct_lens
 from scientific_raw.color import (
     apply_working_trc,
@@ -47,7 +53,7 @@ from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demo
 from scientific_raw.workflows.pipeline import (
     _resolve_profile_inputs,
     _resolve_wb_neutral,
-    require_manifest_capture,
+    require_capture,
 )
 
 _CTX = "PreviewService"
@@ -177,6 +183,10 @@ class PreviewService:
         self._gpu_camera_rgb = None
         self._cached_lens_rgb = None
 
+    def drop_lens_data(self) -> None:
+        """Forget the corrected image so the lens profile is read again."""
+        self._cached_lens_rgb = None
+
     @staticmethod
     def _check_chart_gain(gain: float, exposure_ev: float) -> None:
         if exposure_ev != 0:
@@ -237,15 +247,15 @@ class PreviewService:
         return cam_rgb, lca_diagnostics
 
     def _lens_rgb(self, frame: RawFrame, cam_rgb: np.ndarray, options: dict,
-                  lca_diagnostics: dict | None) -> tuple[np.ndarray, dict]:
+                  lca_diagnostics: dict | None, snapshot: dict | None = None) -> tuple[np.ndarray, dict]:
         """Camera RGB after the catalogue lens correction; a failure is reported, not hidden."""
-        key = json.dumps(options, sort_keys=True)
+        key = json.dumps([options, ((snapshot or {}).get("lens") or {}).get("downloaded_at")], sort_keys=True)
         cached = self._cached_lens_rgb
         if cached is not None and cached[0] is cam_rgb and cached[1] == key:
             return cached[2], cached[3]
         try:
             plan, status = resolve_lens_plan(frame, lens_id=options["lens_id"],
-                                             components=options["components"])
+                                             components=options["components"], snapshot=snapshot)
             if "chromatic" in plan["components"] and (lca_diagnostics or {}).get("applied"):
                 raise ScientificRawError(ErrorCode.DUPLICATE_CORRECTION,
                                          "Lateral chromatic aberration was already corrected")
@@ -310,6 +320,7 @@ class PreviewService:
         *,
         manifest_path: Path | None = None,
         profile_path: Path | None = None,
+        color_source: str = "auto",
         recipe_authorization: Any | None = None,
         wb_mode: Literal["evaluator", "measured", "camera"] = "camera",
         camera_neutral_override: tuple[float, float, float] | None = None,
@@ -319,6 +330,9 @@ class PreviewService:
         lca_enabled: bool = False,
         backend: Literal["cpu", "gpu"] = "cpu",
         apply_hue_sat_map: bool = True,
+        apply_look_table: bool = False,
+        apply_tone_curve: bool = False,
+        apply_baseline_exposure: bool = False,
         lens_options: dict[str, Any] | None = None,
     ) -> PreviewResult:
         """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
@@ -331,17 +345,19 @@ class PreviewService:
         cam_rgb, lca_diagnostics = self._camera_rgb(frame, pattern, lca_enabled)
         lens_diagnostics = None
         if lens_options is not None:
-            cam_rgb, lens_diagnostics = self._lens_rgb(frame, cam_rgb, lens_options, lca_diagnostics)
+            cam_rgb, lens_diagnostics = self._lens_rgb(frame, cam_rgb, lens_options, lca_diagnostics,
+                                                        recipe_catalog_snapshot(manifest_path))
         wb_applied = False
         calibrated_rgb = False
         xyz_d50: NDArray[np.float32] | None = None
 
-        if manifest_path is not None or profile_path is not None:
+        if manifest_path is not None or profile_path is not None or color_source == "catalog":
             manifest, _, profile, _ = _resolve_profile_inputs(
                 manifest_path,
                 profile_path,
                 sensor=frame.sensor,
                 mode="standard",
+                color_source=color_source,
             )
             if recipe_authorization is not None:
                 from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
@@ -361,8 +377,16 @@ class PreviewService:
                         tr_ui(_CTX, "preview.err_recipe_cal_changed", "Recipe CAL has changed")
                     )
             else:
-                require_manifest_capture(manifest, frame.source_sha256)
+                require_capture(manifest_path, manifest, frame.source_sha256)
             if profile is not None:
+                look_on, tone_on = active_layers(profile, apply_look_table, apply_tone_curve)
+                if apply_baseline_exposure:
+                    camera_ev, _ = camera_baseline_exposure(
+                        raw_path, frame.sensor.camera_make, frame.sensor.camera_model,
+                        recipe_catalog_snapshot(manifest_path))
+                    exposure_ev += camera_ev + profile.baseline_exposure_offset_ev
+                if look_on or tone_on:
+                    use_gpu, xp = False, None  # these layers have no GPU path
                 if not apply_hue_sat_map:
                     profile = without_hue_sat_map(profile)
                 neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(
@@ -416,6 +440,11 @@ class PreviewService:
                     gain = float(chart_exposure_gain)
                     self._check_chart_gain(gain, exposure_ev)
                     xyz = (xyz.astype(np.float64) * gain).astype(np.float32)
+                if look_on or tone_on:
+                    # DNG order: exposure comes before the profile's own layers.
+                    xyz = (xyz * np.float32(2.0**exposure_ev)).astype(np.float32)
+                    exposure_ev = 0.0
+                    xyz = apply_rendering_layers(xyz, profile, look_on, tone_on)
                 xyz_d50 = xyz
                 rgb = xyz_d50_to_working_rgb(
                     xyz_d50,

@@ -2,7 +2,7 @@
 
 The workflow layer calls this, never the operator: the selected profile is written into the recipe
 parameters, so a run can be replayed without network access. Only the camera make and model are
-sent. A response is cached on disk and reused when the service cannot be reached.
+sent. Access and cache live in ``scientific_raw.catalog``; a loaded recipe brings its own data.
 
 Nothing is interpolated or guessed silently: without exactly one profile for the sensor mode and
 ISO of the capture, there is no catalogue profile and the reason is reported.
@@ -10,25 +10,16 @@ ISO of the capture, there is no catalogue profile and the reason is reported.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
-import os
 import re
-import tempfile
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
 
+from scientific_raw.catalog import client
+from scientific_raw.catalog.snapshot import noise_section
 from scientific_raw.core.buffers import RawFrame
 
-DEFAULT_URL = "https://c-profiles.labs.jpereira.net"
-URL_VARIABLE = "SCIENTIFIC_RAW_PROFILES_URL"
-CACHE_VARIABLE = "SCIENTIFIC_RAW_PROFILES_CACHE"
-CONTRACT = "camera-profile-bundle/0.2"
-_MAX_BYTES = 32 * 1024 * 1024
+CatalogUnavailable = client.CatalogUnavailable
 _MODE_KEY = re.compile(r"^w(\d+)_h(\d+)_cfa\w+?_bps(\d+)_spp1$")
 # Active areas reported by LibRaw and by the DNG converter may differ by a few pixels.
 _SIZE_TOLERANCE = 0.02
@@ -36,64 +27,17 @@ _SIZE_TOLERANCE = 0.02
 _SCALE_LIMITS = (0.8, 1.25)
 
 
-class CatalogUnavailable(Exception):
-    """The reason code is the exception message."""
-
-
-def _cache_directory() -> Path:
-    configured = os.environ.get(CACHE_VARIABLE)
-    return Path(configured) if configured else Path.home() / ".cache" / "scientific_raw" / "camera_profiles"
-
-
-def _parse(payload: bytes) -> dict[str, Any]:
-    bundle = json.loads(payload.decode("utf-8"))
-    if not isinstance(bundle, dict) or bundle.get("contract") != CONTRACT:
-        raise CatalogUnavailable("CATALOG_CONTRACT_UNSUPPORTED")
-    return bundle
-
-
 def fetch_bundle(make: str, model: str, *, base_url: str | None = None, cache_dir: Path | None = None,
                  timeout: float = 15.0) -> tuple[dict[str, Any], str]:
-    """Return ``(bundle, origin)``; origin is ``network`` or ``cache``."""
-    base = (base_url or os.environ.get(URL_VARIABLE) or DEFAULT_URL).rstrip("/")
-    if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
-        raise CatalogUnavailable("CATALOG_URL_INVALID")
-    url = f"{base}/v1/characterizations?" + urllib.parse.urlencode({"manufacturer": make, "model": model})
-    cache = (cache_dir or _cache_directory()) / f"{hashlib.sha256(url.encode()).hexdigest()}.json"
+    """Return ``(bundle, origin)``; origin is ``cache`` or ``network``."""
     try:
-        request = urllib.request.Request(url, headers={"Accept": "application/json",
-                                                       "User-Agent": "scientific-raw"})
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme checked
-            payload = response.read(_MAX_BYTES + 1)
-        if len(payload) > _MAX_BYTES:
-            raise CatalogUnavailable("CATALOG_RESPONSE_TOO_LARGE")
-        bundle = _parse(payload)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
+        found = client.fetch(client.CAMERA_PATH, client.camera_query(make, model), client.CONTRACT,
+                             base_url=base_url, cache_dir=cache_dir, timeout=timeout)
+    except CatalogUnavailable as exc:
+        if str(exc) == "CATALOG_NOT_FOUND":
             raise CatalogUnavailable("CATALOG_CAMERA_NOT_FOUND") from exc
-        return _from_cache(cache)
-    except (OSError, ValueError):
-        return _from_cache(cache)
-    _store(cache, payload)
-    return bundle, "network"
-
-
-def _from_cache(path: Path) -> tuple[dict[str, Any], str]:
-    try:
-        return _parse(path.read_bytes()), "cache"
-    except (OSError, ValueError) as exc:
-        raise CatalogUnavailable("CATALOG_UNREACHABLE") from exc
-
-
-def _store(path: Path, payload: bytes) -> None:
-    """Best effort: a read-only cache must not stop the development."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-            stream.write(payload)
-        os.replace(stream.name, path)
-    except OSError:
-        pass
+        raise
+    return found.document, found.origin
 
 
 def select_noise_profile(bundle: dict[str, Any], *, width: int, height: int, bit_depth: int, iso: float,
@@ -136,7 +80,7 @@ def select_noise_profile(bundle: dict[str, Any], *, width: int, height: int, bit
             modes[profile["sensor_mode_id"]])
 
 
-def lookup_noise_profile(frame: RawFrame, **fetch_options: Any) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+def lookup_noise_profile(frame: RawFrame, *, snapshot: dict[str, Any] | None = None, **fetch_options: Any) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """``(external_profile, status)`` for one capture. Never raises for a missing profile."""
     make, model, iso = frame.sensor.camera_make, frame.sensor.camera_model, frame.capture.iso
     white, black = frame.sensor.white_level_per_plane, frame.sensor.black_level_per_plane
@@ -148,8 +92,15 @@ def lookup_noise_profile(frame: RawFrame, **fetch_options: Any) -> tuple[dict[st
     width, height = frame.buffer.descriptor.geometry.visible_size
     denominator = sum(float(white[p]) - float(black[p]) for p in ("R", "G1", "G2", "B")) / 4
     status: dict[str, Any] = {"bit_depth": bit_depth, "bit_depth_source": bit_source}
+    kept = noise_section(snapshot, make, model)
     try:
-        bundle, status["origin"] = fetch_bundle(make, model, **fetch_options)
+        if kept is None:
+            bundle, status["origin"] = fetch_bundle(make, model, **fetch_options)
+        else:
+            status["origin"] = "recipe"
+            if "unavailable" in kept:
+                raise CatalogUnavailable(kept["unavailable"])
+            bundle = kept["bundle"]
         profile, status["mode_key"] = select_noise_profile(
             bundle, width=width, height=height, bit_depth=bit_depth, iso=float(iso),
             denominator_dn=denominator)

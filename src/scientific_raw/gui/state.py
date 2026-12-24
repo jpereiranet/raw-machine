@@ -22,9 +22,11 @@ class DevelopParameters:
 
     mode: Literal["strict", "standard"] = "strict"
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator"
+    color_source: Literal["auto", "cal", "dcp", "catalog"] = "auto"
     apply_hue_sat_map: bool = True
     apply_look_table: bool = False
     apply_tone_curve: bool = False
+    apply_baseline_exposure: bool = False
 
     demosaicing: str = "malvar2004"
     demosaicing_params: dict[str, Any] = field(default_factory=dict)
@@ -141,6 +143,28 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
     return opts
 
 
+def engine_color_source(state: Any) -> str:
+    """The color source preview, diagnostics and export ask the engine for, for any session state."""
+    from scientific_raw.workflows.pipeline import session_color_source
+
+    report = state.inspection
+    return session_color_source(
+        state.params.color_source, manifest_path=state.manifest_path, profile_path=state.profile_path,
+        make=getattr(report, "camera_make", None), model=getattr(report, "camera_model", None),
+        mode=state.params.mode)
+
+
+def use_camera_wb_without_neutral(state: Any) -> bool:
+    """Switch to camera WB when the active color source has no neutral of its own."""
+    source = engine_color_source(state)
+    without_cal = source == "dcp" or source == "catalog" or (
+        source == "auto" and state.manifest_path is None and state.profile_path is not None)
+    if not without_cal or state.params.wb_mode not in ("evaluator", "measured"):
+        return False
+    state.params.wb_mode = "camera"
+    return True
+
+
 class GuiSessionState(QObject):
     """Centralized Qt state container emitting granular change signals."""
 
@@ -216,6 +240,13 @@ class GuiSessionState(QObject):
         self.invalidate_noise_diagnostics()
         self.raw_loaded.emit(report)
         self.preview_requested.emit()
+
+    def engine_color_source(self) -> str:
+        return engine_color_source(self)
+
+    def has_color_inputs(self) -> bool:
+        return (self.manifest_path is not None or self.profile_path is not None
+                or self.engine_color_source() == "catalog")
 
     def set_calibration(self, resolution: CalibrationResolution | None) -> None:
         """Store validated calibration resolution."""

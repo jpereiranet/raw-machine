@@ -17,6 +17,16 @@ se desactiva la receta. Los niveles DN pertenecen al RAW de destino. No se
 altera ni se ejecuta el historial del manifiesto. El ruido MANIFEST de otra
 captura no se transfiere automáticamente.
 
+## Recetas sin CAL
+
+La captura de origen y la cámara están en `source_capture` de la receta. La
+autorización lleva `manifest_sha256` nulo y se apoya en los hashes de receta y
+capturas. La única comparación posible es fabricante y modelo de cámara: si no
+coinciden no se autoriza, con ninguna política de lote. La auditoría lo indica
+(`recipe_without_cal`) y el lote anota
+`CAPTURE_CONDITIONS_UNVERIFIED_NO_CAL` en las capturas transferidas. No se
+comparan ISO, exposición ni apertura.
+
 `resolve_authorized_recipe_inputs` resuelve el perfil en memoria y exige que
 la autorización corresponda a los hashes verificados del CAL, receta y capturas.
 Rechaza incluso una autorización ajena cuando el destino es la captura de

@@ -180,7 +180,10 @@ class ChartControls(QWidget):
         try:
             if path.suffix.lower() == ".recipe":
                 from scientific_raw.calibration.manifest import load_manifest_json
+                from scientific_raw.provenance.develop_recipe import has_cal
 
+                if not has_cal(path):
+                    return
                 doc, _ = load_manifest_json(path)
             elif path.stat().st_size > 16_000_000:
                 raise ValueError(

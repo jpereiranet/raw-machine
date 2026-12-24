@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from scientific_raw.calibration.capture_audit import audit_capture
+from scientific_raw.calibration.capture_audit import audit_camera, audit_capture
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 
 
@@ -47,6 +47,14 @@ def compare_recipe_calibration(recipe_manifest: dict[str, Any],
     states = {check["status"] for check in checks}
     return {"status": "mismatch" if "mismatch" in states else
             "unverified" if "unverified" in states else "match", "checks": checks}
+
+
+def audit_recipe_without_cal(source_capture: dict[str, str],
+                             inspection: RawInspectionReport) -> dict[str, Any]:
+    """Evidence for a recipe made without CAL: the camera model, and nothing to compare colorimetry with."""
+    return {"capture": audit_camera(source_capture, inspection),
+            "calibration": {"status": "unverified", "reason": "recipe_without_cal", "checks": []},
+            "authorizes_application": False}
 
 
 def audit_recipe(recipe_manifest: dict[str, Any], inspection: RawInspectionReport,

@@ -325,6 +325,8 @@ class NoiseTab(_TwoColumnAnalysisTab):
         source_text = str(
             result.get("source") or tr_ui(_CTX, "analysis.noise.source.none", "not applied")
         )
+        if source_text.startswith("external"):
+            source_text = tr_ui(_CTX, "analysis.noise.source.database", "Camera database profile")
         self.cards[3].set_metric(
             tr_ui(_CTX, "analysis.noise.card.source", "Source"), source_text
         )

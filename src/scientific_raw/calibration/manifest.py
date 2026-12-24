@@ -62,6 +62,8 @@ def load_manifest_json(
         from scientific_raw.provenance.develop_recipe import read_recipe
 
         _, manifest_bytes, _ = read_recipe(path)
+        if manifest_bytes is None:
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "La receta no incluye un CAL")
         return load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     if path is None and raw_text is None:
         raise ScientificRawError(
@@ -477,6 +479,15 @@ class ManifestProfileAdapter:
 
         ill1_val, ill2_val = _extract_illuminants(profile)
 
+        # The layer data only exists in the binary profile; its hash and semantics were verified above.
+        look_table = tone_curve = None
+        binary = external_dcp_bytes if external_dcp_bytes is not None else embedded_bytes
+        if binary is not None and (lt_present or non_id_tc):
+            from scientific_raw.color.dcp_parser import BinaryDcpAdapter
+
+            parsed = BinaryDcpAdapter.to_profile_definition(binary)
+            look_table, tone_curve = parsed.look_table, parsed.tone_curve
+
         return ProfileDefinition(
             profile_name=profile.get("profile_name"),
             unique_camera_model=profile.get("unique_camera_model"),
@@ -494,6 +505,8 @@ class ManifestProfileAdapter:
             hue_sat_map_1=tables.get(1),
             hue_sat_map_2=tables.get(2),
             has_look_table=lt_present,
+            look_table=look_table,
+            tone_curve=tone_curve,
             has_non_identity_tone_curve=non_id_tc,
             baseline_exposure_offset_ev=float(profile.get("baseline_exposure_offset_ev") or 0.0),
             default_black_render=(

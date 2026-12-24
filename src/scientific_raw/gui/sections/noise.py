@@ -158,7 +158,7 @@ class NoiseSection(QWidget):
                 2, tr_ui(_CTX, "noise.source.opt_manual", "Manual: sigma per phase")
             )
             self.source.setItemText(
-                3, tr_ui(_CTX, "noise.source.opt_external", "Camera profile database (Adobe)")
+                3, tr_ui(_CTX, "noise.source.opt_external", "Camera profile database")
             )
         self.catalog_check.setText(
             tr_ui(_CTX, "noise.catalog_check", "Camera profiles")
@@ -167,7 +167,7 @@ class NoiseSection(QWidget):
             tr_ui(
                 _CTX,
                 "noise.catalog_check.tooltip",
-                "In automatic mode, look up the Adobe profile for this camera and ISO. "
+                "In automatic mode, look up the database profile for this camera and ISO. "
                 "Only the camera make and model are sent to the profile service.",
             )
         )

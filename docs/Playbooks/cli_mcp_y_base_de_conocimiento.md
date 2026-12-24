@@ -86,6 +86,8 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 
 `scientific-raw lens-list <raw_path>` muestra los objetivos del catálogo compatibles con el nombre EXIF (`--search`, `--all`). `develop --lens-id <id>` autoriza su corrección; `--lens-components distortion,chromatic,vignetting` la limita. En MCP: `list_lens_profiles` y los parámetros `lens_id`, `lens_enabled`, `lens_distortion`, `lens_tca`, `lens_vignetting`. Véase [corrección de objetivo](optica_ruido_y_ejecucion_por_tiles.md#lens_profile).
 
+`scientific-raw profiles <raw_path>` muestra qué datos de cámara hay descargados; `--update` (con `--lens-id` opcional) los descarga de nuevo. `develop`, `lens-list` y `profiles` admiten `--offline-profiles`. En MCP: `get_camera_data_status`, `update_camera_data` y `set_catalog_offline`. Véase [datos de cámara](optica_ruido_y_ejecucion_por_tiles.md#camera_data).
+
 `--denoise` autoriza explícitamente CFA-NLM con backend CPU float64 o GPU CUDA explícito. La resolución automática utiliza el modelo del manifiesto de la misma captura y el informe identifica aplicación o bypass; la CLI no acepta modelo manual. Un manifiesto con huella RAW ausente o distinta se rechaza. `--denoise-catalog` o `--denoise-source EXTERNAL` consultan los [perfiles de cámara](optica_ruido_y_ejecucion_por_tiles.md#noise_catalog), enviando solo marca y modelo.
 
 El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `get_noise_diagnostics` hasta `completed`, `error`, `cancelled` o `stale`. La respuesta conserva valores sin redondear, máscara y huella de captura, opciones y revisión; no equivale a validación física. `get_parameters.parameter_effects` identifica ajustes de preview y casillas que el revelado todavía no consume. `get_export_status` no inventa progreso; la cancelación de ruido no promete cancelar el resto del flujo y no cubre `develop_and_export` iniciado por MCP. Esta exportación es asíncrona con GUI y síncrona sin interfaz.
@@ -96,7 +98,7 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 |---|---|---|---|
 | Sesión y estado | `get_session_overview` | Lectura | Devuelve resumen completo de RAW, calibración, parámetros, preview, carta y Metron CSK |
 | Sesión y estado | `get_parameters` | Lectura | Devuelve parámetros activos `DevelopParameters` y sus dominios válidos |
-| Sesión y estado | `update_parameters` | Escritura | Actualiza parámetros (`mode`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `lca_*`, `exposure_ev`, `exposure_authorized`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `export_report_json`) sincronizando la GUI |
+| Sesión y estado | `update_parameters` | Escritura | Actualiza parámetros (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `lca_*`, `exposure_ev`, `exposure_authorized`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `export_report_json`) sincronizando la GUI |
 | Sesión y estado | `list_operators` | Lectura | Lista operadores científicos registrados, versiones, dominios y parámetros |
 | Entrada y calibración | `inspect_raw` | Lectura | Inspecciona un RAW sin alterar la sesión |
 | Entrada y calibración | `load_raw_file` | Escritura | Carga RAW/DNG, revalida calibración y opcionalmente genera preview (`render_preview=True`) |
@@ -104,6 +106,9 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 | Entrada y calibración | `load_dcp_profile` | Escritura | Carga y valida binario `.dcp` externo |
 | Entrada y calibración | `clear_calibration_sources` | Escritura | Limpia JSON y/o DCP de la sesión |
 | Entrada y calibración | `validate_calibration` | Lectura | Ejecuta validación formal JSON/DCP/RAW sin exportar |
+| Entrada y calibración | `get_camera_data_status` | Lectura | Datos de cámara descargados, fecha y modo sin red; no conecta |
+| Entrada y calibración | `update_camera_data` | Escritura | Vuelve a descargar los datos de cámara y objetivos en uso; no aplica nada |
+| Entrada y calibración | `set_catalog_offline` | Escritura | Activa o desactiva el modo sin red de la sesión |
 | Vista previa y cartas | `render_preview` | Escritura | Recalcula preview rápida `float32` e histograma |
 | Vista previa y cartas | `get_preview_data` | Lectura | Devuelve estadísticas, curvas visibles del histograma y, opcionalmente, PNG de preview con límite de dimensión |
 | Vista previa y cartas | `set_preview_view` | Escritura/UI | Configura canal, escala y ámbito (`full`, `selection`, `hfp`) del histograma, zoom y visibilidad de carta; requiere GUI. HFP fija la escala a su espacio de generación |
@@ -233,7 +238,7 @@ hay pruebas sintéticas ejecutadas; falta validación con RAW reales.
 
 ## Recetas de revelado
 
-`save_develop_recipe` guarda la receta; si se omite la ruta usa el nombre del RAW y no sobrescribe la ruta predeterminada existente. `inspect_develop_recipe` verifica el documento y `audit_develop_recipe` compara la receta con el RAW y CAL de sesión sin modificarla. La auditoría devuelve los hashes, las diferencias y los desconocidos.
+`save_develop_recipe` guarda la receta, con el CAL o sin él (color de un DCP o de la base de datos); si se omite la ruta usa el nombre del RAW y no sobrescribe la ruta predeterminada existente. `inspect_develop_recipe` verifica el documento y `audit_develop_recipe` compara la receta con el RAW y CAL de sesión sin modificarla. La auditoría devuelve los hashes, las diferencias y los desconocidos.
 
 `load_develop_recipe` requiere `recipe_path`, `accepted_recipe_sha256`, `accepted_capture_sha256`, `accepted_current_manifest_sha256` (o null) y `accept_deviations=true`. La aceptación debe corresponder a la auditoría que el usuario haya revisado. La herramienta verifica de nuevo los recursos y restaura la sesión; el estado y los informes incluyen la autorización y la evidencia. La GUI agrupa auditoría y confirmación en un único botón.
 

@@ -15,6 +15,10 @@ from typing import Any, Literal
 from pydantic import Field
 
 from scientific_raw.calibration.manifest import ManifestProfileAdapter, load_manifest_json
+from scientific_raw.catalog.snapshot import camera_label, same_camera, validate_snapshot
+from scientific_raw.color.catalog_profile import catalog_profile_definition
+from scientific_raw.color.dcp_parser import BinaryDcpAdapter
+from scientific_raw.color.profile import ProfileDefinition
 from scientific_raw.core.metadata import StrictModel
 
 _LIMIT = 160 * 1024 * 1024
@@ -27,15 +31,17 @@ class RecipeBlob(StrictModel):
 
 class DevelopRecipe(StrictModel):
     document_type: Literal["scientific_raw.develop_recipe"] = "scientific_raw.develop_recipe"
-    schema_version: Literal["1.0.0", "1.1.0"] = "1.1.0"
+    schema_version: Literal["1.0.0", "1.1.0", "1.2.0"] = "1.2.0"
     created_utc: datetime
     producer: str = "scientific-raw"
-    manifest: dict[str, Any] | RecipeBlob
+    manifest: dict[str, Any] | RecipeBlob | None = None  # None: developed without a CAL
     manifest_original_json: str | None = None
     manifest_sha256: str | None = None
     external_dcp: RecipeBlob | None = None
     parameters: dict[str, Any]
     chart_adjustments: dict[str, Any] = Field(default_factory=dict)
+    catalog_snapshot: dict[str, Any] | None = None
+    source_capture: dict[str, str] | None = None  # only without a CAL, which otherwise identifies it
     payload_sha256: str
 
 
@@ -43,7 +49,7 @@ class RecipeCaptureAuthorization(StrictModel):
     """Explicit transfer decision, limited to a recipe, manifest and target RAW."""
 
     recipe_sha256: str
-    manifest_sha256: str
+    manifest_sha256: str | None
     source_capture_sha256: str
     target_capture_sha256: str
     accepted_deviations: bool
@@ -71,27 +77,113 @@ def _digest(payload: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def create_recipe(manifest_bytes: bytes, parameters: dict[str, Any],
-                  chart_adjustments: dict[str, Any], *, dcp_bytes: bytes | None = None) -> DevelopRecipe:
+def recipe_color_source(recipe: DevelopRecipe) -> str:
+    """Color source stored with the recipe; ``auto`` for recipes written before the selector."""
+    value = recipe.parameters.get("color_source") or "auto"
+    if value not in ("auto", "cal", "dcp", "catalog"):
+        raise ValueError("Origen de color de la receta no válido")
+    return value
+
+
+def recipe_binding(recipe: DevelopRecipe, manifest: dict[str, Any] | None) -> dict[str, str | None]:
+    """The capture a recipe was made on: from its CAL, or from the recipe when it has none."""
+    if manifest is None:
+        return dict(recipe.source_capture or {})
+    source = manifest.get("source_capture")
+    device = manifest.get("device") if isinstance(manifest.get("device"), dict) else {}
+    return {"sha256": source.get("sha256") if isinstance(source, dict) else None,
+            "manufacturer": device.get("manufacturer"), "model": device.get("model")}
+
+
+def recipe_accepts_camera(recipe: DevelopRecipe, make: str | None, model: str | None) -> bool:
+    """A recipe without CAL applies only to the camera model it was made with."""
+    return same_camera({"camera": recipe.source_capture}, make, model)
+
+
+def has_cal(path: Path | None) -> bool:
+    """Whether a session source carries a CAL: a CAL file, or a recipe that embeds one."""
+    if path is None:
+        return False
+    if path.suffix.lower() != ".recipe":
+        return True
+    try:
+        return read_recipe(path)[0].manifest is not None
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _check_without_cal(color_source: str, parameters: dict[str, Any], chart_adjustments: dict[str, Any],
+                       source_capture: dict[str, str] | None, catalog_snapshot: dict[str, Any] | None) -> None:
+    if (set(source_capture or {}) != {"sha256", "manufacturer", "model"}
+            or not all(isinstance(v, str) and v.strip() for v in source_capture.values())):
+        raise ValueError("Una receta sin CAL necesita identificar su captura y su cámara")
+    if color_source not in ("dcp", "catalog"):
+        raise ValueError("Sin CAL, el color de la receta debe ser un DCP o la base de datos")
+    if parameters.get("denoise_enabled") and parameters.get("denoise_source") == "MANIFEST":
+        raise ValueError("El ruido del CAL no está disponible en una receta sin CAL")
+    if parameters.get("wb_mode") in ("evaluator", "measured") and chart_adjustments.get("neutral") is None:
+        raise ValueError("Sin CAL, el balance de blancos debe ser el de cámara o el de carta")
+    if (color_source == "catalog" and catalog_snapshot is not None
+            and not same_camera(catalog_snapshot, source_capture["manufacturer"], source_capture["model"])):
+        raise ValueError("El color de catálogo de la receta es de otra cámara")
+
+
+def recipe_profile(manifest: dict[str, Any] | None, dcp_bytes: bytes | None, color_source: str,
+                   catalog_snapshot: dict[str, Any] | None) -> ProfileDefinition:
+    """The color profile a recipe develops with, checked against its stored resources."""
+    if color_source == "dcp":
+        if dcp_bytes is None:
+            raise ValueError("La receta usa un DCP y no lo incluye")
+        if manifest is not None:
+            ManifestProfileAdapter.from_manifest(manifest)
+        return BinaryDcpAdapter.to_profile_definition(dcp_bytes)
+    if color_source == "catalog":
+        section = (catalog_snapshot or {}).get("color")
+        if section is None:
+            raise ValueError("La receta usa el color de la base de datos y no lo incluye")
+        if manifest is not None:
+            ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+        camera = catalog_snapshot["camera"]
+        return catalog_profile_definition(
+            section["profile"], camera_name=camera_label(camera["manufacturer"], camera["model"]))[0]
+    return ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+
+
+def create_recipe(manifest_bytes: bytes | None, parameters: dict[str, Any],
+                  chart_adjustments: dict[str, Any], *, dcp_bytes: bytes | None = None,
+                  catalog_snapshot: dict[str, Any] | None = None,
+                  source_capture: dict[str, str] | None = None) -> DevelopRecipe:
+    """``source_capture`` identifies the capture only when there is no CAL."""
     # Validate before Pydantic's JSON serialization can replace NaN/Inf with null.
-    json.dumps({"parameters": parameters, "chart_adjustments": chart_adjustments}, allow_nan=False)
-    if len(manifest_bytes) > 32 * 1024 * 1024 or (dcp_bytes is not None and len(dcp_bytes) > 16 * 1024 * 1024):
+    json.dumps({"parameters": parameters, "chart_adjustments": chart_adjustments,
+                "catalog_snapshot": catalog_snapshot}, allow_nan=False)
+    if catalog_snapshot is not None:
+        validate_snapshot(catalog_snapshot)
+    if (manifest_bytes is not None and len(manifest_bytes) > 32 * 1024 * 1024) or (dcp_bytes is not None and len(dcp_bytes) > 16 * 1024 * 1024):
         raise ValueError("Recursos de calibración demasiado grandes")
-    manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-    ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
-    data = {"document_type": "scientific_raw.develop_recipe", "schema_version": "1.1.0",
+    color_source = parameters.get("color_source") or "auto"
+    manifest = None
+    if manifest_bytes is None:
+        _check_without_cal(color_source, parameters, chart_adjustments, source_capture, catalog_snapshot)
+    elif source_capture is not None:
+        raise ValueError("Con CAL, la captura original es la que declara el CAL")
+    else:
+        manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+    recipe_profile(manifest, dcp_bytes, color_source, catalog_snapshot)
+    data = {"document_type": "scientific_raw.develop_recipe", "schema_version": "1.2.0",
             "created_utc": datetime.now(UTC).isoformat(), "producer": "scientific-raw",
             "manifest": manifest,
-            "manifest_original_json": manifest_bytes.decode("utf-8"),
-            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+            "manifest_original_json": None if manifest_bytes is None else manifest_bytes.decode("utf-8"),
+            "manifest_sha256": None if manifest_bytes is None else hashlib.sha256(manifest_bytes).hexdigest(),
             "external_dcp": _blob(dcp_bytes).model_dump(mode="json") if dcp_bytes is not None else None,
-            "parameters": parameters, "chart_adjustments": chart_adjustments}
+            "parameters": parameters, "chart_adjustments": chart_adjustments,
+            "catalog_snapshot": catalog_snapshot, "source_capture": source_capture}
     preliminary = DevelopRecipe.model_validate({**data, "payload_sha256": ""})
     normalized = preliminary.model_dump(mode="json", exclude={"payload_sha256"})
     return preliminary.model_copy(update={"payload_sha256": _digest(normalized)})
 
 
-def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes, bytes | None]:
+def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
     if path.stat().st_size > _LIMIT:
         raise ValueError("Receta demasiado grande")
     def reject_constant(value: str) -> None:
@@ -103,6 +195,22 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes, bytes | None]:
     if expected != _digest({key: value for key, value in data.items() if key != "payload_sha256"}):
         raise ValueError("Hash de receta incorrecto")
     recipe = DevelopRecipe.model_validate(data)
+    if recipe.catalog_snapshot is not None:
+        if recipe.schema_version != "1.2.0":
+            raise ValueError("Esta versión de receta no admite datos de catálogo")
+        validate_snapshot(recipe.catalog_snapshot)
+    dcp_bytes = _bytes(recipe.external_dcp) if recipe.external_dcp is not None else None
+    if recipe.manifest is None:
+        if (recipe.schema_version != "1.2.0" or recipe.manifest_original_json is not None
+                or recipe.manifest_sha256 is not None):
+            raise ValueError("Receta sin CAL mal formada")
+        color_source = recipe_color_source(recipe)
+        _check_without_cal(color_source, recipe.parameters, recipe.chart_adjustments,
+                           recipe.source_capture, recipe.catalog_snapshot)
+        recipe_profile(None, dcp_bytes, color_source, recipe.catalog_snapshot)
+        return recipe, None, dcp_bytes
+    if recipe.source_capture is not None:
+        raise ValueError("La receta con CAL no puede declarar otra captura original")
     if recipe.schema_version == "1.0.0":
         legacy = RecipeBlob.model_validate(recipe.manifest)
         manifest_bytes = _bytes(legacy)
@@ -112,12 +220,18 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes, bytes | None]:
         manifest_bytes = recipe.manifest_original_json.encode("utf-8")
         if hashlib.sha256(manifest_bytes).hexdigest() != recipe.manifest_sha256:
             raise ValueError("Hash del CAL original incorrecto")
-    dcp_bytes = _bytes(recipe.external_dcp) if recipe.external_dcp is not None else None
     manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-    if recipe.schema_version == "1.1.0" and _digest(manifest) != _digest(recipe.manifest):
+    if recipe.schema_version != "1.0.0" and _digest(manifest) != _digest(recipe.manifest):
         raise ValueError("El CAL JSON no coincide con el original")
-    ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
+    recipe_profile(manifest, dcp_bytes, recipe_color_source(recipe), recipe.catalog_snapshot)
     return recipe, manifest_bytes, dcp_bytes
+
+
+def recipe_catalog_snapshot(manifest_path: Path | None) -> dict[str, Any] | None:
+    """Catalogue data carried by the loaded recipe; ``None`` for a CAL or no source."""
+    if manifest_path is None or manifest_path.suffix.lower() != ".recipe":
+        return None
+    return read_recipe(manifest_path)[0].catalog_snapshot
 
 
 def write_recipe(path: Path, recipe: DevelopRecipe) -> None:

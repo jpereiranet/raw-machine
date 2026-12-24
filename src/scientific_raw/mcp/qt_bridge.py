@@ -154,6 +154,8 @@ class GuiMcpBridge(QObject):
 
     def _on_background_tool_executed(self, tool_name: str) -> None:
         self._last_tool_name = tool_name
+        if tool_name == "update_camera_data":  # runs off the GUI thread; widgets refresh on it
+            self.dispatcher.run_on_main_thread(self.window._on_catalog_updated)
         self.agent_activity.emit(tool_name)
 
     def _list_ui_elements(self, section_key: str | None = None) -> list[dict[str, str]]:
@@ -202,6 +204,7 @@ class GuiMcpBridge(QObject):
             w.color_section.hsm_check,
             w.color_section.look_check,
             w.color_section.tone_check,
+            w.color_section.baseline_check,
             w.tone_section.ev_spin,
             w.tone_section.ev_auth_check,
             w.demosaic_section.algo_combo,
@@ -239,10 +242,12 @@ class GuiMcpBridge(QObject):
             widget.blockSignals(True)
         try:
             _set_combo_by_data(w.input_section.mode_combo, p.mode)
+            w.input_section.sync_color_source()
             _set_combo_by_data(w.color_section.wb_combo, p.wb_mode)
             w.color_section.hsm_check.setChecked(p.apply_hue_sat_map)
             w.color_section.look_check.setChecked(p.apply_look_table)
             w.color_section.tone_check.setChecked(p.apply_tone_curve)
+            w.color_section.baseline_check.setChecked(p.apply_baseline_exposure)
             w.tone_section.ev_spin.setValue(p.exposure_ev)
             w.tone_section.ev_auth_check.setChecked(p.exposure_authorized)
 

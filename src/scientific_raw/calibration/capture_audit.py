@@ -8,6 +8,26 @@ from typing import Any
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 
 
+def audit_camera(source_capture: dict[str, str], inspection: RawInspectionReport) -> dict[str, Any]:
+    """Comparison for a recipe without CAL: only the camera model can be checked."""
+    checks = []
+    for name, reference, actual in (
+            ("camera_make", source_capture["manufacturer"], inspection.camera_make),
+            ("camera_model", source_capture["model"], inspection.camera_model)):
+        equal = bool(actual) and reference.strip().casefold() == actual.strip().casefold()
+        checks.append({"field": name, "reference": reference, "actual": actual,
+                       "actual_source": inspection.capture_metadata_sources.get(name, "unknown"),
+                       "status": "match" if equal else "mismatch" if actual else "unverified"})
+    statuses = {check["status"] for check in checks}
+    return {"status": "mismatch" if "mismatch" in statuses else
+            "unverified" if "unverified" in statuses else "match",
+            "checks": checks, "capture_sha256": inspection.file_sha256,
+            "requires_confirmation": True,
+            "confirmation_reason": "Sin CAL no se comparan las condiciones de toma ni la unidad",
+            "illumination_verified": False,
+            "unit_identity_verified": False}
+
+
 def audit_capture(manifest: dict[str, Any], inspection: RawInspectionReport) -> dict[str, Any]:
     acquisition = manifest.get("acquisition")
     device = manifest.get("device")

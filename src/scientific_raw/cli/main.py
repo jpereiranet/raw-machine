@@ -8,8 +8,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from scientific_raw.catalog import client as catalog_client
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.optics.lens_catalog import list_lenses
-from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.workflows import (
     develop_raw_service,
     inspect_raw_service,
@@ -31,6 +32,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_validate.add_argument("--manifest", type=Path, default=None, help="Path to calibration JSON")
     p_validate.add_argument("--profile", type=Path, default=None, help="Path to external DCP")
     p_validate.add_argument("--raw", type=Path, default=None, help="Optional RAW file")
+    p_validate.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto",
+                            help="Color source; catalog uses downloaded camera data and needs --raw")
     p_validate.add_argument(
         "--mode",
         choices=("strict", "standard"),
@@ -41,6 +44,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_lens.add_argument("raw_path", type=Path, help="Path to RAW file")
     p_lens.add_argument("--search", default=None, help="Words that the lens name must contain")
     p_lens.add_argument("--all", action="store_true", help="Do not limit to the EXIF name and focal length")
+    p_lens.add_argument("--offline-profiles", action="store_true", help="Use only camera data already downloaded")
+
+    p_profiles = sub.add_parser("profiles", help="Camera data downloaded for the camera of a RAW file")
+    p_profiles.add_argument("raw_path", type=Path, help="Path to RAW file")
+    p_profiles.add_argument("--update", action="store_true",
+                            help="Download it again (sends camera make and model and lens id)")
+    p_profiles.add_argument("--lens-id", default=None, help="With --update, also download this lens")
+    p_profiles.add_argument("--offline-profiles", action="store_true", help="Never connect")
 
     p_develop = sub.add_parser("develop", help="Develop a RAW file to scientific TIFF")
     p_develop.add_argument("--backend", choices=("cpu", "gpu"), default="cpu",
@@ -63,14 +74,21 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
         default="malvar2004",
     )
-    p_develop.add_argument("--manifest", type=Path, default=None, help="Path to calibration JSON")
+    p_develop.add_argument("--manifest", type=Path, default=None, help="Path to calibration JSON or .recipe")
+    p_develop.add_argument("--look-table", action="store_true", help="Apply the profile LookTable (calibrated mode)")
+    p_develop.add_argument("--tone-curve", action="store_true", help="Apply the profile tone curve (calibrated mode)")
+    p_develop.add_argument("--baseline-exposure", action="store_true",
+                           help="Apply BaselineExposure from the DNG or downloaded camera data (calibrated mode)")
     p_develop.add_argument("--profile", type=Path, default=None, help="Path to external DCP")
+    p_develop.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto",
+                           help="Color source; catalog uses camera data downloaded with 'profiles --update'")
     p_develop.add_argument("--report", type=Path, default=None, help="Optional report JSON path")
     p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution")
     p_develop.add_argument("--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1")
     p_develop.add_argument("--denoise-backend", choices=("cpu", "gpu"), default="cpu", help="CFA-NLM backend (GPU is experimental float32)")
     p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
     p_develop.add_argument("--denoise-catalog", action="store_true", help="In AUTO, complete the model with the camera profile database (sends camera make and model)")
+    p_develop.add_argument("--offline-profiles", action="store_true", help="Use only camera data already downloaded")
     p_develop.add_argument("--lens-id", default=None, help="Authorize the correction of this catalogue lens (see lens-list)")
     p_develop.add_argument("--lens-components", default="distortion,chromatic,vignetting",
                            help="Comma-separated: distortion, chromatic (TCA), vignetting")
@@ -407,8 +425,27 @@ def main(argv: Sequence[str] | None = None) -> int:
                 profile_path=args.profile,
                 raw_path=args.raw,
                 mode=args.mode,
+                color_source=args.color_source,
             )
             print(json.dumps(resolution.model_dump(mode="json"), indent=2, ensure_ascii=False))
+            return 0
+
+        if getattr(args, "offline_profiles", False):
+            catalog_client.set_offline(True)
+
+        if args.command == "profiles":
+            report = inspect_raw_service(args.raw_path)
+            camera = (report.camera_make, report.camera_model)
+            if not all(camera):
+                raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                                         "The RAW file does not identify its camera")
+            try:
+                result = (catalog_client.update_camera(*camera, lens_id=args.lens_id) if args.update
+                          else catalog_client.camera_status(*camera))
+            except catalog_client.CatalogUnavailable as exc:
+                raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                                         f"Camera data unavailable: {exc}") from exc
+            print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
 
         if args.command == "lens-list":
@@ -424,11 +461,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.command == "develop":
+            from scientific_raw.provenance.develop_recipe import has_cal
+
+            without_cal = args.manifest is not None and not has_cal(args.manifest)  # recipe without CAL
+            if (args.color_source in ("dcp", "catalog") or without_cal) and args.wb != "camera":
+                print("white balance set to camera: the chosen color source has no neutral of its own",
+                      file=sys.stderr)
+                args.wb = "camera"
             _, proc_report, _ = develop_raw_service(
                 args.raw_path,
                 output_path=args.output,
                 manifest_path=args.manifest,
                 profile_path=args.profile,
+                color_source=args.color_source,
+                apply_look_table=args.look_table,
+                apply_tone_curve=args.tone_curve,
+                apply_baseline_exposure=args.baseline_exposure,
                 demosaicing=args.demosaicing,
                 lens_options=({"lens_id": args.lens_id, "authorized": True,
                                "components": [c for c in args.lens_components.split(",") if c]}

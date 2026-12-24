@@ -7,6 +7,7 @@ import math
 
 from PySide6.QtCore import QEvent, QSignalBlocker, QThreadPool, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -18,9 +19,12 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.catalog import client as catalog_client
+from scientific_raw.catalog.snapshot import catalog_color_status
+from scientific_raw.provenance.develop_recipe import has_cal
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.gui.resources.icons import lucide_icon
-from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.gui.state import GuiSessionState, use_camera_wb_without_neutral
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.workflows import inspect_raw_service, validate_calibration_service
@@ -48,6 +52,9 @@ class InputCalibrationSection(QWidget):
     raw_selected = Signal(Path)
     calibration_source_changed = Signal()
     recipe_discarded = Signal()
+    catalog_updated = Signal()
+    color_source_changed = Signal()
+    wb_changed = Signal()
     task_started = Signal(str, str)
     task_finished = Signal(str, object)
 
@@ -105,6 +112,28 @@ class InputCalibrationSection(QWidget):
         self.mode_combo.addItem("calibrated", "standard")
         layout.addRow(self.mode_lbl, self.mode_combo)
 
+        self.color_source_lbl = QLabel()
+        self.color_source_combo = bind_ui_id(QComboBox(), "input.color_source_combo")
+        for source in ("auto", "cal", "dcp", "catalog"):
+            self.color_source_combo.addItem(source, source)
+        layout.addRow(self.color_source_lbl, self.color_source_combo)
+
+        self.catalog_lbl = QLabel()
+        self.catalog_update = bind_ui_id(QPushButton(), "input.catalog_update")
+        self.catalog_offline = bind_ui_id(QCheckBox(), "input.catalog_offline")
+        self.catalog_offline.setChecked(catalog_client.is_offline())
+        catalog_row = QHBoxLayout()
+        catalog_row.setSpacing(4)
+        catalog_row.addWidget(self.catalog_update, 1)
+        catalog_row.addWidget(self.catalog_offline)
+        layout.addRow(self.catalog_lbl, catalog_row)
+        self.catalog_status = bind_ui_id(QLabel(), "input.catalog_status")
+        self.catalog_status.setWordWrap(True)
+        self.catalog_status.setStyleSheet("color: #9ca3af; font-size: 11px;")
+        layout.addRow(self.catalog_status)
+        self._catalog_worker: FunctionWorker | None = None
+        self._catalog_error = ""
+
         self.info_label = bind_ui_id(QLabel(), "input.info_label")
         self.info_label.setWordWrap(True)
         self.info_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
@@ -115,6 +144,12 @@ class InputCalibrationSection(QWidget):
         self.manifest_btn.clicked.connect(self._browse_manifest)
         self.dcp_btn.clicked.connect(self._browse_dcp)
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        self.color_source_combo.currentIndexChanged.connect(
+            lambda _index: self.set_color_source(self.color_source_combo.currentData()))
+        self._state.params_changed.connect(self.sync_color_source)
+        self.catalog_update.clicked.connect(self._update_catalog)
+        self.catalog_offline.toggled.connect(self._set_offline)
+        self._state.raw_loaded.connect(lambda _report: self._reset_catalog_status())
         self._state.calibration_updated.connect(lambda _resolution: self._refresh_summary())
 
     def changeEvent(self, event: QEvent) -> None:
@@ -142,7 +177,140 @@ class InputCalibrationSection(QWidget):
             self.mode_combo.setItemText(
                 0, tr_ui(_CTX, "input.mode_combo.opt_strict", "strict (scientific)")
             )
+        self.color_source_lbl.setText(tr_ui(_CTX, "input.color_source_lbl", "Color source:"))
+        with QSignalBlocker(self.color_source_combo):
+            for index, text in enumerate((
+                    tr_ui(_CTX, "input.color_source.opt_auto", "Automatic"),
+                    tr_ui(_CTX, "input.color_source.opt_cal", "CAL"),
+                    tr_ui(_CTX, "input.color_source.opt_dcp", "DCP"),
+                    tr_ui(_CTX, "input.color_source.opt_catalog", "Camera database"))):
+                self.color_source_combo.setItemText(index, text)
+        self.color_source_combo.setToolTip(tr_ui(
+            _CTX, "input.color_source.tooltip",
+            "Automatic uses the CAL, then the DCP. Without them, calibrated mode uses downloaded "
+            "camera data; strict mode only if you choose it."))
+        self.catalog_lbl.setText(tr_ui(_CTX, "input.catalog_lbl", "Camera data:"))
+        self.catalog_update.setToolTip(tr_ui(
+            _CTX, "input.catalog_update.tooltip",
+            "Download the camera profile data again. Only the camera make and model and the lens id are sent."))
+        self.catalog_offline.setText(tr_ui(_CTX, "input.catalog_offline", "Offline"))
+        self.catalog_offline.setToolTip(tr_ui(
+            _CTX, "input.catalog_offline.tooltip",
+            "Use only data already downloaded; never connect to the profile service."))
+        self.refresh_catalog_status()
         self._refresh_summary()
+
+    def _camera(self) -> tuple[str, str] | None:
+        report = self._state.inspection
+        if report is None or not report.camera_make or not report.camera_model:
+            return None
+        return report.camera_make, report.camera_model
+
+    def _reset_catalog_status(self) -> None:
+        self._catalog_error = ""
+        self.refresh_catalog_status()
+
+    def refresh_catalog_status(self) -> None:
+        """Show what is downloaded for the loaded camera, without connecting."""
+        camera = self._camera()
+        busy = self._catalog_worker is not None
+        self.catalog_update.setEnabled(camera is not None and not busy and not self.catalog_offline.isChecked())
+        downloaded = False
+        if camera is not None:
+            try:
+                downloaded = catalog_client.camera_status(*camera)["cached"]
+            except catalog_client.CatalogUnavailable:
+                pass
+        self.catalog_update.setText(tr_ui(_CTX, "input.catalog_update", "Update") if downloaded
+                                    else tr_ui(_CTX, "input.catalog_download", "Download"))
+        self.sync_color_source()
+        if camera is None:
+            text = tr_ui(_CTX, "input.catalog_no_camera", "Load a RAW file first")
+        elif busy:
+            text = tr_ui(_CTX, "input.catalog_updating", "Updating camera data…")
+        else:
+            try:
+                status = catalog_client.camera_status(*camera)
+            except catalog_client.CatalogUnavailable as exc:
+                status = {"downloaded_at": None}
+                self._catalog_error = str(exc)
+            text = (tr_ui(_CTX, "input.catalog_downloaded", "Downloaded on {date}").format(
+                date=status["downloaded_at"][:10]) if status["downloaded_at"]
+                else tr_ui(_CTX, "input.catalog_missing", "Not downloaded yet"))
+            if self._catalog_error:
+                text += "\n" + tr_ui(_CTX, "input.catalog_failed",
+                                    "Update failed: {reason}. The downloaded copy is kept.").format(
+                    reason=self._catalog_error)
+        self.catalog_status.setText(text)
+
+    def _set_offline(self, offline: bool) -> None:
+        catalog_client.set_offline(offline)
+        self.refresh_catalog_status()
+
+    def _update_catalog(self) -> None:
+        camera = self._camera()
+        if camera is None or self._catalog_worker is not None:
+            return
+        self._catalog_error = ""
+        worker = FunctionWorker(catalog_client.update_camera, *camera,
+                                lens_id=self._state.params.lens_id or None, signals_parent=self)
+        raw_path = self._state.raw_path
+        worker.signals.finished.connect(lambda _result: self._catalog_finished("", raw_path))
+        worker.signals.error.connect(
+            lambda message: self._catalog_finished(message.splitlines()[0], raw_path))
+        self._catalog_worker = worker
+        self.refresh_catalog_status()
+        self._submit_worker(worker)
+
+    def sync_color_source(self) -> None:
+        """Show the selected source and offer only those that can be used."""
+        camera = self._camera()
+        available = {
+            "auto": True,
+            "cal": has_cal(self._state.manifest_path),
+            "dcp": self._state.profile_path is not None,
+            "catalog": camera is not None and catalog_color_status(*camera)["available"],
+        }
+        selected = self._state.params.color_source
+        with QSignalBlocker(self.color_source_combo):
+            for index in range(self.color_source_combo.count()):
+                source = self.color_source_combo.itemData(index)
+                self.color_source_combo.model().item(index).setEnabled(
+                    available[source] or source == selected)
+            self.color_source_combo.setCurrentIndex(self.color_source_combo.findData(selected))
+
+    def set_color_source(self, source: str) -> None:
+        params = self._state.params
+        if source == params.color_source:
+            return
+        params.color_source = source
+        if any(value is not None for value in (
+                self._state.chart_neutral, self._state.chart_tone_nodes, self._state.chart_exposure_gain)):
+            self._state.warning_occurred.emit(tr_ui(
+                _CTX, "input.warn_chart_disabled",
+                "Chart adjustments disabled: they were measured with another color source."))
+        self.color_source_changed.emit()
+        self._revalidate_calibration()
+        self._ensure_neutral()
+        self._state.notify_params_changed(refresh_preview=False)
+
+    def _ensure_neutral(self) -> None:
+        if use_camera_wb_without_neutral(self._state):
+            self.wb_changed.emit()
+            self._state.warning_occurred.emit(tr_ui(
+                _CTX, "input.warn_wb_camera",
+                "White balance set to camera: the chosen source has no neutral of its own."))
+            self._state.notify_params_changed(refresh_preview=False)
+
+    def _catalog_finished(self, error: str, raw_path: Path | None) -> None:
+        self._catalog_worker = None
+        if raw_path != self._state.raw_path:
+            self.refresh_catalog_status()
+            return
+        self._catalog_error = error
+        self.refresh_catalog_status()
+        if not error:
+            self.catalog_updated.emit()
 
     def _browse_raw(self) -> None:
         path_str, _ = QFileDialog.getOpenFileName(
@@ -221,7 +389,7 @@ class InputCalibrationSection(QWidget):
         self._refresh_summary()
         self._revalidate_calibration()
         self.raw_selected.emit(path)
-        if self._state.manifest_path is None and self._state.profile_path is None:
+        if not self._state.has_color_inputs():
             self.suppress_auto_preview = False
 
     def _browse_manifest(self) -> None:
@@ -271,12 +439,15 @@ class InputCalibrationSection(QWidget):
 
     def _on_mode_changed(self) -> None:
         mode = self.mode_combo.currentData()
+        previous_source = self._state.engine_color_source()
         self._state.params.mode = mode
-        if self._state.calibration is not None:
+        # Without files, the mode decides whether the downloaded database color is used.
+        changes_source = previous_source != self._state.engine_color_source()
+        if self._state.calibration is not None and not changes_source:
             self._state.calibration = self._state.calibration.model_copy(update={"mode": mode})
             self._state.calibration_updated.emit(self._state.calibration)
             self._refresh_summary()
-        elif self._state.manifest_path is not None or self._state.profile_path is not None:
+        elif changes_source or self._state.has_color_inputs():
             self._revalidate_calibration()
         self._state.notify_params_changed(refresh_preview=False)
 
@@ -289,7 +460,8 @@ class InputCalibrationSection(QWidget):
         if self._state.calibration is not None:
             self._state.set_calibration(None)
         self._refresh_summary()
-        if self._state.manifest_path is None and self._state.profile_path is None:
+        self._ensure_neutral()
+        if not self._state.has_color_inputs():
             self._state.calibration_validation_pending = False
             self._state.preview_requested.emit()
             return
@@ -315,6 +487,7 @@ class InputCalibrationSection(QWidget):
             profile_path=self._state.profile_path,
             raw_path=self._state.raw_path,
             mode=self._state.params.mode,
+            color_source=self._state.engine_color_source(),
             recipe_authorization=self._state.recipe_authorization,
             signals_parent=self,
         )
@@ -363,6 +536,7 @@ class InputCalibrationSection(QWidget):
         self._state.error_occurred.emit(message)
 
     def _refresh_summary(self) -> None:
+        self.sync_color_source()  # the loaded files may have changed
         parts: list[str] = []
         insp = self._state.inspection
         if insp is not None:
@@ -385,7 +559,9 @@ class InputCalibrationSection(QWidget):
             )
         cal = self._state.calibration
         if cal is not None:
-            source = {"manifest": "CAL", "dcp_only": "DCP"}.get(cal.profile_source, cal.profile_source)
+            source = {"manifest": "CAL", "dcp_only": "DCP",
+                      "catalog": tr_ui(_CTX, "input.color_source.opt_catalog", "Camera database")}.get(
+                          cal.profile_source, cal.profile_source)
             binding_map = {
                 "conditional": tr_ui(
                     _CTX, "input.binding_conditional", "matching model (conditional)"
@@ -401,7 +577,7 @@ class InputCalibrationSection(QWidget):
             }
             binding = binding_map.get(cal.binding_status, cal.binding_status)
             parts.append(
-                tr_ui(_CTX, "input.summary_profile", "Profile: {source} · {binding}").format(
+                tr_ui(_CTX, "input.summary_profile", "Active color: {source} · {binding}").format(
                     source=source, binding=binding
                 )
             )
@@ -439,7 +615,7 @@ class InputCalibrationSection(QWidget):
                 parts.append(
                     tr_ui(_CTX, "input.summary_metadata_unverified", "Metadata: unverified")
                 )
-        elif self._state.manifest_path is not None or self._state.profile_path is not None:
+        elif self._state.has_color_inputs() or self._state.params.color_source != "auto":
             discovery = self._state.cal_discovery
             parts.append(
                 tr_ui(_CTX, "input.summary_cal_error", "Calibration: validation error")
