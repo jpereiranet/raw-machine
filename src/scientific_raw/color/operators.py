@@ -6,10 +6,13 @@ from dataclasses import asdict
 from typing import Any
 
 from scientific_raw.color.evaluator import (
+    apply_profile_hue_sat_map,
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
+    resolve_hue_sat_table,
     resolve_illuminant_mix,
 )
+from scientific_raw.color.hue_sat_map import apply_hue_sat_table
 from scientific_raw.color.profile import ProfileDefinition
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import Domain, Layout, WhiteBalanceState
@@ -133,12 +136,17 @@ class DcpTransformOperator:
             mode=mode,
         )
         use_gpu = context.metadata.get("backend") == "gpu"
+        neutral = params.get("camera_neutral")
+        table = resolve_hue_sat_table(profile, camera_neutral=neutral, mode=mode)
         if use_gpu:
             from scientific_raw.execution import gpu_kernels
 
-            xyz = gpu_kernels.transform_pixels(buffer.data, mat)
+            stage = None if table is None else (lambda xp, block: apply_hue_sat_table(
+                block, table, xp=xp, clip_to_reference=mode == "evaluator_reproduction"))
+            xyz = gpu_kernels.transform_pixels(buffer.data, mat, stage=stage)
         else:
             xyz = evaluate_camera_rgb_to_xyz_d50(buffer.data, mat, dtype=target_dtype)
+            xyz = apply_profile_hue_sat_map(xyz, profile, camera_neutral=neutral, mode=mode)
 
         masks = (
             MaskSet(
@@ -180,6 +188,7 @@ class DcpTransformOperator:
                 "payload_source": profile.payload_source,
                 "binary_integrity": profile.binary_integrity,
                 "camera_to_xyz_d50": mat.tolist(),
+                "hue_sat_map_applied": table is not None,
                 "illuminant_mix": None if mix is None else asdict(mix),
                 **(gpu_kernels.gpu_diagnostics() if use_gpu else {}),
             },

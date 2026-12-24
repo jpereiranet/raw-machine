@@ -218,6 +218,7 @@ class GuiMcpBridge(QObject):
             w.demosaic_section.vng_k2,
             w.optics_section.lca_check,
             w.noise_section.denoise_check,
+            w.noise_section.catalog_check,
             w.noise_section.denoise_radius,
             w.noise_section.denoise_strength,
             w.noise_section.selectivity,
@@ -277,12 +278,14 @@ class GuiMcpBridge(QObject):
                     w.demosaic_section.vng_k2.setValue(float(dp["k2"]))
 
             w.optics_section.lca_check.setChecked(p.lca_enabled)
+            w.optics_section.sync_lens_from_state()
             w.noise_section.denoise_check.setChecked(p.denoise_enabled)
             w.noise_section.denoise_radius.setValue(p.denoise_radius)
             w.noise_section.denoise_strength.setValue(p.denoise_strength)
             w.noise_section.selectivity.setValue(p.denoise_h)
             w.noise_section.patch_size.setValue(p.denoise_patch_size)
             _set_combo_by_data(w.noise_section.source, p.denoise_source)
+            w.noise_section.catalog_check.setChecked(p.denoise_catalog)
             _set_combo_by_data(w.noise_section.backend, p.denoise_backend)
             for phase, spin in w.noise_section.sigmas.items():
                 spin.setValue(getattr(p, f"denoise_sigma_{phase.lower()}"))

@@ -178,3 +178,14 @@ Doble iluminante: `color/illuminants.py` y `color/evaluator.py` interpolan las d
 - Implementación propia: `execution/gpu_kernels.py`, operadores de demosaico y color, `workflows/pipeline.py`, `batch/{schemas,runner}.py`, CLI (`--backend`), MCP (`export_backend`), GUI (`precision.export_backend_combo`, `batch.backend_combo`). Sin dependencias nuevas.
 - Playbook: `exportacion_formatos_y_provenance.md#export_engine`.
 - Pruebas: `tests/unit/test_gpu_export.py`, `tests/integration/test_batch_dual_output_and_runner.py` (variante GPU).
+
+Perfiles de ruido de cámara: `src/scientific_raw/noise/profile_catalog.py`, `src/scientific_raw/workflows/pipeline.py`, `src/scientific_raw/noise/{nlm_operator,chart_evaluation}.py`, `src/scientific_raw/gui/{state,sections/noise}.py`, `src/scientific_raw/batch/runner.py`, `src/scientific_raw/cli/main.py` y `src/scientific_raw/mcp/{controller,tools,qt_bridge}.py` se trazan al apartado `#noise_catalog` del playbook de óptica y ruido. Pruebas: `tests/unit/test_noise_profile_catalog.py`. Sin validación física ni revisión visual de la GUI.
+
+HueSatMap DCP: `src/scientific_raw/color/{hue_sat_map,evaluator,operators,dcp_parser}.py`, `src/scientific_raw/calibration/manifest.py`, `src/scientific_raw/execution/gpu_kernels.py`, `src/scientific_raw/gui/{preview_service,preview_gpu,sections/color_wb}.py`, `src/scientific_raw/workflows/pipeline.py` y `src/scientific_raw/measurement/` se trazan a `calibracion_json_dcp_y_color.md#hue_sat_map`. Pruebas: `tests/unit/test_hue_sat_map.py`. Contrastado con los vectores y el evaluador de camera-calibrations; sin revisión visual de la GUI.
+
+## Corrección de objetivo por perfil de catálogo
+
+- Implementación: `packages/optics-core`, `src/scientific_raw/optics/{lens_catalog,lens_operator}.py`, `workflows/pipeline.py`, `gui/{sections/optics,preview_service,main_window}.py`, CLI `lens-list` y `develop --lens-id`, MCP `list_lens_profiles`, batch.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#lens_profile`, `cli_mcp_y_base_de_conocimiento.md`. Inventario: `inventory/algorithms/optics.lens_profile.yaml`.
+- Verificado: `tests/unit/test_optics_core.py`, `tests/unit/test_lens_correction.py`; recorrido con una captura D90 por GUI sin pantalla, CLI y MCP.
+- Pendiente: comparación con la librería Lensfun, medición del objetivo, GPU, opcodes DNG.

@@ -78,7 +78,8 @@ class _StrictRecipeParams(BaseModel):
     denoise_strength: float = Field(ge=0.0, le=1.0)
     denoise_h: float = Field(ge=0.1, le=4.0)
     denoise_patch_size: int = Field(ge=1, le=31)
-    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL"]
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"]
+    denoise_catalog: bool = False
     denoise_backend: Literal["cpu", "gpu"]
     denoise_sigma_r: float = Field(ge=0.0, le=1.0)
     denoise_sigma_g1: float = Field(ge=0.0, le=1.0)
@@ -88,6 +89,11 @@ class _StrictRecipeParams(BaseModel):
     denoise_signal_max: float = Field(ge=0.0, le=16.0)
     lca_enabled: bool
     lca_domain: Literal["cfa"]
+    lens_enabled: bool = False
+    lens_id: str = ""
+    lens_distortion: bool = True
+    lens_tca: bool = True
+    lens_vignetting: bool = True
     exposure_ev: float = Field(ge=-4.0, le=4.0)
     exposure_authorized: bool
     target_dtype: Literal["float64", "float32"]
@@ -179,6 +185,8 @@ def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | Non
         "h": float(p["denoise_h"]),
         "patch_size_raw": int(p["denoise_patch_size"]),
     }
+    if p.get("denoise_catalog") or p["denoise_source"] == "EXTERNAL":
+        opts["catalog"] = True
     if p["denoise_source"] == "MANUAL":
         if not (0.0 <= p["denoise_signal_min"] < p["denoise_signal_max"] <= 16.0):
             raise ScientificRawError(
@@ -296,13 +304,12 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
             "LCA requires 'bilinear' or 'malvar2004' demosaicing",
         )
     if (
-        (p["apply_hue_sat_map"] and profile.has_hue_sat_map)
-        or (p["apply_look_table"] and profile.has_look_table)
+        (p["apply_look_table"] and profile.has_look_table)
         or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)
     ):
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
-            "Recipe enables an unimplemented active DCP layer (HueSatMap/LookTable/ToneCurve)",
+            "Recipe enables an unimplemented active DCP layer (LookTable/ToneCurve)",
         )
 
     noise_opts = _noise_options_from_recipe_params(p)
@@ -653,6 +660,14 @@ def _build_authorization(
     )
 
 
+def _lens_options(p: dict[str, Any]) -> dict[str, Any] | None:
+    components = [name for name, key in (("distortion", "lens_distortion"), ("chromatic", "lens_tca"),
+                                         ("vignetting", "lens_vignetting")) if p.get(key, True)]
+    if not p.get("lens_enabled") or not p.get("lens_id") or not components:
+        return None
+    return {"lens_id": p["lens_id"], "components": components, "authorized": True}
+
+
 def _process_single_item(
     raw_path: Path,
     *,
@@ -756,11 +771,13 @@ def _process_single_item(
         demosaicing=p["demosaicing"],
         demosaicing_params=dict(p["demosaicing_params"]),
         lca_enabled=p["lca_enabled"],
+        lens_options=_lens_options(p),
         noise_options=eff_noise,
         noise_cancellation_token=cancel_token,
         encoding=resolved.resolved_output["encoding"],
         mode=p["mode"],
         wb_mode=p["wb_mode"],
+        apply_hue_sat_map=p["apply_hue_sat_map"],
         exposure_ev=p["exposure_ev"],
         exposure_authorized=p["exposure_authorized"],
         camera_neutral_override=resolved.chart_neutral,

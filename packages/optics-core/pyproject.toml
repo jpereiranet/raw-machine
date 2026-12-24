@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "optics-core"
+version = "0.1.0"
+description = "Shared lens-correction model for Adobe and Lensfun profiles"
+requires-python = ">=3.11"
+license = {text = "Proprietary"}
+dependencies = ["numpy>=1.26"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

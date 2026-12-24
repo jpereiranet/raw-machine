@@ -55,7 +55,7 @@ class ColorWbSection(QWidget):
 
         self.retranslate_ui()
         self.wb_combo.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=True))
-        self.hsm_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=False))
+        self.hsm_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=True))
         self.look_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.tone_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=False))
 

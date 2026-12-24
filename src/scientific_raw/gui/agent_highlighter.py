@@ -83,6 +83,7 @@ QPushButton[agentHighlight="ok"] {
 
 # Mapping from MCP tool name -> (accordion section_key, optional semantic element_id to pulse)
 TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
+    "list_lens_profiles": ("optics", "optics.lens_load"),
     "load_raw_file": ("input", "input.raw_btn"),
     "load_calibration_manifest": ("input", "input.manifest_btn"),
     "load_dcp_profile": ("input", "input.dcp_btn"),
@@ -495,6 +496,10 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(
             sec, "source", "noise.source", "noise",
             tr_ui(_CTX, "highlighter.noise.source", "Noise source"), "combo",
+        )
+        _reg(
+            sec, "catalog_check", "noise.catalog_check", "noise",
+            tr_ui(_CTX, "highlighter.noise.catalog_check", "Camera noise profiles"), "checkbox",
         )
         _reg(
             sec, "backend", "noise.backend", "noise",

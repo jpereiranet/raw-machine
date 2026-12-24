@@ -1,0 +1,42 @@
+schema_version: '0.1.0'
+algorithm_id: optics.lens_profile
+method_id: lens_correction.catalogue_profile
+implementation_version: '1.0.0'
+status: implemented
+category: optics
+family: parametric_lens_model
+sources:
+  - source_id: adobe_camera_model_1_0
+    role: model_specification
+  - source_id: lensfun_coordinate_models
+    role: model_specification_equations_only
+implementation:
+  origin: packages/optics-core (shared with camera-calibrations)
+  license_spdx: LicenseRef-Proprietary
+  audit_status: pending
+  modifications: [own_implementation_from_published_equations, no_third_party_code_copied]
+contracts:
+  input_domain: LINEAR_CAMERA_RGB
+  output_domain: LINEAR_CAMERA_RGB
+  layouts: [LINEAR_RGB, RGB]
+  deterministic: true
+  internal_clipping: false
+backends:
+  - id: numpy_cpu
+    status: implemented
+  - id: cuda
+    status: unverified
+validation:
+  evidence_ids: [tests/unit/test_optics_core.py, tests/unit/test_lens_correction.py]
+limitations:
+  - 'Maps checked against the published equations, not against the compiled Lensfun library or Adobe software.'
+  - 'Result not validated against a measured lens; Adobe and Lensfun profiles of the same lens can differ by several pixels.'
+  - 'CPU only, cubic B-spline resampling; DNG opcodes are neither read nor applied.'
+  - 'Lensfun scale uses the visible RAW size, about 0.5% larger than the camera default crop on the D90.'
+files:
+  - path: src/scientific_raw/optics/lens_operator.py
+    origin: own
+    license_spdx: LicenseRef-Proprietary
+  - path: src/scientific_raw/optics/lens_catalog.py
+    origin: own
+    license_spdx: LicenseRef-Proprietary

@@ -3,9 +3,12 @@
 from scientific_raw.color.dcp_parser import BinaryDcpAdapter, DcpInspectionResult
 from scientific_raw.color.evaluator import (
     D50_WHITE_XYZ,
+    apply_profile_hue_sat_map,
     compute_camera_neutral,
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
+    resolve_hue_sat_table,
+    without_hue_sat_map,
 )
 from scientific_raw.color.operators import DcpTransformOperator
 from scientific_raw.color.profile import EvaluatorContext, ProfileDefinition
@@ -18,6 +21,9 @@ from scientific_raw.color.transforms import (
 )
 
 __all__ = [
+    "apply_profile_hue_sat_map",
+    "resolve_hue_sat_table",
+    "without_hue_sat_map",
     "BinaryDcpAdapter",
     "D50_WHITE_XYZ",
     "D65_WHITE_XYZ",

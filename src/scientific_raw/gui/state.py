@@ -34,7 +34,8 @@ class DevelopParameters:
     denoise_strength: float = 0.3
     denoise_h: float = 0.8
     denoise_patch_size: int = 5
-    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL"] = "AUTO"
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] = "AUTO"
+    denoise_catalog: bool = False
     denoise_backend: Literal["cpu", "gpu"] = "cpu"
     denoise_sigma_r: float = 0.0
     denoise_sigma_g1: float = 0.0
@@ -45,6 +46,12 @@ class DevelopParameters:
 
     lca_enabled: bool = False
     lca_domain: Literal["cfa"] = "cfa"
+
+    lens_enabled: bool = True
+    lens_id: str = ""
+    lens_distortion: bool = True
+    lens_tca: bool = True
+    lens_vignetting: bool = True
 
     exposure_ev: float = 0.0
     exposure_authorized: bool = False
@@ -64,6 +71,16 @@ class DevelopParameters:
     encoding: Literal["float32", "uint16", "uint8"] = "float32"
     jpeg_quality: int = 95
     export_report_json: bool = False
+
+
+def lens_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
+    """Catalogue lens correction request; ``None`` unless authorized with a lens and a component."""
+    components = [name for name, wanted in (("distortion", params.lens_distortion),
+                                            ("chromatic", params.lens_tca),
+                                            ("vignetting", params.lens_vignetting)) if wanted]
+    if not params.lens_enabled or not params.lens_id or not components:
+        return None
+    return {"lens_id": params.lens_id, "components": components, "authorized": True}
 
 
 def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
@@ -91,7 +108,7 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
                 "RAW patch size must be an odd integer between 1 and 31",
             )
         )
-    if params.denoise_source not in ("AUTO", "MANIFEST", "MANUAL"):
+    if params.denoise_source not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
         raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_source", "Invalid noise source"))
     if params.denoise_backend not in ("cpu", "gpu"):
         raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_backend", "Invalid noise backend"))
@@ -99,6 +116,8 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
                             "source": params.denoise_source, "strength": params.denoise_strength,
                             "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend,
                             "h": params.denoise_h, "patch_size_raw": params.denoise_patch_size}
+    if params.denoise_catalog or params.denoise_source == "EXTERNAL":
+        opts["catalog"] = True
     if params.denoise_source == "MANUAL":
         if (not math.isfinite(params.denoise_signal_min) or not math.isfinite(params.denoise_signal_max)
                 or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16):
@@ -171,6 +190,12 @@ class GuiSessionState(QObject):
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""
         self.scratch.rotate()
+        previous = self.inspection
+        if previous is not None and (
+                previous.camera_model, previous.capture.lens_model
+        ) != (report.camera_model, report.capture.lens_model):
+            # A lens chosen for another camera or lens must be chosen again.
+            self.params.lens_id = ""
         if self.recipe_authorization is not None:
             self.manifest_path = None
             self.profile_path = None

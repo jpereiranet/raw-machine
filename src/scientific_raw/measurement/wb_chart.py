@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from scientific_raw.color import (
+    apply_profile_hue_sat_map,
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
 )
@@ -96,6 +97,8 @@ def predict_wb_delta_e_impact(
         cam_rgb = sample["camera_rgb"]
         xyz_b = evaluate_camera_rgb_to_xyz_d50(cam_rgb, mat_before, dtype="float64")
         xyz_a = evaluate_camera_rgb_to_xyz_d50(cam_rgb, mat_after, dtype="float64")
+        xyz_b = apply_profile_hue_sat_map(xyz_b, profile, camera_neutral=initial_neutral)
+        xyz_a = apply_profile_hue_sat_map(xyz_a, profile, camera_neutral=candidate_neutral)
         de_before.append(delta_e_for_xyz(xyz_b, ref_lab, reference.white_xyz))
         de_after.append(delta_e_for_xyz(xyz_a, ref_lab, reference.white_xyz))
     if not de_before:

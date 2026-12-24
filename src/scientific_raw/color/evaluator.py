@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from scientific_raw.color.hue_sat_map import HueSatTable, apply_hue_sat_table, blend_tables
 from scientific_raw.color.illuminants import (
     IlluminantMix,
     estimate_mix,
@@ -171,6 +172,53 @@ def _mixed(
     return mix.weight_first * a + (1.0 - mix.weight_first) * b
 
 
+def without_hue_sat_map(profile: ProfileDefinition) -> ProfileDefinition:
+    """The same profile with its HueSatMap switched off by the user."""
+    context = profile.evaluator_context.model_copy(update={"apply_hue_sat_map": False})
+    return profile.model_copy(update={"evaluator_context": context})
+
+
+def resolve_hue_sat_table(
+    profile: ProfileDefinition,
+    *,
+    camera_neutral: Sequence[float] | np.ndarray | None = None,
+    mode: str = "colorimetric",
+) -> HueSatTable | None:
+    """Table that follows the matrix for this shot; ``None`` when there is nothing to apply."""
+    if (mode == "matrix_only" or not profile.evaluator_context.apply_hue_sat_map
+            or profile.hue_sat_map_1 is None):
+        return None
+    if profile.hue_sat_map_2 is None:
+        return profile.hue_sat_map_1
+    mix = resolve_illuminant_mix(profile, camera_neutral=camera_neutral, mode=mode)
+    if mix is None:
+        return profile.hue_sat_map_1
+    return blend_tables(profile.hue_sat_map_1, profile.hue_sat_map_2, mix.weight_first)
+
+
+def apply_profile_hue_sat_map(
+    xyz: np.ndarray,
+    profile: ProfileDefinition,
+    *,
+    camera_neutral: Sequence[float] | np.ndarray | None = None,
+    mode: str = "colorimetric",
+) -> np.ndarray:
+    """Second half of the DCP transform, applied to the matrix output (XYZ D50)."""
+    table = resolve_hue_sat_table(profile, camera_neutral=camera_neutral, mode=mode)
+    if table is None:
+        return xyz
+    exact = mode == "evaluator_reproduction"
+    if xyz.ndim != 3:
+        return apply_hue_sat_table(xyz, table, clip_to_reference=exact)
+    out = np.empty_like(xyz)
+
+    def _block(rows: slice) -> None:
+        out[rows] = apply_hue_sat_table(xyz[rows], table, clip_to_reference=exact)
+
+    map_row_blocks(_block, xyz.shape[0])
+    return out
+
+
 def compute_camera_to_xyz_d50_matrix(
     profile: ProfileDefinition,
     *,
@@ -190,10 +238,10 @@ def compute_camera_to_xyz_d50_matrix(
                 ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
                 "Profile declares HueSatMap present without map payload",
             )
-        if profile.has_hue_sat_map and profile.hue_sat_map_payload_present:
+        if profile.has_hue_sat_map and profile.hue_sat_map_1 is None:
             raise ScientificRawError(
-                ErrorCode.UNSUPPORTED_PROFILE_TAG,
-                "Active HueSatMap evaluation is not yet supported in H05",
+                ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
+                "Profile declares a HueSatMap without its table",
             )
         if mode == "dcp_specification" and (
             profile.has_look_table or profile.has_non_identity_tone_curve

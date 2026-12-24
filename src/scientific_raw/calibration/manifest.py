@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from scientific_raw.color.hue_sat_map import make_table
 from scientific_raw.color.dcp_parser import (
     TAG_BASELINE_EXPOSURE_OFFSET,
     TAG_CALIBRATION_ILLUMINANT_1,
@@ -35,6 +36,7 @@ from scientific_raw.color.profile import (
     Matrix3x3,
     ProfileDefinition,
     identity_3x3,
+    is_identity_hue_sat_map,
 )
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.provenance.hashing import sha256_hex
@@ -459,6 +461,15 @@ class ManifestProfileAdapter:
         hsm_present = bool(hsm.get("present", False))
         hsm_maps = hsm.get("maps", [])
         hsm_payload_present = bool(hsm_maps)
+        if hsm_payload_present and all(
+                isinstance(m, dict) and is_identity_hue_sat_map(m.get("values")) for m in hsm_maps):
+            hsm_present = hsm_payload_present = False
+        tables: dict[int, Any] = {}
+        if hsm_present and hsm_payload_present:
+            for index, entry in enumerate(hsm_maps):
+                tables[int(entry.get("illuminant_slot") or index + 1)] = make_table(
+                    entry.get("dimensions_hsv") or hsm.get("dims"),
+                    entry.get("values"), entry.get("encoding"))
 
         lt_present = bool(profile.get("look_table", {}).get("present", False))
         tc = profile.get("tone_curve", {})
@@ -480,6 +491,8 @@ class ManifestProfileAdapter:
             evaluator_context=eval_ctx,
             has_hue_sat_map=hsm_present,
             hue_sat_map_payload_present=hsm_payload_present,
+            hue_sat_map_1=tables.get(1),
+            hue_sat_map_2=tables.get(2),
             has_look_table=lt_present,
             has_non_identity_tone_curve=non_id_tc,
             baseline_exposure_offset_ev=float(profile.get("baseline_exposure_offset_ev") or 0.0),

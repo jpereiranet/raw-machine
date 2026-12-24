@@ -27,7 +27,8 @@ class CfaNlmOperator:
         supported_layouts=(Layout.BAYER,), allowed_params=("visible_pattern", "denominators_dn",
             "source", "strength", "h", "patch_size_raw", "search_radius_raw", "max_pixels",
             "manual_model", "authorized", "tile_size_raw",
-            "max_output_bytes", "force_tiles", "chart_roi_sha256", "backend", "max_vram_bytes"),
+            "max_output_bytes", "force_tiles", "chart_roi_sha256", "backend", "max_vram_bytes",
+            "external_profile"),
         linear_operator=False, deterministic=True, internal_clipping=False, modifies_samples=True,
         resamples=False, correction_id="cfa_denoising", apply_once=True,
         inventory_ref="inventory/operators/noise.cfa_nlm.yaml",
@@ -186,6 +187,9 @@ class CfaNlmOperator:
                 "mixed_b_from_external": selected.get("mixed")}
         if "gpu_pool_allocated_bytes" in outcome:
             diagnostics["gpu_pool_allocated_bytes"] = outcome["gpu_pool_allocated_bytes"]
+        catalog = context.metadata.get("noise_catalog")
+        if catalog is not None:
+            diagnostics["catalog"] = catalog
         if chart_error:
             diagnostics["chart_input_error"] = chart_error
         if rois:
@@ -203,6 +207,8 @@ class CfaNlmOperator:
             warnings.append("NOISE_NEAR_SATURATION_MASK_UNAVAILABLE")
         if raw.black_clipped_mask is None:
             warnings.append("NOISE_BLACK_CLIPPING_UNVERIFIED")
+        if catalog is not None and catalog["status"] != "found":
+            warnings.append("NOISE_CATALOG_PROFILE_UNAVAILABLE")
         if selected.get("source") == "user_supplied":
             warnings.append("NOISE_USER_SUPPLIED_NOT_VALIDATED")
         if selected.get("source") == "external_adobe":

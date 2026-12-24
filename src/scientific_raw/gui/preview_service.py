@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import weakref
@@ -11,9 +12,15 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.optics.lens_catalog import resolve_lens_plan
+from scientific_raw.optics.lens_operator import correct_lens
 from scientific_raw.color import (
     apply_working_trc,
+    apply_profile_hue_sat_map,
     compute_camera_to_xyz_d50_matrix,
+    resolve_hue_sat_table,
+    without_hue_sat_map,
     evaluate_camera_rgb_to_xyz_d50,
     xyz_d50_to_working_matrix,
     xyz_d50_to_working_rgb,
@@ -59,6 +66,7 @@ class PreviewResult:
         calibrated_rgb: bool = False,
         xyz_d50: NDArray[np.float32] | None = None,
         lca_diagnostics: dict[str, Any] | None = None,
+        lens_diagnostics: dict[str, Any] | None = None,
         backend: str = "cpu",
     ) -> None:
         self.display_rgb_u8 = display_rgb_u8
@@ -69,6 +77,7 @@ class PreviewResult:
         self.calibrated_rgb = calibrated_rgb
         self.xyz_d50 = xyz_d50
         self.lca_diagnostics = lca_diagnostics
+        self.lens_diagnostics = lens_diagnostics
         self.backend = backend
         self.storage = "memory"
 
@@ -155,6 +164,8 @@ class PreviewService:
         # (frame, lca_enabled, camera RGB, LCA diagnostics)
         self._cached_camera_rgb: tuple[RawFrame, bool, np.ndarray, dict | None] | None = None
         self._gpu_camera_rgb: tuple[np.ndarray, Any] | None = None  # (host, device)
+        # (camera RGB, options key, corrected camera RGB, lens diagnostics)
+        self._cached_lens_rgb: tuple[np.ndarray, str, np.ndarray, dict] | None = None
 
     def invalidate(self) -> None:
         """Clear cached decoded frame."""
@@ -164,6 +175,7 @@ class PreviewService:
         self._cached_pattern = None
         self._cached_camera_rgb = None
         self._gpu_camera_rgb = None
+        self._cached_lens_rgb = None
 
     @staticmethod
     def _check_chart_gain(gain: float, exposure_ev: float) -> None:
@@ -223,6 +235,27 @@ class PreviewService:
         cam_rgb.setflags(write=False)
         self._cached_camera_rgb = (frame, lca_enabled, cam_rgb, lca_diagnostics)
         return cam_rgb, lca_diagnostics
+
+    def _lens_rgb(self, frame: RawFrame, cam_rgb: np.ndarray, options: dict,
+                  lca_diagnostics: dict | None) -> tuple[np.ndarray, dict]:
+        """Camera RGB after the catalogue lens correction; a failure is reported, not hidden."""
+        key = json.dumps(options, sort_keys=True)
+        cached = self._cached_lens_rgb
+        if cached is not None and cached[0] is cam_rgb and cached[1] == key:
+            return cached[2], cached[3]
+        try:
+            plan, status = resolve_lens_plan(frame, lens_id=options["lens_id"],
+                                             components=options["components"])
+            if "chromatic" in plan["components"] and (lca_diagnostics or {}).get("applied"):
+                raise ScientificRawError(ErrorCode.DUPLICATE_CORRECTION,
+                                         "Lateral chromatic aberration was already corrected")
+            corrected, _, _, _ = correct_lens(cam_rgb, plan)
+        except ScientificRawError as exc:
+            return cam_rgb, {"error": str(exc)}
+        corrected = corrected.astype(np.float32, copy=False)
+        corrected.setflags(write=False)
+        self._cached_lens_rgb = (cam_rgb, key, corrected, status)
+        return corrected, status
 
     def _load_frame(
         self,
@@ -285,6 +318,8 @@ class PreviewService:
         exposure_ev: float = 0.0,
         lca_enabled: bool = False,
         backend: Literal["cpu", "gpu"] = "cpu",
+        apply_hue_sat_map: bool = True,
+        lens_options: dict[str, Any] | None = None,
     ) -> PreviewResult:
         """Run a fast float32 superpixel preview with WB/profile for GUI display (ARCH-002)."""
         if backend not in PROCESSING_BACKENDS:
@@ -294,6 +329,9 @@ class PreviewService:
         xp = load_cupy() if use_gpu else None
         frame, insp, pattern = self._load_frame(raw_path)
         cam_rgb, lca_diagnostics = self._camera_rgb(frame, pattern, lca_enabled)
+        lens_diagnostics = None
+        if lens_options is not None:
+            cam_rgb, lens_diagnostics = self._lens_rgb(frame, cam_rgb, lens_options, lca_diagnostics)
         wb_applied = False
         calibrated_rgb = False
         xyz_d50: NDArray[np.float32] | None = None
@@ -325,6 +363,8 @@ class PreviewService:
             else:
                 require_manifest_capture(manifest, frame.source_sha256)
             if profile is not None:
+                if not apply_hue_sat_map:
+                    profile = without_hue_sat_map(profile)
                 neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(
                     wb_mode, manifest=manifest, profile=profile, camera_whitebalance=insp.camera_whitebalance,
                 )
@@ -336,19 +376,23 @@ class PreviewService:
                 if use_gpu:
                     if chart_exposure_gain is not None:
                         self._check_chart_gain(float(chart_exposure_gain), exposure_ev)
-                    return self._render_gpu(
+                    result = self._render_gpu(
                         xp, cam_rgb, lca_diagnostics,
                         camera_to_xyz=mat,
                         xyz_to_rgb=xyz_d50_to_working_matrix("srgb"),
+                        hue_sat=resolve_hue_sat_table(profile, camera_neutral=neutral),
                         xyz_gain=chart_exposure_gain,
                         ev_scale=2.0**exposure_ev,
                         wb_applied=True, calibrated_rgb=True,
                     )
+                    result.lens_diagnostics = lens_diagnostics
+                    return result
                 xyz = evaluate_camera_rgb_to_xyz_d50(
                     cam_rgb,
                     mat,
                     dtype="float32",
                 )
+                xyz = apply_profile_hue_sat_map(xyz, profile, camera_neutral=neutral)
                 if chart_tone_nodes is not None and chart_exposure_gain is not None:
                     raise ValueError(
                         tr_ui(
@@ -399,10 +443,12 @@ class PreviewService:
                 wb_gains = np.array([r_g / g_g, 1.0, b_g / g_g], dtype=np.float32)
                 wb_applied = True
         if use_gpu:
-            return self._render_gpu(
+            result = self._render_gpu(
                 xp, cam_rgb, lca_diagnostics, wb_gains=wb_gains, ev_scale=2.0**exposure_ev,
                 wb_applied=wb_applied, calibrated_rgb=calibrated_rgb,
             )
+            result.lens_diagnostics = lens_diagnostics
+            return result
         if wb_gains is not None:
             rgb = rgb * wb_gains[None, None, :]
 
@@ -430,4 +476,5 @@ class PreviewService:
             calibrated_rgb=calibrated_rgb,
             xyz_d50=xyz_d50.astype(np.float32, copy=False) if xyz_d50 is not None else None,
             lca_diagnostics=lca_diagnostics,
+            lens_diagnostics=lens_diagnostics,
         )

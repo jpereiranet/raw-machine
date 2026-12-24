@@ -9,7 +9,13 @@ import struct
 from dataclasses import dataclass
 from typing import Any
 
-from scientific_raw.color.profile import EvaluatorContext, Matrix3x3, ProfileDefinition
+from scientific_raw.color.hue_sat_map import make_table
+from scientific_raw.color.profile import (
+    EvaluatorContext,
+    Matrix3x3,
+    ProfileDefinition,
+    is_identity_hue_sat_map,
+)
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.provenance.hashing import sha256_hex
 
@@ -41,6 +47,7 @@ TAG_PROFILE_NAME = 50936
 TAG_PROFILE_HUE_SAT_MAP_DIMS = 50937
 TAG_PROFILE_HUE_SAT_MAP_DATA_1 = 50938
 TAG_PROFILE_HUE_SAT_MAP_DATA_2 = 50939
+TAG_PROFILE_HUE_SAT_MAP_ENCODING = 51107
 TAG_PROFILE_TONE_CURVE = 50940
 TAG_PROFILE_EMBED_POLICY = 50941
 TAG_PROFILE_COPYRIGHT = 50942
@@ -214,6 +221,16 @@ class BinaryDcpAdapter:
 
         has_hsm = TAG_PROFILE_HUE_SAT_MAP_DIMS in tags or TAG_PROFILE_HUE_SAT_MAP_DATA_1 in tags
         hsm_payload = TAG_PROFILE_HUE_SAT_MAP_DATA_1 in tags
+        if hsm_payload and all(
+                is_identity_hue_sat_map(tags[tag])
+                for tag in (TAG_PROFILE_HUE_SAT_MAP_DATA_1, TAG_PROFILE_HUE_SAT_MAP_DATA_2) if tag in tags):
+            has_hsm = hsm_payload = False
+        tables = [
+            make_table(tags.get(TAG_PROFILE_HUE_SAT_MAP_DIMS), tags[tag],
+                       tags.get(TAG_PROFILE_HUE_SAT_MAP_ENCODING, 0))
+            if hsm_payload and tag in tags else None
+            for tag in (TAG_PROFILE_HUE_SAT_MAP_DATA_1, TAG_PROFILE_HUE_SAT_MAP_DATA_2)
+        ]
         has_lt = TAG_PROFILE_LOOK_TABLE_DIMS in tags or TAG_PROFILE_LOOK_TABLE_DATA in tags
 
         src_mode = (
@@ -233,6 +250,8 @@ class BinaryDcpAdapter:
             evaluator_context=evaluator_context or EvaluatorContext(),
             has_hue_sat_map=has_hsm,
             hue_sat_map_payload_present=hsm_payload,
+            hue_sat_map_1=tables[0],
+            hue_sat_map_2=tables[1],
             has_look_table=has_lt,
             has_non_identity_tone_curve=has_non_identity_tc,
             baseline_exposure_offset_ev=float(tags.get(TAG_BASELINE_EXPOSURE_OFFSET, 0.0)),

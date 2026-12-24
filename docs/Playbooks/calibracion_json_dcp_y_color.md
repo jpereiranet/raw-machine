@@ -51,7 +51,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 | Control | Opciones | Valor por defecto | Comportamiento verificado |
 |---|---|---|---|
 | `Origen WB:` | `Evaluador del manifiesto` (`evaluator`), `WB medido de carta` (`measured`), `WB de cámara` (`camera`) | `evaluator` | Selecciona el vector `camera_neutral` enviado una sola vez al evaluador matricial DCP |
-| `Aplicar HueSatMap (perfil)` | Casilla de verificación | Marcado (`True`) | Control de preferencia en estado GUI/MCP (véanse limitaciones de evaluación activa más abajo) |
+| `Aplicar HueSatMap (perfil)` | Casilla de verificación | Marcado (`True`) | Activa o desactiva la tabla `HueSatMap` del perfil en previsualización y exportación (véase `#hue_sat_map`) |
 | `Aplicar LookTable (opcional)` | Casilla de verificación | Desmarcado (`False`) | Control de preferencia en estado GUI/MCP; desactivado por defecto para preservar respuesta lineal objetiva |
 | `Aplicar ToneCurve DCP (opcional)` | Casilla de verificación | Desmarcado (`False`) | Control de preferencia en estado GUI/MCP; la curva artística DCP permanece excluida de evaluación lineal |
 | Subsección de ajuste experimental WB | `Estimar WB` / `Aplicar WB a sesión` + `Reset WB` | Desactivado hasta medir carta | Ajusta o restablece el neutral candidato sobre la sesión (detallado en el playbook de cartas) |
@@ -71,7 +71,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 1. **Carga y validación estructural del manifiesto (`load_manifest_json` + `ManifestProfileAdapter`):**
-   - Rechaza archivos superiores a `32 MiB`, constantes JSON no finitas (`NaN`, `Infinity`) y versiones de esquema distintas de `1.0.x` a `1.3.x`. En `1.3.x` exige además `manifest_stage: "final"`: un intercambio de colorimetría (`.col`) no contiene perfil y se rechaza. El bloque `prepared_dataset` de `1.3.x` no interviene en el revelado. Los perfiles con `HueSatMap` activa (modelos no matriciales del productor) se cargan, pero su evaluación sigue sin admitirse. Si el perfil declara dos iluminantes, las matrices se mezclan según el balance de blancos de la toma (lineal en la inversa de la temperatura de color, sin extrapolar); un iluminante sin temperatura conocida impide evaluar el perfil. El peso aplicado todavía no se muestra en la interfaz.
+   - Rechaza archivos superiores a `32 MiB`, constantes JSON no finitas (`NaN`, `Infinity`) y versiones de esquema distintas de `1.0.x` a `1.3.x`. En `1.3.x` exige además `manifest_stage: "final"`: un intercambio de colorimetría (`.col`) no contiene perfil y se rechaza. El bloque `prepared_dataset` de `1.3.x` no interviene en el revelado. Los perfiles con `HueSatMap` (modelos no matriciales del productor) se evalúan tras la matriz (véase `#hue_sat_map`). Si el perfil declara dos iluminantes, las matrices se mezclan según el balance de blancos de la toma (lineal en la inversa de la temperatura de color, sin extrapolar); un iluminante sin temperatura conocida impide evaluar el perfil. El peso aplicado todavía no se muestra en la interfaz.
    - Comprueba consistencia exacta de hashes SHA-256 entre `profile.sha256`, `applicability.profile_sha256` y los vectores de prueba que declaren `dcp_sha256`.
    - Si `profile.storage == "embedded_base64"`, decodifica en memoria sin escribir archivos temporales (límite `16 MiB`), comprueba `size_bytes` y SHA-256 real y contrasta sus etiquetas IFD con el contenido del JSON: presencia de `ColorMatrix1` (`50721`), `ForwardMatrix1` (`50964`) con tolerancia `1e-12`, `UniqueCameraModel`, `ProfileName`, presencia de `HueSatMap`/`LookTable`, iluminante, `BaselineExposureOffset`, `DefaultBlackRender` e identidad declarada de `ProfileToneCurve` (`[0.0, 0.0, 1.0, 1.0]`).
 2. **Carga opcional de `.dcp` binario (`BinaryDcpAdapter`):**
@@ -123,7 +123,8 @@ La vinculación de modelo también reconoce el alias registrado RAW `NIKON
 CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP, así como la composición `<camera_make> <camera_model>` frente a `UniqueCameraModel` cuando el fabricante RAW está presente (p. ej. `NIKON CORPORATION` / `NIKON D850`);
 el resultado es condicional y no demuestra equivalencia del dominio RAW.
 | `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `calibrated` únicamente para pruebas exploratorias |
-| `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | El perfil contiene tablas `HueSatMap` activas con payload o, en modo estricto de especificación, `LookTable` o curva tonal no identidad | Utilizar perfiles matriciales puros o manifiestos cuya sección `hue_sat_map` indique ausencia de tabla activa hasta que se incorpore el evaluador HSV 3D |
+| `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | Las dos tablas `HueSatMap` de un perfil dual tienen dimensiones distintas o, en el modo estricto de especificación, hay `LookTable` o curva tonal no identidad | Regenerar el perfil con dimensiones iguales, o usar un perfil sin `LookTable` ni curva |
+| `[INCOMPLETE_PROFILE_PAYLOAD]` con `HueSatMap` | El perfil declara la tabla sin datos o sus dimensiones no cuadran con los valores | Volver a exportar la calibración |
 | `[DUPLICATE_CORRECTION]` | El búfer ya recibió balance de blancos previo antes de entrar en `color.dcp_transform` | Asegurar un único punto de suministro de `camera_neutral` en el evaluador sin multiplicar previamente los canales |
 
 ## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
@@ -137,8 +138,18 @@ el resultado es condicional y no demuestra equivalencia del dominio RAW.
 
 - **Comportamiento verificado:** validación estricta de hashes y etiquetas IFD binarias de DCP en memoria, detección automática de DCP embebido en Base64, cálculo matricial común en `float64` (con y sin `ForwardMatrix1`), reproducción de vectores sintéticos y reales negativos o superiores a `1.0`, prevención de doble balance de blancos y transformación exacta a los siete espacios de salida.
 - **Pendientes y limitaciones conocidas:**
-  - **Evaluación de tablas no lineales DCP:** si un perfil cargado declara `HueSatMap` presente con payload activo, el evaluador común lanza `[UNSUPPORTED_PROFILE_TAG]` al no estar implementada aún la interpolación 3D HSV; del mismo modo, `LookTable` y `ProfileToneCurve` no se aplican durante el revelado de producción.
-  - **Desconexión parcial entre casillas GUI y exportación actual:** las casillas `Aplicar HueSatMap (perfil)`, `Aplicar LookTable (opcional)` y `Aplicar ToneCurve DCP (opcional)` actualizan el objeto de estado en GUI/MCP, pero `develop_raw_service` invoca actualmente el evaluador colorimétrico matricial sin pasar esos tres flags de capas artísticas DCP.
+  - **Tablas no lineales DCP:** `HueSatMap` se evalúa (véase `#hue_sat_map`); `LookTable` y `ProfileToneCurve` no se aplican durante el revelado de producción.
+  - **Desconexión parcial entre casillas GUI y exportación actual:** las casillas `Aplicar LookTable (opcional)` y `Aplicar ToneCurve DCP (opcional)` actualizan el estado en GUI/MCP, pero no llegan al revelado.
+
+<a id="hue_sat_map"></a>
+### HueSatMap
+
+- Se aplica tras la matriz, sobre XYZ D50: ProPhoto lineal → HSV → interpolación trilineal en `(tono, saturación, valor)` → XYZ D50. Implementación en `color/hue_sat_map.py`, portada de la referencia de camera-calibrations (`profiles/dcp/hue_sat_map.py`); vale para CPU y GPU.
+- En perfiles de doble iluminante las dos tablas se mezclan con el mismo peso que las matrices.
+- El revelado no recorta luces por encima de 1 ni componentes negativos; el modo `evaluator_reproduction` sí recorta, como la referencia, para reproducir sus vectores de prueba. Dentro de rango ambos coinciden.
+- Una tabla que no modifica nada `(0°, 1, 1)` se ignora.
+- La casilla `Aplicar HueSatMap` llega a previsualización, exportación, HFP, lote y MCP. Las mediciones de carta (balance de blancos y curva tonal) usan siempre la tabla del perfil.
+- Con un modelo no matricial del productor (p. ej. RPCC), matriz más tabla es una **aproximación** del modelo ajustado; el error declarado está en `profile.representation.error_vs_model_delta_e00` del `.cal`.
   - **Multi-iluminante:** cuando `target_cct` es `null` o no se interpolan matrices dobles en el evaluador matricial actual, se evalúa el primer conjunto de matrices de calibración (`ColorMatrix1` / `ForwardMatrix1`).
 
 

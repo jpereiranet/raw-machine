@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
+import numpy as np
+
+from scientific_raw.color.hue_sat_map import HueSatTable
 from scientific_raw.core.metadata import StrictModel
 
 Matrix3x3 = tuple[
@@ -33,6 +36,15 @@ class EvaluatorContext(StrictModel):
     apply_baseline_exposure_offset: bool = False
 
 
+def is_identity_hue_sat_map(values: object) -> bool:
+    """True when every entry is (0 degrees, 1, 1): the table cannot change any colour."""
+    try:
+        table = np.asarray(values, dtype=np.float64).reshape(-1, 3)
+    except (TypeError, ValueError):
+        return False
+    return table.size > 0 and bool(np.all(np.abs(table - (0.0, 1.0, 1.0)) <= 1e-6))
+
+
 class ProfileDefinition(StrictModel):
     """Unified, immutable color profile consumed by the common DCP evaluator."""
 
@@ -49,6 +61,8 @@ class ProfileDefinition(StrictModel):
     evaluator_context: EvaluatorContext = EvaluatorContext()
     has_hue_sat_map: bool = False
     hue_sat_map_payload_present: bool = False
+    hue_sat_map_1: HueSatTable | None = None
+    hue_sat_map_2: HueSatTable | None = None
     has_look_table: bool = False
     has_non_identity_tone_curve: bool = False
     baseline_exposure_offset_ev: float = 0.0

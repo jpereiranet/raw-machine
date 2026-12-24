@@ -122,7 +122,8 @@ def demosaic(operator_id: str, cfa: np.ndarray, pattern: tuple) -> np.ndarray:
 
 
 def _pixelwise(xp: Any, host: Callable[[Any], np.ndarray], rgb: np.ndarray,
-               matrix: np.ndarray, trc: str | None, rows: int = _ROWS) -> np.ndarray:
+               matrix: np.ndarray, trc: str | None, rows: int = _ROWS,
+               stage: Callable[[Any, Any], Any] | None = None) -> np.ndarray:
     m = np.asarray(matrix, dtype=np.float32)
     out = np.empty(rgb.shape, dtype=np.float32)
     for y0 in range(0, rgb.shape[0], rows):
@@ -131,6 +132,8 @@ def _pixelwise(xp: Any, host: Callable[[Any], np.ndarray], rgb: np.ndarray,
         result = xp.empty_like(block)
         for row in range(3):
             result[..., row] = c0 * m[row, 0] + c1 * m[row, 1] + c2 * m[row, 2]
+        if stage is not None:
+            result = stage(xp, result)
         if trc is not None:
             result = _curve(xp, result, trc)
         out[y0 : y0 + rows] = host(result)
@@ -151,7 +154,8 @@ def _curve(xp: Any, rgb: Any, color_space: str) -> Any:
     raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Unsupported TRC {color_space!r}")
 
 
-def transform_pixels(rgb: np.ndarray, matrix: np.ndarray, *, trc: str | None = None) -> np.ndarray:
-    """3x3 matrix per pixel, optionally followed by an output curve."""
+def transform_pixels(rgb: np.ndarray, matrix: np.ndarray, *, trc: str | None = None,
+                     stage: Callable[[Any, Any], Any] | None = None) -> np.ndarray:
+    """3x3 matrix per pixel, optionally followed by a per-block stage and an output curve."""
     with _device() as cp:
-        return _pixelwise(cp, cp.asnumpy, rgb, matrix, trc)
+        return _pixelwise(cp, cp.asnumpy, rgb, matrix, trc, stage=stage)

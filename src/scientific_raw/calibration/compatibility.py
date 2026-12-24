@@ -31,6 +31,21 @@ _CAMERA_MODEL_ALIASES = {
 }
 
 
+def _vendor_model_name(camera_make: str, camera_model: str) -> str:
+    """The name Adobe and camera-calibrations write in ``UniqueCameraModel``: ``Nikon D90``.
+
+    EXIF states the company (``NIKON CORPORATION``) and repeats the brand in the model
+    (``NIKON D90``); the convention writes the brand once. Compared without case.
+    """
+    words = camera_model.split()
+    brand = camera_make.split()[0].strip(",.")
+    if words[0].casefold() == "pentax":
+        return " ".join(words).casefold()  # the EXIF maker is Ricoh; Adobe uses the model alone
+    if words[0].casefold() == brand.casefold():
+        words = words[1:]
+    return " ".join([brand, *words]).casefold()
+
+
 def _match_camera_model(
     camera_make: str | None,
     camera_model: str,
@@ -47,6 +62,9 @@ def _match_camera_model(
         unique_clean = unique_camera_model.strip()
         if make_clean and model_clean and f"{make_clean} {model_clean}" == unique_clean:
             return "CAMERA_MODEL_MAKE_MODEL_MATCH"
+        if (make_clean and model_clean
+                and _vendor_model_name(make_clean, model_clean) == unique_clean.casefold()):
+            return "CAMERA_MODEL_VENDOR_NAME_MATCH"
     return None
 
 

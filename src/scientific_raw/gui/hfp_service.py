@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
-from scientific_raw.gui.state import noise_options_from_parameters
+from scientific_raw.gui.state import lens_options_from_parameters, noise_options_from_parameters
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
@@ -136,12 +136,14 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             demosaicing=p.demosaicing,
             demosaicing_params=p.demosaicing_params,
             lca_enabled=p.lca_enabled,
+            lens_options=lens_options_from_parameters(p),
             noise_options=noise_options_from_parameters(p),
             noise_chart_regions=request.noise_regions,
             noise_chart_capture_sha256=request.noise_capture,
             encoding="float32",
             mode=p.mode,
             wb_mode=p.wb_mode,
+            apply_hue_sat_map=p.apply_hue_sat_map,
             exposure_ev=p.exposure_ev,
             exposure_authorized=p.exposure_authorized,
             camera_neutral_override=request.chart_neutral,

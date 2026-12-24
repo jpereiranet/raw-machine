@@ -14,11 +14,29 @@ La máscara de invalidez se conserva y propaga durante el procesamiento, pero no
 
 La API `optics.lca_cfa@2.0.0` admite modos `auto`, `auto_roi`, `manual` y `profile`, interpoladores `bilinear`, `catmull_rom` y `lanczos3`, perfil explícito y configuración del estimador. En ROI limitada la extrapolación requiere `allow_roi_extrapolation=True` y solo proporciona evidencia local. La GUI ofrece el modo automático global; los demás modos requieren API. La medición usa un proxy float32 incluso con entrada float64. Una captura real se ha ensayado de forma exploratoria; GPU y una campaña física independiente siguen sin validar. No corrige aberración longitudinal ni purple fringing. El análisis y sus resultados están en [integración LCA](../analysis/analisis_integracion_lca_0.1.0.md).
 
+## Corrección de objetivo por perfil {#lens_profile}
+
+En `5. Óptica`: pulse **Cargar objetivos del catálogo** y elija su objetivo; el selector es también el buscador (escriba varias palabras en cualquier orden, p. ej. `micro 105`). No hay objetivo preseleccionado: varios comparten el mismo nombre EXIF, así que la elección es suya. **Aplicar corrección del objetivo** viene activado y sirve para comparar con la imagen capturada; debajo se marca qué se corrige.
+
+Solo aparecen objetivos con datos para la cámara y, con **Solo objetivos para N mm** activado, los que por su nombre admiten la focal de la toma. El estado indica cuánto cambia la toma completa (desplazamiento máximo en píxeles y aclarado máximo) o avisa en ámbar de que la imagen no se ha corregido. Cambios de pocos píxeles solo se ven ampliando la vista. Si cambia la cámara o el nombre EXIF del objetivo al abrir otro RAW, la elección se borra.
+
+Para cada corrección se usa el perfil Adobe y, si no lo hay para esa focal, el de Lensfun; el estado de la sección dice cuál se aplicó y por qué falta alguna. La focal se interpola entre puntos calibrados y nunca se extrapola. Sin distancia de enfoque en el EXIF se usa la calibración más lejana (`FOCUS_DISTANCE_UNKNOWN_FARTHEST_USED`). La apertura fuera de rango se mantiene en el extremo (`APERTURE_HELD_AT_END`).
+
+La corrección se hace después del demosaico y antes del color, con un solo remuestreo. Los píxeles cuyo origen cae fuera de la toma quedan en negro y marcados como inválidos; no hay autoescalado. No se combina la TCA del perfil con la corrección LCA automática (`DUPLICATE_CORRECTION`). No se leen ni aplican opcodes DNG.
+
+Mientras haya una carta colocada, la vista previa no aplica distorsión ni TCA, porque las posiciones de la carta se leen en el RAW. El primer intento de colocar o detectar una carta con la corrección visible la oculta; repita la acción. La exportación corrige siempre.
+
+La consulta envía solo marca y modelo de cámara e id del objetivo; las respuestas se guardan en caché. La receta conserva los coeficientes usados, así que se puede repetir sin red.
+
+Limitaciones: comprobado contra las ecuaciones publicadas, no contra la librería Lensfun ni el software de Adobe, ni contra mediciones del objetivo; Adobe y Lensfun pueden diferir varios píxeles en un mismo objetivo. Solo CPU: unos 15 s en 12 Mpx a float64.
+
 ## Ruido CFA {#noise}
 
 La reducción se configura y autoriza en `6. Ruido`. Cuando la GUI valida un
 CAL con un modelo de ruido reconocido, selecciona el origen Manifiesto; la
-corrección requiere marcar `Autorizar CFA-NLM`. La ventana de espera no incluye
+corrección requiere marcar `Autorizar CFA-NLM`. Mientras no esté marcada, la
+sección muestra un aviso junto a `Evaluar sobre carta`; si aun así se pulsa, se
+abre la pestaña Ruido con el motivo y se anota en las advertencias. La ventana de espera no incluye
 un botón de cancelación. MCP conserva `get_export_status` y
 `cancel_export_noise` para solicitar la cancelación cooperativa de la etapa de
 ruido de una exportación GUI; esto no activa ni desactiva el filtro.
@@ -36,7 +54,15 @@ La pestaña **Ruido**, después de LCA, muestra el modelo y las mediciones de la
 
 Los modelos `estimated` de manifiestos anteriores se usan para la misma captura dentro de su rango observado si no existe rango utilizable; el informe identifica ese caso como `OBSERVED_RANGE_USED`. El historial de decodificación RAW se admite antes de la normalización, pero las correcciones anteriores a la medición siguen rechazándose.
 
-Fuente externa (perfil genérico DNG/Adobe): en AUTO el orden es manifiesto compatible → perfil externo → bypass. El perfil (marca, modelo, ISO, denominador DNG, canales `S`/`O`, reducción de ruido aplicada, equivalencia del mosaico) lo aportará la base de datos de perfiles y se pasa como `external_profile` al operador (aún sin control GUI/MCP). Se transporta con `a=S·g` y `b=O·g²`, `g=D_dng/D_ours`; se rechaza si la marca, el modelo o el ISO no coinciden exactamente, si hubo reducción de ruido o si el mosaico no es equivalente, y los datos opcionales desconocidos se registran como advertencia. El informe lo identifica como `external_adobe` y `EXTERNAL_NOT_MEASURED_ON_CAPTURE`; no es una medición de la captura. Si el CAL trae `NOISE_B_NOT_IDENTIFIED:<fase>` y hay perfil externo, solo `b` de esas fases se toma del perfil (`manifest_mixed`, `B_FROM_EXTERNAL_ADOBE`); sin perfil se usa el modelo medido en su rango observado (`B_NOT_IDENTIFIED_NO_EXTERNAL`). Evidencia y límites: `docs/analysis/ruido_fuente_externa_evidencia.md`.
+Fuente externa (perfil genérico DNG/Adobe): en AUTO el orden es manifiesto compatible → perfil externo → bypass. El perfil (marca, modelo, ISO, denominador DNG, canales `S`/`O`, reducción de ruido aplicada, equivalencia del mosaico) lo aporta la base de datos de perfiles de cámara (véase [Perfiles de cámara](#noise_catalog)) y queda escrito en la receta como `external_profile`. Se transporta con `a=S·g` y `b=O·g²`, `g=D_dng/D_ours`; se rechaza si la marca, el modelo o el ISO no coinciden exactamente, si hubo reducción de ruido o si el mosaico no es equivalente, y los datos opcionales desconocidos se registran como advertencia. El informe lo identifica como `external_adobe` y `EXTERNAL_NOT_MEASURED_ON_CAPTURE`; no es una medición de la captura. Si el CAL trae `NOISE_B_NOT_IDENTIFIED:<fase>` y hay perfil externo, solo `b` de esas fases se toma del perfil (`manifest_mixed`, `B_FROM_EXTERNAL_ADOBE`); sin perfil se usa el modelo medido en su rango observado (`B_NOT_IDENTIFIED_NO_EXTERNAL`). Evidencia y límites: `docs/analysis/ruido_fuente_externa_evidencia.md`.
+
+### Perfiles de cámara {#noise_catalog}
+
+La consulta es opcional y está desactivada. Se activa con la casilla **Perfiles de cámara** (origen Automático) o eligiendo el origen **Base de perfiles de cámara (Adobe)**; en CLI, `develop --denoise --denoise-catalog` o `--denoise-source EXTERNAL`; en lote, los parámetros `denoise_catalog` y `denoise_source` de la receta; en MCP, los mismos nombres en la actualización de parámetros. Al servicio solo se envían la marca y el modelo de la cámara.
+
+En Automático, el CAL de la misma captura sigue mandando y el perfil solo aporta `b` en las fases que no lo identifican; sin CAL aplicable se usa el perfil completo. No se interpola entre ISO: sin un único perfil para el modo de sensor y el ISO exactos no se aplica ninguno y el informe indica el motivo en `catalog.reason` (aviso `NOISE_CATALOG_PROFILE_UNAVAILABLE`). La profundidad de bits se toma de la captura o, si falta, se deduce del nivel de blanco (`bit_depth_source`). La última respuesta se guarda en caché y se usa si el servicio no responde (`origin = cache`).
+
+La dirección se cambia con `SCIENTIFIC_RAW_PROFILES_URL` y la caché con `SCIENTIFIC_RAW_PROFILES_CACHE`. Los perfiles proceden de Adobe DNG Converter, no de una medición de la cámara, y no tienen validación física. No se lee todavía el `NoiseProfile` incluido en un DNG.
 
 La referencia CPU usa float64; GPU CUDA es opcional, explícita y usa operaciones float32 con salida float64. No existe cambio automático de backend. El procesado por tiles conserva fases y máscaras mediante halo, con límites explícitos de salida, píxeles por tile y VRAM. Las comparaciones CPU/GPU se han ensayado con datos sintéticos, no acreditan precisión física ni todas las cámaras. Véase [evidencia E6–E7](../analysis/ruido_e6_e7_evidencia.md).
 

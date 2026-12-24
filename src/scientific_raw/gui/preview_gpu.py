@@ -10,6 +10,8 @@ from typing import Any
 
 import numpy as np
 
+from scientific_raw.color.hue_sat_map import HueSatTable, apply_hue_sat_table
+
 
 def _host(array: Any) -> np.ndarray:
     return array.get() if hasattr(array, "get") else np.asarray(array)
@@ -30,6 +32,7 @@ def render_display(
     *,
     camera_to_xyz: np.ndarray | None = None,
     xyz_to_rgb: np.ndarray | None = None,
+    hue_sat: HueSatTable | None = None,
     xyz_gain: float | None = None,
     wb_gains: np.ndarray | None = None,
     ev_scale: float = 1.0,
@@ -39,6 +42,8 @@ def render_display(
     if camera_to_xyz is not None:
         assert xyz_to_rgb is not None
         xyz = _matrix(xp, camera_rgb, camera_to_xyz)
+        if hue_sat is not None:
+            xyz = apply_hue_sat_table(xyz, hue_sat, xp=xp)
         if xyz_gain is not None:
             xyz = xyz * np.float32(xyz_gain)
         rgb = _matrix(xp, xyz, xyz_to_rgb)

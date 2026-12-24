@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.color import (
+    apply_profile_hue_sat_map,
     compute_camera_to_xyz_d50_matrix,
     evaluate_camera_rgb_to_xyz_d50,
 )
@@ -90,6 +91,7 @@ def estimate_chart_tone(
 
     matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral, mode="colorimetric")
     xyz = evaluate_camera_rgb_to_xyz_d50(np.asarray(rgbs, dtype=np.float64), matrix, dtype="float64")
+    xyz = apply_profile_hue_sat_map(xyz, profile, camera_neutral=neutral)
     measured_ys = xyz[:, 1] / float(white_xyz[1])
 
     points = [

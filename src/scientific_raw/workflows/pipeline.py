@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from scientific_raw.color.evaluator import without_hue_sat_map
 from scientific_raw.calibration import (
     CalibrationResolution,
     CompatibilityCheck,
@@ -34,7 +35,10 @@ from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
 from scientific_raw.export import DownsampleOperator, ExportJpegOperator, ExportTiffOperator
 from scientific_raw.noise.nlm_operator import CfaNlmOperator
+from scientific_raw.noise.profile_catalog import lookup_noise_profile
 from scientific_raw.optics.lca_operator import LcaCfaOperator
+from scientific_raw.optics.lens_catalog import resolve_lens_plan
+from scientific_raw.optics.lens_operator import LensProfileOperator
 from scientific_raw.provenance import (
     ProcessingRecipe,
     ProcessingReport,
@@ -81,6 +85,7 @@ def build_default_registry() -> OperatorRegistry:
     registry.register(NormalizePerPlaneOperator())
     registry.register(LcaCfaOperator())
     registry.register(CfaNlmOperator())
+    registry.register(LensProfileOperator())
     register_all_demosaicing(registry)
     registry.register(PixelShiftOperator())
     registry.register(DcpTransformOperator())
@@ -475,6 +480,23 @@ def _execute_step_tail(
     return current_buffer, records, warnings
 
 
+def _lens_step(frame: RawFrame, lens_options: dict[str, Any]) -> RecipeStep:
+    """Resolve the chosen catalogue lens into a self-contained recipe step."""
+    if lens_options.keys() - {"lens_id", "components", "authorized", "plan"}:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Unsupported lens options")
+    if lens_options.get("authorized") is not True:
+        raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                                 "Lens correction requires explicit authorization")
+    plan = lens_options.get("plan")
+    if plan is None:
+        options = {k: lens_options[k] for k in ("lens_id", "components") if k in lens_options}
+        if "lens_id" not in options:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lens_options requires lens_id")
+        plan, _ = resolve_lens_plan(frame, **options)
+    return RecipeStep(id="lens", operator="optics.lens_profile", version="1.0.0",
+                      params={"plan": plan, "authorized": True})
+
+
 def require_export_backend(backend: str, target_dtype: str) -> None:
     """Reject an unusable export engine before any work; there is no silent fallback."""
     if backend not in PROCESSING_BACKENDS:
@@ -501,6 +523,7 @@ def develop_frame_service(
     demosaicing_params: dict[str, Any] | None = None,
     lca_enabled: bool = False,
     lca_options: dict[str, Any] | None = None,
+    lens_options: dict[str, Any] | None = None,
     noise_options: dict[str, Any] | None = None,
     noise_chart_regions: tuple[Any, ...] | None = None,
     noise_chart_capture_sha256: str | None = None,
@@ -509,6 +532,7 @@ def develop_frame_service(
     mode: Literal["strict", "standard"] = "strict",
     target_dtype: Literal["float64", "float32"] = "float64",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    apply_hue_sat_map: bool = True,
     exposure_ev: float = 0.0,
     exposure_authorized: bool = False,
     camera_neutral_override: tuple[float, float, float] | None = None,
@@ -657,9 +681,13 @@ def develop_frame_service(
             params=demosaic_params,
         ),
     ]
+    noise_catalog: dict[str, Any] | None = None
     if noise_options is not None:
         noise_params = dict(noise_options)
         enabled = noise_params.pop("enabled", False)
+        use_catalog = noise_params.pop("catalog", False)
+        if type(use_catalog) is not bool:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise catalog must be boolean")
         if type(enabled) is not bool:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise enabled must be boolean")
         allowed = {"source", "strength", "h", "patch_size_raw", "search_radius_raw", "max_pixels",
@@ -686,6 +714,12 @@ def develop_frame_service(
                                         np.ascontiguousarray(selection).tobytes()).hexdigest()})
                 encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
                 noise_params["chart_roi_sha256"] = hashlib.sha256(encoded).hexdigest()
+            # Opt-in: the profile is resolved here and stored in the recipe; the operator stays offline.
+            source = noise_params.get("source", "AUTO")
+            if (use_catalog and source == "AUTO") or source == "EXTERNAL":
+                external, noise_catalog = lookup_noise_profile(frame)
+                if external is not None:
+                    noise_params["external_profile"] = external
             steps.insert(-1, RecipeStep(id="noise", operator="noise.cfa_nlm", version="1.0.0", params=noise_params))
     if lca_enabled:
         options = dict(lca_options or {})
@@ -698,8 +732,12 @@ def develop_frame_service(
         ))
     elif lca_options is not None:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lca_options requiere lca_enabled=True")
+    if lens_options is not None:
+        steps.append(_lens_step(frame, lens_options))
 
     if profile is not None:
+        if not apply_hue_sat_map:
+            profile = without_hue_sat_map(profile)
         resolved_neutral = None if camera_neutral_override is not None else _resolve_wb_neutral(
             wb_mode, manifest=manifest, profile=profile, camera_whitebalance=camera_whitebalance,
         )
@@ -881,7 +919,7 @@ def develop_frame_service(
             profile_sha256=profile.profile_sha256 if profile else None,
             authorized_corrections=resolution.authorized_corrections,
         ),
-        metadata={"noise_frame": frame, "noise_manifest": manifest,
+        metadata={"noise_frame": frame, "noise_manifest": manifest, "noise_catalog": noise_catalog,
                   "noise_chart_regions": noise_chart_regions,
                   "noise_chart_capture_sha256": noise_chart_capture_sha256,
                   "noise_cancellation_token": noise_cancellation_token,
@@ -1085,6 +1123,7 @@ def develop_raw_service(
     demosaicing_params: dict[str, Any] | None = None,
     lca_enabled: bool = False,
     lca_options: dict[str, Any] | None = None,
+    lens_options: dict[str, Any] | None = None,
     noise_options: dict[str, Any] | None = None,
     noise_chart_regions: tuple[Any, ...] | None = None,
     noise_chart_capture_sha256: str | None = None,
@@ -1092,6 +1131,7 @@ def develop_raw_service(
     encoding: str = "float32",
     mode: Literal["strict", "standard"] = "strict",
     wb_mode: Literal["evaluator", "measured", "camera"] = "evaluator",
+    apply_hue_sat_map: bool = True,
     exposure_ev: float = 0.0,
     exposure_authorized: bool = False,
     camera_neutral_override: tuple[float, float, float] | None = None,
@@ -1145,6 +1185,7 @@ def develop_raw_service(
         demosaicing_params=demosaicing_params,
         lca_enabled=lca_enabled,
         lca_options=lca_options,
+        lens_options=lens_options,
         noise_options=noise_options,
         noise_chart_regions=noise_chart_regions,
         noise_chart_capture_sha256=noise_chart_capture_sha256,
@@ -1153,6 +1194,7 @@ def develop_raw_service(
         mode=mode,
         target_dtype=target_dtype,
         wb_mode=wb_mode,
+        apply_hue_sat_map=apply_hue_sat_map,
         exposure_ev=exposure_ev,
         exposure_authorized=exposure_authorized,
         camera_neutral_override=camera_neutral_override,

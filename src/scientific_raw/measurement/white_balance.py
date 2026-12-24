@@ -97,7 +97,11 @@ def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights:
     Inputs must already be radiometrically normalized, unbalanced camera RGB
     and paired against references in the stated D50 white. Does not apply WB.
     """
-    from scientific_raw.color import compute_camera_to_xyz_d50_matrix, evaluate_camera_rgb_to_xyz_d50
+    from scientific_raw.color import (
+        apply_profile_hue_sat_map,
+        compute_camera_to_xyz_d50_matrix,
+        evaluate_camera_rgb_to_xyz_d50,
+    )
     from scientific_raw.measurement.reference_color import xyz_to_lab
 
     white = np.asarray(white_xyz, dtype=np.float64)
@@ -107,6 +111,7 @@ def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights:
     def evaluate(rgb: NDArray[np.float64], neutral: NDArray[np.float64]) -> NDArray[np.float64]:
         matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral, mode="colorimetric")
         xyz = evaluate_camera_rgb_to_xyz_d50(rgb, matrix, dtype="float64")
+        xyz = apply_profile_hue_sat_map(xyz, profile, camera_neutral=neutral)
         return np.stack([xyz_to_lab(value, white) for value in xyz])
 
     return fit_neutral(camera_rgb, reference_ab, weights, initial_neutral, evaluate,

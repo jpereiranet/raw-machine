@@ -8,6 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from scientific_raw.optics.lens_catalog import list_lenses
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.workflows import (
     develop_raw_service,
@@ -36,6 +37,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default="strict",
     )
 
+    p_lens = sub.add_parser("lens-list", help="Catalogue lenses for the camera of a RAW file")
+    p_lens.add_argument("raw_path", type=Path, help="Path to RAW file")
+    p_lens.add_argument("--search", default=None, help="Words that the lens name must contain")
+    p_lens.add_argument("--all", action="store_true", help="Do not limit to the EXIF name and focal length")
+
     p_develop = sub.add_parser("develop", help="Develop a RAW file to scientific TIFF")
     p_develop.add_argument("--backend", choices=("cpu", "gpu"), default="cpu",
                            help="gpu requires --precision float32")
@@ -63,6 +69,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution")
     p_develop.add_argument("--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1")
     p_develop.add_argument("--denoise-backend", choices=("cpu", "gpu"), default="cpu", help="CFA-NLM backend (GPU is experimental float32)")
+    p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
+    p_develop.add_argument("--denoise-catalog", action="store_true", help="In AUTO, complete the model with the camera profile database (sends camera make and model)")
+    p_develop.add_argument("--lens-id", default=None, help="Authorize the correction of this catalogue lens (see lens-list)")
+    p_develop.add_argument("--lens-components", default="distortion,chromatic,vignetting",
+                           help="Comma-separated: distortion, chromatic (TCA), vignetting")
     p_develop.add_argument("--encoding", choices=("float32", "uint16"), default="float32")
     p_develop.add_argument(
         "--precision",
@@ -400,6 +411,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(resolution.model_dump(mode="json"), indent=2, ensure_ascii=False))
             return 0
 
+        if args.command == "lens-list":
+            report = inspect_raw_service(args.raw_path)
+            lenses = list_lenses(report.camera_make, report.camera_model,
+                                 exif_lens=report.capture.lens_model, search=args.search,
+                                 focal_mm=report.capture.focal_length_mm)
+            if not args.all:
+                lenses = [item for item in lenses if item["covers_focal"]
+                          and (args.search or item["matches_exif"])]
+            print(json.dumps({"exif_lens": report.capture.lens_model, "lenses": lenses},
+                             indent=2, ensure_ascii=False))
+            return 0
+
         if args.command == "develop":
             _, proc_report, _ = develop_raw_service(
                 args.raw_path,
@@ -407,8 +430,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 manifest_path=args.manifest,
                 profile_path=args.profile,
                 demosaicing=args.demosaicing,
+                lens_options=({"lens_id": args.lens_id, "authorized": True,
+                               "components": [c for c in args.lens_components.split(",") if c]}
+                              if args.lens_id else None),
                 noise_options=({"enabled": True, "authorized": True, "strength": args.denoise_strength,
-                                "backend": args.denoise_backend}
+                                "backend": args.denoise_backend, "source": args.denoise_source,
+                                "catalog": args.denoise_catalog}
                                if args.denoise else None),
                 encoding=args.encoding,
                 mode=args.mode,

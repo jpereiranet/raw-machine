@@ -43,6 +43,8 @@ class NoiseSection(QWidget):
         self.source.addItem("", "AUTO")
         self.source.addItem("", "MANIFEST")
         self.source.addItem("", "MANUAL")
+        self.source.addItem("", "EXTERNAL")
+        self.catalog_check = bind_ui_id(QCheckBox(), "noise.catalog_check")
         self.backend = bind_ui_id(QComboBox(), "noise.backend")
         self.backend.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.backend.addItem("", "cpu")
@@ -71,6 +73,7 @@ class NoiseSection(QWidget):
         self.selectivity_lbl = QLabel()
         self.patch_size_lbl = QLabel()
         layout.addRow(self.source_lbl, self.source)
+        layout.addRow(self.catalog_check)
         layout.addRow(self.backend_lbl, self.backend)
         layout.addRow(self.radius_lbl, self.denoise_radius)
         layout.addRow(self.strength_lbl, self.denoise_strength)
@@ -106,6 +109,10 @@ class NoiseSection(QWidget):
         signal_grid.addWidget(self.signal_min, 1, 0)
         signal_grid.addWidget(self.signal_max, 1, 1)
         layout.addRow(signal_grid)
+        self.auth_hint = bind_ui_id(QLabel(), "noise.auth_hint")
+        self.auth_hint.setWordWrap(True)
+        self.auth_hint.setStyleSheet("color: #fbbf24; font-size: 11px;")
+        layout.addRow(self.auth_hint)
         self.evaluate_button = bind_ui_id(QPushButton(), "noise.evaluate_button")
         layout.addRow(self.evaluate_button)
         self.evaluate_button.clicked.connect(self.evaluate_requested.emit)
@@ -117,6 +124,7 @@ class NoiseSection(QWidget):
         self.retranslate_ui()
         self.denoise_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.source.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
+        self.catalog_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.backend.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.denoise_radius.valueChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.denoise_strength.valueChanged.connect(
@@ -149,6 +157,20 @@ class NoiseSection(QWidget):
             self.source.setItemText(
                 2, tr_ui(_CTX, "noise.source.opt_manual", "Manual: sigma per phase")
             )
+            self.source.setItemText(
+                3, tr_ui(_CTX, "noise.source.opt_external", "Camera profile database (Adobe)")
+            )
+        self.catalog_check.setText(
+            tr_ui(_CTX, "noise.catalog_check", "Camera profiles")
+        )
+        self.catalog_check.setToolTip(
+            tr_ui(
+                _CTX,
+                "noise.catalog_check.tooltip",
+                "In automatic mode, look up the Adobe profile for this camera and ISO. "
+                "Only the camera make and model are sent to the profile service.",
+            )
+        )
         with QSignalBlocker(self.backend):
             self.backend.setItemText(
                 0, tr_ui(_CTX, "noise.backend.opt_cpu", "CPU float64 (reference)")
@@ -171,6 +193,9 @@ class NoiseSection(QWidget):
         self.signal_hdr.setText(tr_ui(_CTX, "noise.signal_hdr", "Signal"))
         self.signal_min_lbl.setText(tr_ui(_CTX, "noise.signal_min_lbl", "Minimum:"))
         self.signal_max_lbl.setText(tr_ui(_CTX, "noise.signal_max_lbl", "Maximum:"))
+        self.auth_hint.setText(
+            tr_ui(_CTX, "noise.auth_hint", "Tick “Authorize CFA-NLM” to evaluate on the chart.")
+        )
         self.evaluate_button.setText(tr_ui(_CTX, "noise.evaluate_button", "Evaluate on chart"))
         self.note_label.setText(
             tr_ui(
@@ -184,12 +209,15 @@ class NoiseSection(QWidget):
     def _sync_to_state(self, *, refresh_preview: bool) -> None:
         p = self._state.params
         p.denoise_enabled = self.denoise_check.isChecked()
+        self.auth_hint.setVisible(not p.denoise_enabled)
         p.denoise_radius = self.denoise_radius.value()
         p.denoise_strength = float(self.denoise_strength.value())
         p.denoise_h = float(self.selectivity.value())
         p.denoise_patch_size = self.patch_size.value()
         p.denoise_source = self.source.currentData()
         p.denoise_backend = self.backend.currentData()
+        p.denoise_catalog = self.catalog_check.isChecked()
+        self.catalog_check.setEnabled(p.denoise_source == "AUTO")
         for phase, spin in self.sigmas.items():
             setattr(p, f"denoise_sigma_{phase.lower()}", float(spin.value()))
             spin.setEnabled(p.denoise_source == "MANUAL")

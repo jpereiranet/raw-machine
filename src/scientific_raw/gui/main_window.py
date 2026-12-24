@@ -58,7 +58,7 @@ from scientific_raw.gui.sections import (
     PrecisionExecSection,
     ToneSection,
 )
-from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
+from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters, lens_options_from_parameters
 from scientific_raw.gui.widgets import (
     AccordionContainer,
     AccordionSection,
@@ -180,6 +180,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.histogram.setMinimumWidth(top_column_minimum)
         self.chart_controls.setMinimumWidth(top_column_minimum)
         self._point_samples: list[str] = []
+        self._chart_geometry_hold = False
         self._chart_patches = ()
         self.top_panel = QWidget()
         top_row = QHBoxLayout(self.top_panel)
@@ -1215,6 +1216,9 @@ class ScientificRawMainWindow(QMainWindow):
         self.wb_tab.clear_plot()
         self.lca_tab.clear_plot()
         self.preview_canvas.clear_chart_roi()
+        if self._chart_geometry_hold:
+            self._chart_geometry_hold = False
+            self.state.preview_requested.emit()
         self.histogram.clear_measured_patches()
 
     def _invalidate_chart_measurement(self) -> None:
@@ -1234,7 +1238,33 @@ class ScientificRawMainWindow(QMainWindow):
         self.wb_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
         self.histogram.clear_measured_patches()
 
+    def _preview_lens_kwargs(self) -> dict:
+        """Chart positions are read from the RAW, so the preview keeps its geometry while one is placed."""
+        options = lens_options_from_parameters(self.state.params)
+        if options is None:
+            return {}
+        if self._chart_patches or self._chart_geometry_hold:
+            components = [c for c in options["components"] if c == "vignetting"]
+            if not components:
+                return {}
+            options = {**options, "components": components}
+        return {"lens_options": options}
+
+    def _hold_geometry_for_chart(self) -> bool:
+        """True when the preview must be redrawn without geometric correction first."""
+        options = self._preview_lens_kwargs().get("lens_options")
+        if options is None or set(options["components"]) <= {"vignetting"}:
+            return False
+        self._chart_geometry_hold = True
+        self.state.preview_requested.emit()
+        self.chart_controls.status.setText(
+            tr_ui(_CTX, "chart.lens_geometry_hold",
+                  "Lens geometry is now hidden in the preview; place or detect the chart again"))
+        return True
+
     def _place_chart(self) -> None:
+        if self._hold_geometry_for_chart():
+            return
         if self.chart_controls.chart_combo.currentData() is None:
             self.chart_controls.status.setText(
                 tr_ui(_CTX, "chart.select_from_catalog", "Select a chart from the catalog")
@@ -1248,6 +1278,8 @@ class ScientificRawMainWindow(QMainWindow):
             self.chart_controls.status.setText(str(exc))
 
     def _auto_detect_chart(self, *, origin: str = "gui", angle: float | None = None) -> str | None:
+        if self._hold_geometry_for_chart():
+            return None
         preview = self._latest_preview
         if preview is None or self.preview_canvas._image_shape is None:
             self.chart_controls.status.setText(
@@ -1667,10 +1699,12 @@ class ScientificRawMainWindow(QMainWindow):
             message = tr_ui(
                 _CTX,
                 "noise.eval.enable_denoise",
-                "Enable noise reduction before evaluating the chart.",
+                "Tick “Authorize CFA-NLM” in the Noise section before evaluating the chart.",
             )
             self.state.noise_analysis_status, self.state.noise_analysis_error = "error", message
             self.noise_tab.clear_noise(message)
+            self.preview_tabs.setCurrentWidget(self.noise_tab)
+            self.state.warning_occurred.emit(message)
             return
         task_id = self.state.tasks.begin(
             tr_ui(_CTX, "noise.eval.task_name", "Evaluating chart noise"), origin=origin
@@ -2515,6 +2549,8 @@ class ScientificRawMainWindow(QMainWindow):
             chart_tone_nodes=self.state.chart_tone_nodes,
             chart_exposure_gain=self.state.chart_exposure_gain,
             lca_enabled=p.lca_enabled,
+            apply_hue_sat_map=p.apply_hue_sat_map,
+            **self._preview_lens_kwargs(),
             **({"backend": "gpu"} if self.state.preview_backend == "gpu" else {}),
             signals_parent=self,
         )
@@ -2535,6 +2571,7 @@ class ScientificRawMainWindow(QMainWindow):
                 )
             )
         self.lca_tab.show_diagnostics(result.lca_diagnostics)
+        self.optics_section.show_lens_diagnostics(result.lens_diagnostics)
         reset_zoom = not self._has_preview_image
         self._has_preview_image = True
         self.preview_canvas.set_image(result.display_rgb_u8, reset_zoom=reset_zoom)

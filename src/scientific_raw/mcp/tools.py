@@ -22,6 +22,12 @@ class _ScratchDirectoryArgs(BaseModel):
     directory: str = Field(description="Directorio temporal existente y escribible")
 
 
+class _ListLensArgs(BaseModel):
+    search: str | None = Field(default=None, max_length=100, description="Palabras que debe contener el nombre.")
+    only_exif_matches: bool = Field(default=True, description="Solo los compatibles con el nombre EXIF.")
+    limit: int = Field(default=50, ge=1, le=200)
+
+
 class _AnalyzeLcaArgs(BaseModel):
     mode: Literal["auto", "auto_roi", "manual", "profile"] = "auto"
     roi: tuple[int, int, int, int] | None = Field(default=None, description="ROI CFA (x0,y0,x1,y1), extremos finales exclusivos.")
@@ -146,7 +152,8 @@ class _UpdateParametersArgs(BaseModel):
     )
     denoise_h: float | None = Field(default=None, ge=0.1, le=4, description="Selectividad CFA-NLM.")
     denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Tamaño RAW impar del bloque.")
-    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL"] | None = Field(default=None, description="Fuente del modelo de ruido.")
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Fuente del modelo de ruido; EXTERNAL usa el perfil Adobe de la base de cámaras.")
+    denoise_catalog: bool | None = Field(default=None, description="En AUTO, consultar el perfil de la cámara (envía solo marca y modelo al servicio).")
     denoise_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Backend de ruido; GPU usa float32 experimental.")
     denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_g1: float | None = Field(default=None, ge=0, le=1)
@@ -158,6 +165,11 @@ class _UpdateParametersArgs(BaseModel):
     export_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Cálculo de la exportación de una imagen: CPU, o GPU float32 (requiere target_dtype=float32). En batch usar execution.backend.")
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
     lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
+    lens_enabled: bool | None = Field(default=None, description="Autorizar la corrección del objetivo de catálogo elegido.")
+    lens_id: str | None = Field(default=None, max_length=64, description="Id de catálogo (ver list_lens_profiles).")
+    lens_distortion: bool | None = Field(default=None, description="Corregir distorsión.")
+    lens_tca: bool | None = Field(default=None, description="Corregir aberración cromática lateral.")
+    lens_vignetting: bool | None = Field(default=None, description="Corregir viñeteado.")
     exposure_ev: float | None = Field(
         default=None, ge=-4.0, le=4.0, description="Exposición [-4..4 EV], exportación requiere autorización."
     )
@@ -521,6 +533,14 @@ def register_default_tools(
         name="cancel_noise_chart", description="Cancela el ensayo local de ruido en curso.",
         args_model=_EmptyArgs, handler=lambda _args: controller.cancel_noise_chart(),
         stage="noise", read_only=False, tags=("noise", "cancellation"),
+    )
+
+    registry.register_tool(
+        name="list_lens_profiles",
+        description="Lista los objetivos del catálogo para la cámara del RAW cargado (envía solo marca y modelo). La elección se aplica con lens_id y lens_enabled.",
+        args_model=_ListLensArgs, handler=lambda args: controller.list_lens_profiles(**args),
+        stage="optics", read_only=True, tags=("optics", "lens", "catalog"),
+        run_on_main_thread=False,
     )
 
     registry.register_tool(

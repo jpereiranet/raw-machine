@@ -41,11 +41,22 @@ def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, can
         require_manifest_capture(manifest, frame.source_sha256)
     selected = resolve_noise_model(raw, manifest=manifest, options=ResolveOptions(source="MANIFEST")) if manifest else {
         "status": "bypass", "reason": "Sin manifiesto de ruido", "source": None, "model": None}
+    catalog = None
     if options is not None:
+        external = None
+        source = options["source"]
+        if (options.get("catalog") and source == "AUTO") or source == "EXTERNAL":
+            from scientific_raw.noise.profile_catalog import lookup_noise_profile
+
+            external, catalog = lookup_noise_profile(frame)
         selected = resolve_noise_model(raw, manifest=manifest, manual_model=options.get("manual_model"),
-            options=ResolveOptions(source=options["source"], strength=options["strength"]), cancelled=cancelled)
-    return evaluate_neutral_regions(raw, rois, selected, config,
+            external_profile=external,
+            options=ResolveOptions(source=source, strength=options["strength"]), cancelled=cancelled)
+    result = evaluate_neutral_regions(raw, rois, selected, config,
         backend=options["backend"] if options else "cpu", apply=options is not None, cancelled=cancelled)
+    if catalog is not None:
+        result["catalog"] = catalog
+    return result
 
 
 def crop_neutral_frame(frame, regions, config: NlmConfig):

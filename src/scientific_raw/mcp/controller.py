@@ -370,18 +370,20 @@ class ScientificRawAgentController:
                     "export_backend": {"preview": False, "export": True},
                     "exposure_ev": {"preview": True, "export": True},
                     "exposure_authorized": {"preview": False, "export": True},
-                    "apply_hue_sat_map": {"preview": False, "export": False},
+                    "apply_hue_sat_map": {"preview": True, "export": True},
                     "apply_look_table": {"preview": False, "export": False},
                     "apply_tone_curve": {"preview": False, "export": False},
                     "denoise_enabled": {"preview": False, "chart_evaluation": True, "export": True},
                     "lca_enabled": {"preview": True, "export": True},
-                    "note": "Las capas DCP se rigen por el contexto del perfil; estas casillas no se transmiten al revelado actual.",
+                    **{key: {"preview": True, "export": True} for key in
+                       ("lens_enabled", "lens_id", "lens_distortion", "lens_tca", "lens_vignetting")},
+                    "note": "LookTable y ToneCurve se rigen por el contexto del perfil; sus casillas no se transmiten al revelado actual.",
                 },
                 "allowed_domains": {
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
                     "demosaicing": list(VALID_DEMOSAICING),
-                    "denoise_source": ["AUTO", "MANIFEST", "MANUAL"],
+                    "denoise_source": ["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"],
                     "denoise_backend": ["cpu", "gpu"],
                     "preview_backend": list(PROCESSING_BACKENDS),
                     "export_backend": list(PROCESSING_BACKENDS),
@@ -503,7 +505,9 @@ class ScientificRawAgentController:
                 )
             clean["denoise_strength"] = st
 
-        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "MANUAL"):
+        if "denoise_catalog" in clean and type(clean["denoise_catalog"]) is not bool:
+            raise McpParameterError("denoise_catalog debe ser booleano.", parameter="denoise_catalog")
+        if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
             raise McpParameterError("denoise_source inválido.", parameter="denoise_source")
         if "denoise_backend" in clean and clean["denoise_backend"] not in ("cpu", "gpu"):
             raise McpParameterError("denoise_backend inválido.", parameter="denoise_backend")
@@ -783,8 +787,7 @@ class ScientificRawAgentController:
             if (p["denoise_enabled"] and p["denoise_source"] == "MANIFEST"
                     and source_sha != self.session.inspection.file_sha256):
                 raise ValueError("El modelo de ruido del CAL está vinculado a otra captura")
-            if ((p["apply_hue_sat_map"] and profile.has_hue_sat_map)
-                    or (p["apply_look_table"] and profile.has_look_table)
+            if ((p["apply_look_table"] and profile.has_look_table)
                     or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)):
                 raise ValueError("Una capa DCP activa de la receta aún no se aplica en el revelado")
             result.update({"recipe_sha256": recipe.payload_sha256, "manifest_sha256": manifest_sha,
@@ -850,8 +853,7 @@ class ScientificRawAgentController:
                 Path(recipe_path), capture_sha, approval, sensor=sensor, mode=p["mode"])
             if p["mode"] == "strict" and resolution.binding_status == "incompatible":
                 raise ValueError("El perfil es incompatible en modo estricto")
-            if ((p["apply_hue_sat_map"] and profile.has_hue_sat_map)
-                    or (p["apply_look_table"] and profile.has_look_table)
+            if ((p["apply_look_table"] and profile.has_look_table)
                     or (p["apply_tone_curve"] and profile.has_non_identity_tone_curve)):
                 raise ValueError("Una capa DCP activa de la receta aún no se aplica en el revelado")
             params = type(self.session.params)(**deepcopy(p))
@@ -1261,6 +1263,7 @@ class ScientificRawAgentController:
         p = self.session.params
         try:
             from scientific_raw.gui.preview_service import render_stored_preview
+            from scientific_raw.gui.state import lens_options_from_parameters
 
             result = render_stored_preview(
                 self.preview_service,
@@ -1275,6 +1278,8 @@ class ScientificRawAgentController:
                 chart_tone_nodes=self.session.chart_tone_nodes,
                 chart_exposure_gain=self.session.chart_exposure_gain,
                 lca_enabled=p.lca_enabled,
+                apply_hue_sat_map=p.apply_hue_sat_map,
+                lens_options=lens_options_from_parameters(p),
                 **({"backend": "gpu"} if self.session.preview_backend == "gpu" else {}),
             )
         except (ScientificRawError, OSError, ValueError) as exc:
@@ -1660,6 +1665,30 @@ class ScientificRawAgentController:
             win.export_section._cancel_noise()
         return self._envelope(action="cancel_export_noise", stage="export", summary="Cancelación solicitada.",
                               data={"requested": available, "scope": "noise_stage_only"})
+
+    def list_lens_profiles(self, search: str | None = None, only_exif_matches: bool = True,
+                           limit: int = 50) -> dict[str, Any]:
+        """Catalogue lenses for the loaded capture; sends only camera make and model."""
+        from scientific_raw.optics.lens_catalog import LensCatalogUnavailable, list_lenses
+
+        report = self.session.inspection
+        if report is None or not report.camera_make or not report.camera_model:
+            raise McpPreconditionError("Cargue primero un RAW con identidad de cámara.",
+                                       stage="optics", missing_prerequisite="raw_loaded")
+        try:
+            lenses = list_lenses(report.camera_make, report.camera_model,
+                                 exif_lens=report.capture.lens_model, search=search,
+                                 focal_mm=report.capture.focal_length_mm)
+            lenses = [item for item in lenses if item["covers_focal"]]
+        except LensCatalogUnavailable as exc:
+            raise ScientificRawMcpError(f"Catálogo de objetivos no disponible: {exc}",
+                                        code=str(exc), stage="optics") from exc
+        if only_exif_matches and not search:
+            lenses = [item for item in lenses if item["matches_exif"]]
+        return self._envelope(action="list_lens_profiles", stage="optics",
+                              summary=f"{len(lenses)} objetivos.",
+                              data={"exif_lens": report.capture.lens_model, "total": len(lenses),
+                                    "lenses": lenses[:limit]})
 
     def get_lca_diagnostics(self) -> dict[str, Any]:
         """Return the most recently completed preview diagnostics."""
@@ -2428,7 +2457,7 @@ class ScientificRawAgentController:
         )
 
         try:
-            from scientific_raw.gui.state import noise_options_from_parameters
+            from scientific_raw.gui.state import lens_options_from_parameters, noise_options_from_parameters
 
             noise_options = noise_options_from_parameters(p)
             noise_regions = getattr(self.session, "noise_chart_regions", ())
@@ -2452,12 +2481,14 @@ class ScientificRawAgentController:
                     demosaicing_params=deepcopy(p.demosaicing_params),
                     lca_enabled=p.lca_enabled or lca_options is not None,
                     lca_options=lca_options,
+                    lens_options=lens_options_from_parameters(p),
                     noise_options=noise_options,
                     noise_chart_regions=deepcopy(noise_regions),
                     noise_chart_capture_sha256=noise_capture,
                     encoding=p.encoding,
                     mode=p.mode,
                     wb_mode=p.wb_mode,
+                    apply_hue_sat_map=p.apply_hue_sat_map,
                     exposure_ev=p.exposure_ev,
                     exposure_authorized=p.exposure_authorized,
                     camera_neutral_override=self.session.chart_neutral,
