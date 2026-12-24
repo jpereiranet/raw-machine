@@ -207,3 +207,9 @@ HueSatMap DCP: `src/scientific_raw/color/{hue_sat_map,evaluator,operators,dcp_pa
 - Pendiente: despliegue de la API, codificación de las tablas con varias divisiones en valor, validación del efecto de `CameraCalibration`.
 
 Capas opcionales y caché cifrada: `src/scientific_raw/color/rendering.py`, `src/scientific_raw/catalog/{protection,client,snapshot}.py`, `src/scientific_raw/workflows/pipeline.py`, `inventory/operators/color.profile_look.yaml`; pruebas en `tests/unit/test_rendering_layers.py`.
+
+## Selección de perfiles de ruido con varios candidatos (2026-12-24)
+
+- Código: `src/scientific_raw/noise/profile_catalog.py`; pruebas: `tests/unit/test_noise_profile_catalog.py`.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#noise_catalog`. Sin cambios de controles, parámetros ni herramientas MCP.
+- Pendiente: comprobación en la GUI con capturas reales.

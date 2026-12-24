@@ -1,3 +1,9 @@
+# Selección de perfiles de ruido del catálogo (2026-12-24)
+
+- Con varios perfiles candidatos se usa el de dominio compatible y tamaño más próximo; los duplicados con iguales coeficientes dejan de ser ambiguos. Los que discrepan siguen sin aplicarse.
+
+---
+
 # Escritura y estadísticas en paralelo (2026-12-23)
 
 - Exportación un 30 a 35 % más rápida, en CPU y en GPU, con archivos y estadísticas idénticos.

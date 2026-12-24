@@ -4,8 +4,10 @@ The workflow layer calls this, never the operator: the selected profile is writt
 parameters, so a run can be replayed without network access. Only the camera make and model are
 sent. Access and cache live in ``scientific_raw.catalog``; a loaded recipe brings its own data.
 
-Nothing is interpolated or guessed silently: without exactly one profile for the sensor mode and
-ISO of the capture, there is no catalogue profile and the reason is reported.
+Nothing is interpolated or guessed silently: without one answer for the sensor mode and ISO of the
+capture, there is no catalogue profile and the reason is reported. Among several candidates, only
+those in the capture's domain and closest to its size are considered; if they still disagree, none
+is used.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ def fetch_bundle(make: str, model: str, *, base_url: str | None = None, cache_di
 def select_noise_profile(bundle: dict[str, Any], *, width: int, height: int, bit_depth: int, iso: float,
                          denominator_dn: float) -> tuple[dict[str, Any], str]:
     """Return ``(profile, mode_key)`` or raise ``CatalogUnavailable`` with the reason."""
-    modes = {}
+    modes, distance = {}, {}
     for mode in bundle["device"]["sensor_modes"]:
         match = _MODE_KEY.match(mode["mode_key"])
         if not match:
@@ -52,6 +54,7 @@ def select_noise_profile(bundle: dict[str, Any], *, width: int, height: int, bit
         if (mode_bits == bit_depth and abs(mode_width - width) <= _SIZE_TOLERANCE * width
                 and abs(mode_height - height) <= _SIZE_TOLERANCE * height):
             modes[mode["id"]] = mode["mode_key"]
+            distance[mode["id"]] = abs(mode_width - width) + abs(mode_height - height)
     if not modes:
         raise CatalogUnavailable("CATALOG_NO_SENSOR_MODE")
     found = [p for p in bundle["noise"]["profiles"]
@@ -63,16 +66,27 @@ def select_noise_profile(bundle: dict[str, Any], *, width: int, height: int, bit
              and all(c["is_channel_valid"] for c in p["coefficients"])]
     if not found:
         raise CatalogUnavailable("CATALOG_NO_PROFILE_AT_ISO")
-    if len(found) != 1:
-        raise CatalogUnavailable("CATALOG_AMBIGUOUS_PROFILE")
-    profile = found[0]
     domains = {d["id"]: d for d in bundle["device"]["raw_domains"]}
-    denominators = set(domains.get(profile["raw_domain_id"], {}).get("denominator") or ())
-    if len(denominators) != 1:
-        raise CatalogUnavailable("CATALOG_DOMAIN_UNVERIFIED")
-    denominator = float(denominators.pop())
-    if not _SCALE_LIMITS[0] <= denominator / denominator_dn <= _SCALE_LIMITS[1]:
-        raise CatalogUnavailable("CATALOG_DOMAIN_SCALE_MISMATCH")
+    usable, rejected = [], "CATALOG_DOMAIN_UNVERIFIED"
+    for candidate in found:
+        denominators = set(domains.get(candidate["raw_domain_id"], {}).get("denominator") or ())
+        if len(denominators) != 1:
+            continue
+        value = float(denominators.pop())
+        if _SCALE_LIMITS[0] <= value / denominator_dn <= _SCALE_LIMITS[1]:
+            usable.append((candidate, value))
+        else:
+            rejected = "CATALOG_DOMAIN_SCALE_MISMATCH"
+    if not usable:
+        raise CatalogUnavailable(rejected)
+    nearest = min(distance[p["sensor_mode_id"]] for p, _ in usable)
+    usable = [(p, value) for p, value in usable if distance[p["sensor_mode_id"]] == nearest]
+    # Duplicates that give the same model and scale are one answer; anything else is ambiguous.
+    answers = {(value, tuple(sorted((c["channel_name"], float(c["slope"]), float(c["intercept"]))
+                                    for c in p["coefficients"]))) for p, value in usable}
+    if len(answers) != 1:
+        raise CatalogUnavailable("CATALOG_AMBIGUOUS_PROFILE")
+    profile, denominator = min(usable, key=lambda item: str(item[0]["id"]))
     return ({"iso": float(profile["iso"]), "dng_denominator_dn": denominator,
              "source_id": str(profile["id"]),
              "channels": {c["channel_name"]: {"S": float(c["slope"]), "O": float(c["intercept"])}

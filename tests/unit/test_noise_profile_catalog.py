@@ -48,8 +48,25 @@ def test_selects_the_mode_of_the_capture_and_never_interpolates():
                             ({"denominator_dn": 3827.0}, "CATALOG_DOMAIN_SCALE_MISMATCH")):
         with pytest.raises(catalog.CatalogUnavailable, match=reason):
             _select(bundle, **changes)
+
+
+def test_several_candidates_need_one_answer():
+    same = _profile(2, 20, 200.0, "b")
+    assert _select(_bundle(_profile(2, 20, 200.0, "c"), same))[0]["source_id"] == "b"
+    other = _profile(2, 20, 200.0, "c")
+    other["coefficients"][0]["slope"] = 2e-5
     with pytest.raises(catalog.CatalogUnavailable, match="CATALOG_AMBIGUOUS_PROFILE"):
-        _select(_bundle(_profile(2, 20, 200.0), _profile(2, 20, 200.0)))
+        _select(_bundle(same, other))
+
+
+def test_the_closest_size_and_a_compatible_domain_win():
+    bundle = _bundle(_profile(2, 20, 200.0, "exact"), _profile(3, 20, 200.0, "near"),
+                     _profile(4, 10, 200.0, "other-scale"))
+    bundle["device"]["sensor_modes"] += [{"id": 3, "mode_key": "w101_h80_cfaRGGB_bps14_spp1"},
+                                         {"id": 4, "mode_key": "w100_h80_cfaGBRG_bps14_spp1"}]
+    bundle["noise"]["profiles"][1]["coefficients"][0]["slope"] = 2e-5
+    assert _select(bundle)[0]["source_id"] == "exact"
+    assert _select(bundle, width=101)[0]["source_id"] == "near"
 
 
 def test_a_cached_response_is_reused_without_a_connection(tmp_path, monkeypatch):
