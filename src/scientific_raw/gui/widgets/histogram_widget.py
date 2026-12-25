@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.color import apply_working_trc, xyz_d50_to_working_rgb
+from scientific_raw.gui.widgets.deferred_menu_view_box import DeferredMenuViewBox
 from scientific_raw.i18n import bind_ui_id, tr_ui
 
 _CTX = "HistogramWidget"
@@ -124,7 +125,7 @@ class HistogramWidget(QWidget):
         layout.addLayout(header)
         self._has_patch_data = False
 
-        self.plot = pg.PlotWidget()
+        self.plot = pg.PlotWidget(viewBox=DeferredMenuViewBox())
         self.plot.setFixedHeight(120)
         self.plot.setBackground("#1e1e1e")
         self.plot.setMouseEnabled(x=False, y=False)

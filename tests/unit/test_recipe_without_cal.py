@@ -127,7 +127,7 @@ def test_save_and_transfer_without_cal_through_mcp(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("changes", [
     {"color_source": "cal"}, {"color_source": "auto"}, {"wb_mode": "evaluator"},
-    {"denoise_enabled": True, "denoise_source": "MANIFEST"}])
+    {"mode": "standard", "denoise_source": "MANIFEST"}])
 def test_recipe_without_cal_refuses_what_only_a_cal_provides(changes):
     identity = {"sha256": SOURCE_SHA, "manufacturer": CAMERA[0], "model": CAMERA[1]}
     with pytest.raises(ValueError):

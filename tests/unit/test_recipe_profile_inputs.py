@@ -104,7 +104,9 @@ def test_authorized_recipe_preserves_original_wb_evidence(tmp_path):
     assert report.recipe_transfer["target_capture_sha256"] == frame.source_sha256
 
 
-def test_authorized_manual_exposure_is_applied_in_develop(tmp_path):
+@pytest.mark.parametrize("mode", ["strict", "standard"])
+@pytest.mark.parametrize("ev", [-2.0, 0.5, 1.0])
+def test_manual_exposure_is_a_linear_gain_in_every_mode(tmp_path, mode, ev):
     import numpy as np
     from scientific_raw.workflows.pipeline import develop_frame_service
 
@@ -112,14 +114,40 @@ def test_authorized_manual_exposure_is_applied_in_develop(tmp_path):
     frame = helpers["_synthetic_d90_raw_frame"]()
     fixture = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
     base, _, _ = develop_frame_service(frame, "GBRG", output_path=tmp_path / "base.tif",
-                                       manifest_path=fixture, mode="standard")
+                                       manifest_path=fixture, mode=mode)
     result, report, _ = develop_frame_service(frame, "GBRG", output_path=tmp_path / "gain.tif",
-        manifest_path=fixture, mode="standard", exposure_ev=1.0, exposure_authorized=True)
-    np.testing.assert_allclose(result.data, base.data * 2, rtol=1e-12, atol=1e-12)
+        manifest_path=fixture, mode=mode, exposure_ev=ev)
+    np.testing.assert_allclose(result.data, base.data * 2.0**ev, rtol=1e-12, atol=1e-12)
     assert any(step.operator_id == "tone.exposure_gain" for step in report.steps)
-    with pytest.raises(ScientificRawError):
-        develop_frame_service(frame, "GBRG", output_path=tmp_path / "no.tif",
-                              manifest_path=fixture, mode="standard", exposure_ev=1.0)
+
+
+@pytest.mark.parametrize("ev", [-2.0, 1.0])
+def test_preview_exposure_is_the_same_linear_gain(tmp_path, monkeypatch, ev):
+    import numpy as np
+    from types import SimpleNamespace
+    from scientific_raw.gui.preview_service import PreviewService
+
+    helpers = runpy.run_path(str(Path(__file__).parents[1] / "integration" / "test_h07_end_to_end.py"))
+    frame = helpers["_synthetic_d90_raw_frame"]()
+    fixture = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    pattern = (("G1", "B"), ("R", "G2"))
+    monkeypatch.setattr(PreviewService, "_load_frame",
+                        lambda self, path: (frame, SimpleNamespace(camera_whitebalance=None), pattern))
+    render = lambda value: PreviewService().render_fast_preview(
+        tmp_path / "synthetic.nef", manifest_path=fixture, exposure_ev=value, wb_mode="evaluator").linear_rgb
+    np.testing.assert_allclose(render(ev), render(0.0) * 2.0**ev, rtol=1e-5, atol=1e-7)
+
+
+def test_recipe_written_with_retired_authorization_field_still_validates():
+    from dataclasses import asdict
+
+    from scientific_raw.gui.state import DevelopParameters
+
+    from scientific_raw.batch.runner import _StrictRecipeParams
+    from scientific_raw.gui.state import DevelopParameters
+
+    legacy = {**asdict(DevelopParameters()), "exposure_authorized": False}
+    assert "exposure_authorized" not in _StrictRecipeParams.model_validate(legacy).model_dump()
 
 
 def test_authorized_fast_preview_uses_recipe_wb(tmp_path, monkeypatch):
@@ -181,3 +209,17 @@ def test_authorized_hfp_uses_recipe_on_target_capture(tmp_path, monkeypatch):
     assert result.image.shape == (16, 16, 3)
     del result
     controller.session.scratch.close()
+
+
+def test_retired_noise_switch_keeps_what_old_recipes_asked_for():
+    from dataclasses import asdict
+
+    from scientific_raw.gui.state import DevelopParameters
+
+    from scientific_raw.batch.runner import _StrictRecipeParams
+
+    base = asdict(DevelopParameters())
+    off = _StrictRecipeParams.model_validate({**base, "denoise_enabled": False}).model_dump()
+    on = _StrictRecipeParams.model_validate({**base, "denoise_enabled": True}).model_dump()
+    assert off["denoise_strength"] == 0.0 and "denoise_enabled" not in off
+    assert on["denoise_strength"] == base["denoise_strength"]

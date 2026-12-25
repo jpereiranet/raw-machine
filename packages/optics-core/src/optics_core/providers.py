@@ -56,6 +56,10 @@ def _hugin_scale(profile: Mapping, reference: Mapping, aspect: float) -> float:
 
 def _frame(profile: Mapping, image: Image, reference: Mapping) -> Frame:
     source = _convention(profile)
+    if source == "manual":
+        half = math.hypot(image.width, image.height) / 2
+        return Frame(half, half, image.width / 2 + float(reference["cx"]) * half,
+                     image.height / 2 + float(reference["cy"]) * half)
     if source == "lensfun":
         # Lensfun units are the real focal length, measured on the sensor.
         diagonal_mm = FULL_FRAME_DIAGONAL_MM / image.crop_factor
@@ -85,6 +89,9 @@ def distortion(profile: Mapping, image: Image, entry: Mapping) -> RadialMap | Fi
     frame = _frame(profile, image, entry)
     model, t = entry["native_model"], _terms(entry)
     key = (_convention(profile), model)
+    if key == ("manual", "manual"):
+        return RadialMap(frame, e=1.0 / t["scale"], k2=t["k1"], k4=t["k2"], k6=t["k3"],
+                         p1=t["p1"], p2=t["p2"])
     if key == ("adobe_lcp", "acm"):
         return RadialMap(
             frame,
@@ -144,7 +151,9 @@ def chromatic(
 
 def vignetting(profile: Mapping, image: Image, entry: Mapping, reference: Mapping) -> Vignetting:
     key = (_convention(profile), entry["native_model"])
-    if key == ("adobe_lcp", "acm"):
+    if key == ("manual", "manual"):
+        a = [float(entry["alpha1"]), float(entry["alpha2"]), 0.0]
+    elif key == ("adobe_lcp", "acm"):
         a = [float(entry[f"alpha{i}"]) for i in (1, 2, 3)]
     elif key == ("lensfun", "pa"):
         # Lensfun's ``pa`` rescaling has no aspect-ratio term (aspect 0 -> hypot = 1).

@@ -137,19 +137,23 @@ def catalog_color_status(make: str | None, model: str | None) -> dict[str, Any]:
     return {"available": True, "reason": None}
 
 
-def build_snapshot(make: str, model: str, *, noise: bool, lens_id: str | None, color: bool = False,
+def build_snapshot(make: str, model: str, *, noise: bool | str, lens_id: str | None, color: bool = False,
                    exposure: bool = False,
                    previous: dict[str, Any] | None = None, base_url: str | None = None,
                    cache_dir: Path | None = None) -> dict[str, Any] | None:
     """Data for what the settings use. ``previous`` (from a loaded recipe) wins over the catalogue."""
-    if lens_id == "cal":  # the lens of the loaded CAL travels in the CAL
+    if lens_id in ("cal", "manual"):  # both travel in the recipe, not in the catalogue
         lens_id = None
     if not noise and not lens_id and not color and not exposure:
         return None
     options: dict[str, Any] = {"base_url": base_url, "cache_dir": cache_dir}
     snapshot: dict[str, Any] = {"camera": {"manufacturer": make, "model": model}}
     if noise:
-        snapshot["noise"] = noise_section(previous, make, model) or _noise(make, model, **options)
+        kept = noise_section(previous, make, model)
+        if (kept is None and noise == "downloaded"
+                and not client.camera_status(make, model, **options)["cached"]):
+            kept = {"unavailable": "CATALOG_NOT_DOWNLOADED"}  # so a replay does not use it either
+        snapshot["noise"] = kept or _noise(make, model, **options)
     if lens_id:
         snapshot["lens"] = (lens_section(previous, make, model, lens_id)
                             or _lens(make, model, lens_id, **options))

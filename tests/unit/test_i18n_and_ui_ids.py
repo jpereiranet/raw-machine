@@ -53,8 +53,8 @@ def test_live_language_switch_en_es_preserves_item_data() -> None:
             for i in range(win.color_section.wb_combo.count())
         ]
         tone_data_before = [
-            win.tone_section.tone_model_combo.itemData(i)
-            for i in range(win.tone_section.tone_model_combo.count())
+            win.tone_section.tone_source_combo.itemData(i)
+            for i in range(win.tone_section.tone_source_combo.count())
         ]
 
         tm.apply_language("es", app, persist=False, require_qm=True)
@@ -71,8 +71,8 @@ def test_live_language_switch_en_es_preserves_item_data() -> None:
             for i in range(win.color_section.wb_combo.count())
         ] == wb_data_before
         assert [
-            win.tone_section.tone_model_combo.itemData(i)
-            for i in range(win.tone_section.tone_model_combo.count())
+            win.tone_section.tone_source_combo.itemData(i)
+            for i in range(win.tone_section.tone_source_combo.count())
         ] == tone_data_before
 
         tm.apply_language("en", app, persist=False, require_qm=False)

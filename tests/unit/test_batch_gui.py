@@ -33,7 +33,6 @@ def _default_recipe_parameters(**overrides: Any) -> dict[str, Any]:
         "apply_tone_curve": False,
         "demosaicing": "bilinear",
         "demosaicing_params": {},
-        "denoise_enabled": False,
         "denoise_radius": 10,
         "denoise_strength": 0.3,
         "denoise_h": 0.8,
@@ -49,7 +48,6 @@ def _default_recipe_parameters(**overrides: Any) -> dict[str, Any]:
         "lca_enabled": False,
         "lca_domain": "cfa",
         "exposure_ev": 0.0,
-        "exposure_authorized": False,
         "target_dtype": "float64",
         "output_format": "tiff",
         "color_space": "xyz_d50",
@@ -108,7 +106,7 @@ def test_batch_config_dialog_recipe_discovery_proxy_auto_and_spec(tmp_path: Path
     r1 = create_recipe(manifest_bytes, _default_recipe_parameters(), adj)
     r2 = create_recipe(
         manifest_bytes,
-        _default_recipe_parameters(denoise_enabled=True, denoise_source="MANIFEST"),
+        _default_recipe_parameters(mode="standard", denoise_source="MANIFEST"),
         adj,
     )
     write_recipe(raw_dir / "IMG_0001.recipe", r1)

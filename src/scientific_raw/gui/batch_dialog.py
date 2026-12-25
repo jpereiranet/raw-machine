@@ -515,7 +515,8 @@ class BatchConfigDialog(QDialog):
         device = recipe_binding(recipe, manifest)
         cam = f"{device.get('manufacturer') or '?'} {device.get('model') or '?'}".strip()
         denoise_src = p.get("denoise_source", "AUTO")
-        denoise_on = bool(p.get("denoise_enabled", False))
+        denoise_on = (p.get("mode") == "standard" and p.get("denoise_strength", 0) > 0
+                      and p.get("denoise_enabled", True))
         self.recipe_summary_lbl.setText(
             tr_ui(
                 _CTX,

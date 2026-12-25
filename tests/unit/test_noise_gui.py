@@ -25,9 +25,29 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
+def test_noise_follows_the_mode():
+    qt_app = app()
+    state = GuiSessionState()
+    section = NoiseSection(state)
+    try:
+        assert state.params.mode == "strict" and noise_options_from_parameters(state.params) is None
+        assert not section.denoise_strength.isEnabled() and not section.evaluate_button.isEnabled()
+        assert not section.mode_hint.isHidden()
+        state.params.mode = "standard"
+        state.notify_params_changed(refresh_preview=False)
+        assert noise_options_from_parameters(state.params)["authorized"] is True
+        assert section.denoise_strength.isEnabled() and section.evaluate_button.isEnabled()
+        assert section.mode_hint.isHidden()
+        assert not section.signal_min.isEnabled()  # manual values only with a manual source
+    finally:
+        section.close()
+        assert qt_app is not None
+
+
 def test_tone_and_noise_fit_sidebar_and_keep_manual_values():
     qt_app = app()
     state = GuiSessionState()
+    state.params.mode = "standard"
     sidebar = AccordionContainer()
     sidebar.resize(340, 600)
     noise = NoiseSection(state)
@@ -58,8 +78,8 @@ def test_noise_gui_manual_settings_and_diagnostic_table():
     state = GuiSessionState()
     section = NoiseSection(state)
     try:
-        assert noise_options_from_parameters(state.params) is None
-        section.denoise_check.setChecked(True)
+        state.params.mode = "standard"
+        state.notify_params_changed(refresh_preview=False)
         section.source.setCurrentIndex(section.source.findData("MANUAL"))
         for spin in section.sigmas.values():
             spin.setValue(0.02)
@@ -80,7 +100,7 @@ def test_noise_gui_manual_settings_and_diagnostic_table():
 
 def test_mcp_noise_options_validate_new_ranges():
     controller = ScientificRawAgentController()
-    controller.update_parameters(denoise_enabled=True, denoise_source="MANUAL", denoise_radius=4,
+    controller.update_parameters(denoise_source="MANUAL", denoise_radius=4,
                                  denoise_strength=0.25, denoise_sigma_r=0.02)
     assert controller.session.params.denoise_radius == 4
     assert controller.session.params.denoise_source == "MANUAL"
@@ -110,6 +130,7 @@ def test_noise_tab_displays_neutral_phase_measurements():
 def test_export_diagnostics_do_not_survive_parameter_changes():
     qt_app = app()
     state = GuiSessionState()
+    state.params.mode = "standard"
     section = NoiseSection(state)
     export = ExportOutputSection(state, QThreadPool.globalInstance())
     step = StepExecutionRecord(step_id="noise", operator_id="noise.cfa_nlm", version="1.0.0",
@@ -152,7 +173,6 @@ def test_noise_export_cancellation_remains_available_via_mcp():
         status = controller.get_export_status()["data"]
         assert status["noise_cancellation_requested"]
         assert not status["noise_cancellation_available"]
-        assert not window.state.params.denoise_enabled
     finally:
         window.close()
         assert qt_app is not None
@@ -168,7 +188,7 @@ def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tm
     state = GuiSessionState()
     state.raw_path = Path("input.nef")
     state.params.export_report_json = False
-    state.params.denoise_enabled = True
+    state.params.mode = "standard"
     state.params.denoise_source = "MANUAL"
     state.params.denoise_sigma_r = 0.02
     state.noise_chart_regions = ("test-region",)

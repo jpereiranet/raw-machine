@@ -203,10 +203,8 @@ class GuiMcpBridge(QObject):
             w.color_section.wb_combo,
             w.color_section.hsm_check,
             w.color_section.look_check,
-            w.color_section.tone_check,
             w.color_section.baseline_check,
             w.tone_section.ev_spin,
-            w.tone_section.ev_auth_check,
             w.demosaic_section.algo_combo,
             w.demosaic_section.sp_strict,
             w.demosaic_section.menon_refining,
@@ -219,9 +217,6 @@ class GuiMcpBridge(QObject):
             w.demosaic_section.dcb_iters,
             w.demosaic_section.vng_k1,
             w.demosaic_section.vng_k2,
-            w.optics_section.lca_check,
-            w.noise_section.denoise_check,
-            w.noise_section.catalog_check,
             w.noise_section.denoise_radius,
             w.noise_section.denoise_strength,
             w.noise_section.selectivity,
@@ -246,10 +241,9 @@ class GuiMcpBridge(QObject):
             _set_combo_by_data(w.color_section.wb_combo, p.wb_mode)
             w.color_section.hsm_check.setChecked(p.apply_hue_sat_map)
             w.color_section.look_check.setChecked(p.apply_look_table)
-            w.color_section.tone_check.setChecked(p.apply_tone_curve)
             w.color_section.baseline_check.setChecked(p.apply_baseline_exposure)
             w.tone_section.ev_spin.setValue(p.exposure_ev)
-            w.tone_section.ev_auth_check.setChecked(p.exposure_authorized)
+            w.tone_section.sync_from_state()
 
             _set_combo_by_data(w.demosaic_section.algo_combo, p.demosaicing)
             idx = w.demosaic_section._page_index.get(p.demosaicing, 0)
@@ -282,15 +276,13 @@ class GuiMcpBridge(QObject):
                 if "k2" in dp:
                     w.demosaic_section.vng_k2.setValue(float(dp["k2"]))
 
-            w.optics_section.lca_check.setChecked(p.lca_enabled)
             w.optics_section.sync_lens_from_state()
-            w.noise_section.denoise_check.setChecked(p.denoise_enabled)
             w.noise_section.denoise_radius.setValue(p.denoise_radius)
             w.noise_section.denoise_strength.setValue(p.denoise_strength)
             w.noise_section.selectivity.setValue(p.denoise_h)
             w.noise_section.patch_size.setValue(p.denoise_patch_size)
             _set_combo_by_data(w.noise_section.source, p.denoise_source)
-            w.noise_section.catalog_check.setChecked(p.denoise_catalog)
+            w.noise_section.sync_sources()
             _set_combo_by_data(w.noise_section.backend, p.denoise_backend)
             for phase, spin in w.noise_section.sigmas.items():
                 spin.setValue(getattr(p, f"denoise_sigma_{phase.lower()}"))

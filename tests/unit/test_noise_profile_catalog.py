@@ -103,8 +103,8 @@ def test_lookup_reports_the_reason_and_keeps_the_capture_identity(tmp_path, monk
 
 
 def test_the_service_is_queried_only_on_request():
-    params = DevelopParameters(denoise_enabled=True)
-    assert "catalog" not in noise_options_from_parameters(params)
+    params = DevelopParameters(mode="standard")
+    assert noise_options_from_parameters(params)["catalog"] == "downloaded"
     params.denoise_catalog = True
     assert noise_options_from_parameters(params)["catalog"] is True
     params.denoise_catalog, params.denoise_source = False, "EXTERNAL"

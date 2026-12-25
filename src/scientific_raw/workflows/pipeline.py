@@ -41,9 +41,10 @@ from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
 from scientific_raw.export import DownsampleOperator, ExportJpegOperator, ExportTiffOperator
 from scientific_raw.noise.nlm_operator import CfaNlmOperator
-from scientific_raw.noise.profile_catalog import lookup_noise_profile
+from scientific_raw.noise.profile_catalog import catalog_noise_profile
+from scientific_raw.optics.lca_manual import resolve_lca_options
 from scientific_raw.optics.lca_operator import LcaCfaOperator
-from scientific_raw.optics.lens_catalog import resolve_lens_plan
+from scientific_raw.optics.lens_catalog import resolve_lens_request
 from scientific_raw.optics.lens_operator import LensProfileOperator
 from scientific_raw.provenance import (
     ProcessingRecipe,
@@ -597,19 +598,21 @@ def _execute_step_tail(
 
 def _lens_step(frame: RawFrame, lens_options: dict[str, Any],
                snapshot: dict[str, Any] | None = None,
-               manifest: dict[str, Any] | None = None) -> RecipeStep:
+               manifest: dict[str, Any] | None = None) -> RecipeStep | None:
     """Resolve the chosen catalogue or CAL lens into a self-contained recipe step."""
-    if lens_options.keys() - {"lens_id", "components", "authorized", "plan"}:
+    if lens_options.keys() - {"lens_id", "components", "authorized", "plan", "use_cal", "manual", "tca"}:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Unsupported lens options")
     if lens_options.get("authorized") is not True:
         raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
                                  "Lens correction requires explicit authorization")
     plan = lens_options.get("plan")
     if plan is None:
-        options = {k: lens_options[k] for k in ("lens_id", "components") if k in lens_options}
-        if "lens_id" not in options:
+        if "lens_id" not in lens_options:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lens_options requires lens_id")
-        plan, _ = resolve_lens_plan(frame, snapshot=snapshot, manifest=manifest, **options)
+        resolved = resolve_lens_request(frame, lens_options, snapshot, manifest)
+        if resolved is None:
+            return None
+        plan = resolved[0]
     return RecipeStep(id="lens", operator="optics.lens_profile", version="1.0.0",
                       params={"plan": plan, "authorized": True})
 
@@ -656,7 +659,6 @@ def develop_frame_service(
     apply_baseline_exposure: bool = False,
     camera_baseline: tuple[float, str] | None = None,
     exposure_ev: float = 0.0,
-    exposure_authorized: bool = False,
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     chart_exposure_gain: float | None = None,
@@ -724,8 +726,6 @@ def develop_frame_service(
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Exposición fuera de rango")
     if exposure_ev != 0 and (chart_tone_nodes is not None or chart_exposure_gain is not None):
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La exposición no se puede combinar con el ajuste tonal de carta")
-    if exposure_ev != 0 and not exposure_authorized:
-        raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED, "La exposición requiere autorización explícita")
     if chart_evidence is not None:
         for key in ("wb", "tone"):
             evidence = chart_evidence.get(key)
@@ -828,8 +828,8 @@ def develop_frame_service(
         noise_params = dict(noise_options)
         enabled = noise_params.pop("enabled", False)
         use_catalog = noise_params.pop("catalog", False)
-        if type(use_catalog) is not bool:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise catalog must be boolean")
+        if type(use_catalog) is not bool and use_catalog != "downloaded":
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise catalog must be boolean or 'downloaded'")
         if type(enabled) is not bool:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "noise enabled must be boolean")
         allowed = {"source", "strength", "h", "patch_size_raw", "search_radius_raw", "max_pixels",
@@ -859,7 +859,8 @@ def develop_frame_service(
             # Opt-in: the profile is resolved here and stored in the recipe; the operator stays offline.
             source = noise_params.get("source", "AUTO")
             if (use_catalog and source == "AUTO") or source == "EXTERNAL":
-                external, noise_catalog = lookup_noise_profile(frame, snapshot=catalog_snapshot)
+                external, noise_catalog = catalog_noise_profile(
+                    frame, True if source == "EXTERNAL" else use_catalog, snapshot=catalog_snapshot)
                 if external is not None:
                     noise_params["external_profile"] = external
             steps.insert(-1, RecipeStep(id="noise", operator="noise.cfa_nlm", version="1.0.0", params=noise_params))
@@ -867,6 +868,7 @@ def develop_frame_service(
         options = dict(lca_options or {})
         if "visible_pattern" in options:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La fase CFA se obtiene de la captura")
+        options = resolve_lca_options(options, frame.buffer.descriptor.geometry.visible_size, pattern)
         options.setdefault("mode", "auto")
         steps.insert(-1, RecipeStep(
             id="lca", operator="optics.lca_cfa", version="2.0.0",
@@ -875,7 +877,9 @@ def develop_frame_service(
     elif lca_options is not None:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lca_options requiere lca_enabled=True")
     if lens_options is not None:
-        steps.append(_lens_step(frame, lens_options, catalog_snapshot, manifest))
+        lens_step = _lens_step(frame, lens_options, catalog_snapshot, manifest)
+        if lens_step is not None:
+            steps.append(lens_step)
 
     if profile is not None:
         if not apply_hue_sat_map:
@@ -909,6 +913,7 @@ def develop_frame_service(
             # One step: baseline and manual exposure are the same correction on linear data.
             steps.append(RecipeStep(id="manual_exposure", operator="tone.exposure_gain", params={
                 "gain": float(2.0 ** (exposure_ev + baseline_ev)), "authorized": True,
+                "user_exposure": True,
             }))
         if look_on or tone_on:
             steps.append(RecipeStep(id="profile_look", operator="color.profile_look", params={
@@ -1295,7 +1300,6 @@ def develop_raw_service(
     apply_tone_curve: bool = False,
     apply_baseline_exposure: bool = False,
     exposure_ev: float = 0.0,
-    exposure_authorized: bool = False,
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     chart_exposure_gain: float | None = None,
@@ -1371,7 +1375,6 @@ def develop_raw_service(
         apply_baseline_exposure=apply_baseline_exposure,
         camera_baseline=camera_baseline,
         exposure_ev=exposure_ev,
-        exposure_authorized=exposure_authorized,
         camera_neutral_override=camera_neutral_override,
         chart_tone_nodes=chart_tone_nodes,
         chart_exposure_gain=chart_exposure_gain,

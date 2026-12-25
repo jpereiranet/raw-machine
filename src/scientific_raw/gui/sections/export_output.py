@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.gui.resources.icons import lucide_icon
-from scientific_raw.gui.state import GuiSessionState, lens_options_from_parameters, noise_options_from_parameters
+from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.provenance.recipe import ProcessingReport
@@ -293,7 +293,8 @@ class ExportOutputSection(QWidget):
                 **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}),
                 demosaicing=p.demosaicing,
                 demosaicing_params=p.demosaicing_params,
-                lca_enabled=p.lca_enabled,
+                lca_enabled=lca_active(p),
+                lca_options=lca_options_from_parameters(p),
                 lens_options=lens_options_from_parameters(p),
                 noise_options=noise_options,
                 noise_chart_regions=noise_chart_regions,
@@ -307,7 +308,6 @@ class ExportOutputSection(QWidget):
                 apply_tone_curve=p.apply_tone_curve,
                 apply_baseline_exposure=p.apply_baseline_exposure,
                 exposure_ev=p.exposure_ev,
-                exposure_authorized=p.exposure_authorized,
                 camera_neutral_override=chart_neutral,
                 chart_tone_nodes=chart_tone_nodes,
                 chart_exposure_gain=chart_exposure_gain,

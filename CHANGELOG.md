@@ -1,3 +1,78 @@
+# Un solo origen para la curva tonal
+
+- El panel 3 (tono) tiene el desplegable **Tone source**: ninguna, curva del perfil (`.cal` / DCP), curva PCHIP de carta o ganancia escalar de carta. Se retiran la casilla **Apply DCP ToneCurve** del panel 2 y el desplegable **Model**.
+- La curva del perfil se desactiva, con su motivo, cuando el origen de color no puede entregarla. Elegirla descarta el ajuste de carta y viceversa.
+- No cambian las recetas, el `.cal`, CLI ni los parámetros MCP; `get_parameters` añade `tone_source` y `tone_sources`.
+
+---
+
+# Nuevos nombres de los modos
+
+- El modo `strict (scientific)` pasa a mostrarse como **Calibrated (scientific)** y el que se mostraba como `calibrated`, como **Fine Tuning**. Solo cambia el rótulo: los valores `strict` / `standard` de CLI, MCP y recetas son los mismos.
+- Se quita el rótulo **Fine Tuning** de los paneles 2 (balance de blancos) y 3 (tono).
+
+---
+
+# La reducción de ruido la decide el modo
+
+- Se retira **Authorize CFA-NLM** y el parámetro `denoise_enabled`. En modo calibrated la reducción se aplica al revelar; en strict no se aplica. Intensidad 0 la anula. Las recetas antiguas siguen cargando: las que la tenían desactivada pasan a intensidad 0; las que la tenían activada en strict ya no la aplican.
+- Panel de ruido más compacto: parámetros, sigmas y señal en dos columnas, con la etiqueta junto a la caja.
+
+---
+
+# Sin avisos de temporizador al arrancar (Windows)
+
+- Los menús contextuales de las gráficas se crean al primer clic derecho (`DeferredMenuViewBox`). Antes, sus selectores agotaban durante el arranque los 16 temporizadores precisos que Windows da a cada proceso (`registerTimer: Failed to create a precise timer`).
+
+---
+
+# La exposición se exporta como se ve
+
+- Se retira **Authorize gain** y el parámetro `exposure_authorized`. La exposición manual (ganancia lineal 2^EV) vale en modo strict y calibrated. Las recetas antiguas siguen cargando.
+
+---
+
+# Iconos de datos de cámara
+
+- Cargar perfiles de lente, descargar datos de cámara y trabajar sin red son iconos junto a su selector.
+
+---
+
+# Panel Óptica reorganizado
+
+- Objetivo arriba; pestañas **Aberration** y **Distortion** con origen propio; botón **Apply optics corrections**. Parámetros `tca_source` y `optics_apply`. La lupa de esquina se ha quitado.
+
+---
+
+# Geometría y viñeteado manuales
+
+- **Lens source: Manual** con distorsión, centro, escala y viñeteado, deslizadores, cuadrícula y copia desde `.cal` o base (perfiles Adobe). MCP: `copy_manual_lens`.
+
+---
+
+# Aberración cromática manual
+
+- Selector único: desactivada, del origen de la lente, automática o manual (sustituye al botón de LCA automática y a la casilla de TCA).
+- Coeficientes de rojo y azul en píxeles, **Estimate from image** y lupa de esquina. MCP: `estimate_manual_lca`.
+
+---
+
+# Origen de la lente: Automático, .cal y base de datos
+
+- Nuevo selector (`lens_source`); las fuentes y componentes que no sirven a la captura aparecen deshabilitados, con el motivo.
+- «Apply lens correction» está desactivado por defecto: cargar un CAL o elegir un objetivo no corrige nada.
+- Las recetas pasan a 1.3.0; una versión anterior no las lee. Las anteriores cargan como Automático.
+
+---
+
+# Origen del ruido: Automático, .cal, base de datos y manual
+
+- Cargar un CAL ya no cambia el origen a «manifiesto»; con otra captura el ruido quedaba sin aplicar.
+- Automático (GUI, lote, MCP) usa los datos de cámara ya descargados, sin conectar, y completa la ordenada `b` que el CAL no identifica. Desaparece la casilla «Perfiles de cámara».
+- Las fuentes que no sirven a la captura aparecen deshabilitadas con el motivo (`noise_sources` en MCP).
+
+---
+
 # Lente medida del CAL
 
 - La corrección de objetivo puede usar la lente que trae el CAL (`lens_calibration`, escrita por camera-calibrations): «Del CAL» en la GUI, `--lens-id cal` en CLI y `lens_id="cal"` en MCP, sin red. Tiene prioridad sobre el catálogo en lo que contiene, y solo se aplica si coinciden cámara, tamaño y focal.

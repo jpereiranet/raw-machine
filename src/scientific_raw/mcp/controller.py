@@ -17,9 +17,16 @@ import numpy as np
 
 from scientific_raw.optics.cal_lens import CAL_LENS_ID, lens_block_of_file, lens_name
 from scientific_raw.color.rendering import active_layers
+from scientific_raw.color.tone_source_status import active_tone_source, tone_source_status
 from scientific_raw.auth.manager import KnowledgeAuthManager
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.catalog.snapshot import catalog_color_status
+from scientific_raw.noise.source_status import noise_source_status
+from scientific_raw.optics.lca_manual import MANUAL_LIMIT_PX
+from scientific_raw.optics.lens_catalog import catalog_lens_id
+from scientific_raw.optics.lens_manual import MANUAL_PARAMS
+from scientific_raw.optics.source_status import lens_source_status
+from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot, upgrade_recipe_parameters
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, gpu_status
@@ -366,33 +373,50 @@ class ScientificRawAgentController:
                 "parameters": asdict(self.session.params),
                 "preview_backend": self.session.preview_backend,
                 "export_backend": self.session.export_backend,
+                "tone_source": active_tone_source(
+                    self.session.params.apply_tone_curve, self.session.chart_tone_nodes,
+                    self.session.chart_exposure_gain),
+                "tone_sources": tone_source_status(
+                    self.session.manifest_path, self.session.profile_path, self.session.inspection,
+                    self._color_source(), self.session.params.mode),
+                "noise_sources": noise_source_status(
+                    self.session.manifest_path, self.session.inspection,
+                    recipe_catalog_snapshot(self.session.manifest_path)),
+                "lens_sources": lens_source_status(
+                    self.session.manifest_path, self.session.inspection, self.session.params.lens_id,
+                    recipe_catalog_snapshot(self.session.manifest_path)),
                 "gpu": (gpu_status() if "gpu" in (self.session.preview_backend,
                                                   self.session.export_backend) else None),
                 "parameter_effects": {
                     "preview_backend": {"preview": True, "export": False},
                     "export_backend": {"preview": False, "export": True},
                     "exposure_ev": {"preview": True, "export": True},
-                    "exposure_authorized": {"preview": False, "export": True},
                     "apply_hue_sat_map": {"preview": True, "export": True},
                     "apply_look_table": {"preview": True, "export": True},
                     "apply_tone_curve": {"preview": True, "export": True},
                     "apply_baseline_exposure": {"preview": True, "export": True},
-                    "denoise_enabled": {"preview": False, "chart_evaluation": True, "export": True},
-                    "lca_enabled": {"preview": True, "export": True},
                     **{key: {"preview": True, "export": True} for key in
-                       ("lens_enabled", "lens_id", "lens_distortion", "lens_tca", "lens_vignetting")},
-                    "note": "LookTable y ToneCurve se rigen por el contexto del perfil; sus casillas no se transmiten al revelado actual.",
+                       ("lca_enabled", "lca_method", "lca_red_1", "lca_red_3", "lca_red_5",
+                        "lca_blue_1", "lca_blue_3", "lca_blue_5")},
+                    **{key: {"preview": True, "export": True} for key in
+                       ("lens_enabled", "lens_source", "lens_id", "lens_distortion", "lens_tca", "lens_vignetting",
+                        "tca_source", "optics_apply",
+                        *MANUAL_PARAMS)},
+                    "note": "apply_tone_curve es la fuente tonal 'profile'; las fuentes de carta se activan con apply_chart_tone y la excluyen.",
                 },
                 "allowed_domains": {
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
                     "color_source": ["auto", "cal", "dcp", "catalog"],
+                    "lens_source": ["auto", "cal", "catalog", "manual"],
+                    "tca_source": ["lens_source", "auto", "cal", "catalog"],
                     "demosaicing": list(VALID_DEMOSAICING),
                     "denoise_source": ["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"],
                     "denoise_backend": ["cpu", "gpu"],
                     "preview_backend": list(PROCESSING_BACKENDS),
                     "export_backend": list(PROCESSING_BACKENDS),
                     "lca_domain": list(VALID_LCA_DOMAINS),
+                    "lca_method": ["auto", "manual"],
                     "target_dtype": list(VALID_DTYPES),
                     "output_format": list(VALID_OUTPUT_FORMATS),
                     "color_space": list(VALID_COLOR_SPACES),
@@ -513,6 +537,27 @@ class ScientificRawAgentController:
                 )
             clean["denoise_strength"] = st
 
+        if "lca_method" in clean and clean["lca_method"] not in ("auto", "manual"):
+            raise McpParameterError("lca_method inválido.", parameter="lca_method")
+        for key in (f"lca_{name}_{term}" for name in ("red", "blue") for term in (1, 3, 5)):
+            if key in clean:
+                value = float(clean[key])
+                if not np.isfinite(value) or abs(value) > MANUAL_LIMIT_PX:
+                    raise McpParameterError(f"{key} fuera de rango.", parameter=key)
+                clean[key] = value
+        if "tca_source" in clean and clean["tca_source"] not in ("lens_source", "auto", "cal", "catalog"):
+            raise McpParameterError("tca_source inválido.", parameter="tca_source")
+        # Asking for a correction over MCP also switches optics on, unless said otherwise.
+        if "optics_apply" not in clean and (clean.get("lca_enabled") or clean.get("lens_enabled")):
+            clean["optics_apply"] = True
+        if "lens_source" in clean and clean["lens_source"] not in ("auto", "cal", "catalog", "manual"):
+            raise McpParameterError("lens_source inválido.", parameter="lens_source")
+        for key, (_, low, high, _default) in MANUAL_PARAMS.items():
+            if key in clean:
+                value = float(clean[key])
+                if not np.isfinite(value) or not low <= value <= high:
+                    raise McpParameterError(f"{key} fuera de rango.", parameter=key)
+                clean[key] = value
         if "denoise_catalog" in clean and type(clean["denoise_catalog"]) is not bool:
             raise McpParameterError("denoise_catalog debe ser booleano.", parameter="denoise_catalog")
         if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
@@ -561,6 +606,10 @@ class ScientificRawAgentController:
             self.session.chart_tone_evidence = None
         for k, v in clean.items():
             setattr(p, k, v)
+        if clean.get("apply_tone_curve") and self._window() is None:
+            self.session.chart_tone_nodes = None
+            self.session.chart_exposure_gain = None
+            self.session.chart_tone_evidence = None
         if clean:
             self._invalidate_headless_noise()
         backend_changed = preview_backend is not None and preview_backend != self.session.preview_backend
@@ -699,12 +748,12 @@ class ScientificRawAgentController:
         lens = lens_options_from_parameters(params)
         exposure = bool(params.apply_baseline_exposure and self.session.raw_path is not None
                         and self.session.raw_path.suffix.lower() != ".dng")
-        uses_noise = bool(noise and noise.get("catalog") and params.denoise_strength > 0)
+        uses_noise = noise.get("catalog", False) if noise and params.denoise_strength > 0 else False
         if not report.camera_make or not report.camera_model:
             return None
         try:
             return build_snapshot(report.camera_make, report.camera_model, noise=uses_noise,
-                                  lens_id=lens["lens_id"] if lens else None, color=color, exposure=exposure,
+                                  lens_id=catalog_lens_id(lens), color=color, exposure=exposure,
                                   previous=recipe_catalog_snapshot(manifest_path))
         except (CatalogUnavailable, KeyError, TypeError) as exc:
             raise ValueError(f"No se pueden incluir en la receta los datos de cámara: {exc}") from exc
@@ -839,7 +888,12 @@ class ScientificRawAgentController:
 
             expected_params = set(asdict(self.session.params))
             # Recipes written before the color selector do not carry it.
-            stored = {"color_source": "auto", "apply_baseline_exposure": False, **recipe.parameters}
+            stored = {"color_source": "auto", "apply_baseline_exposure": False, "lens_source": "auto",
+                      "tca_source": "lens_source", "optics_apply": True,
+                      **{name: spec[3] for name, spec in MANUAL_PARAMS.items()},
+                      "lca_method": "auto", "lca_red_1": 0.0, "lca_red_3": 0.0, "lca_red_5": 0.0,
+                      "lca_blue_1": 0.0, "lca_blue_3": 0.0, "lca_blue_5": 0.0, **recipe.parameters}
+            stored = upgrade_recipe_parameters(stored)
             if set(stored) != expected_params or any(v is None for v in stored.values()):
                 raise ValueError("La receta no contiene todos los parámetros de sesión")
             validated_params = _UpdateParametersArgs.model_validate(stored, strict=True).model_dump()
@@ -883,17 +937,15 @@ class ScientificRawAgentController:
             if ((p["output_format"] == "jpeg" and p["encoding"] != "uint8")
                     or (p["output_format"] == "tiff" and p["encoding"] not in ("float32", "uint16"))):
                 raise ValueError("La codificación no corresponde al formato de salida")
-            if p["exposure_ev"] != 0 and (not p["exposure_authorized"] or p["mode"] != "standard"):
-                raise ValueError("La exposición manual requiere autorización y modo calibrated")
             if p["exposure_ev"] != 0 and (recipe.chart_adjustments["tone_nodes"] is not None
                                             or recipe.chart_adjustments["exposure_gain"] is not None):
                 raise ValueError("La exposición manual no se combina con el ajuste tonal de carta")
             if p["mode"] != "standard" and any(recipe.chart_adjustments.get(k) is not None
                     for k in ("neutral", "tone_nodes", "exposure_gain")):
                 raise ValueError("Los ajustes de carta requieren modo calibrated")
-            if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
+            if p["lca_enabled"] and p.get("optics_apply", True) and p["demosaicing"] not in ("bilinear", "malvar2004"):
                 raise ValueError("LCA requiere bilinear o Malvar")
-            if (p["denoise_enabled"] and p["denoise_source"] == "MANIFEST"
+            if (p["mode"] == "standard" and p["denoise_strength"] and p["denoise_source"] == "MANIFEST"
                     and source_sha != self.session.inspection.file_sha256):
                 raise ValueError("El modelo de ruido del CAL está vinculado a otra captura")
             look_on, tone_on = active_layers(profile, p["apply_look_table"], p["apply_tone_curve"])
@@ -953,12 +1005,10 @@ class ScientificRawAgentController:
                        "current_manifest_sha256": audit["current_manifest_sha256"],
                        "external_reference_not_embedded": audit["external_reference_not_embedded"]})
             p = recipe.parameters
-            if p["exposure_ev"] != 0 and (not p["exposure_authorized"] or p["mode"] != "standard"):
-                raise ValueError("La exposición manual requiere autorización y modo calibrated")
             if p["mode"] != "standard" and any(recipe.chart_adjustments.get(k) is not None
                     for k in ("neutral", "tone_nodes", "exposure_gain")):
                 raise ValueError("Los ajustes de carta requieren modo calibrated")
-            if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
+            if p["lca_enabled"] and p.get("optics_apply", True) and p["demosaicing"] not in ("bilinear", "malvar2004"):
                 raise ValueError("LCA requiere bilinear o Malvar")
             sensor = self._sensor_metadata()
             _, _, profile, resolution, _ = resolve_authorized_recipe_inputs(
@@ -1380,7 +1430,7 @@ class ScientificRawAgentController:
         p = self.session.params
         try:
             from scientific_raw.gui.preview_service import render_stored_preview
-            from scientific_raw.gui.state import lens_options_from_parameters
+            from scientific_raw.gui.state import lca_active, lca_options_from_parameters, lens_options_from_parameters
 
             result = render_stored_preview(
                 self.preview_service,
@@ -1395,7 +1445,8 @@ class ScientificRawAgentController:
                 camera_neutral_override=self.session.chart_neutral,
                 chart_tone_nodes=self.session.chart_tone_nodes,
                 chart_exposure_gain=self.session.chart_exposure_gain,
-                lca_enabled=p.lca_enabled,
+                lca_enabled=lca_active(p),
+                lca_options=lca_options_from_parameters(p),
                 apply_hue_sat_map=p.apply_hue_sat_map,
                 apply_look_table=p.apply_look_table,
                 apply_tone_curve=p.apply_tone_curve,
@@ -1664,8 +1715,8 @@ class ScientificRawAgentController:
                                            stage="noise", missing_prerequisite="neutral_chart_measurements")
             options = None if baseline_only else noise_options_from_parameters(self.session.params)
             if not baseline_only and options is None:
-                raise McpPreconditionError("Activa la reducción de ruido antes de evaluarla.",
-                                           stage="noise", missing_prerequisite="denoise_enabled")
+                raise McpPreconditionError("La reducción de ruido solo se aplica en modo calibrated.",
+                                           stage="noise", missing_prerequisite="calibrated_mode")
             task_id = self.session.tasks.begin("Evaluando ruido de carta", origin="mcp")
             if task_id is None:
                 raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
@@ -1860,6 +1911,54 @@ class ScientificRawAgentController:
         return self._envelope(action="set_catalog_offline", stage="input",
                               summary="Modo sin red activado." if offline else "Modo sin red desactivado.",
                               data={"offline": offline})
+
+    def estimate_manual_lca(self) -> dict[str, Any]:
+        """Automatic LCA estimate of the loaded RAW, written into the manual coefficients."""
+        from scientific_raw.gui.preview_service import estimate_lca
+
+        if self.session.raw_path is None:
+            raise McpPreconditionError("Cargue primero un RAW.", stage="optics",
+                                       missing_prerequisite="raw_loaded")
+        try:
+            estimate = estimate_lca(self.session.raw_path)
+        except (ScientificRawError, OSError, ValueError) as exc:
+            raise ScientificRawMcpError(f"No se pudo estimar la LCA: {exc}",
+                                        code="LCA_ESTIMATE_ERROR", stage="optics") from exc
+        if estimate["coefficients"]:
+            self.update_parameters(lca_enabled=True, lca_method="manual", lens_tca=False,
+                                   **estimate["coefficients"])
+        summary = (f"LCA estimada ({estimate['status']})." if estimate["coefficients"]
+                   else f"Sin estimación válida ({estimate['status']}); no se cambia nada.")
+        return self._envelope(action="estimate_manual_lca", stage="optics", summary=summary, data=estimate)
+
+    def copy_manual_lens(self, source: str, target: str = "distortion") -> dict[str, Any]:
+        """Start the manual geometry or aberration from the CAL lens or the chosen database lens."""
+        from scientific_raw.gui.preview_service import copy_lca_terms, copy_lens_terms
+        from scientific_raw.gui.state import set_distortion_source
+
+        if self.session.raw_path is None:
+            raise McpPreconditionError("Cargue primero un RAW.", stage="optics",
+                                       missing_prerequisite="raw_loaded")
+        lens_id = "cal" if source == "cal" else self.session.params.lens_id
+        if not lens_id:
+            raise McpPreconditionError("Elija primero un objetivo del catálogo.", stage="optics",
+                                       missing_prerequisite="lens_id")
+        try:
+            copy = copy_lca_terms if target == "aberration" else copy_lens_terms
+            copied = copy(self.session.raw_path, self.session.manifest_path, lens_id,
+                                     recipe_catalog_snapshot(self.session.manifest_path))
+        except (ScientificRawError, OSError, ValueError) as exc:
+            raise ScientificRawMcpError(f"No se pudo copiar la lente: {exc}",
+                                        code="LENS_COPY_ERROR", stage="optics") from exc
+        if target == "aberration":
+            self.update_parameters(lca_enabled=True, lca_method="manual", lens_tca=False,
+                                   **copied["coefficients"])
+        else:
+            set_distortion_source(self.session.params, "manual")
+            self.update_parameters(lens_source="manual", tca_source=self.session.params.tca_source,
+                                   **copied["parameters"])
+        return self._envelope(action="copy_manual_lens", stage="optics",
+                              summary=f"Lente copiada a los controles manuales ({source}).", data=copied)
 
     def get_lca_diagnostics(self) -> dict[str, Any]:
         """Return the most recently completed preview diagnostics."""
@@ -2447,9 +2546,10 @@ class ScientificRawAgentController:
                     parameter="tone_model",
                     allowed=["pchip", "scalar_gain"],
                 )
-            idx = win.tone_section.tone_model_combo.findData(tone_model)
-            if idx >= 0:
-                win.tone_section.tone_model_combo.setCurrentIndex(idx)
+        # Estimating from the chart selects the chart as tone source, replacing the profile curve.
+        chart_source = tone_model or win.tone_section.chart_model()
+        if win.tone_section.source() != chart_source:
+            win.tone_section.set_source(chart_source)
         if win._calibration_inputs is None:
             raise McpPreconditionError(
                 "Primero mide la carta CFA con perfil y referencia compatibles.",
@@ -2630,7 +2730,8 @@ class ScientificRawAgentController:
         )
 
         try:
-            from scientific_raw.gui.state import lens_options_from_parameters, noise_options_from_parameters
+            from scientific_raw.gui.state import (lca_active, lca_options_from_parameters,
+                                                   lens_options_from_parameters, noise_options_from_parameters)
 
             noise_options = noise_options_from_parameters(p)
             noise_regions = getattr(self.session, "noise_chart_regions", ())
@@ -2653,8 +2754,8 @@ class ScientificRawAgentController:
                     **({"recipe_authorization": self.session.recipe_authorization} if self.session.recipe_authorization else {}),
                     demosaicing=p.demosaicing,
                     demosaicing_params=deepcopy(p.demosaicing_params),
-                    lca_enabled=p.lca_enabled or lca_options is not None,
-                    lca_options=lca_options,
+                    lca_enabled=lca_active(p) or lca_options is not None,
+                    lca_options=lca_options if lca_options is not None else lca_options_from_parameters(p),
                     lens_options=lens_options_from_parameters(p),
                     noise_options=noise_options,
                     noise_chart_regions=deepcopy(noise_regions),
@@ -2667,7 +2768,6 @@ class ScientificRawAgentController:
                     apply_tone_curve=p.apply_tone_curve,
                     apply_baseline_exposure=p.apply_baseline_exposure,
                     exposure_ev=p.exposure_ev,
-                    exposure_authorized=p.exposure_authorized,
                     camera_neutral_override=self.session.chart_neutral,
                     chart_tone_nodes=self.session.chart_tone_nodes,
                     chart_exposure_gain=self.session.chart_exposure_gain,

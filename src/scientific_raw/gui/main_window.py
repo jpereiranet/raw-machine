@@ -59,7 +59,7 @@ from scientific_raw.gui.sections import (
     PrecisionExecSection,
     ToneSection,
 )
-from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters, lens_options_from_parameters
+from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, noise_options_from_parameters, lens_options_from_parameters
 from scientific_raw.gui.widgets import (
     AccordionContainer,
     AccordionSection,
@@ -82,6 +82,8 @@ from scientific_raw.mcp.qt_bridge import GuiMcpBridge
 from scientific_raw.mcp.schemas import McpServerConfig
 from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
+from scientific_raw.noise.source_status import cal_noise_block, noise_source_status
+from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.measurement.chart_geometry import PatchRegion, rotated_chart_regions
 from scientific_raw.measurement.color_readings import preview_patch_color
 from scientific_raw.measurement.plot_data import (
@@ -533,17 +535,11 @@ class ScientificRawMainWindow(QMainWindow):
         else:
             self._sync_chart_apply_controls()
         if resolution is not None and self.state.manifest_path is not None:
-            try:
-                document = json.loads(self.state.manifest_path.read_text(encoding="utf-8-sig"))
-                block = document.get("noise_statistics", {})
-                if isinstance(block.get("model"), dict):
-                    from sensor_noise_core import validate_noise_block
-                    validate_noise_block(block)
-                    self.noise_section.source.setCurrentIndex(self.noise_section.source.findData("MANIFEST"))
-                    self.noise_tab.show_noise({"status": "measured", "source": "manifest",
-                                               "model": block["model"], "patches": []})
-            except (OSError, ValueError, AttributeError):
-                pass
+            # The chosen source is kept: a .cal of another capture cannot serve this one.
+            path = self.state.manifest_path
+            if noise_source_status(path, self.state.inspection)["MANIFEST"]["available"]:
+                self.noise_tab.show_noise({"status": "measured", "source": "manifest",
+                                           "model": cal_noise_block(path)["model"], "patches": []})
 
     def _log_calibration(self, resolution: CalibrationResolution | None) -> None:
         if resolution is None:
@@ -783,10 +779,11 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.raw_loaded.connect(self._invalidate_hfp)
         self.state.calibration_updated.connect(self._invalidate_hfp)
         self.preview_canvas.chart_roi_changed.connect(self._invalidate_hfp)
+        self.optics_section.lens_manual.grid_toggled.connect(self.preview_canvas.set_grid)
         self.preview_canvas.chart_roi_moving.connect(self._invalidate_hfp)
         self.chart_controls.reference_changed.connect(self._invalidate_hfp)
         self.chart_controls.chart_combo.currentIndexChanged.connect(self._invalidate_hfp)
-        self.tone_section.tone_model_changed.connect(self._invalidate_hfp)
+        self.tone_section.tone_source_changed.connect(self._invalidate_hfp)
         for area in (self.accordion, self.chart_controls):
             for widget in area.findChildren(QComboBox):
                 widget.currentIndexChanged.connect(self._invalidate_hfp)
@@ -810,7 +807,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.tone_section.fine_tuning.apply_toggled.connect(self._apply_chart_tone)
         self.tone_section.fine_tuning.reset_requested.connect(self._reset_chart_tone)
         self.tone_section.fine_tuning.strict_blocked.connect(self._notify_strict_apply_blocked)
-        self.tone_section.tone_model_changed.connect(self._drop_chart_tone)
+        self.tone_section.tone_source_changed.connect(self._drop_chart_tone)
         self.measurements_table.color_space_changed.connect(self._refresh_measurement_color)
         self.chart_controls.reference_changed.connect(self._reference_changed)
         self.chart_controls.chart_combo.currentIndexChanged.connect(self._clear_chart)
@@ -864,6 +861,8 @@ class ScientificRawMainWindow(QMainWindow):
         self.input_section.refresh_catalog_status()
         self.preview_service.drop_lens_data()
         self.optics_section.reload_if_loaded()
+        self.noise_section.sync_sources()
+        self.optics_section.sync_sources()
         if self.state.engine_color_source() == "catalog":
             self.input_section._revalidate_calibration()
         self.state.preview_requested.emit()
@@ -1267,7 +1266,12 @@ class ScientificRawMainWindow(QMainWindow):
     def _preview_lens_kwargs(self) -> dict:
         """Chart positions are read from the RAW, so the preview keeps its geometry while one is placed."""
         options = lens_options_from_parameters(self.state.params)
+        self.optics_section.lens_manual.set_geometry_hidden(
+            bool(self._chart_patches or self._chart_geometry_hold))
         if options is None:
+            return {}
+        if not options["lens_id"] and "tca" not in options and not lens_source_status(
+                self.state.manifest_path, self.state.inspection)["cal"]["available"]:
             return {}
         if self._chart_patches or self._chart_geometry_hold:
             components = [c for c in options["components"] if c == "vignetting"]
@@ -1725,7 +1729,7 @@ class ScientificRawMainWindow(QMainWindow):
             message = tr_ui(
                 _CTX,
                 "noise.eval.enable_denoise",
-                "Tick “Authorize CFA-NLM” in the Noise section before evaluating the chart.",
+                "Noise reduction applies only in Fine Tuning mode.",
             )
             self.state.noise_analysis_status, self.state.noise_analysis_error = "error", message
             self.noise_tab.clear_noise(message)
@@ -1853,7 +1857,7 @@ class ScientificRawMainWindow(QMainWindow):
                 tr_ui(
                     _CTX,
                     "chart.strict_disabled",
-                    "Strict mode: chart adjustments disabled (candidates preserved).",
+                    "Calibrated (scientific) mode: chart adjustments disabled (candidates preserved).",
                 )
             )
             self.state.preview_requested.emit()
@@ -1864,7 +1868,7 @@ class ScientificRawMainWindow(QMainWindow):
         msg = tr_ui(
             _CTX,
             "chart.strict_blocked",
-            "Strict mode active: switch Mode to «calibrated» in 1. Input & Calibration to apply.",
+            "Calibrated (scientific) mode active: switch Mode to «Fine Tuning» in 1. Input & Calibration to apply.",
         )
         self.chart_controls.status.setText(msg)
         self.statusBar().showMessage(msg)
@@ -1896,7 +1900,7 @@ class ScientificRawMainWindow(QMainWindow):
                 tr_ui(
                     _CTX,
                     "chart.wb.require_candidate",
-                    "Chart WB requires a candidate and calibrated mode",
+                    "Chart WB requires a candidate and Fine Tuning mode",
                 )
             )
             return
@@ -1932,7 +1936,7 @@ class ScientificRawMainWindow(QMainWindow):
                 tr_ui(
                     _CTX,
                     "chart.tone.require_candidate",
-                    "Tone curve or gain requires a candidate and calibrated mode",
+                    "Tone curve or gain requires a candidate and Fine Tuning mode",
                 )
             )
             return
@@ -1941,13 +1945,16 @@ class ScientificRawMainWindow(QMainWindow):
             self.state.chart_exposure_gain = None
             self.state.chart_tone_evidence = None
         elif isinstance(self._tone_candidate, ExposureDiagnostic):
+            self.state.params.apply_tone_curve = False
             self.state.chart_tone_nodes = None
             self.state.chart_exposure_gain = float(self._tone_candidate.gain)
             self.state.chart_tone_evidence = self._tone_evidence
         else:
+            self.state.params.apply_tone_curve = False
             self.state.chart_exposure_gain = None
             self.state.chart_tone_nodes = (self._tone_candidate.input_y, self._tone_candidate.output_y)
             self.state.chart_tone_evidence = self._tone_evidence
+        self.tone_section.sync_from_state()
         self._sync_chart_apply_controls()
         self.state.preview_requested.emit()
 
@@ -2108,7 +2115,7 @@ class ScientificRawMainWindow(QMainWindow):
                 )
             )
             return
-        tone_model = self.tone_section.tone_model_combo.currentData() or "pchip"
+        tone_model = self.tone_section.chart_model()
         frame = self.preview_service._cached_frame
         insp = self.preview_service._cached_insp
         pattern = self.preview_service._cached_pattern
@@ -2184,13 +2191,13 @@ class ScientificRawMainWindow(QMainWindow):
                 tr_ui(
                     _CTX,
                     "diag.tone.hint_calibrated",
-                    "enable «Apply Tone» in calibrated mode.",
+                    "enable «Apply Tone» in Fine Tuning mode.",
                 )
                 if self.state.params.mode == "standard"
                 else tr_ui(
                     _CTX,
                     "diag.hint_switch_mode",
-                    "switch Mode to «calibrated» in 1. Input & Calibration to apply.",
+                    "switch Mode to «Fine Tuning» in 1. Input & Calibration to apply.",
                 )
             )
             if tone_model == "scalar_gain":
@@ -2436,12 +2443,12 @@ class ScientificRawMainWindow(QMainWindow):
             self._wb_evidence = evidence
             self._sync_chart_apply_controls()
             apply_hint = (
-                tr_ui(_CTX, "diag.wb.hint_calibrated", "enable «Apply WB» to apply in calibrated mode.")
+                tr_ui(_CTX, "diag.wb.hint_calibrated", "enable «Apply WB» to apply in Fine Tuning mode.")
                 if self.state.params.mode == "standard"
                 else tr_ui(
                     _CTX,
                     "diag.hint_switch_mode",
-                    "switch Mode to «calibrated» in 1. Input & Calibration to apply.",
+                    "switch Mode to «Fine Tuning» in 1. Input & Calibration to apply.",
                 )
             )
             summary += tr_ui(
@@ -2580,12 +2587,14 @@ class ScientificRawMainWindow(QMainWindow):
             camera_neutral_override=self.state.chart_neutral,
             chart_tone_nodes=self.state.chart_tone_nodes,
             chart_exposure_gain=self.state.chart_exposure_gain,
-            lca_enabled=p.lca_enabled,
+            lca_enabled=lca_active(p),
+            lca_options=lca_options_from_parameters(p),
             apply_hue_sat_map=p.apply_hue_sat_map,
             apply_look_table=p.apply_look_table,
             apply_tone_curve=p.apply_tone_curve,
             apply_baseline_exposure=p.apply_baseline_exposure,
             **self._preview_lens_kwargs(),
+            **({"lens_draft": True} if self.state.lens_draft else {}),
             **({"backend": "gpu"} if self.state.preview_backend == "gpu" else {}),
             signals_parent=self,
         )

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.gui.widgets.deferred_menu_view_box import DeferredMenuViewBox
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.measurement.plot_data import (
     graph_data,
@@ -81,7 +82,7 @@ class _TwoColumnAnalysisTab(QWidget):
         root.setContentsMargins(6, 6, 6, 6)
         root.setSpacing(10)
 
-        self.plot = pg.PlotWidget(title=title)
+        self.plot = pg.PlotWidget(title=title, viewBox=DeferredMenuViewBox())
         self.plot.setBackground("#1e1e1e")
         self.plot.showGrid(x=False, y=True, alpha=0.25)
         self.legend = self.plot.addLegend()

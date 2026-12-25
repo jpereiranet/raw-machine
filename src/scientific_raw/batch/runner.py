@@ -14,7 +14,7 @@ from threading import Lock
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from scientific_raw.batch.schemas import (
     BatchAuditItem,
@@ -37,12 +37,15 @@ from scientific_raw.core.metadata import SensorMetadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.execution.parallel import limit_tile_threads, tile_threads
+from scientific_raw.optics.lens_catalog import lens_request
+from scientific_raw.optics.lens_manual import manual_values
 from scientific_raw.provenance.develop_recipe import (
     DevelopRecipe,
     RecipeCaptureAuthorization,
     read_recipe,
     recipe_binding,
     recipe_profile,
+    upgrade_recipe_parameters,
 )
 from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
 from scientific_raw.workflows.pipeline import (
@@ -56,6 +59,11 @@ class _StrictRecipeParams(BaseModel):
     """UI-independent validation mirror of DevelopParameters saved inside .recipe."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        return upgrade_recipe_parameters(data) if isinstance(data, dict) else data
 
     mode: Literal["strict", "standard"]
     wb_mode: Literal["evaluator", "measured", "camera"]
@@ -77,7 +85,6 @@ class _StrictRecipeParams(BaseModel):
         "vng4",
     ]
     demosaicing_params: dict[str, Any] = Field(default_factory=dict)
-    denoise_enabled: bool
     denoise_radius: int = Field(ge=0, le=18)
     denoise_strength: float = Field(ge=0.0, le=1.0)
     denoise_h: float = Field(ge=0.1, le=4.0)
@@ -93,13 +100,32 @@ class _StrictRecipeParams(BaseModel):
     denoise_signal_max: float = Field(ge=0.0, le=16.0)
     lca_enabled: bool
     lca_domain: Literal["cfa"]
+    lca_method: Literal["auto", "manual"] = "auto"
+    lca_red_1: float = 0.0
+    lca_red_3: float = 0.0
+    lca_red_5: float = 0.0
+    lca_blue_1: float = 0.0
+    lca_blue_3: float = 0.0
+    lca_blue_5: float = 0.0
     lens_enabled: bool = False
+    tca_source: Literal["lens_source", "auto", "cal", "catalog"] = "lens_source"
+    optics_apply: bool = True
+    lens_source: Literal["auto", "cal", "catalog", "manual"] = "auto"
+    lens_k1: float = 0.0
+    lens_k2: float = 0.0
+    lens_k3: float = 0.0
+    lens_p1: float = 0.0
+    lens_p2: float = 0.0
+    lens_center_x: float = 0.0
+    lens_center_y: float = 0.0
+    lens_scale: float = 1.0
+    lens_vig_1: float = 0.0
+    lens_vig_2: float = 0.0
     lens_id: str = ""
     lens_distortion: bool = True
     lens_tca: bool = True
     lens_vignetting: bool = True
     exposure_ev: float = Field(ge=-4.0, le=4.0)
-    exposure_authorized: bool
     target_dtype: Literal["float64", "float32"]
     output_format: Literal["tiff", "jpeg"]
     color_space: Literal[
@@ -162,7 +188,7 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | None:
-    if not p["denoise_enabled"]:
+    if p["mode"] != "standard":
         return None
     if p["denoise_radius"] % 2 != 0:
         raise ScientificRawError(
@@ -191,6 +217,8 @@ def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | Non
     }
     if p.get("denoise_catalog") or p["denoise_source"] == "EXTERNAL":
         opts["catalog"] = True
+    elif p["denoise_source"] == "AUTO":
+        opts["catalog"] = "downloaded"
     if p["denoise_source"] == "MANUAL":
         if not (0.0 <= p["denoise_signal_min"] < p["denoise_signal_max"] <= 16.0):
             raise ScientificRawError(
@@ -282,11 +310,6 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
                 "Recipe tonal adjustment does not match recipe white balance",
             )
 
-    if p["exposure_ev"] != 0 and (not p["exposure_authorized"] or p["mode"] != "standard"):
-        raise ScientificRawError(
-            ErrorCode.CORRECTION_NOT_AUTHORIZED,
-            "Manual exposure requires exposure_authorized=True and mode='standard'",
-        )
     if p["exposure_ev"] != 0 and (
         recipe.chart_adjustments["tone_nodes"] is not None
         or recipe.chart_adjustments["exposure_gain"] is not None
@@ -303,7 +326,7 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
             ErrorCode.CORRECTION_NOT_AUTHORIZED,
             "Chart adjustments require mode='standard'",
         )
-    if p["lca_enabled"] and p["demosaicing"] not in ("bilinear", "malvar2004"):
+    if _lca_active(p) and p["demosaicing"] not in ("bilinear", "malvar2004"):
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
             "LCA requires 'bilinear' or 'malvar2004' demosaicing",
@@ -671,12 +694,24 @@ def _build_authorization(
     )
 
 
+def _lca_active(p: dict[str, Any]) -> bool:
+    return bool(p["lca_enabled"] and p.get("optics_apply", True))
+
+
+def _lca_options(p: dict[str, Any]) -> dict[str, Any] | None:
+    if not _lca_active(p) or p.get("lca_method", "auto") != "manual":
+        return None
+    return {"mode": "manual", "corner_px": {
+        name: [float(p.get(f"lca_{name}_{term}", 0.0)) for term in (1, 3, 5)] for name in ("red", "blue")}}
+
+
 def _lens_options(p: dict[str, Any]) -> dict[str, Any] | None:
     components = [name for name, key in (("distortion", "lens_distortion"), ("chromatic", "lens_tca"),
                                          ("vignetting", "lens_vignetting")) if p.get(key, True)]
-    if not p.get("lens_enabled") or not p.get("lens_id") or not components:
+    if not p.get("lens_enabled") or not p.get("optics_apply", True):
         return None
-    return {"lens_id": p["lens_id"], "components": components, "authorized": True}
+    return lens_request(p.get("lens_source", "auto"), p.get("lens_id", ""), components, manual_values(p),
+                        p.get("tca_source", "lens_source"))
 
 
 def _process_single_item(
@@ -781,7 +816,8 @@ def _process_single_item(
         recipe_authorization=recipe_auth,
         demosaicing=p["demosaicing"],
         demosaicing_params=dict(p["demosaicing_params"]),
-        lca_enabled=p["lca_enabled"],
+        lca_enabled=_lca_active(p),
+        lca_options=_lca_options(p),
         lens_options=_lens_options(p),
         noise_options=eff_noise,
         noise_cancellation_token=cancel_token,
@@ -793,7 +829,6 @@ def _process_single_item(
         apply_tone_curve=p["apply_tone_curve"],
         apply_baseline_exposure=p["apply_baseline_exposure"],
         exposure_ev=p["exposure_ev"],
-        exposure_authorized=p["exposure_authorized"],
         camera_neutral_override=resolved.chart_neutral,
         chart_tone_nodes=resolved.chart_tone_nodes,
         chart_exposure_gain=resolved.chart_exposure_gain,

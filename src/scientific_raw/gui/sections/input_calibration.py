@@ -7,7 +7,6 @@ import math
 
 from PySide6.QtCore import QEvent, QSignalBlocker, QThreadPool, Signal
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QWidget,
 )
 
@@ -109,24 +109,27 @@ class InputCalibrationSection(QWidget):
         self.mode_lbl = QLabel()
         self.mode_combo = bind_ui_id(QComboBox(), "input.mode_combo")
         self.mode_combo.addItem("", "strict")
-        self.mode_combo.addItem("calibrated", "standard")
+        self.mode_combo.addItem("", "standard")
         layout.addRow(self.mode_lbl, self.mode_combo)
 
         self.color_source_lbl = QLabel()
         self.color_source_combo = bind_ui_id(QComboBox(), "input.color_source_combo")
         for source in ("auto", "cal", "dcp", "catalog"):
             self.color_source_combo.addItem(source, source)
-        layout.addRow(self.color_source_lbl, self.color_source_combo)
-
-        self.catalog_lbl = QLabel()
+        # Camera data: two icons beside the selector, to download it and to work without connecting.
         self.catalog_update = bind_ui_id(QPushButton(), "input.catalog_update")
-        self.catalog_offline = bind_ui_id(QCheckBox(), "input.catalog_offline")
+        self.catalog_offline = bind_ui_id(QPushButton(), "input.catalog_offline")
+        self.catalog_offline.setCheckable(True)
         self.catalog_offline.setChecked(catalog_client.is_offline())
-        catalog_row = QHBoxLayout()
-        catalog_row.setSpacing(4)
-        catalog_row.addWidget(self.catalog_update, 1)
-        catalog_row.addWidget(self.catalog_offline)
-        layout.addRow(self.catalog_lbl, catalog_row)
+        self.catalog_offline.setStyleSheet("QPushButton:checked { background: #b45309; border-radius: 4px; }")
+        self._set_catalog_icons()
+        source_row = QHBoxLayout()
+        source_row.setSpacing(4)
+        source_row.addWidget(self.color_source_combo, 1)
+        for button in (self.catalog_update, self.catalog_offline):
+            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            source_row.addWidget(button)
+        layout.addRow(self.color_source_lbl, source_row)
         self.catalog_status = bind_ui_id(QLabel(), "input.catalog_status")
         self.catalog_status.setWordWrap(True)
         self.catalog_status.setStyleSheet("color: #9ca3af; font-size: 11px;")
@@ -155,6 +158,8 @@ class InputCalibrationSection(QWidget):
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate_ui()
+        elif event.type() == QEvent.Type.PaletteChange:
+            self._set_catalog_icons()
         super().changeEvent(event)
 
     def retranslate_ui(self) -> None:
@@ -175,7 +180,10 @@ class InputCalibrationSection(QWidget):
         self.mode_lbl.setText(tr_ui(_CTX, "input.mode_lbl", "Mode:"))
         with QSignalBlocker(self.mode_combo):
             self.mode_combo.setItemText(
-                0, tr_ui(_CTX, "input.mode_combo.opt_strict", "strict (scientific)")
+                0, tr_ui(_CTX, "input.mode_combo.opt_strict", "Calibrated (scientific)")
+            )
+            self.mode_combo.setItemText(
+                1, tr_ui(_CTX, "input.mode_combo.opt_fine_tuning", "Fine Tuning")
             )
         self.color_source_lbl.setText(tr_ui(_CTX, "input.color_source_lbl", "Color source:"))
         with QSignalBlocker(self.color_source_combo):
@@ -187,14 +195,14 @@ class InputCalibrationSection(QWidget):
                 self.color_source_combo.setItemText(index, text)
         self.color_source_combo.setToolTip(tr_ui(
             _CTX, "input.color_source.tooltip",
-            "Automatic uses the CAL, then the DCP. Without them, calibrated mode uses downloaded "
-            "camera data; strict mode only if you choose it."))
-        self.catalog_lbl.setText(tr_ui(_CTX, "input.catalog_lbl", "Camera data:"))
-        self.catalog_update.setToolTip(tr_ui(
+            "Automatic uses the CAL, then the DCP. Without them, Fine Tuning mode uses downloaded "
+            "camera data; Calibrated (scientific) mode only if you choose it."))
+        self._update_hint = tr_ui(
             _CTX, "input.catalog_update.tooltip",
-            "Download the camera profile data again. Only the camera make and model and the lens id are sent."))
-        self.catalog_offline.setText(tr_ui(_CTX, "input.catalog_offline", "Offline"))
-        self.catalog_offline.setToolTip(tr_ui(
+            "Download the camera profile data again. Only the camera make and model and the lens id are sent.")
+        offline = tr_ui(_CTX, "input.catalog_offline", "Offline")
+        self.catalog_offline.setAccessibleName(offline)
+        self.catalog_offline.setToolTip(offline + "\n" + tr_ui(
             _CTX, "input.catalog_offline.tooltip",
             "Use only data already downloaded; never connect to the profile service."))
         self.refresh_catalog_status()
@@ -205,6 +213,11 @@ class InputCalibrationSection(QWidget):
         if report is None or not report.camera_make or not report.camera_model:
             return None
         return report.camera_make, report.camera_model
+
+    def _set_catalog_icons(self) -> None:
+        color = self.palette().buttonText().color().name()
+        self.catalog_update.setIcon(lucide_icon("database", color=color))
+        self.catalog_offline.setIcon(lucide_icon("database-x", color=color))
 
     def _reset_catalog_status(self) -> None:
         self._catalog_error = ""
@@ -221,8 +234,10 @@ class InputCalibrationSection(QWidget):
                 downloaded = catalog_client.camera_status(*camera)["cached"]
             except catalog_client.CatalogUnavailable:
                 pass
-        self.catalog_update.setText(tr_ui(_CTX, "input.catalog_update", "Update") if downloaded
-                                    else tr_ui(_CTX, "input.catalog_download", "Download"))
+        action = (tr_ui(_CTX, "input.catalog_update", "Update") if downloaded
+                  else tr_ui(_CTX, "input.catalog_download", "Download"))
+        self.catalog_update.setAccessibleName(action)
+        self.catalog_update.setToolTip(action + "\n" + self._update_hint)
         self.sync_color_source()
         if camera is None:
             text = tr_ui(_CTX, "input.catalog_no_camera", "Load a RAW file first")
@@ -516,7 +531,7 @@ class InputCalibrationSection(QWidget):
                 tr_ui(
                     _CTX,
                     "input.err_incompatible_strict",
-                    "Calibration incompatible with camera in strict mode",
+                    "Calibration incompatible with camera in Calibrated (scientific) mode",
                 )
             )
             return

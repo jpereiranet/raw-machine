@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from PySide6.QtCore import QObject, Signal
 
+from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.i18n import tr_ui
@@ -31,7 +32,6 @@ class DevelopParameters:
     demosaicing: str = "malvar2004"
     demosaicing_params: dict[str, Any] = field(default_factory=dict)
 
-    denoise_enabled: bool = False
     denoise_radius: int = 10
     denoise_strength: float = 0.3
     denoise_h: float = 0.8
@@ -48,15 +48,36 @@ class DevelopParameters:
 
     lca_enabled: bool = False
     lca_domain: Literal["cfa"] = "cfa"
+    lca_method: Literal["auto", "manual"] = "auto"
+    lca_red_1: float = 0.0  # manual displacement at the corner, in pixels: r, r^3 and r^5 terms
+    lca_red_3: float = 0.0
+    lca_red_5: float = 0.0
+    lca_blue_1: float = 0.0
+    lca_blue_3: float = 0.0
+    lca_blue_5: float = 0.0
 
-    lens_enabled: bool = True
+    lens_enabled: bool = False  # loading a CAL or a lens never corrects by itself
+    lens_source: Literal["auto", "cal", "catalog", "manual"] = "auto"
+    # Manual geometry and vignetting; radii normalised by the semi-diagonal.
+    lens_k1: float = 0.0
+    lens_k2: float = 0.0
+    lens_k3: float = 0.0
+    lens_p1: float = 0.0
+    lens_p2: float = 0.0
+    lens_center_x: float = 0.0
+    lens_center_y: float = 0.0
+    lens_scale: float = 1.0
+    lens_vig_1: float = 0.0
+    lens_vig_2: float = 0.0
     lens_id: str = ""
+    # Where the profile aberration comes from; "lens_source" follows the geometry.
+    tca_source: Literal["lens_source", "auto", "cal", "catalog"] = "lens_source"
+    optics_apply: bool = False  # master switch of every optical correction, LCA included
     lens_distortion: bool = True
     lens_tca: bool = True
     lens_vignetting: bool = True
 
     exposure_ev: float = 0.0
-    exposure_authorized: bool = False
 
     target_dtype: Literal["float64", "float32"] = "float64"
 
@@ -75,19 +96,43 @@ class DevelopParameters:
     export_report_json: bool = False
 
 
+def lca_active(params: DevelopParameters) -> bool:
+    return bool(params.lca_enabled and params.optics_apply)
+
+
+def set_distortion_source(params: DevelopParameters, source: str) -> None:
+    """Change the geometry source without moving the aberration with it."""
+    if params.tca_source == "lens_source":
+        params.tca_source = params.lens_source if params.lens_source != "manual" else "auto"
+    params.lens_source = source
+
+
+def lca_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
+    """Manual LCA request; ``None`` when the correction is off or automatic."""
+    if not lca_active(params) or params.lca_method != "manual":
+        return None
+    return {"mode": "manual", "corner_px": {
+        "red": [params.lca_red_1, params.lca_red_3, params.lca_red_5],
+        "blue": [params.lca_blue_1, params.lca_blue_3, params.lca_blue_5]}}
+
+
 def lens_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
-    """Catalogue lens correction request; ``None`` unless authorized with a lens and a component."""
+    """Lens correction request; ``None`` unless authorized with a component and something to apply."""
+    from scientific_raw.optics.lens_catalog import lens_request
+    from scientific_raw.optics.lens_manual import manual_values
+
     components = [name for name, wanted in (("distortion", params.lens_distortion),
                                             ("chromatic", params.lens_tca),
                                             ("vignetting", params.lens_vignetting)) if wanted]
-    if not params.lens_enabled or not params.lens_id or not components:
+    if not (params.lens_enabled and params.optics_apply):
         return None
-    return {"lens_id": params.lens_id, "components": components, "authorized": True}
+    return lens_request(params.lens_source, params.lens_id, components, manual_values(params),
+                        params.tca_source)
 
 
 def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
-    """Convert explicit GUI settings to a serializable noise request."""
-    if not params.denoise_enabled:
+    """Noise request for calibrated mode; strict mode never denoises."""
+    if params.mode != "standard":
         return None
     if type(params.denoise_radius) is not int or not 0 <= params.denoise_radius <= 18 or params.denoise_radius % 2:
         raise ValueError(
@@ -120,6 +165,8 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
                             "h": params.denoise_h, "patch_size_raw": params.denoise_patch_size}
     if params.denoise_catalog or params.denoise_source == "EXTERNAL":
         opts["catalog"] = True
+    elif params.denoise_source == "AUTO":
+        opts["catalog"] = "downloaded"  # no connection; denoise_catalog also allows one
     if params.denoise_source == "MANUAL":
         if (not math.isfinite(params.denoise_signal_min) or not math.isfinite(params.denoise_signal_max)
                 or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16):
@@ -209,6 +256,7 @@ class GuiSessionState(QObject):
         self.params = DevelopParameters()
         # Machine preference, deliberately outside DevelopParameters: recipes must not carry it.
         self.preview_backend: Literal["cpu", "gpu"] = "cpu"
+        self.lens_draft = False  # a slider is being dragged: the preview may be coarse
         self.export_backend: Literal["cpu", "gpu"] = "cpu"
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
@@ -220,6 +268,11 @@ class GuiSessionState(QObject):
         ) != (report.camera_model, report.capture.lens_model):
             # A lens chosen for another camera or lens must be chosen again.
             self.params.lens_id = ""
+            for name in ("red", "blue"):  # measured by hand on the previous lens
+                for term in (1, 3, 5):
+                    setattr(self.params, f"lca_{name}_{term}", 0.0)
+            for name, (_, _, _, default) in MANUAL_PARAMS.items():
+                setattr(self.params, name, default)
         if self.recipe_authorization is not None:
             self.manifest_path = None
             self.profile_path = None

@@ -59,7 +59,7 @@ def test_vignetting_alone_does_not_resample():
 def test_options_need_authorization_lens_and_component():
     assert lens_options_from_parameters(DevelopParameters()) is None
     assert lens_options_from_parameters(DevelopParameters(lens_id="x", lens_enabled=False)) is None
-    params = DevelopParameters(lens_id="x")
+    params = DevelopParameters(lens_id="x", lens_enabled=True, optics_apply=True)
     assert lens_options_from_parameters(params)["components"] == ["distortion", "chromatic", "vignetting"]
     params.lens_distortion = params.lens_tca = params.lens_vignetting = False
     assert lens_options_from_parameters(params) is None

@@ -85,7 +85,7 @@ class ExposureGainOperator:
         input_domains=(Domain.XYZ_D50,),
         output_domain=Domain.XYZ_D50,
         supported_layouts=(Layout.XYZ,),
-        allowed_params=("gain", "authorized"),
+        allowed_params=("gain", "authorized", "user_exposure"),
         linear_operator=True,
         deterministic=True,
         internal_clipping=False,
@@ -114,7 +114,10 @@ class ExposureGainOperator:
             context.calibration is not None
             and "exposure_gain_residual" in context.calibration.authorized_corrections
         )
-        if not (explicitly_authorized and (ctx_authorized or context.mode == "standard")):
+        # Exposure asked for by the user is valid in any mode; CAL-007 still guards
+        # the manifest's residual gain.
+        user_exposure = params.get("user_exposure") is True
+        if not (explicitly_authorized and (user_exposure or ctx_authorized or context.mode == "standard")):
             return ValidationReport(
                 valid=False,
                 errors=(
@@ -161,7 +164,8 @@ class ExposureGainOperator:
         return ExecutionPlan(
             operator_id=self.descriptor.operator_id,
             version=self.descriptor.version,
-            resolved_params={"gain": float(params["gain"]), "authorized": True},
+            resolved_params={"gain": float(params["gain"]), "authorized": True,
+                             **({"user_exposure": True} if params.get("user_exposure") is True else {})},
             input_domain=buffer.descriptor.domain,
             output_domain=self.descriptor.output_domain,
             target_dtype=buffer.descriptor.dtype,

@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
-from scientific_raw.gui.state import engine_color_source, lens_options_from_parameters, noise_options_from_parameters
+from scientific_raw.gui.state import engine_color_source, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
@@ -98,7 +98,7 @@ def render_hfp_with_fallback(request: HfpRequest, scratch: Any) -> HfpResult | d
             "message": tr_ui(
                 _CTX,
                 "hfp.msg_blocked_strict",
-                "HFP blocked: calibration is incompatible with capture in strict mode.",
+                "HFP blocked: calibration is incompatible with capture in Calibrated (scientific) mode.",
             ),
             "checks": exc.details.get("checks", []),
             "fallback": "preview_existente",
@@ -139,7 +139,8 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             **({"recipe_authorization": request.recipe_authorization} if request.recipe_authorization else {}),
             demosaicing=p.demosaicing,
             demosaicing_params=p.demosaicing_params,
-            lca_enabled=p.lca_enabled,
+            lca_enabled=lca_active(p),
+            lca_options=lca_options_from_parameters(p),
             lens_options=lens_options_from_parameters(p),
             noise_options=noise_options_from_parameters(p),
             noise_chart_regions=request.noise_regions,
@@ -152,7 +153,6 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             apply_tone_curve=p.apply_tone_curve,
             apply_baseline_exposure=p.apply_baseline_exposure,
             exposure_ev=p.exposure_ev,
-            exposure_authorized=p.exposure_authorized,
             camera_neutral_override=request.chart_neutral,
             chart_tone_nodes=request.chart_tone_nodes,
             chart_exposure_gain=request.chart_exposure_gain,

@@ -25,7 +25,7 @@ def test_recipe_round_trip_and_tampering(tmp_path):
     loaded, original, dcp = read_recipe(path)
     assert original == manifest and dcp is None
     stored = json.loads(path.read_text(encoding="utf-8"))
-    assert stored["schema_version"] == "1.2.0"
+    assert stored["schema_version"] == "1.3.0"
     assert stored["manifest"] == json.loads(manifest)
     assert stored["manifest_original_json"].encode("utf-8") == manifest
     assert "base64" not in stored["manifest"]

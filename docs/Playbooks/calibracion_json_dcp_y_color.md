@@ -42,7 +42,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 | `Cargar JSON de calibración...` | Selector de archivo (`*.json`) | Sin archivo | Carga y valida el manifiesto JSON, decodifica en memoria cualquier DCP embebido y comprueba coherencia interna de hashes y etiquetas |
 | `Cargar perfil DCP opcional...` | Selector de archivo (`*.dcp`) | Sin archivo | Carga un binario `.dcp` en memoria; si hay JSON cargado, verifica igualdad de SHA-256 y equivalencia semántica matricial |
 | `Limpiar` | Botones individuales junto a JSON / DCP | — | Descarga el manifiesto JSON o el perfil `.dcp` de la sesión activa y reevalúa la compatibilidad |
-| `Modo:` | `strict (científico)` / `calibrated` (valor interno `standard`) | `strict` | En `strict`, cualquier incompatibilidad de modelo o `raw_domain.id` bloquea el revelado completo |
+| `Modo:` | `Calibrated (científico)` (valor interno `strict`) / `Fine Tuning` (valor interno `standard`) | `strict` | En `strict`, cualquier incompatibilidad de modelo o `raw_domain.id` bloquea el revelado completo |
 | `Validar compatibilidad` | Botón de ejecución manual | — | Ejecuta la comprobación formal entre RAW, manifiesto y DCP y muestra un resumen en el diálogo y en la consola |
 | Tarjeta `Estado de calibración` | Resumen dinámico | `Sin archivo RAW` | Resume fuente (`manifest`, `dcp_only`, `none`), estado de vinculación e integridad binaria |
 
@@ -53,9 +53,10 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 | `Origen WB:` | `Evaluador del manifiesto` (`evaluator`), `WB medido de carta` (`measured`), `WB de cámara` (`camera`) | `evaluator` | Selecciona el vector `camera_neutral` enviado una sola vez al evaluador matricial DCP |
 | `Aplicar HueSatMap (perfil)` | Casilla de verificación | Marcado (`True`) | Activa o desactiva la tabla `HueSatMap` del perfil en previsualización y exportación (véase `#hue_sat_map`) |
 | `Aplicar LookTable` | Casilla de verificación | Desmarcado (`False`) | Aplica la `LookTable` del DCP en previsualización y exportación (véase `#rendering_layers`) |
-| `Aplicar ToneCurve DCP` | Casilla de verificación | Desmarcado (`False`) | Aplica la curva tonal del DCP en previsualización y exportación |
 | `Aplicar BaselineExposure` | Casilla de verificación | Desmarcado (`False`) | Escala la exposición con el valor del DNG o de la base de datos más el offset del perfil |
 | Subsección de ajuste experimental WB | `Estimar WB` / `Aplicar WB a sesión` + `Reset WB` | Desactivado hasta medir carta | Ajusta o restablece el neutral candidato sobre la sesión (detallado en el playbook de cartas) |
+
+La curva tonal del perfil ya no tiene casilla en esta sección: se elige en `3. Tono` → `Origen tonal:` → `Curva del perfil (.cal / DCP)` (véase [`#tone_source`](espacio_de_trabajo_y_previsualizacion.md#tone_source)).
 
 ### Espacio de color de salida (`8. Salida y Exportación` y CLI `--color-space`) {#output_color_space_options}
 
@@ -123,7 +124,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 La vinculación de modelo también reconoce el alias registrado RAW `NIKON
 CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP, así como la composición `<camera_make> <camera_model>` frente a `UniqueCameraModel` cuando el fabricante RAW está presente (p. ej. `NIKON CORPORATION` / `NIKON D850`);
 el resultado es condicional y no demuestra equivalencia del dominio RAW.
-| `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `calibrated` únicamente para pruebas exploratorias |
+| `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `Fine Tuning` únicamente para pruebas exploratorias |
 | `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | Las dos tablas `HueSatMap` de un perfil dual tienen dimensiones distintas o, en el modo estricto de especificación, hay `LookTable` o curva tonal no identidad | Regenerar el perfil con dimensiones iguales, o usar un perfil sin `LookTable` ni curva |
 | `[INCOMPLETE_PROFILE_PAYLOAD]` con `HueSatMap` | El perfil declara la tabla sin datos o sus dimensiones no cuadran con los valores | Volver a exportar la calibración |
 | `[DUPLICATE_CORRECTION]` | El búfer ya recibió balance de blancos previo antes de entrar en `color.dcp_transform` | Asegurar un único punto de suministro de `camera_neutral` en el evaluador sin multiplicar previamente los canales |
@@ -144,8 +145,9 @@ el resultado es condicional y no demuestra equivalencia del dominio RAW.
 <a id="rendering_layers"></a>
 ### LookTable, curva tonal y BaselineExposure
 
-- Cambian la colorimetría a propósito: desactivadas por defecto y exportables solo en modo `calibrated`.
+- Cambian la colorimetría a propósito: desactivadas por defecto y exportables solo en modo `Fine Tuning`.
 - Orden: matriz y `HueSatMap` → exposición (`BaselineExposure` y manual) → `LookTable` → curva tonal.
+- La exposición manual es una ganancia lineal de `2^EV` sobre XYZ D50, sin recorte interno, disponible en modo Calibrated (scientific) y Fine Tuning. Con `LookTable` o curva tonal activas, el resultado final deja de ser proporcional a los EV.
 - `LookTable` y curva tonal salen del fichero DCP (también del DCP embebido en un `.cal`). La base de datos no entrega sus datos: si el perfil declara la capa y se pide, el revelado se rechaza.
 - La curva tonal conserva el tono en ProPhoto lineal; por encima de 1 sigue en proporción al final de la curva, sin recortar.
 - `BaselineExposure`: etiqueta 50730 del DNG; si el RAW no la trae, valor de los datos de cámara ya descargados (debe ser único entre modos de sensor). Se suma el `BaselineExposureOffset` del perfil. La receta guarda el valor de la base de datos.
@@ -176,8 +178,8 @@ El motor convierte el perfil de color de la base de datos (matrices, iluminantes
 
 En `1. Entrada y Calibración`, **Origen del color** ofrece **Automático**, **CAL**, **DCP** y **Base de cámaras**; solo se activan los disponibles. El resumen muestra **Color activo**. Vista previa, vista de alta fidelidad, mediciones de carta y exportación usan el mismo origen.
 
-- **Automático** usa el CAL y, si no lo hay, el DCP. Sin ninguno, en modo calibrado usa los datos de cámara descargados; en modo estricto la base de datos solo se usa si se elige.
-- **Descargar** / **Actualizar** no cambia el origen. Elegir el origen no descarga. Abrir un RAW no descarga.
+- **Automático** usa el CAL y, si no lo hay, el DCP. Sin ninguno, en modo Fine Tuning usa los datos de cámara descargados; en modo Calibrated (científico) la base de datos solo se usa si se elige.
+- **Descargar** / **Actualizar** (icono de base de datos junto al selector) no cambia el origen. Elegir el origen no descarga. Abrir un RAW no descarga.
 - Con **DCP** o **Base de cámaras**, los balances `evaluator` y `measured` pasan a **cámara**, con aviso. Al cambiar de origen se desactivan los ajustes de carta.
 - Un CAL cargado sigue vinculado a su captura y sirve de referencia de carta aunque no dé el color: con un CAL de otra captura hay que quitarlo (o usar una receta autorizada) para revelar.
 - El origen se guarda en la receta, con el color de la base de datos si es el elegido, y se repite sin caché ni red. Las recetas se pueden guardar con CAL o, con `DCP` o base de datos, sin él; sin CAL solo sirven para el mismo modelo de cámara y en otra captura piden confirmación.

@@ -126,9 +126,9 @@ siguen pendientes. Pruebas sintéticas en `tests/unit/test_task_coordinator.py`,
 Durante la auditoría del código fuente para garantizar que ningún playbook atribuya como conectado lo que aún no está propagado de extremo a extremo, se verificaron explícitamente las siguientes diferencias reales en el estado actual:
 
 1. **Controles de `5. Óptica` y `6. Ruido` (`DevelopParameters` vs `develop_raw_service`):**
-   - `OpticsSection`, `NoiseSection` y `McpCapabilityRegistry` (`update_parameters`) almacenan `lca_enabled`, `lca_domain`, `denoise_enabled`, `denoise_radius` y `denoise_strength` en `DevelopParameters`.
+   - `OpticsSection`, `NoiseSection` y `McpCapabilityRegistry` (`update_parameters`) almacenan `lca_enabled`, `lca_domain`, `denoise_radius` y `denoise_strength` en `DevelopParameters`.
    - GUI y MCP transmiten LCA y las opciones de denoising al servicio de revelado. La correcci?n LCA exige bilineal o Malvar y exporta la m?scara auxiliar si se aplica.
-2. **Casillas de capas DCP (`ColorWbSection`) y autorización escalar (`ToneSection.ev_auth_check`):**
+2. **Casillas de capas DCP (`ColorWbSection`) y exposición (`ToneSection.ev_spin`; la casilla de autorización se retiró):**
    - `apply_hue_sat_map`, `apply_look_table`, `apply_tone_curve` y `apply_baseline_exposure` llegan a previsualización, exportación, HFP, lote, MCP y CLI; la ganancia de carta sigue controlada por `chart_exposure_gain` o `chart_tone_nodes`.
 3. **Pixel-Shift multiframe (`reconstruction.pixel_shift@1.0.0`):**
    - El acumulador de 4 fases / 16 disparos, la detección de movimiento, el control de deriva fotométrica y el inspector de DNG combinado están implementados y registrados en biblioteca sobre protocolos sintéticos (`GENERIC_BAYER_4PHASE_V1`, `GFX100_16SHOT_SYNTHETIC_V1`), sin interfaz GUI ni subcomando CLI integrado todavía.
@@ -214,3 +214,43 @@ Capas opcionales y caché cifrada: `src/scientific_raw/color/rendering.py`, `src
 - Código: `src/scientific_raw/noise/profile_catalog.py`; pruebas: `tests/unit/test_noise_profile_catalog.py`.
 - Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#noise_catalog`. Sin cambios de controles, parámetros ni herramientas MCP.
 - Pendiente: comprobación en la GUI con capturas reales.
+
+## Origen de ruido: disponibilidad y AUTO
+
+- Archivos: `src/scientific_raw/noise/{source_status,profile_catalog}.py`, `src/scientific_raw/gui/sections/noise.py`, `gui/{state,main_window}.py`, `batch/runner.py`, `catalog/snapshot.py`.
+- Controles: desaparece `noise.catalog_check`; nuevo `noise.source_status`. MCP: `get_parameters` expone `noise_sources`; `denoise_catalog` pasa a permitir la descarga en AUTO.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md`.
+- Verificado: `tests/unit/test_noise_source.py` (datos sintéticos). Pendiente: comparación física; la disponibilidad del CAL comprueba captura y contrato, no el dominio CFA completo.
+
+## Origen de la lente: automático, CAL y base de datos
+
+- Archivos: `src/scientific_raw/optics/{source_status,lens_catalog}.py`, `gui/sections/optics.py`, `gui/{state,main_window,preview_service}.py`, `workflows/pipeline.py`, `batch/runner.py`, `provenance/develop_recipe.py`.
+- Controles: `optics.lens_source`, `optics.source_status`. Parámetro `lens_source` (GUI, lote, MCP, receta 1.3.0); MCP `get_parameters` expone `lens_sources`. `lens_enabled` pasa a estar desactivado por defecto.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#lens_source`.
+- Verificado: `tests/unit/test_lens_source.py` (datos sintéticos). Pendiente: validación con una lente medida de una cámara y RAW reales.
+
+## LCA manual
+
+- Archivos: `src/scientific_raw/optics/lca_manual.py`, `optics/lca_engine/resample.py` (parámetro `window`), `gui/sections/lca_controls.py`, `gui/{state,preview_service}.py`, `workflows/pipeline.py`, `batch/runner.py`.
+- Controles: `optics.lca_mode`, `optics.lca_estimate`, `optics.lca_reset`, `optics.lca_advanced`, `optics.lca_corner`, `optics.lca_loupe`, `optics.lca_status`; desaparece `optics.lca_check` y la casilla de TCA. MCP: `lca_method`, coeficientes y `estimate_manual_lca`.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#lca_manual`.
+- Verificado: `tests/unit/test_lca_manual.py` (datos sintéticos). Pendiente: validación con aberración real; la lupa no se expone por MCP.
+
+## Geometría y viñeteado manuales
+
+- Archivos: `packages/optics-core/src/optics_core/{manual,providers}.py`, `src/scientific_raw/optics/{lens_manual,lens_catalog,lens_operator,source_status}.py`, `gui/sections/{lens_manual_controls,optics}.py`, `gui/widgets/preview_canvas.py`, `gui/{state,preview_service,main_window}.py`, `workflows/pipeline.py`, `batch/runner.py`.
+- Controles: `optics.manual_grid`, `optics.manual_reset`, `optics.manual_copy_cal`, `optics.manual_copy_catalog`; opción `manual` en `optics.lens_source`. MCP: parámetros `lens_*` y `copy_manual_lens`.
+- Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#lens_manual`.
+- Verificado: `tests/unit/test_lens_manual.py` (datos sintéticos). Pendiente: validación con un objetivo real; cuadrícula y borrador sin MCP.
+
+## Reorganización del panel Óptica
+
+- Sustituye a lo anterior sobre controles: desaparecen `optics.lens_source`, `optics.lens_enabled`, la lupa (`optics.lca_loupe`, `optics.lca_corner`) y sus opciones de origen; nuevos `optics.tabs`, `optics.distortion_source`, `optics.apply`, `optics.lca_copy_profile`, `optics.lca_copy_cal`.
+- Parámetros nuevos: `tca_source`, `optics_apply`. Playbook: `optica_ruido_y_ejecucion_por_tiles.md#lca_manual`.
+- Verificado: `tests/unit/test_{lca_manual,lens_manual,lens_source}.py`. Pendiente: uso interactivo y objetivo real.
+
+## Selector único de origen tonal
+
+- Control `tone.tone_source_combo` (sustituye a `tone.tone_model_combo` y `color_wb.tone_check`); playbooks: `espacio_de_trabajo_y_previsualizacion.md#tone_source`, `calibracion_json_dcp_y_color.md`, `medicion_cartas_cgats_y_ajuste_experimental.md`.
+- Código: `color/tone_source_status.py`, `gui/sections/tone.py`. Pruebas: `tests/unit/test_tone_source.py`.
+- Pendiente: validación visual sobre distintas capturas.

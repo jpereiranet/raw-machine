@@ -34,7 +34,8 @@ def test_headless_noise_job_retains_full_result_and_invalidates(monkeypatch):
     controller._headless_measurements = [("P1", {}, {})]
     controller._headless_patches = (PatchRegion("P1", Region(8, 8, 24, 24), Region(16, 16, 48, 48),
         raw_selection=np.ones((32, 32), bool)),)
-    controller.update_parameters(denoise_enabled=True, denoise_source="MANUAL", denoise_radius=4,
+    controller.session.params.mode = "standard"
+    controller.update_parameters(denoise_source="MANUAL", denoise_radius=4,
         denoise_sigma_r=.01, denoise_sigma_g1=.01, denoise_sigma_g2=.01, denoise_sigma_b=.01)
     registry = build_default_registry(controller)
     point = registry.call_tool("measure_preview_point", {"x": 3, "y": 4})["data"]
@@ -129,7 +130,7 @@ def test_gui_noise_job_exposes_same_result_and_view_controls():
             np.zeros((32, 32, 3), np.float32), 0., 0., False)
         win.histogram.update_from_rgb(np.full((32, 32, 3), .3, np.float32))
         p = win.state.params
-        p.denoise_enabled, p.denoise_source, p.denoise_radius = True, "MANUAL", 4
+        p.mode, p.denoise_source, p.denoise_radius = "standard", "MANUAL", 4
         p.denoise_sigma_r = p.denoise_sigma_g1 = p.denoise_sigma_g2 = p.denoise_sigma_b = .01
         registry = win.mcp_bridge.registry
         registry.call_tool("evaluate_noise_chart", {})

@@ -10,6 +10,11 @@ from scientific_raw.mcp.controller import ScientificRawAgentController, inspect_
 from scientific_raw.mcp.registry import McpCapabilityRegistry
 
 
+class _CopyLensArgs(BaseModel):
+    source: Literal["cal", "catalog"]
+    target: Literal["distortion", "aberration"] = "distortion"
+
+
 class _EmptyArgs(BaseModel):
     pass
 
@@ -147,7 +152,7 @@ class _UpdateParametersArgs(BaseModel):
     color_source: Literal["auto", "cal", "dcp", "catalog"] | None = Field(default=None, description="Origen del color: auto (CAL, después DCP; sin ellos y fuera de strict, la base de datos descargada), cal, dcp o catalog (datos de cámara ya descargados).")
     apply_hue_sat_map: bool | None = Field(default=None, description="Aplicar HueSatMap del perfil.")
     apply_look_table: bool | None = Field(default=None, description="Aplicar LookTable DCP.")
-    apply_tone_curve: bool | None = Field(default=None, description="Aplicar ToneCurve DCP.")
+    apply_tone_curve: bool | None = Field(default=None, description="Fuente tonal 'profile': curva del perfil (.cal/DCP). Excluye el ajuste tonal de carta.")
     apply_baseline_exposure: bool | None = Field(
         default=None, description="Aplicar BaselineExposure (DNG o base de datos) y el offset del perfil; modo standard.")
     demosaicing: str | None = Field(
@@ -157,15 +162,14 @@ class _UpdateParametersArgs(BaseModel):
     demosaicing_params: dict[str, Any] | None = Field(
         default=None, description="Parámetros específicos del algoritmo de demosaicing."
     )
-    denoise_enabled: bool | None = Field(default=None, description="Activar reducción de ruido CFA.")
     denoise_radius: int | None = Field(default=None, ge=0, le=18, description="Radio RAW par de búsqueda [0..18].")
     denoise_strength: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Intensidad de mezcla [0..1]."
     )
     denoise_h: float | None = Field(default=None, ge=0.1, le=4, description="Selectividad CFA-NLM.")
     denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Tamaño RAW impar del bloque.")
-    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Fuente del modelo de ruido; EXTERNAL usa la base de perfiles de cámara.")
-    denoise_catalog: bool | None = Field(default=None, description="En AUTO, consultar el perfil de la cámara (envía solo marca y modelo al servicio).")
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Fuente del ruido: AUTO (CAL compatible y luego base de datos ya descargada), MANIFEST (solo CAL), EXTERNAL (solo base de datos) o MANUAL.")
+    denoise_catalog: bool | None = Field(default=None, description="En AUTO, permite además descargar los datos de cámara si faltan (envía solo marca y modelo al servicio).")
     denoise_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Backend de ruido; GPU usa float32 experimental.")
     denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_g1: float | None = Field(default=None, ge=0, le=1)
@@ -177,16 +181,33 @@ class _UpdateParametersArgs(BaseModel):
     export_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Cálculo de la exportación de una imagen: CPU, o GPU float32 (requiere target_dtype=float32). En batch usar execution.backend.")
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
     lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
-    lens_enabled: bool | None = Field(default=None, description="Autorizar la corrección del objetivo de catálogo elegido.")
+    lca_method: Literal["auto", "manual"] | None = Field(default=None, description="LCA estimada de la imagen o con los coeficientes manuales.")
+    lca_red_1: float | None = Field(default=None, ge=-20, le=20, description="LCA manual del rojo: desplazamiento en la esquina, término r (px).")
+    lca_red_3: float | None = Field(default=None, ge=-20, le=20, description="Rojo, término r^3 (px en la esquina).")
+    lca_red_5: float | None = Field(default=None, ge=-20, le=20, description="Rojo, término r^5 (px en la esquina).")
+    lca_blue_1: float | None = Field(default=None, ge=-20, le=20, description="LCA manual del azul: término r (px en la esquina).")
+    lca_blue_3: float | None = Field(default=None, ge=-20, le=20, description="Azul, término r^3 (px en la esquina).")
+    lca_blue_5: float | None = Field(default=None, ge=-20, le=20, description="Azul, término r^5 (px en la esquina).")
+    lens_enabled: bool | None = Field(default=None, description="Autorizar la corrección de objetivo (desactivada hasta pedirla).")
+    lens_source: Literal["auto", "cal", "catalog", "manual"] | None = Field(default=None, description="Origen de la lente: auto (CAL por componente y el resto del objetivo elegido), cal (solo CAL) o catalog (solo la base de datos).")
     lens_id: str | None = Field(default=None, max_length=64, description="Id de catálogo (ver list_lens_profiles), o 'cal' para la lente del CAL cargado.")
+    lens_k1: float | None = Field(default=None, ge=-0.5, le=0.5, description="Lente manual: Distorsión radial r^2 (radio normalizado por la semidiagonal; <0 corrige barril).")
+    lens_k2: float | None = Field(default=None, ge=-0.5, le=0.5, description="Lente manual: Distorsión radial r^4.")
+    lens_k3: float | None = Field(default=None, ge=-0.5, le=0.5, description="Lente manual: Distorsión radial r^6.")
+    lens_p1: float | None = Field(default=None, ge=-0.1, le=0.1, description="Lente manual: Descentrado tangencial p1.")
+    lens_p2: float | None = Field(default=None, ge=-0.1, le=0.1, description="Lente manual: Descentrado tangencial p2.")
+    lens_center_x: float | None = Field(default=None, ge=-0.2, le=0.2, description="Lente manual: Desplazamiento horizontal del centro óptico (semidiagonales).")
+    lens_center_y: float | None = Field(default=None, ge=-0.2, le=0.2, description="Lente manual: Desplazamiento vertical del centro óptico (semidiagonales).")
+    lens_scale: float | None = Field(default=None, ge=0.7, le=1.3, description="Lente manual: Escala de la imagen corregida (>1 amplía).")
+    lens_vig_1: float | None = Field(default=None, ge=-0.45, le=0.45, description="Lente manual: Viñeteado r^2 de la caída de luz (<0 aclara las esquinas).")
+    lens_vig_2: float | None = Field(default=None, ge=-0.45, le=0.45, description="Lente manual: Viñeteado r^4 de la caída de luz.")
     lens_distortion: bool | None = Field(default=None, description="Corregir distorsión.")
     lens_tca: bool | None = Field(default=None, description="Corregir aberración cromática lateral.")
+    tca_source: Literal["lens_source", "auto", "cal", "catalog"] | None = Field(default=None, description="Origen de la aberración del perfil; lens_source sigue a la geometría.")
+    optics_apply: bool | None = Field(default=None, description="Interruptor general de las correcciones ópticas, LCA incluida.")
     lens_vignetting: bool | None = Field(default=None, description="Corregir viñeteado.")
     exposure_ev: float | None = Field(
-        default=None, ge=-4.0, le=4.0, description="Exposición [-4..4 EV], exportación requiere autorización."
-    )
-    exposure_authorized: bool | None = Field(
-        default=None, description="Autorizar ganancia de exposición en export (CAL-007)."
+        default=None, ge=-4.0, le=4.0, description="Exposición [-4..4 EV]: ganancia lineal 2^EV en vista previa y exportación."
     )
     target_dtype: Literal["float64", "float32"] | None = Field(
         default=None, description="Precisión interna ('float64' o 'float32')."
@@ -573,6 +594,20 @@ def register_default_tools(
         description="Activa o desactiva el modo sin red de los datos de cámara para esta sesión.",
         args_model=_CatalogOfflineArgs, handler=lambda args: controller.set_catalog_offline(**args),
         stage="input", read_only=False, tags=("catalog", "cache"),
+    )
+
+    registry.register_tool(
+        name="copy_manual_lens",
+        description="Copia a los controles manuales, desde la lente del CAL o el objetivo de catálogo elegido, la geometría y el viñeteado (los perfiles que no son Adobe rectilíneos se ajustan de forma aproximada) o la aberración cromática (aproximada).",
+        args_model=_CopyLensArgs, handler=lambda args: controller.copy_manual_lens(**args),
+        stage="optics", read_only=False, tags=("optics", "lens"),
+    )
+
+    registry.register_tool(
+        name="estimate_manual_lca",
+        description="Estima la LCA del RAW cargado y, si es válida, la escribe en los coeficientes manuales.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.estimate_manual_lca(),
+        stage="optics", read_only=False, tags=("optics", "lca"),
     )
 
     registry.register_tool(

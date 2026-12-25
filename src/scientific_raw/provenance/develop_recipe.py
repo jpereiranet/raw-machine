@@ -31,7 +31,7 @@ class RecipeBlob(StrictModel):
 
 class DevelopRecipe(StrictModel):
     document_type: Literal["scientific_raw.develop_recipe"] = "scientific_raw.develop_recipe"
-    schema_version: Literal["1.0.0", "1.1.0", "1.2.0"] = "1.2.0"
+    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0"] = "1.3.0"
     created_utc: datetime
     producer: str = "scientific-raw"
     manifest: dict[str, Any] | RecipeBlob | None = None  # None: developed without a CAL
@@ -112,6 +112,15 @@ def has_cal(path: Path | None) -> bool:
         return False
 
 
+def upgrade_recipe_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
+    """Drop retired switches from stored parameters, keeping what the recipe asked for."""
+    upgraded = {k: v for k, v in parameters.items() if k != "exposure_authorized"}
+    # Recipes with the old noise switch off must not start denoising.
+    if upgraded.pop("denoise_enabled", None) is False:
+        upgraded["denoise_strength"] = 0.0
+    return upgraded
+
+
 def _check_without_cal(color_source: str, parameters: dict[str, Any], chart_adjustments: dict[str, Any],
                        source_capture: dict[str, str] | None, catalog_snapshot: dict[str, Any] | None) -> None:
     if (set(source_capture or {}) != {"sha256", "manufacturer", "model"}
@@ -119,7 +128,8 @@ def _check_without_cal(color_source: str, parameters: dict[str, Any], chart_adju
         raise ValueError("Una receta sin CAL necesita identificar su captura y su cámara")
     if color_source not in ("dcp", "catalog"):
         raise ValueError("Sin CAL, el color de la receta debe ser un DCP o la base de datos")
-    if parameters.get("denoise_enabled") and parameters.get("denoise_source") == "MANIFEST":
+    if (parameters.get("mode") == "standard" and parameters.get("denoise_strength")
+            and parameters.get("denoise_source") == "MANIFEST"):
         raise ValueError("El ruido del CAL no está disponible en una receta sin CAL")
     if parameters.get("wb_mode") in ("evaluator", "measured") and chart_adjustments.get("neutral") is None:
         raise ValueError("Sin CAL, el balance de blancos debe ser el de cámara o el de carta")
@@ -170,7 +180,7 @@ def create_recipe(manifest_bytes: bytes | None, parameters: dict[str, Any],
     else:
         manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     recipe_profile(manifest, dcp_bytes, color_source, catalog_snapshot)
-    data = {"document_type": "scientific_raw.develop_recipe", "schema_version": "1.2.0",
+    data = {"document_type": "scientific_raw.develop_recipe", "schema_version": "1.3.0",
             "created_utc": datetime.now(UTC).isoformat(), "producer": "scientific-raw",
             "manifest": manifest,
             "manifest_original_json": None if manifest_bytes is None else manifest_bytes.decode("utf-8"),
@@ -196,12 +206,12 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
         raise ValueError("Hash de receta incorrecto")
     recipe = DevelopRecipe.model_validate(data)
     if recipe.catalog_snapshot is not None:
-        if recipe.schema_version != "1.2.0":
+        if recipe.schema_version not in ("1.2.0", "1.3.0"):
             raise ValueError("Esta versión de receta no admite datos de catálogo")
         validate_snapshot(recipe.catalog_snapshot)
     dcp_bytes = _bytes(recipe.external_dcp) if recipe.external_dcp is not None else None
     if recipe.manifest is None:
-        if (recipe.schema_version != "1.2.0" or recipe.manifest_original_json is not None
+        if (recipe.schema_version not in ("1.2.0", "1.3.0") or recipe.manifest_original_json is not None
                 or recipe.manifest_sha256 is not None):
             raise ValueError("Receta sin CAL mal formada")
         color_source = recipe_color_source(recipe)

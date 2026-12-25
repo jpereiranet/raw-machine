@@ -81,15 +81,13 @@ def test_lca_tab_follows_wb_and_shows_measured_shifts() -> None:
     win = ScientificRawMainWindow()
     try:
         assert win.preview_tabs.tabText(5) == "LCA"
-        button = win.optics_section.lca_check
-        assert button.text() == "Automatic LCA correction"
-        assert button.isCheckable()
+        mode = win.optics_section.lca_mode
         assert not hasattr(win.optics_section, "lca_domain_combo")
-        button.click()
-        assert win.state.params.lca_enabled
+        mode.setCurrentIndex(mode.findData("auto"))
+        assert win.state.params.lca_enabled and not win.state.params.lens_tca
         assert win.state.params.lca_domain == "cfa"
-        button.click()
-        assert not win.state.params.lca_enabled
+        mode.setCurrentIndex(mode.findData("off"))
+        assert not win.state.params.lca_enabled and not win.state.params.lens_tca
         win.lca_tab.show_diagnostics({
             "status": "CORRECTION_APPLIED", "observations": [
                 {"accepted": True, "shift": {"R": 0.4, "B": -0.3}}
@@ -216,7 +214,8 @@ def test_calibrated_mode_label_preserves_internal_value() -> None:
         combo = win.input_section.mode_combo
         index = combo.findData("standard")
         assert index >= 0
-        assert combo.itemText(index) == "calibrated"
+        assert combo.itemText(index) == "Fine Tuning"
+        assert combo.itemText(combo.findData("strict")) == "Calibrated (scientific)"
         combo.setCurrentIndex(index)
         assert win.state.params.mode == "standard"
     finally:
@@ -502,8 +501,8 @@ def test_synthetic_chart_generates_and_activates_wb_and_tone() -> None:
         json.dumps(win.state.chart_tone_evidence, allow_nan=False)
 
         # Switching tonal model to scalar_gain clears curve nodes and computes scalar exposure gain
-        win.tone_section.tone_model_combo.setCurrentIndex(
-            win.tone_section.tone_model_combo.findData("scalar_gain")
+        win.tone_section.tone_source_combo.setCurrentIndex(
+            win.tone_section.tone_source_combo.findData("scalar_gain")
         )
         assert win.state.chart_tone_nodes is None
         win._calibration_inputs = (readings, ref, tuple(p.patch_id for p in win._chart_patches))
@@ -529,7 +528,7 @@ def test_tone_requires_standard_mode_and_wb_change_invalidates_tone() -> None:
         assert not win.tone_section.fine_tuning.action_button.isCheckable()
         win.tone_section.fine_tuning.action_button.click()
         assert win.state.chart_tone_nodes is None
-        assert "strict" in win.chart_controls.status.text().lower()
+        assert "calibrated (scientific)" in win.chart_controls.status.text().lower()
         win.state.params.mode = "standard"
         win._sync_chart_apply_controls()
         assert win.tone_section.fine_tuning.action_button.isCheckable()
@@ -985,9 +984,9 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         assert delta_bars[1].opts["width"] == pytest.approx(0.78)
         assert "→" in win.delta_tab.cards[0].value_label.text()
         # Tonal calibration defaults to pchip; test scalar_gain then pchip explicitly
-        assert win.tone_section.tone_model_combo.currentData() == "pchip"
-        win.tone_section.tone_model_combo.setCurrentIndex(
-            win.tone_section.tone_model_combo.findData("scalar_gain")
+        assert win.tone_section.chart_model() == "pchip"
+        win.tone_section.tone_source_combo.setCurrentIndex(
+            win.tone_section.tone_source_combo.findData("scalar_gain")
         )
         win._diagnose_tonal()
         assert win._tone_candidate is not None
@@ -1003,8 +1002,8 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         assert "→" in win.oecf_tab.cards[1].value_label.text()
 
         # Switch to pchip model and confirm 4-item diagnostic plot + applied re-measure
-        win.tone_section.tone_model_combo.setCurrentIndex(
-            win.tone_section.tone_model_combo.findData("pchip")
+        win.tone_section.tone_source_combo.setCurrentIndex(
+            win.tone_section.tone_source_combo.findData("pchip")
         )
         win._on_preview_ready(win._preview_generation, make_preview(win.state.chart_neutral))
         _wait_for_tasks(win)

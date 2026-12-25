@@ -24,4 +24,4 @@ validation:
   requirement_ids: [CAL-007, NUM-005]
   evidence_ids: [tests/integration/test_h07_end_to_end.py]
 limitations:
-  - 'Requiere autorización explícita; desactivado por defecto.'
+  - 'La ganancia residual del manifiesto requiere autorización explícita y modo standard (CAL-007). La exposición en EV del usuario (user_exposure) vale en strict y standard.'

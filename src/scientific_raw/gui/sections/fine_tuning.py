@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, Signal
 from PySide6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -80,15 +78,6 @@ class FineTuningControls(QWidget):
         layout.setContentsMargins(0, 6, 0, 0)
         layout.setSpacing(6)
 
-        self.header_label = QLabel()
-        self.header_label.setStyleSheet("font-weight: 600; color: #e5e7eb;")
-        layout.addWidget(self.header_label)
-
-        separator = QFrame()
-        separator.setFrameShape(QFrame.Shape.HLine)
-        separator.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(separator)
-
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
@@ -130,7 +119,6 @@ class FineTuningControls(QWidget):
         super().changeEvent(event)
 
     def retranslate_ui(self) -> None:
-        self.header_label.setText(tr_ui(_CTX, "fine_tuning.header_label", "Fine Tuning"))
         self.reset_button.setText(tr_ui(_CTX, "fine_tuning.reset_btn", "Reset"))
         self.sync_state(
             has_measurement=self._has_measurement,
@@ -195,7 +183,7 @@ class FineTuningControls(QWidget):
                         tr_ui(
                             _CTX,
                             "fine_tuning.tooltip_switch_calibrated",
-                            "Candidate ready; switch Mode to 'calibrated' in 1. Input & Calibration to apply.",
+                            "Candidate ready; switch Mode to 'Fine Tuning' in 1. Input & Calibration to apply.",
                         )
                     )
                 self.reset_button.setEnabled(True)

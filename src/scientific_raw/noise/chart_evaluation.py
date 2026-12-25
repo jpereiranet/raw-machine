@@ -46,11 +46,13 @@ def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, can
         external = None
         source = options["source"]
         if (options.get("catalog") and source == "AUTO") or source == "EXTERNAL":
-            from scientific_raw.noise.profile_catalog import lookup_noise_profile
+            from scientific_raw.noise.profile_catalog import catalog_noise_profile
 
             from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
 
-            external, catalog = lookup_noise_profile(frame, snapshot=recipe_catalog_snapshot(manifest_path))
+            external, catalog = catalog_noise_profile(
+                frame, True if source == "EXTERNAL" else options["catalog"],
+                snapshot=recipe_catalog_snapshot(manifest_path))
         selected = resolve_noise_model(raw, manifest=manifest, manual_model=options.get("manual_model"),
             external_profile=external,
             options=ResolveOptions(source=source, strength=options["strength"]), cancelled=cancelled)

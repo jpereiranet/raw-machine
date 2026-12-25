@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPen
 from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QLabel, QWidget
 
+from scientific_raw.gui.widgets.deferred_menu_view_box import DeferredMenuViewBox
 from scientific_raw.i18n import tr_ui
 
 _CTX = "PreviewCanvas"
@@ -31,7 +32,9 @@ class PreviewCanvas(QWidget):
         self._image_shape: tuple[int, int] | None = None
         self._syncing_zoom = False
 
-        self.plot_widget = pg.PlotWidget(enableMenu=enable_menu)
+        self.plot_widget = pg.PlotWidget(
+            viewBox=DeferredMenuViewBox(enableMenu=enable_menu), enableMenu=enable_menu
+        )
         self.plot_widget.setAspectLocked(True)
         self.plot_widget.invertY(True)
         self.plot_widget.showGrid(x=False, y=False)
@@ -44,6 +47,8 @@ class PreviewCanvas(QWidget):
         self.plot_widget.addItem(self.image_item)
         self.chart_roi = None
         self._chart_visible = True
+        self._grid_lines: list[Any] = []
+        self._grid_visible = False
         self._patch_overlays: list[Any] = []
         self._overlay_normalized: list[tuple[Any, np.ndarray]] = []
 
@@ -68,13 +73,41 @@ class PreviewCanvas(QWidget):
         """Display an (H, W, 3) uint8 image in the square viewport."""
         self._image_shape = (int(rgb_u8.shape[0]), int(rgb_u8.shape[1]))
         self.image_item.setImage(rgb_u8, autoLevels=False, levels=(0, 255))
+        self._draw_grid()
         if reset_zoom:
             self.fit_to_view()
+
+    def set_grid(self, visible: bool) -> None:
+        """Straight reference lines over the image, to judge distortion by eye."""
+        self._grid_visible = visible
+        self._draw_grid()
+
+    def _draw_grid(self) -> None:
+        for line in self._grid_lines:
+            self.plot_widget.removeItem(line)
+        self._grid_lines.clear()
+        if not self._grid_visible or self._image_shape is None:
+            return
+        height, width = self._image_shape
+        step = max(width, height) / 12
+        pen = pg.mkPen((255, 255, 255, 110), width=1)
+        # Centred, so that the two middle lines cross at the optical centre of a centred lens.
+        xs, ys = [], []
+        for size, across, vertical in ((width, height, True), (height, width, False)):
+            count = int(size / 2 // step)
+            for index in range(-count, count + 1):
+                at = size / 2 + index * step
+                xs += [at, at] if vertical else [0, across]
+                ys += [0, across] if vertical else [at, at]
+        lines = pg.PlotCurveItem(np.array(xs, float), np.array(ys, float), pen=pen, connect="pairs")
+        self.plot_widget.addItem(lines, ignoreBounds=True)
+        self._grid_lines.append(lines)
 
     def clear_image(self) -> None:
         """Clear the current image."""
         self._image_shape = None
         self.image_item.clear()
+        self._draw_grid()
         self.clear_chart_roi()
 
     def clear_chart_roi(self) -> None:

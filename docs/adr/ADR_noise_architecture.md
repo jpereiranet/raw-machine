@@ -83,3 +83,7 @@ La validación debe incluir campos planos a múltiples niveles, carta y escenas 
 ## Adenda: fuente externa en la resolución AUTO
 
 El orden AUTO implementado es `MANIFEST → EXTERNAL`; `CHART` y `BLIND` permanecen como orígenes explícitos y de solo diagnóstico (el código anterior ya solo probaba `MANIFEST`, lo que discrepaba de D4). `EXTERNAL` es un perfil genérico DNG transportado al dominio CFA; no es una medición de la captura y no entra en el manifiesto (no cambia el contrato 1.1). Con `NOISE_B_NOT_IDENTIFIED:<fase>` en el manifiesto, la resolución puede sustituir solo `b` por el del perfil externo (`manifest_mixed`). Detalle y evidencia: `docs/analysis/ruido_fuente_externa_evidencia.md`.
+
+## Adenda: datos ya descargados en AUTO (GUI, lote y MCP)
+
+`AUTO` consulta el perfil de cámara ya descargado o guardado en la receta, sin conectar, también en modo `strict`: la reducción de ruido exige autorización propia y el origen usado queda en el informe. Difiere del color (ADR-008, D3) porque sin esa consulta un CAL que no identifica `b` no puede completarse en el modo por defecto. `denoise_catalog=true` permite además descargar. `MANIFEST` usa solo el CAL. La API de revelado y la CLI no cambian si no se pide. Una receta guardada en AUTO sin datos descargados lo registra (`CATALOG_NOT_DOWNLOADED`) para que al repetirla no se usen; una receta anterior, sin ese registro, puede usar los datos que tenga el equipo. Cargar un CAL ya no cambia el origen elegido.

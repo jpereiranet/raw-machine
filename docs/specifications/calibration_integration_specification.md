@@ -69,6 +69,8 @@ CAL-006: distinguir neutral efectivo del evaluador (`profile.evaluator_effective
 
 CAL-007: `exposure_normalization.input_domain=xyz_d50_relative`, `stage=after_dcp_characterization_before_external_tone`. Aplicar k a X,Y,Z solo con autorización, antes de curva externa; verificar que no está incorporado, no duplicar BaselineExposureOffset ni combinar con una curva que sustituya la ganancia. Registrar ID `exposure_gain_residual` y dependencia `dcp_characterization`. Para la muestra real: omitir por defecto (k=1), dado el empeoramiento de RMSE Y y ΔE00. La comparación ponderada no se invalida, pero no basta para decidir automáticamente. El valor observado no puede exportarse como ajuste permanente del dispositivo.
 
+CAL-007 se refiere a la ganancia `k` del manifiesto. La exposición que el usuario fija en EV es un ajuste de revelado distinto: se aplica en modo strict y standard, en vista previa y exportación, sin autorización adicional, y queda registrada en la receta.
+
 CAL-008: `tone_correction` del ejemplo está prohibida; `radiometric_linearization`, `green_balance`, `tonal_response` son diagnósticos; `noise_statistics` y `spatial_diagnostics` no solicitados. No sintetizar una LUT a partir de las series ni estimar un modelo Poisson-Gaussiano como si el productor lo hubiera validado. Si un manifiesto futuro proporciona corrección no lineal, exigir nodos, unidad, dominio, dirección, interpolación, extrapolación, composición y autorización explícita; no cambiar de semántica por defecto.
 
 ## 5. Contrato de salida de la resolución

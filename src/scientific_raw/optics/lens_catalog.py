@@ -16,6 +16,7 @@ import uuid
 from typing import Any
 
 from scientific_raw.catalog import client
+from scientific_raw.optics.lens_manual import MANUAL_LENS_ID
 from scientific_raw.catalog.client import CONTRACT, LENS_CONTRACT
 from scientific_raw.catalog.snapshot import lens_section
 from scientific_raw.core.buffers import RawFrame
@@ -74,6 +75,8 @@ def list_lenses(make: str, model: str, *, exif_lens: str | None = None, search: 
         score = len(_words(exif_lens or "") & _words(name))
         lenses.append({"id": lens["id"], "name": name, "matches_exif": matches,
                        "camera_specific": lens.get("camera_specific", False), "_score": score,
+                       "components": [name for name, flag in zip(COMPONENTS, (flags[0], flags[1], flags[2]))
+                                      if flag is not False],
                        "covers_focal": focal_mm is None or _covers(name, focal_mm),
                        "_own": lens["manufacturer"].lower() in make.lower()})
     lenses.sort(key=lambda item: (not item["matches_exif"], not item["_own"], -item["_score"], item["name"]))
@@ -100,9 +103,98 @@ def effect(plan: dict[str, Any], width: int, height: int) -> dict[str, float]:
     return result
 
 
+def lens_request(source: str, lens_id: str, components: list[str],
+                 manual: dict[str, float] | None = None,
+                 tca_source: str = "lens_source") -> dict[str, Any] | None:
+    """The lens options of the session settings; ``None`` when they ask for nothing.
+
+    ``lens_id=""`` with ``auto`` asks for what the CAL holds, if it applies to the capture.
+    """
+    if tca_source not in ("lens_source", source) and "chromatic" in components:
+        # The aberration comes from somewhere else than the geometry: two requests in one.
+        base = lens_request(source, lens_id, [c for c in components if c != "chromatic"], manual)
+        tca = lens_request(tca_source, lens_id, ["chromatic"])
+        if base is None or tca is None:
+            return base or tca
+        return {**base, "tca": {k: v for k, v in tca.items() if k in ("lens_id", "use_cal")}}
+    if source == MANUAL_LENS_ID:
+        from optics_core import manual_components
+
+        components = manual_components(manual or {}, components)
+        return {"lens_id": MANUAL_LENS_ID, "components": components, "authorized": True,
+                "manual": manual} if components else None
+    if not components:
+        return None
+    options: dict[str, Any] = {"lens_id": lens_id, "components": components, "authorized": True}
+    if source == "cal":
+        options["lens_id"] = cal_lens.CAL_LENS_ID
+    elif source == "catalog":
+        if lens_id in ("", cal_lens.CAL_LENS_ID):
+            return None
+        options["use_cal"] = False
+    return options
+
+
+def lens_target(options: dict[str, Any], manifest: dict[str, Any] | None,
+                frame: RawFrame) -> tuple[str | None, dict[str, Any] | None]:
+    """``(lens_id, manifest)`` to resolve; no lens id when the request has nothing to apply."""
+    if options["lens_id"] == MANUAL_LENS_ID:
+        return MANUAL_LENS_ID, None
+    if not options.get("use_cal", True):
+        manifest = None
+    lens_id = options["lens_id"]
+    if not lens_id:
+        block = cal_lens.lens_block(manifest)
+        usable = block is not None and cal_lens.rejection(block, frame) is None
+        lens_id = cal_lens.CAL_LENS_ID if usable else None
+    return lens_id, manifest
+
+
+def resolve_lens_request(frame: RawFrame, options: dict[str, Any], snapshot: dict[str, Any] | None,
+                         manifest: dict[str, Any] | None,
+                         **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """``(plan, status)`` for the options of :func:`lens_request`; ``None`` if nothing applies."""
+    def one(part: dict[str, Any], components: list[str]) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        lens_id, own = lens_target(part, manifest, frame)
+        if lens_id is None:
+            return None
+        return resolve_lens_plan(frame, lens_id=lens_id, components=components, snapshot=snapshot,
+                                 manifest=own, manual=options.get("manual"), **fetch)
+
+    components = list(options.get("components", COMPONENTS))
+    if "tca" not in options:
+        return one(options, components)
+    base = one(options, [c for c in components if c != "chromatic"])
+    tca = one(options["tca"], ["chromatic"])
+    if base is None or tca is None:
+        return base or tca
+    plan, other = base[0], tca[0]
+    # A hand-set plan is independent of the sensor; the profile one says which camera crop applies.
+    if options["lens_id"] == MANUAL_LENS_ID:
+        plan["crop_factor"], plan["lens"] = other["crop_factor"], other["lens"]
+    plan["components"].update(other["components"])
+    plan["unavailable"].update(other["unavailable"])
+    if other.get("warnings"):
+        plan["warnings"] = sorted({*plan.get("warnings", []), *other["warnings"]})
+    width, height = frame.buffer.descriptor.geometry.visible_size
+    status = base[1]
+    status["applied"].update(tca[1]["applied"])
+    status.update(lens=plan["lens"], unavailable=plan["unavailable"], warnings=plan.get("warnings", []),
+                  effect=effect(plan, width, height))
+    return plan, status
+
+
+def catalog_lens_id(options: dict[str, Any] | None) -> str | None:
+    """The database lens a request needs, if any (the CAL and hand-set lenses need none)."""
+    for part in (options or {}, (options or {}).get("tca", {})):
+        if part.get("lens_id") not in (None, "", MANUAL_LENS_ID, cal_lens.CAL_LENS_ID):
+            return part["lens_id"]
+    return None
+
+
 def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPONENTS,
                       snapshot: dict[str, Any] | None = None, manifest: dict[str, Any] | None = None,
-                      **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+                      manual: dict[str, float] | None = None, **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(plan, status)`` for one capture. Raises when nothing can be applied.
 
     ``manifest`` is the loaded CAL. The lens it carries wins over the catalogue one for what it
@@ -116,6 +208,9 @@ def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPON
 
     if not set(components) <= set(COMPONENTS) or not components:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Lens components must be among {COMPONENTS}")
+    if lens_id == MANUAL_LENS_ID:
+        return _finish(_manual_plan(manual, components, frame, fail),
+                       {"id": MANUAL_LENS_ID, "manufacturer": "", "model": "Manual"}, frame, fail)
     block = cal_lens.lens_block(manifest)
     rejected = cal_lens.rejection(block, frame) if block is not None else None
     if lens_id == cal_lens.CAL_LENS_ID:
@@ -178,6 +273,26 @@ def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPON
     elif rejected:
         plan["warnings"] = [f"Lens of the CAL not used ({rejected})"]
     return _finish(plan, lens, frame, fail)
+
+
+def _manual_plan(terms: dict[str, float] | None, components: Any, frame: RawFrame,
+                 fail: Any) -> dict[str, Any]:
+    import numpy as np
+    from optics_core import build, manual_plan
+
+    try:
+        plan = manual_plan(terms or {}, tuple(components))
+    except (TypeError, ValueError) as exc:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Invalid manual lens: {exc}") from exc
+    if "vignetting" in plan["components"]:
+        width, height = frame.buffer.descriptor.geometry.visible_size
+        vignetting = build(plan, width, height).vignetting
+        steps = np.linspace(0.0, 1.0, 201)
+        if any(np.any(vignetting.falloff(cx * steps + width / 2 * (1 - steps),
+                                         cy * steps + height / 2 * (1 - steps)) <= 0.05)
+               for cx in (0, width) for cy in (0, height)):
+            raise fail("MANUAL_VIGNETTING_TOO_STRONG")
+    return plan
 
 
 def _finish(plan: dict[str, Any], lens: dict[str, str], frame: RawFrame,

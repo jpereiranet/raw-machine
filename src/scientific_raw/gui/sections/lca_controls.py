@@ -1,0 +1,260 @@
+"""Aberration tab of the optics section: where the correction comes from and the manual values."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QThreadPool
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QGridLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QWidget,
+)
+
+from scientific_raw.gui.state import GuiSessionState
+from scientific_raw.gui.workers import FunctionWorker
+from scientific_raw.i18n import bind_ui_id, tr_ui
+from scientific_raw.optics.lca_manual import MANUAL_LIMIT_PX
+from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
+
+_CTX = "LcaControls"
+_TERMS = tuple(f"lca_{name}_{term}" for name in ("red", "blue") for term in (1, 3, 5))
+_MODES = ("off", "auto", "profile", "cal", "manual")
+
+
+class LcaControls(QWidget):
+    """Off, estimated from the image, from the lens profile or the CAL, or set by hand."""
+
+    def __init__(self, state: GuiSessionState, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._state = state
+        self._available = {"profile": False, "cal": False}
+        self._worker: FunctionWorker | None = None
+        # Two columns: red on the left and blue on the right, buttons in pairs.
+        layout = QGridLayout(self)
+        layout.setContentsMargins(4, 6, 4, 4)
+        layout.setHorizontalSpacing(6)
+        layout.setVerticalSpacing(6)
+        layout.setColumnStretch(1, 1)
+        layout.setColumnStretch(3, 1)
+
+        self.mode = bind_ui_id(QComboBox(), "optics.lca_mode")
+        self.mode.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        for mode in _MODES:
+            self.mode.addItem("", mode)
+        self.mode_lbl = QLabel()
+        layout.addWidget(self.mode_lbl, 0, 0)
+        layout.addWidget(self.mode, 0, 1, 1, 3)
+
+        self.spins: dict[str, QDoubleSpinBox] = {}
+        self.labels: dict[str, QLabel] = {}
+        for name in _TERMS:
+            spin = QDoubleSpinBox()
+            spin.setDecimals(4)
+            spin.setRange(-MANUAL_LIMIT_PX, MANUAL_LIMIT_PX)
+            spin.setSingleStep(0.1)
+            spin.setKeyboardTracking(False)
+            self.spins[name], self.labels[name] = spin, QLabel()
+        for term, row in ((1, 1), (3, 3), (5, 4)):
+            for column, colour in ((0, "red"), (2, "blue")):
+                layout.addWidget(self.labels[f"lca_{colour}_{term}"], row, column)
+                layout.addWidget(self.spins[f"lca_{colour}_{term}"], row, column + 1)
+        self.advanced = bind_ui_id(QCheckBox(), "optics.lca_advanced")
+        layout.addWidget(self.advanced, 2, 0, 1, 2)
+        self.unit = bind_ui_id(QLabel(), "optics.lca_unit")  # once, so that the boxes keep their digits
+        self.unit.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.unit.setStyleSheet("color: #9ca3af; font-size: 11px;")
+        layout.addWidget(self.unit, 2, 2, 1, 2)
+        self.estimate = bind_ui_id(QPushButton(), "optics.lca_estimate")
+        self.reset = bind_ui_id(QPushButton(), "optics.lca_reset")
+        self.copy_profile = bind_ui_id(QPushButton(), "optics.lca_copy_profile")
+        self.copy_cal = bind_ui_id(QPushButton(), "optics.lca_copy_cal")
+        for row, pair in ((5, (self.estimate, self.reset)), (6, (self.copy_profile, self.copy_cal))):
+            for column, button in zip((0, 2), pair, strict=True):
+                button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+                layout.addWidget(button, row, column, 1, 2)
+        self.status = bind_ui_id(QLabel(), "optics.lca_status")
+        self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.status, 7, 0, 1, 4)
+        layout.setRowStretch(8, 1)
+
+        self.retranslate_ui()
+        self.sync_from_state()
+        self.mode.currentIndexChanged.connect(lambda: self._mode_chosen())
+        for name, spin in self.spins.items():
+            spin.valueChanged.connect(lambda value, key=name: self._set_term(key, value))
+        self.advanced.toggled.connect(lambda: self._show_rows())
+        self.reset.clicked.connect(self._reset)
+        self.estimate.clicked.connect(self._estimate)
+        self.copy_profile.clicked.connect(lambda: self._copy(self._state.params.lens_id))
+        self.copy_cal.clicked.connect(lambda: self._copy("cal"))
+        state.raw_loaded.connect(lambda _report: self._capture_changed())
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
+    def retranslate_ui(self) -> None:
+        self.mode_lbl.setText(tr_ui(_CTX, "optics.lca_mode_lbl", "Source:"))
+        with QSignalBlocker(self.mode):
+            for index, text in enumerate((
+                    tr_ui(_CTX, "optics.lca_mode.opt_off", "Off"),
+                    tr_ui(_CTX, "optics.lca_mode.opt_auto", "Automatic"),
+                    tr_ui(_CTX, "optics.lca_mode.opt_profile", "Lens profile"),
+                    tr_ui(_CTX, "optics.lca_mode.opt_cal", ".cal"),
+                    tr_ui(_CTX, "optics.lca_mode.opt_manual", "Manual"))):
+                self.mode.setItemText(index, text)
+        self.mode.setToolTip(tr_ui(
+            _CTX, "optics.lca_mode.tooltip",
+            "Lens profile needs a lens chosen above. Automatic and Manual need bilinear or Malvar "
+            "demosaicing."))
+        for name, text in (
+                ("lca_red_1", tr_ui(_CTX, "optics.lca.red_1", "Red:")),
+                ("lca_red_3", tr_ui(_CTX, "optics.lca.red_3", "Red r³:")),
+                ("lca_red_5", tr_ui(_CTX, "optics.lca.red_5", "Red r⁵:")),
+                ("lca_blue_1", tr_ui(_CTX, "optics.lca.blue_1", "Blue:")),
+                ("lca_blue_3", tr_ui(_CTX, "optics.lca.blue_3", "Blue r³:")),
+                ("lca_blue_5", tr_ui(_CTX, "optics.lca.blue_5", "Blue r⁵:"))):
+            self.labels[name].setText(text)
+            self.spins[name].setToolTip(tr_ui(
+                _CTX, "optics.lca.term.tooltip",
+                "Radial shift at the farthest corner, from the corrected position to where it is read."))
+        self.advanced.setText(tr_ui(_CTX, "optics.lca_advanced", "Advanced terms"))
+        self.unit.setText(tr_ui(_CTX, "optics.lca_unit", "px at the corner"))
+        self.estimate.setText(tr_ui(_CTX, "optics.lca_estimate", "Estimate"))
+        self.estimate.setToolTip(tr_ui(_CTX, "optics.lca_estimate.tooltip", "Estimate from the image"))
+        self.copy_profile.setText(tr_ui(_CTX, "optics.lca_copy_profile", "Load profile"))
+        self.copy_cal.setText(tr_ui(_CTX, "optics.lca_copy_cal", "Load .cal"))
+        self.reset.setText(tr_ui(_CTX, "optics.lca_reset", "Reset"))
+
+    def set_context(self, profile: bool, cal: bool) -> None:
+        """Which of the lens profile and the CAL carry this correction."""
+        self._available = {"profile": profile, "cal": cal}
+        self.sync_from_state()
+
+    def _shown_mode(self) -> str:
+        p = self._state.params
+        if p.lca_enabled:
+            return p.lca_method
+        if not p.lens_tca:
+            return "off"
+        source = p.lens_source if p.tca_source == "lens_source" else p.tca_source
+        wanted = {"catalog": ("profile",), "cal": ("cal",), "auto": ("cal", "profile")}.get(source, ())
+        return next((mode for mode in wanted if self._available[mode]), "off")
+
+    def sync_from_state(self) -> None:
+        p = self._state.params
+        with QSignalBlocker(self.mode):
+            for mode, available in self._available.items():
+                self.mode.model().item(self.mode.findData(mode)).setEnabled(available)
+            self.mode.setCurrentIndex(self.mode.findData(self._shown_mode()))
+        for name, spin in self.spins.items():
+            with QSignalBlocker(spin):
+                spin.setValue(getattr(p, name))
+        if any(getattr(p, name) for name in ("lca_red_3", "lca_red_5", "lca_blue_3", "lca_blue_5")):
+            self.advanced.setChecked(True)
+        self.copy_profile.setEnabled(self._available["profile"] and self._worker is None)
+        self.copy_cal.setEnabled(self._available["cal"] and self._worker is None)
+        self.estimate.setEnabled(self._worker is None)
+        self._show_rows()
+
+    def _show_rows(self) -> None:
+        manual = self.mode.currentData() == "manual"
+        for name, spin in self.spins.items():
+            shown = manual and (name.endswith("_1") or self.advanced.isChecked())
+            spin.setVisible(shown)
+            self.labels[name].setVisible(shown)
+        for widget in (self.advanced, self.unit, self.estimate, self.copy_profile, self.copy_cal, self.reset):
+            widget.setVisible(manual)
+        self.status.setVisible(bool(self.status.text()))
+
+    def _mode_chosen(self) -> None:
+        p = self._state.params
+        mode = self.mode.currentData()
+        p.lca_enabled = mode in ("auto", "manual")
+        p.lens_tca = mode in ("profile", "cal")
+        if p.lca_enabled:
+            p.lca_method = mode
+        elif p.lens_tca:
+            p.tca_source = "catalog" if mode == "profile" else "cal"
+        self._set_status("")
+        self._state.notify_params_changed()
+
+    def _set_term(self, name: str, value: float) -> None:
+        setattr(self._state.params, name, float(value))
+        self._state.notify_params_changed()
+
+    def _reset(self) -> None:
+        for name in _TERMS:
+            setattr(self._state.params, name, 0.0)
+        self._set_status("")
+        self.sync_from_state()
+        self._state.notify_params_changed()
+
+    def _set_status(self, text: str) -> None:
+        self.status.setText(text)
+        self._show_rows()
+
+    def _run(self, function, ready, *arguments) -> None:
+        worker = FunctionWorker(function, self._state.raw_path, *arguments, signals_parent=self)
+        worker.signals.finished.connect(ready)
+        worker.signals.error.connect(self._failed)
+        self._worker = worker
+        self.sync_from_state()
+        QThreadPool.globalInstance().start(worker)
+
+    def _failed(self, message: str) -> None:
+        self._worker = None
+        self.sync_from_state()
+        self._set_status(message.splitlines()[0])
+
+    def _estimate(self) -> None:
+        from scientific_raw.gui.preview_service import estimate_lca
+
+        path = self._state.raw_path
+        if path is None:
+            self._set_status(tr_ui(_CTX, "optics.lca.need_raw", "Load a RAW file first"))
+            return
+        self._set_status(tr_ui(_CTX, "optics.lca.estimating", "Estimating…"))
+        self._run(estimate_lca, lambda found: self._ready(path, found, tr_ui(
+            _CTX, "optics.lca.estimated", "Estimated from the image ({status})").format(
+                status=found["status"])))
+
+    def _copy(self, lens_id: str) -> None:
+        from scientific_raw.gui.preview_service import copy_lca_terms
+
+        path = self._state.raw_path
+        if path is None or not lens_id:
+            return
+        manifest = self._state.manifest_path
+        self._run(copy_lca_terms, lambda found: self._ready(path, found, tr_ui(
+            _CTX, "optics.lca.copied", "Loaded as an approximation; edit it from here.")),
+            manifest, lens_id, recipe_catalog_snapshot(manifest))
+
+    def _ready(self, path: object, found: dict, message: str) -> None:
+        self._worker = None
+        if path != self._state.raw_path:
+            self.sync_from_state()
+            return
+        if found["coefficients"] is None:
+            self.sync_from_state()
+            self._set_status(tr_ui(
+                _CTX, "optics.lca.no_estimate", "No valid estimate ({status}); nothing changed.").format(
+                    status=found["status"]))
+            return
+        p = self._state.params
+        p.lca_enabled, p.lca_method, p.lens_tca = True, "manual", False
+        for name, value in found["coefficients"].items():
+            setattr(p, name, value)
+        self.sync_from_state()
+        self._set_status(message)
+        self._state.notify_params_changed()
+
+    def _capture_changed(self) -> None:
+        self.status.setText("")
+        self.sync_from_state()

@@ -70,6 +70,21 @@ metadatos iguales, diferentes y desconocidos, rechazo y aceptación, cambio de
 imagen, parámetros realmente consumidos y paridad GUI/MCP. No ejecutar código u
 operadores arbitrarios incluidos en el JSON.
 
+## Receta 1.3.0: origen de la lente
+
+Añade el parámetro `lens_source` (`auto`, `cal`, `catalog`). Las recetas anteriores cargan como `auto`, que es
+lo que se hacía. `auto` con `lens_id` vacío aplica solo la lente del CAL si sirve a la captura. El resto del
+formato es el de la 1.2.0.
+
+También añade `lca_method` (`auto`, `manual`) y `lca_red_1/3/5`, `lca_blue_1/3/5`: desplazamiento en píxeles en
+la esquina. Las recetas anteriores cargan como `auto` con los coeficientes a cero.
+
+`lens_source` admite `manual`, con `lens_k1`…`lens_k3`, `lens_p1`, `lens_p2`, `lens_center_x`, `lens_center_y`,
+`lens_scale`, `lens_vig_1` y `lens_vig_2`. El paso de lente guarda el plan con todos los números.
+
+`tca_source` (`lens_source`, `auto`, `cal`, `catalog`) elige el origen de la aberración del perfil y
+`optics_apply` activa todas las correcciones ópticas. Las recetas anteriores cargan con `lens_source` y `true`.
+
 ## Receta 1.2.0: datos de catálogo (ADR-008)
 
 La receta 1.2.0 añade `catalog_snapshot`, `null` cuando el revelado no usa el

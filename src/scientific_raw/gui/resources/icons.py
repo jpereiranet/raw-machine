@@ -54,6 +54,15 @@ _BUILTIN_SVG_PATHS: dict[str, str] = {
         '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
         '<polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>'
     ),
+    "database": (
+        '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/>'
+        '<path d="M3 12A9 3 0 0 0 21 12"/>'
+    ),
+    "database-x": (  # "database" with a cross in its lower right corner: working offline
+        '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3"/>'
+        '<path d="M21 5v6"/><path d="M3 12c0 1.66 4 3 9 3"/>'
+        '<path d="m16 16 5 5"/><path d="m21 16-5 5"/>'
+    ),
     "zoom-in": (
         '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/>'
         '<line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>'

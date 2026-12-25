@@ -168,8 +168,8 @@ def test_hfp_tab_is_independent_and_becomes_stale(
         assert view["data"]["histogram_scope"] == "hfp"
         assert view["data"]["histogram_scale"] == "srgb"
         assert window.mcp_bridge.registry.call_tool("get_preview_data", {})["data"]["histogram"]["scope"] == "hfp"
-        assert window.hfp_canvas.plot_widget.getViewBox().menu is None
-        assert window.preview_canvas.plot_widget.getViewBox().menu is not None
+        assert window.hfp_canvas.plot_widget.getViewBox().getMenu(None) is None
+        assert window.preview_canvas.plot_widget.getViewBox().getMenu(None) is not None
         assert window.preview_tabs.indexOf(window.hfp_tab) == 1
         assert not window.chart_controls.place_button.isEnabled()
         assert not window.chart_controls.auto_button.isEnabled()

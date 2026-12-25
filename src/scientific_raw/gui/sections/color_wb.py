@@ -39,11 +39,9 @@ class ColorWbSection(QWidget):
         self.hsm_check = bind_ui_id(QCheckBox(), "color_wb.hsm_check")
         self.hsm_check.setChecked(True)
         self.look_check = bind_ui_id(QCheckBox(), "color_wb.look_check")
-        self.tone_check = bind_ui_id(QCheckBox(), "color_wb.tone_check")
         self.baseline_check = bind_ui_id(QCheckBox(), "color_wb.baseline_check")
         layout.addRow(self.hsm_check)
         layout.addRow(self.look_check)
-        layout.addRow(self.tone_check)
         layout.addRow(self.baseline_check)
 
         self.fine_tuning = FineTuningControls(
@@ -59,7 +57,6 @@ class ColorWbSection(QWidget):
         self.wb_combo.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=True))
         self.hsm_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=True))
         self.look_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=True))
-        self.tone_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=True))
         self.baseline_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=True))
 
     def changeEvent(self, event: QEvent) -> None:
@@ -85,15 +82,12 @@ class ColorWbSection(QWidget):
         self.look_check.setText(
             tr_ui(_CTX, "color_wb.look_check", "Apply LookTable (off by default)")
         )
-        self.tone_check.setText(
-            tr_ui(_CTX, "color_wb.tone_check", "Apply DCP ToneCurve (off by default)")
-        )
         self.baseline_check.setText(
             tr_ui(_CTX, "color_wb.baseline_check", "Apply BaselineExposure (off by default)")
         )
-        for check in (self.look_check, self.tone_check, self.baseline_check):
+        for check in (self.look_check, self.baseline_check):
             check.setToolTip(tr_ui(_CTX, "color_wb.layers.tooltip",
-                                   "Changes the colorimetry on purpose; export needs calibrated mode."))
+                                   "Changes the colorimetry on purpose; export needs Fine Tuning mode."))
         self.fine_tuning.set_texts(
             estimate_label=tr_ui(_CTX, "color_wb.fine_tuning_btn", "Estimate WB"),
             apply_label=tr_ui(_CTX, "color_wb.fine_tuning_btn_apply", "Apply WB"),
@@ -115,6 +109,5 @@ class ColorWbSection(QWidget):
         p.wb_mode = self.wb_combo.currentData()
         p.apply_hue_sat_map = self.hsm_check.isChecked()
         p.apply_look_table = self.look_check.isChecked()
-        p.apply_tone_curve = self.tone_check.isChecked()
         p.apply_baseline_exposure = self.baseline_check.isChecked()
         self._state.notify_params_changed(refresh_preview=refresh_preview)

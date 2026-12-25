@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from scientific_raw.catalog import client
@@ -92,6 +93,35 @@ def select_noise_profile(bundle: dict[str, Any], *, width: int, height: int, bit
              "channels": {c["channel_name"]: {"S": float(c["slope"]), "O": float(c["intercept"])}
                           for c in profile["coefficients"]}},
             modes[profile["sensor_mode_id"]])
+
+
+#: Value of the ``catalog`` noise option that uses only data already at hand.
+DOWNLOADED_ONLY = "downloaded"
+
+
+def frame_of_report(report: Any) -> Any:
+    """The part of a capture the database lookup reads, taken from an inspection report."""
+    return SimpleNamespace(
+        sensor=SimpleNamespace(camera_make=report.camera_make, camera_model=report.camera_model,
+                               bit_depth=None, white_level_per_plane=report.white_level_per_plane,
+                               black_level_per_plane=report.black_level_per_plane),
+        capture=report.capture,
+        buffer=SimpleNamespace(descriptor=SimpleNamespace(geometry=report.geometry)))
+
+
+def catalog_noise_profile(frame: RawFrame, wanted: bool | str, *,
+                          snapshot: dict[str, Any] | None = None
+                          ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """:func:`lookup_noise_profile`; with ``DOWNLOADED_ONLY`` it never connects.
+
+    Then ``(None, None)`` means that nothing is downloaded and the loaded recipe brings nothing.
+    """
+    make, model = frame.sensor.camera_make, frame.sensor.camera_model
+    if wanted == DOWNLOADED_ONLY and (not make or not model or (
+            noise_section(snapshot, make, model) is None
+            and not client.camera_status(make, model)["cached"])):
+        return None, None
+    return lookup_noise_profile(frame, snapshot=snapshot)
 
 
 def lookup_noise_profile(frame: RawFrame, *, snapshot: dict[str, Any] | None = None, **fetch_options: Any) -> tuple[dict[str, Any] | None, dict[str, Any]]:

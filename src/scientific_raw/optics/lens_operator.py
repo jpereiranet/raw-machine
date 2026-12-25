@@ -20,7 +20,7 @@ from scientific_raw.registry.contracts import (
 _ROWS = 256
 
 
-def correct_lens(data: np.ndarray, plan: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray | None,
+def correct_lens(data: np.ndarray, plan: dict[str, Any], *, order: int = 3) -> tuple[np.ndarray, np.ndarray, np.ndarray | None,
                                                                    np.ndarray | None]:
     """``(corrected, outside, source_x, source_y)`` for an H×W×3 linear camera RGB image.
 
@@ -39,13 +39,15 @@ def correct_lens(data: np.ndarray, plan: dict[str, Any]) -> tuple[np.ndarray, np
     x = np.arange(width) + 0.5
     for channel, name in enumerate("rgb"):
         plane = data[..., channel]
-        coefficients = spline_filter(plane.astype(np.float64), order=3, mode="nearest") if geometry else None
+        coefficients = (
+            spline_filter(plane.astype(np.float64), order=order, mode="nearest") if order > 1
+            else plane) if geometry else None
         for y0 in range(0, height, _ROWS):
             rows = slice(y0, min(y0 + _ROWS, height))
             gx, gy = np.meshgrid(x, np.arange(rows.start, rows.stop) + 0.5)
             if geometry:
                 sx, sy = correction.source_coordinates(gx, gy, name)
-                values = map_coordinates(coefficients, [sy - 0.5, sx - 0.5], order=3, mode="nearest",
+                values = map_coordinates(coefficients, [sy - 0.5, sx - 0.5], order=order, mode="nearest",
                                          prefilter=False)
                 off = (sx < 0) | (sx > width) | (sy < 0) | (sy > height)
                 outside[rows] |= off
@@ -55,7 +57,8 @@ def correct_lens(data: np.ndarray, plan: dict[str, Any]) -> tuple[np.ndarray, np
                 sx, sy, values = gx, gy, plane[rows].astype(np.float64)
                 off = None
             if correction.vignetting is not None:
-                values = values * correction.vignetting.gain(sx, sy)
+                # Pixels read from outside are zeroed below; do not extrapolate the falloff to them.
+                values = values * correction.vignetting.gain(np.clip(sx, 0, width), np.clip(sy, 0, height))
             out[rows, :, channel] = values
     out[outside] = 0
     return out, outside, source_x, source_y

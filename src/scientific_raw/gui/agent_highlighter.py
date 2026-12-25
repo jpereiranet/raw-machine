@@ -84,6 +84,8 @@ QPushButton[agentHighlight="ok"] {
 # Mapping from MCP tool name -> (accordion section_key, optional semantic element_id to pulse)
 TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "list_lens_profiles": ("optics", "optics.lens_load"),
+    "estimate_manual_lca": ("optics", "optics.lca_estimate"),
+    "copy_manual_lens": ("optics", "optics.manual_copy_cal"),
     "get_camera_data_status": ("input", "input.catalog_status"),
     "update_camera_data": ("input", "input.catalog_update"),
     "set_catalog_offline": ("input", "input.catalog_offline"),
@@ -419,7 +421,7 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         )
         _reg(
             sec, "catalog_offline", "input.catalog_offline", "input",
-            tr_ui(_CTX, "highlighter.input.catalog_offline", "Offline camera data"), "checkbox",
+            tr_ui(_CTX, "highlighter.input.catalog_offline", "Offline camera data"), "button",
         )
         _reg(
             sec, "catalog_status", "input.catalog_status", "input",
@@ -448,10 +450,6 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             sec, "baseline_check", "color_wb.baseline_check", "color_wb",
             tr_ui(_CTX, "highlighter.color_wb.baseline_check", "Apply BaselineExposure"), "checkbox",
         )
-        _reg(
-            sec, "tone_check", "color_wb.tone_check", "color_wb",
-            tr_ui(_CTX, "highlighter.color_wb.tone_check", "Apply DCP ToneCurve"), "checkbox",
-        )
         ft = getattr(sec, "fine_tuning", None)
         if ft is not None:
             _reg(
@@ -470,12 +468,8 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             tr_ui(_CTX, "highlighter.tone.ev_spin", "Exposure (EV)"), "spin",
         )
         _reg(
-            sec, "ev_auth_check", "tone.ev_auth_check", "tone",
-            tr_ui(_CTX, "highlighter.tone.ev_auth_check", "Authorize export gain"), "checkbox",
-        )
-        _reg(
-            sec, "tone_model_combo", "tone.tone_model_combo", "tone",
-            tr_ui(_CTX, "highlighter.tone.tone_model_combo", "Tone model"), "combo",
+            sec, "tone_source_combo", "tone.tone_source_combo", "tone",
+            tr_ui(_CTX, "highlighter.tone.tone_source_combo", "Tone source"), "combo",
         )
         ft = getattr(sec, "fine_tuning", None)
         if ft is not None:
@@ -498,16 +492,24 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
     sec = getattr(window, "optics_section", None)
     if sec is not None:
         _reg(
-            sec, "lca_check", "optics.lca_check", "optics",
-            tr_ui(_CTX, "highlighter.optics.lca_check", "Automatic LCA correction"), "button",
+            sec, "lca_mode", "optics.lca_mode", "optics",
+            tr_ui(_CTX, "highlighter.optics.lca_mode", "Chromatic aberration"), "combo",
+        )
+        _reg(
+            sec, "lca_estimate", "optics.lca_estimate", "optics",
+            tr_ui(_CTX, "highlighter.optics.lca_estimate", "Estimate LCA"), "button",
+        )
+        _reg(
+            sec.lens_manual, "copy_cal", "optics.manual_copy_cal", "optics",
+            tr_ui(_CTX, "highlighter.optics.manual_copy_cal", "Copy lens from the .cal"), "button",
+        )
+        _reg(
+            sec, "distortion_source", "optics.distortion_source", "optics",
+            tr_ui(_CTX, "highlighter.optics.distortion_source", "Distortion source"), "combo",
         )
 
     sec = getattr(window, "noise_section", None)
     if sec is not None:
-        _reg(
-            sec, "denoise_check", "noise.denoise_check", "noise",
-            tr_ui(_CTX, "highlighter.noise.denoise_check", "CFA noise reduction"), "checkbox",
-        )
         _reg(
             sec, "denoise_radius", "noise.denoise_radius", "noise",
             tr_ui(_CTX, "highlighter.noise.denoise_radius", "Noise radius"), "spin",
@@ -519,10 +521,6 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(
             sec, "source", "noise.source", "noise",
             tr_ui(_CTX, "highlighter.noise.source", "Noise source"), "combo",
-        )
-        _reg(
-            sec, "catalog_check", "noise.catalog_check", "noise",
-            tr_ui(_CTX, "highlighter.noise.catalog_check", "Camera noise profiles"), "checkbox",
         )
         _reg(
             sec, "backend", "noise.backend", "noise",

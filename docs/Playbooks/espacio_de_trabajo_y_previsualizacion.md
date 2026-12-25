@@ -152,7 +152,7 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Pestaña 5 | `WB` | Desviación de cromaticidad `(Δa*, Δb*)` en parches neutros antes y después del candidato WB |
 | Sección 1 | `1. Entrada y Calibración` | Carga de RAW, manifiesto JSON y perfil DCP; modo `strict` / `standard`; validación e inspección |
 | Sección 2 | `2. Balance de Blancos y Color` | Selección de origen WB (`Evaluador del manifiesto`, `WB medido de carta`, `WB de cámara`), capas DCP y ajuste fino WB de carta |
-| Sección 3 | `3. Tono` | Compensación visual de exposición (`EV`), modelo tonal de carta (`PCHIP` o `Ganancia escalar`), autorización de ganancia y ajuste tonal |
+| Sección 3 | `3. Tono` | Compensación visual de exposición (`EV`) y `Origen tonal:` (ninguno, curva del perfil o ajuste desde la carta), véase `#tone_source` |
 | Sección 4 | `4. Demosaicing` | Selección del algoritmo de interpolación Bayer entre 10 métodos y sus parámetros avanzados dinámicos |
 | Sección 5 | `5. Óptica` | Controles de activación y dominio (`CFA` / `RGB`) para aberración cromática lateral (véase alcance en la sección de limitaciones) |
 | Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
@@ -225,7 +225,7 @@ calibrada hasta corregirla.
 
 «Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad. Una receta sin CAL solo puede comparar el modelo de cámara: se rechaza en otro modelo.
 
-La preview, HFP y exportación usan la autorización y los ajustes de carta restaurados. La exposición manual requiere autorización y modo calibrated para exportarse; no se combina con curva o ganancia tonal de carta. El modelo de ruido del CAL no se transfiere automáticamente a otra captura; el modo MANIFEST en esa situación se rechaza. Si una receta solicita una LUT o curva DCP activa que el revelado todavía no implementa, se rechaza la carga. Una referencia CGATS externa no se incluye en la receta: si la evidencia de carta no apunta al CAL, la ventana lo advierte y los gráficos utilizan la referencia del CAL. El informe de ejecución ya no se ofrece en el panel de salida; MCP mantiene su opción explícita.
+La preview, HFP y exportación usan la autorización y los ajustes de carta restaurados. La exposición manual se aplica igual en la vista previa y en la exportación, en modo Calibrated (scientific) y Fine Tuning, sin autorización adicional; requiere un perfil de cámara y no se combina con curva o ganancia tonal de carta. El modelo de ruido del CAL no se transfiere automáticamente a otra captura; el modo MANIFEST en esa situación se rechaza. Si una receta solicita una LUT o curva DCP activa que el revelado todavía no implementa, se rechaza la carga. Una referencia CGATS externa no se incluye en la receta: si la evidencia de carta no apunta al CAL, la ventana lo advierte y los gráficos utilizan la referencia del CAL. El informe de ejecución ya no se ofrece en el panel de salida; MCP mantiene su opción explícita.
 
 Verificado con pruebas sintéticas; la aplicación a imágenes reales y la equivalencia física de distintas capturas siguen sin verificar.
 
@@ -238,3 +238,20 @@ Con GPU se calculan en float32 la matriz de color o el balance, la ganancia, la 
 Instalación opcional: `python -m pip install -e ".[gpu]"`. Requiere una GPU NVIDIA con driver compatible con CUDA 12.1.
 
 **Verificado** en una RTX 3060 Laptop con driver 531.14 y un NEF de 24 MP: diferencia máxima con la CPU de 4,8e-7 en RGB lineal y de 1 nivel en la imagen de 8 bits. **Pendiente:** otras GPU y drivers, sensores mayores y memoria de vídeo insuficiente.
+
+## Origen tonal {#tone_source}
+
+`3. Tono` → `Origen tonal:` decide de dónde sale el único ajuste tonal del revelado. Las opciones se excluyen entre sí.
+
+| Opción | Valor | Comportamiento |
+|---|---|---|
+| `Ninguna` | `off` | Sin curva ni ganancia. Valor por defecto |
+| `Curva del perfil (.cal / DCP)` | `profile` | Aplica la `ProfileToneCurve` del origen de color activo (parámetro `apply_tone_curve`). Requiere modo Fine Tuning |
+| `Carta: curva PCHIP monótona` | `pchip` | Muestra `Estimar Tonal` / `Aplicar` para ajustar la curva con la carta de esta captura |
+| `Carta: ganancia escalar (1 parám.)` | `scalar_gain` | Igual, con un único factor |
+
+- `Curva del perfil` se desactiva, con su motivo, si el perfil no tiene curva, el origen de color no entrega sus datos o no se puede leer.
+- Elegirla descarta el ajuste de carta aplicado; aplicar un ajuste de carta desactiva la curva del perfil.
+- La curva del `.cal` se ajustó con una captura concreta: en otra con distinta exposición o velo puede no ser adecuada.
+- MCP: `get_parameters` informa `tone_source` y `tone_sources`; `update_parameters(apply_tone_curve=true)` elige la curva del perfil; `diagnose_chart_tone` selecciona la fuente de carta, sustituyendo a la del perfil.
+- Verificado con pruebas automáticas; pendiente la validación visual sobre distintas capturas.
