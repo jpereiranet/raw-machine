@@ -28,6 +28,8 @@ Mientras haya una carta colocada, la vista previa no aplica distorsión ni TCA, 
 
 La consulta envía solo marca y modelo de cámara e id del objetivo; las respuestas se guardan y se reutilizan sin volver a conectar (véase [datos de cámara](#camera_data)). La receta conserva todas las calibraciones del objetivo elegido, así que se puede repetir sin caché ni red.
 
+**Lente medida del CAL.** Si el CAL cargado trae la lente medida en camera-calibrations, el selector ofrece **Del CAL: nombre** sin cargar el catálogo y sin red. Con un objetivo del catálogo elegido, lo que trae el CAL (la distorsión y, si se midió en RAW, la aberración cromática) tiene prioridad y el resto sigue viniendo del catálogo; sin red se aplica solo lo del CAL. Se usa únicamente si coinciden cámara, tamaño de imagen y focal (±2 %); si no, se indica el motivo (`CAL_LENS_OTHER_CAMERA`, `CAL_LENS_OTHER_SIZE`, `CAL_LENS_OTHER_FOCAL`, `FOCAL_LENGTH_UNKNOWN`, `CAL_LENS_NOT_FOR_RAW` si se ajustó con JPEG o TIFF). `LENS_NAME_DIFFERS_FROM_EXIF` avisa de que el nombre del objetivo no coincide con el EXIF; compruebe que es el mismo. Sigue valiendo que un CAL solo se aplica a su captura, salvo receta con autorización. CLI: `develop --manifest x.cal --lens-id cal`. MCP: `lens_id="cal"`; `list_lens_profiles` informa `cal_lens`. La receta guarda las calibraciones aplicadas.
+
 Limitaciones: comprobado contra las ecuaciones publicadas, no contra la librería Lensfun ni el software de Adobe, ni contra mediciones del objetivo; Adobe y Lensfun pueden diferir varios píxeles en un mismo objetivo. Solo CPU: unos 15 s en 12 Mpx a float64.
 
 ## Datos de cámara descargados {#camera_data}

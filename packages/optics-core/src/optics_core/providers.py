@@ -32,6 +32,15 @@ class Image:
     crop_factor: float
 
 
+def _convention(profile: Mapping) -> str:
+    """Which provider's equations a profile follows.
+
+    ``user`` profiles (measured by camera-calibrations) use the Adobe convention.
+    """
+    source = profile["source"]
+    return "adobe_lcp" if source == "user" else source
+
+
 def _terms(entry: Mapping) -> dict:
     terms = entry["native_terms_json"]
     return json.loads(terms) if isinstance(terms, str) else dict(terms)
@@ -46,7 +55,7 @@ def _hugin_scale(profile: Mapping, reference: Mapping, aspect: float) -> float:
 
 
 def _frame(profile: Mapping, image: Image, reference: Mapping) -> Frame:
-    source = profile["source"]
+    source = _convention(profile)
     if source == "lensfun":
         # Lensfun units are the real focal length, measured on the sensor.
         diagonal_mm = FULL_FRAME_DIAGONAL_MM / image.crop_factor
@@ -69,13 +78,13 @@ def _frame(profile: Mapping, image: Image, reference: Mapping) -> Frame:
             (0.5 + (float(reference["cx_norm"]) - 0.5) * ratio) * image.width,
             (0.5 + (float(reference["cy_norm"]) - 0.5) * ratio) * image.height,
         )
-    raise UnsupportedProfileError(f"unsupported profile source: {source!r}")
+    raise UnsupportedProfileError(f"unsupported profile source: {profile['source']!r}")
 
 
 def distortion(profile: Mapping, image: Image, entry: Mapping) -> RadialMap | FisheyeMap:
     frame = _frame(profile, image, entry)
     model, t = entry["native_model"], _terms(entry)
-    key = (profile["source"], model)
+    key = (_convention(profile), model)
     if key == ("adobe_lcp", "acm"):
         return RadialMap(
             frame,
@@ -103,7 +112,7 @@ def chromatic(
     """Return the ``(red, blue)`` maps relative to green."""
     frame = _frame(profile, image, reference)
     model, t = entry["native_model"], _terms(entry)
-    key = (profile["source"], model)
+    key = (_convention(profile), model)
     if key == ("adobe_lcp", "acm"):
         return tuple(
             RadialMap(
@@ -134,7 +143,7 @@ def chromatic(
 
 
 def vignetting(profile: Mapping, image: Image, entry: Mapping, reference: Mapping) -> Vignetting:
-    key = (profile["source"], entry["native_model"])
+    key = (_convention(profile), entry["native_model"])
     if key == ("adobe_lcp", "acm"):
         a = [float(entry[f"alpha{i}"]) for i in (1, 2, 3)]
     elif key == ("lensfun", "pa"):

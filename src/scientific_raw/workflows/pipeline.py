@@ -596,8 +596,9 @@ def _execute_step_tail(
 
 
 def _lens_step(frame: RawFrame, lens_options: dict[str, Any],
-               snapshot: dict[str, Any] | None = None) -> RecipeStep:
-    """Resolve the chosen catalogue lens into a self-contained recipe step."""
+               snapshot: dict[str, Any] | None = None,
+               manifest: dict[str, Any] | None = None) -> RecipeStep:
+    """Resolve the chosen catalogue or CAL lens into a self-contained recipe step."""
     if lens_options.keys() - {"lens_id", "components", "authorized", "plan"}:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Unsupported lens options")
     if lens_options.get("authorized") is not True:
@@ -608,7 +609,7 @@ def _lens_step(frame: RawFrame, lens_options: dict[str, Any],
         options = {k: lens_options[k] for k in ("lens_id", "components") if k in lens_options}
         if "lens_id" not in options:
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lens_options requires lens_id")
-        plan, _ = resolve_lens_plan(frame, snapshot=snapshot, **options)
+        plan, _ = resolve_lens_plan(frame, snapshot=snapshot, manifest=manifest, **options)
     return RecipeStep(id="lens", operator="optics.lens_profile", version="1.0.0",
                       params={"plan": plan, "authorized": True})
 
@@ -874,7 +875,7 @@ def develop_frame_service(
     elif lca_options is not None:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lca_options requiere lca_enabled=True")
     if lens_options is not None:
-        steps.append(_lens_step(frame, lens_options, catalog_snapshot))
+        steps.append(_lens_step(frame, lens_options, catalog_snapshot, manifest))
 
     if profile is not None:
         if not apply_hue_sat_map:

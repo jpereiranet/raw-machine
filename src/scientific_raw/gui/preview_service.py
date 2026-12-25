@@ -18,6 +18,7 @@ from scientific_raw.color.rendering import (
     camera_baseline_exposure,
 )
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.optics.cal_lens import lens_block_of_file
 from scientific_raw.optics.lens_catalog import resolve_lens_plan
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
 from scientific_raw.optics.lens_operator import correct_lens
@@ -247,15 +248,19 @@ class PreviewService:
         return cam_rgb, lca_diagnostics
 
     def _lens_rgb(self, frame: RawFrame, cam_rgb: np.ndarray, options: dict,
-                  lca_diagnostics: dict | None, snapshot: dict | None = None) -> tuple[np.ndarray, dict]:
-        """Camera RGB after the catalogue lens correction; a failure is reported, not hidden."""
-        key = json.dumps([options, ((snapshot or {}).get("lens") or {}).get("downloaded_at")], sort_keys=True)
+                  lca_diagnostics: dict | None, snapshot: dict | None = None,
+                  manifest_path: Path | None = None) -> tuple[np.ndarray, dict]:
+        """Camera RGB after the catalogue or CAL lens correction; a failure is reported, not hidden."""
+        block = lens_block_of_file(manifest_path)
+        key = json.dumps([options, ((snapshot or {}).get("lens") or {}).get("downloaded_at"), block],
+                         sort_keys=True)
         cached = self._cached_lens_rgb
         if cached is not None and cached[0] is cam_rgb and cached[1] == key:
             return cached[2], cached[3]
         try:
             plan, status = resolve_lens_plan(frame, lens_id=options["lens_id"],
-                                             components=options["components"], snapshot=snapshot)
+                                             components=options["components"], snapshot=snapshot,
+                                             manifest={"lens_calibration": block})
             if "chromatic" in plan["components"] and (lca_diagnostics or {}).get("applied"):
                 raise ScientificRawError(ErrorCode.DUPLICATE_CORRECTION,
                                          "Lateral chromatic aberration was already corrected")
@@ -346,7 +351,7 @@ class PreviewService:
         lens_diagnostics = None
         if lens_options is not None:
             cam_rgb, lens_diagnostics = self._lens_rgb(frame, cam_rgb, lens_options, lca_diagnostics,
-                                                        recipe_catalog_snapshot(manifest_path))
+                                                        recipe_catalog_snapshot(manifest_path), manifest_path)
         wb_applied = False
         calibrated_rgb = False
         xyz_d50: NDArray[np.float32] | None = None

@@ -128,6 +128,7 @@ class LensProfileOperator:
         }
         warnings = tuple(f"Lens {name}: not corrected ({reason})"
                          for name, reason in plan.get("unavailable", {}).items())
+        warnings += tuple(plan.get("warnings", ()))
         result = ImageBuffer(out, buffer.descriptor, masks,
                              (*buffer.applied_operations, "optics.lens_profile@1.0.0"), buffer.warnings)
         return OperatorResult(buffer=result, diagnostics=diagnostics, warnings=warnings,

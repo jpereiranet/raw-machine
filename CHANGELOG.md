@@ -1,3 +1,9 @@
+# Lente medida del CAL
+
+- La corrección de objetivo puede usar la lente que trae el CAL (`lens_calibration`, escrita por camera-calibrations): «Del CAL» en la GUI, `--lens-id cal` en CLI y `lens_id="cal"` en MCP, sin red. Tiene prioridad sobre el catálogo en lo que contiene, y solo se aplica si coinciden cámara, tamaño y focal.
+
+---
+
 # Selección de perfiles de ruido del catálogo (2026-12-24)
 
 - Con varios perfiles candidatos se usa el de dominio compatible y tamaño más próximo; los duplicados con iguales coeficientes dejan de ser ambiguos. Los que discrepan siguen sin aplicarse.

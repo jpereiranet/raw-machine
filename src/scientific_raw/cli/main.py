@@ -89,7 +89,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
     p_develop.add_argument("--denoise-catalog", action="store_true", help="In AUTO, complete the model with the camera profile database (sends camera make and model)")
     p_develop.add_argument("--offline-profiles", action="store_true", help="Use only camera data already downloaded")
-    p_develop.add_argument("--lens-id", default=None, help="Authorize the correction of this catalogue lens (see lens-list)")
+    p_develop.add_argument("--lens-id", default=None, help="Authorize the correction of this catalogue lens (see lens-list), or 'cal' for the lens of --manifest")
     p_develop.add_argument("--lens-components", default="distortion,chromatic,vignetting",
                            help="Comma-separated: distortion, chromatic (TCA), vignetting")
     p_develop.add_argument("--encoding", choices=("float32", "uint16"), default="float32")

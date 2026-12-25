@@ -18,6 +18,7 @@ from scientific_raw.gui.sections.fine_tuning import _FINE_TUNING_BUTTON_STYLE
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
+from scientific_raw.optics.cal_lens import CAL_LENS_ID, lens_block_of_file, lens_name
 from scientific_raw.optics.lens_catalog import list_lenses
 
 _CTX = "OpticsSection"
@@ -98,6 +99,7 @@ class OpticsSection(QWidget):
             check.toggled.connect(lambda: self._sync_lens(refresh=True))
         self.lens_focal.toggled.connect(lambda: self._fill_combo())
         self._state.raw_loaded.connect(lambda _report: self._capture_changed())
+        self._state.calibration_updated.connect(lambda _resolution: self._cal_changed())
         self.lca_check.toggled.connect(lambda: self._sync_to_state(refresh_preview=True))
 
     def changeEvent(self, event: QEvent) -> None:
@@ -145,6 +147,17 @@ class OpticsSection(QWidget):
             self._fill_combo()
         self.sync_lens_from_state()
 
+    def _cal_entry(self) -> str:
+        """Name of the CAL lens in the selector; empty when the loaded CAL has none."""
+        block = lens_block_of_file(self._state.manifest_path)
+        if block is None:
+            return ""
+        return tr_ui(_CTX, "optics.lens.from_cal", "From the CAL: {lens}").format(lens=lens_name(block))
+
+    def _cal_changed(self) -> None:
+        self._fill_combo()
+        self.sync_lens_from_state()
+
     def sync_lens_from_state(self) -> None:
         p = self._state.params
         for check, value in ((self.lens_distortion, p.lens_distortion), (self.lens_tca, p.lens_tca),
@@ -155,7 +168,10 @@ class OpticsSection(QWidget):
         self.lens_combo.blockSignals(True)
         index = self.lens_combo.findData(p.lens_id)
         if p.lens_id and index < 0:
-            self.lens_combo.addItem(p.lens_id, p.lens_id)
+            label = ""
+            if p.lens_id == CAL_LENS_ID:
+                label = self._cal_entry() or tr_ui(_CTX, "optics.lens.cal_missing", "From the CAL (it has no lens)")
+            self.lens_combo.addItem(label or p.lens_id, p.lens_id)
             index = self.lens_combo.count() - 1
         self.lens_combo.setCurrentIndex(index)
         self.lens_combo.blockSignals(False)
@@ -166,7 +182,7 @@ class OpticsSection(QWidget):
             check.setEnabled(self.lens_enabled.isChecked())
         if self._lenses:
             hint = tr_ui(_CTX, "optics.lens.search_hint", "{count} lenses loaded — type to search").format(
-                count=self.lens_combo.count())
+                count=self.lens_combo.count() - bool(self._cal_entry()))
         else:
             hint = tr_ui(_CTX, "optics.lens.not_loaded", "Load the catalogue first")
         self.lens_combo.lineEdit().setPlaceholderText(hint)
@@ -177,6 +193,9 @@ class OpticsSection(QWidget):
                  if lens["id"] == chosen or not self.lens_focal.isChecked() or lens["covers_focal"]]
         self.lens_combo.blockSignals(True)
         self.lens_combo.clear()
+        entry = self._cal_entry()
+        if entry:
+            self.lens_combo.addItem(entry, CAL_LENS_ID)
         for lens in shown:
             self.lens_combo.addItem(lens["name"], lens["id"])
         # Nothing is preselected: several lenses share the same EXIF name.
@@ -247,7 +266,7 @@ class OpticsSection(QWidget):
         self._fill_combo()
         self._set_status(tr_ui(
             _CTX, "optics.lens.loaded", "{count} lenses; {matches} match the EXIF name “{exif}”").format(
-                count=self.lens_combo.count(),
+                count=self.lens_combo.count() - bool(self._cal_entry()),
                 matches=sum(1 for item in lenses if item["matches_exif"] and item["covers_focal"]),
                 exif=report.capture.lens_model or "—"))
 
@@ -265,10 +284,12 @@ class OpticsSection(QWidget):
         names = {"distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
                  "chromatic": tr_ui(_CTX, "optics.lens.tca", "Chromatic aberration"),
                  "vignetting": tr_ui(_CTX, "optics.lens.vignetting", "Vignetting")}
-        profile = tr_ui(_CTX, "optics.lens.database_profile", "Camera database profile")
-        lines = [f"{names[name]}: {profile}" + (f" ({', '.join(part['notes'])})" if part["notes"] else "")
+        profiles = {True: tr_ui(_CTX, "optics.lens.cal_profile", "Measured lens from the CAL"),
+                    False: tr_ui(_CTX, "optics.lens.database_profile", "Camera database profile")}
+        lines = [f"{names[name]}: {profiles[part.get('source') == 'user']}" + (f" ({', '.join(part['notes'])})" if part["notes"] else "")
                  for name, part in diagnostics["applied"].items()]
         lines += [f"{names[name]}: {reason}" for name, reason in diagnostics["unavailable"].items()]
+        lines += diagnostics.get("warnings", [])
         effect = diagnostics.get("effect")
         if effect:
             lines.append(tr_ui(

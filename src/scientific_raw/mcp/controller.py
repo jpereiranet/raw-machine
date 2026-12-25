@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
+from scientific_raw.optics.cal_lens import CAL_LENS_ID, lens_block_of_file, lens_name
 from scientific_raw.color.rendering import active_layers
 from scientific_raw.auth.manager import KnowledgeAuthManager
 from scientific_raw.calibration import CalibrationResolution
@@ -1795,20 +1796,24 @@ class ScientificRawAgentController:
         if report is None or not report.camera_make or not report.camera_model:
             raise McpPreconditionError("Cargue primero un RAW con identidad de cámara.",
                                        stage="optics", missing_prerequisite="raw_loaded")
+        block = lens_block_of_file(self.session.manifest_path)
+        cal_lens = None if block is None else {"id": CAL_LENS_ID, "name": lens_name(block)}
         try:
             lenses = list_lenses(report.camera_make, report.camera_model,
                                  exif_lens=report.capture.lens_model, search=search,
                                  focal_mm=report.capture.focal_length_mm)
             lenses = [item for item in lenses if item["covers_focal"]]
         except LensCatalogUnavailable as exc:
-            raise ScientificRawMcpError(f"Catálogo de objetivos no disponible: {exc}",
-                                        code=str(exc), stage="optics") from exc
+            if cal_lens is None:
+                raise ScientificRawMcpError(f"Catálogo de objetivos no disponible: {exc}",
+                                            code=str(exc), stage="optics") from exc
+            lenses = []  # the lens of the CAL needs no catalogue
         if only_exif_matches and not search:
             lenses = [item for item in lenses if item["matches_exif"]]
         return self._envelope(action="list_lens_profiles", stage="optics",
                               summary=f"{len(lenses)} objetivos.",
                               data={"exif_lens": report.capture.lens_model, "total": len(lenses),
-                                    "lenses": lenses[:limit]})
+                                    "lenses": lenses[:limit], "cal_lens": cal_lens})
 
     def _camera_identity(self) -> tuple[str, str]:
         report = self.session.inspection

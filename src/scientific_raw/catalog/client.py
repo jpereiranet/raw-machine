@@ -154,6 +154,8 @@ def camera_status(make: str, model: str, *, base_url: str | None = None,
 def update_camera(make: str, model: str, *, lens_id: str | None = None, base_url: str | None = None,
                   cache_dir: Path | None = None) -> dict[str, Any]:
     """Download the camera data again, with every lens already downloaded for it and ``lens_id``."""
+    if lens_id == "cal":
+        lens_id = None
     query = camera_query(make, model)
     options: dict[str, Any] = {"base_url": base_url, "cache_dir": cache_dir}
     camera = fetch(CAMERA_PATH, query, CONTRACT, refresh=True, **options)

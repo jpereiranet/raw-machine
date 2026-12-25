@@ -189,6 +189,7 @@ HueSatMap DCP: `src/scientific_raw/color/{hue_sat_map,evaluator,operators,dcp_pa
 - Playbooks: `optica_ruido_y_ejecucion_por_tiles.md#lens_profile`, `cli_mcp_y_base_de_conocimiento.md`. Inventario: `inventory/algorithms/optics.lens_profile.yaml`.
 - Verificado: `tests/unit/test_optics_core.py`, `tests/unit/test_lens_correction.py`; recorrido con una captura D90 por GUI sin pantalla, CLI y MCP.
 - Pendiente: comparación con la librería Lensfun, medición del objetivo, GPU, opcodes DNG.
+- Lente del CAL (`lens_calibration`): `optics/cal_lens.py`; verificado con `tests/unit/test_cal_lens.py` (datos sintéticos). Pendiente: una captura RAW real con su CAL medido.
 
 ## Datos de cámara: caché primero y receta 1.2.0
 

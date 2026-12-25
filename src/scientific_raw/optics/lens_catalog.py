@@ -20,6 +20,7 @@ from scientific_raw.catalog.client import CONTRACT, LENS_CONTRACT
 from scientific_raw.catalog.snapshot import lens_section
 from scientific_raw.core.buffers import RawFrame
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.optics import cal_lens
 
 COMPONENTS = ("distortion", "chromatic", "vignetting")
 LensCatalogUnavailable = client.CatalogUnavailable
@@ -100,16 +101,42 @@ def effect(plan: dict[str, Any], width: int, height: int) -> dict[str, float]:
 
 
 def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPONENTS,
-                      snapshot: dict[str, Any] | None = None, **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    """``(plan, status)`` for one capture. Raises when nothing can be applied."""
+                      snapshot: dict[str, Any] | None = None, manifest: dict[str, Any] | None = None,
+                      **fetch: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(plan, status)`` for one capture. Raises when nothing can be applied.
+
+    ``manifest`` is the loaded CAL. The lens it carries wins over the catalogue one for what it
+    holds; ``lens_id="cal"`` uses it alone, without any request.
+    """
     from optics_core import Image, select
 
     def fail(reason: str) -> ScientificRawError:
         return ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
                                   f"Lens profile unavailable: {reason}", details={"reason": reason})
 
+    if not set(components) <= set(COMPONENTS) or not components:
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Lens components must be among {COMPONENTS}")
+    block = cal_lens.lens_block(manifest)
+    rejected = cal_lens.rejection(block, frame) if block is not None else None
+    if lens_id == cal_lens.CAL_LENS_ID:
+        if block is None:
+            raise fail("CAL_HAS_NO_LENS")
+        if rejected:
+            raise fail(rejected)
+
     make, model = frame.sensor.camera_make, frame.sensor.camera_model
     capture = frame.capture
+    own = None
+    if block is not None and not rejected:
+        try:
+            own = cal_lens.cal_plan(block, frame, tuple(components))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise fail("CAL_LENS_INVALID") from exc
+    if lens_id == cal_lens.CAL_LENS_ID:
+        plan = own
+        lens = {"id": cal_lens.CAL_LENS_ID, "manufacturer": str(block["lens"].get("make") or ""),
+                "model": cal_lens.lens_name(block)}
+        return _finish(plan, lens, frame, fail)
     if not make or not model:
         raise fail("CAPTURE_IDENTITY_UNKNOWN")
     if not capture.focal_length_mm:
@@ -117,9 +144,8 @@ def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPON
     try:
         uuid.UUID(str(lens_id))
     except ValueError as exc:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lens_id must be a catalogue UUID") from exc
-    if not set(components) <= set(COMPONENTS) or not components:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Lens components must be among {COMPONENTS}")
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
+                                 "lens_id must be a catalogue UUID or 'cal'") from exc
     camera = client.camera_query(make, model)
     kept = lens_section(snapshot, make, model, str(lens_id))
     try:
@@ -133,19 +159,39 @@ def resolve_lens_plan(frame: RawFrame, *, lens_id: str, components: Any = COMPON
         plan = select(document["optical_profiles"], Image(width, height, crop),
                       focal_mm=float(capture.focal_length_mm), aperture=capture.aperture_f_number,
                       focus_distance_m=capture.focus_distance_m, components=tuple(components))
+        lens = {"id": document["lens"]["id"], "manufacturer": document["lens"]["manufacturer"],
+                "model": document["lens"]["model"]}
     except LensCatalogUnavailable as exc:
-        raise fail(str(exc)) from exc
+        if own is None or not own["components"]:
+            raise fail(str(exc)) from exc
+        # Offline: what the CAL holds is still applied, and the rest is reported as missing.
+        plan = own
+        plan["unavailable"] = {name: str(exc) for name in plan["unavailable"]}
+        lens = {"id": str(lens_id), "manufacturer": "", "model": cal_lens.lens_name(block)}
+        return _finish(plan, lens, frame, fail)
     except (KeyError, TypeError, ValueError) as exc:
         raise fail("CATALOG_RESPONSE_INVALID") from exc
+    if own is not None:
+        plan["components"].update(own["components"])
+        plan["unavailable"] = {name: reason for name, reason in plan["unavailable"].items()
+                               if name not in own["components"]}
+    elif rejected:
+        plan["warnings"] = [f"Lens of the CAL not used ({rejected})"]
+    return _finish(plan, lens, frame, fail)
+
+
+def _finish(plan: dict[str, Any], lens: dict[str, str], frame: RawFrame,
+            fail: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     if not plan["components"]:
         raise fail(", ".join(f"{k}: {v}" for k, v in plan["unavailable"].items()))
-    plan["lens"] = {"id": document["lens"]["id"], "manufacturer": document["lens"]["manufacturer"],
-                    "model": document["lens"]["model"]}
+    plan["lens"] = lens
+    width, height = frame.buffer.descriptor.geometry.visible_size
     status = {
         "lens": plan["lens"],
         "applied": {name: {"source": part["profile"]["source"], "profile_id": part["profile"]["id"],
                            "notes": part["notes"]} for name, part in plan["components"].items()},
         "unavailable": plan["unavailable"],
+        "warnings": plan.get("warnings", []),
         "effect": effect(plan, width, height),
     }
     return plan, status

@@ -4319,115 +4319,133 @@ Nº       L*       a*       b*
   <context>
     <name>OpticsSection</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="131" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="133" />
       <source>Automatic LCA correction</source>
       <comment>optics.lca_check</comment>
       <translation>Corrección LCA automática</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="134" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="136" />
       <source>Available with bilinear or Malvar demosaicing; diagnostics in the LCA tab.</source>
       <comment>optics.lca_check.tooltip</comment>
       <translation>Disponible con demosaicing bilineal o Malvar; diagnóstico en pestaña LCA.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="268" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="173" />
+      <source>From the CAL (it has no lens)</source>
+      <comment>optics.lens.cal_missing</comment>
+      <translation>Del CAL (no trae lente)</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="287" />
+      <source>Measured lens from the CAL</source>
+      <comment>optics.lens.cal_profile</comment>
+      <translation>Lente medida del CAL</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="288" />
       <source>Camera database profile</source>
       <comment>optics.lens.database_profile</comment>
       <translation>Perfil de base de datos</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="122" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="124" />
       <source>Distortion</source>
       <comment>optics.lens.distortion</comment>
       <translation>Distorsión</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="274" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="295" />
       <source>Full frame: moves up to {shift} px, brightens up to {gain} %</source>
       <comment>optics.lens.effect</comment>
       <translation>Toma completa: desplaza hasta {shift} px y aclara hasta un {gain} %</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="248" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="155" />
+      <source>From the CAL: {lens}</source>
+      <comment>optics.lens.from_cal</comment>
+      <translation>Del CAL: {lens}</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="267" />
       <source>{count} lenses; {matches} match the EXIF name “{exif}”</source>
       <comment>optics.lens.loaded</comment>
       <translation>{count} objetivos; {matches} coinciden con el nombre EXIF «{exif}»</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="226" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="245" />
       <source>Loading lenses…</source>
       <comment>optics.lens.loading</comment>
       <translation>Cargando objetivos…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="223" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="242" />
       <source>Load a RAW file first</source>
       <comment>optics.lens.need_raw</comment>
       <translation>Cargue primero un archivo RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="262" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="281" />
       <source>Image NOT corrected. {detail}</source>
       <comment>optics.lens.not_corrected</comment>
       <translation>Imagen SIN corregir. {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="171" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="187" />
       <source>Load the catalogue first</source>
       <comment>optics.lens.not_loaded</comment>
       <translation>Cargue antes el catálogo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="168" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="184" />
       <source>{count} lenses loaded — type to search</source>
       <comment>optics.lens.search_hint</comment>
       <translation>{count} objetivos cargados: escriba para buscar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="123" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="125" />
       <source>Chromatic aberration</source>
       <comment>optics.lens.tca</comment>
       <translation>Aberración cromática</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="124" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="126" />
       <source>Vignetting</source>
       <comment>optics.lens.vignetting</comment>
       <translation>Viñeteado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="120" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="122" />
       <source>Choose your lens; type part of its name to search.</source>
       <comment>optics.lens_combo.tooltip</comment>
       <translation>Elija su objetivo; escriba parte del nombre para buscar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="125" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="127" />
       <source>Apply lens correction</source>
       <comment>optics.lens_enabled</comment>
       <translation>Aplicar corrección del objetivo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="126" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="128" />
       <source>Turn off to compare with the captured image. Nothing is applied until a lens is chosen. While a chart is placed the preview keeps the captured geometry.</source>
       <comment>optics.lens_enabled.tooltip</comment>
       <translation>Desactívelo para comparar con la imagen capturada. No se aplica nada hasta elegir un objetivo.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="111" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="113" />
       <source>Only lenses for {focal} mm</source>
       <comment>optics.lens_focal</comment>
       <translation>Solo objetivos para {focal} mm</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="116" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="118" />
       <source>Load catalogue lenses</source>
       <comment>optics.lens_load</comment>
       <translation>Cargar objetivos del catálogo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="117" />
+      <location filename="../../src/scientific_raw/gui/sections/optics.py" line="119" />
       <source>Asks the camera profile service; only the camera make and model are sent.</source>
       <comment>optics.lens_load.tooltip</comment>
       <translation>Consulta el servicio de perfiles de cámara; solo se envían la marca y el modelo de la cámara.</translation>
@@ -4532,55 +4550,55 @@ Nº       L*       a*       b*
   <context>
     <name>PreviewService</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="367" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="372" />
       <source>Authorization requires identified recipe and RAW</source>
       <comment>preview.err_auth_missing</comment>
       <translation>La autorización requiere receta y RAW identificados</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="464" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="469" />
       <source>Chart adjustment requires a camera profile</source>
       <comment>preview.err_chart_requires_profile</comment>
       <translation>El ajuste desde carta requiere perfil de cámara</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="194" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="195" />
       <source>Chart tonal gain cannot be combined with preview exposure</source>
       <comment>preview.err_gain_plus_ev</comment>
       <translation>La ganancia tonal de carta no se combina con exposición de preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="202" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="203" />
       <source>Tonal gain must be finite and positive</source>
       <comment>preview.err_gain_positive</comment>
       <translation>La ganancia tonal debe ser finita y positiva</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="298" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="303" />
       <source>LCA requires explicit black and white levels for each plane</source>
       <comment>preview.err_lca_levels</comment>
       <translation>LCA requiere niveles negro y blanco explícitos por plano</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="129" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="130" />
       <source>Temporary preview is not a memory map</source>
       <comment>preview.err_memmap</comment>
       <translation>La preview temporal no es un mapa de memoria</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="377" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="382" />
       <source>Recipe CAL has changed</source>
       <comment>preview.err_recipe_cal_changed</comment>
       <translation>El CAL de la receta ha cambiado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="431" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="436" />
       <source>Chart curve cannot be combined with preview exposure</source>
       <comment>preview.err_tone_plus_ev</comment>
       <translation>La curva de carta no se combina con exposición de preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/preview_service.py" line="422" />
+      <location filename="../../src/scientific_raw/gui/preview_service.py" line="427" />
       <source>Cannot combine chart tone curve with chart scalar gain</source>
       <comment>preview.err_tone_plus_gain</comment>
       <translation>No se combinan curva tonal y ganancia escalar de carta</translation>

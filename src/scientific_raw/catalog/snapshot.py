@@ -142,6 +142,8 @@ def build_snapshot(make: str, model: str, *, noise: bool, lens_id: str | None, c
                    previous: dict[str, Any] | None = None, base_url: str | None = None,
                    cache_dir: Path | None = None) -> dict[str, Any] | None:
     """Data for what the settings use. ``previous`` (from a loaded recipe) wins over the catalogue."""
+    if lens_id == "cal":  # the lens of the loaded CAL travels in the CAL
+        lens_id = None
     if not noise and not lens_id and not color and not exposure:
         return None
     options: dict[str, Any] = {"base_url": base_url, "cache_dir": cache_dir}

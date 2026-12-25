@@ -178,7 +178,7 @@ class _UpdateParametersArgs(BaseModel):
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
     lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
     lens_enabled: bool | None = Field(default=None, description="Autorizar la corrección del objetivo de catálogo elegido.")
-    lens_id: str | None = Field(default=None, max_length=64, description="Id de catálogo (ver list_lens_profiles).")
+    lens_id: str | None = Field(default=None, max_length=64, description="Id de catálogo (ver list_lens_profiles), o 'cal' para la lente del CAL cargado.")
     lens_distortion: bool | None = Field(default=None, description="Corregir distorsión.")
     lens_tca: bool | None = Field(default=None, description="Corregir aberración cromática lateral.")
     lens_vignetting: bool | None = Field(default=None, description="Corregir viñeteado.")
