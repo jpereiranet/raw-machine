@@ -229,3 +229,122 @@ def test_mcp_batch_tools_and_independence_from_task_coordinator(
     tool_names = {t["name"] for t in list_resp["result"]["tools"]}
     assert {"audit_batch_job", "start_batch_job", "get_batch_status", "cancel_batch_job"}.issubset(tool_names)
     ctrl.session.tasks.finish(tid)
+
+
+def test_batch_scratch_directory_propagates_and_warns_on_fallback_in_mcp_and_gui(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    from scientific_raw import scratch
+    from scientific_raw.gui.main_window import ScientificRawMainWindow
+
+    recipe_path, in_dir, out_dir = _setup_synthetic_batch(monkeypatch, tmp_path)
+    scratch_dir = tmp_path / "fast_scratch"
+    scratch_dir.mkdir()
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(scratch, "settings_path", lambda: settings)
+    scratch.save_directory(scratch_dir)
+
+    ctrl = ScientificRawAgentController()
+    reg = build_default_registry(ctrl)
+    seen_scratch_dirs: list[Path | None] = []
+    orig_start_job = ctrl.batch_manager.start_job
+
+    def _recording_start_job(spec: Any, **kwargs: Any) -> Any:
+        seen_scratch_dirs.append(kwargs.get("scratch_directory"))
+        return orig_start_job(spec, **kwargs)
+
+    monkeypatch.setattr(ctrl.batch_manager, "start_job", _recording_start_job)
+
+    job_spec = {
+        "recipe_path": str(recipe_path),
+        "input": {"directory": str(in_dir)},
+        "output": {"directory": str(out_dir), "format": "tiff", "color_space": "xyz_d50"},
+        "policy": {"accept_capture_deviations": True, "on_mismatch": "authorize_same_camera"},
+    }
+    res_ok = reg.call_tool("start_batch_job", {"job_spec": job_spec})
+    assert res_ok["warnings"] == []
+    assert seen_scratch_dirs[-1] == scratch_dir.resolve()
+    assert ctrl.batch_manager.wait_for_done(timeout_s=15.0)
+
+    # Simulate total scratch unavailability: must fall back to None with explicit warning.
+    def _fail_directory(_self: object) -> Path:
+        raise OSError("scratch read-only")
+
+    monkeypatch.setattr(scratch.ScratchSession, "directory", property(_fail_directory))
+    with pytest.warns(RuntimeWarning, match="directorio de salida"):
+        res_warn = reg.call_tool("start_batch_job", {"job_spec": job_spec})
+    assert seen_scratch_dirs[-1] is None
+    assert len(res_warn["warnings"]) == 1
+    assert "directorio de salida" in res_warn["warnings"][0]
+    assert ctrl.batch_manager.wait_for_done(timeout_s=15.0)
+
+    # Verify GUI _open_batch_dialog surfaces the same fallback warning instead of silent None.
+    app = QApplication.instance() or QApplication([])
+    win = ScientificRawMainWindow()
+    try:
+        from scientific_raw.batch.schemas import BatchJobSpec
+
+        parsed_spec = BatchJobSpec.model_validate(job_spec)
+
+        class _AcceptedBatchDialog:
+            def __init__(self, _state: object, parent: object = None) -> None:
+                self.accepted_spec = parsed_spec
+
+            def exec(self) -> int:
+                return int(QDialog.DialogCode.Accepted)
+
+        gui_scratch_dirs: list[Path | None] = []
+        orig_gui_start = win.mcp_bridge.controller.batch_manager.start_job
+
+        def _recording_gui_start(spec: Any, **kwargs: Any) -> Any:
+            gui_scratch_dirs.append(kwargs.get("scratch_directory"))
+            return orig_gui_start(spec, **kwargs)
+
+        monkeypatch.setattr("scientific_raw.gui.batch_dialog.BatchConfigDialog", _AcceptedBatchDialog)
+        monkeypatch.setattr(win.mcp_bridge.controller.batch_manager, "start_job", _recording_gui_start)
+        with pytest.warns(RuntimeWarning, match="directorio de salida"):
+            win._open_batch_dialog()
+        assert gui_scratch_dirs == [None]
+        assert "directorio de salida" in win.warnings_view.toPlainText()
+        assert win.mcp_bridge.controller.batch_manager.wait_for_done(timeout_s=15.0)
+        app.processEvents()
+    finally:
+        win.close()
+
+
+def test_batch_job_manager_logs_listener_failures_and_continues_notifying(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from scientific_raw.batch.manager import BatchJobManager
+    from scientific_raw.batch.schemas import BatchProgressSnapshot
+
+    mgr = BatchJobManager()
+    delivered: list[str] = []
+
+    def _broken_listener(_snap: BatchProgressSnapshot) -> None:
+        raise RuntimeError("listener exploded")
+
+    def _healthy_listener(snap: BatchProgressSnapshot) -> None:
+        delivered.append(snap.batch_id)
+
+    mgr.add_listener(_broken_listener)
+    mgr.add_listener(_healthy_listener)
+
+    snap = BatchProgressSnapshot(
+        batch_id="batch12345",
+        status="running",
+        started_utc="2026-12-28T00:00:00Z",
+        manifest_path="out/batch_manifest.json",
+    )
+    with caplog.at_level(logging.WARNING, logger="scientific_raw.batch.manager"):
+        mgr._notify(snap)
+
+    assert delivered == ["batch12345"]
+    assert any("Fallo al notificar listener" in rec.message for rec in caplog.records)

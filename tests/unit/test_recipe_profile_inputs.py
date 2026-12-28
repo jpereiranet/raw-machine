@@ -223,3 +223,133 @@ def test_retired_noise_switch_keeps_what_old_recipes_asked_for():
     on = _StrictRecipeParams.model_validate({**base, "denoise_enabled": True}).model_dump()
     assert off["denoise_strength"] == 0.0 and "denoise_enabled" not in off
     assert on["denoise_strength"] == base["denoise_strength"]
+
+
+def test_single_develop_and_validate_read_recipe_only_once(tmp_path, monkeypatch):
+    from scientific_raw.core.metadata import CaptureMetadata
+    from scientific_raw.provenance import develop_recipe as dr_mod
+    from scientific_raw.workflows.pipeline import (
+        develop_frame_service,
+        validate_calibration_service,
+    )
+
+    helpers = runpy.run_path(str(Path(__file__).parents[1] / "integration" / "test_h07_end_to_end.py"))
+    frame = replace(helpers["_synthetic_d90_raw_frame"](), source_sha256="a" * 64)
+    fixture = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    manifest, manifest_hash = load_manifest_json(fixture)
+    recipe = create_recipe(fixture.read_bytes(), {}, {})
+    recipe_path = tmp_path / "sample.recipe"
+    write_recipe(recipe_path, recipe)
+    approval = RecipeCaptureAuthorization(
+        recipe_sha256=recipe.payload_sha256,
+        manifest_sha256=manifest_hash,
+        source_capture_sha256=manifest["source_capture"]["sha256"],
+        target_capture_sha256=frame.source_sha256,
+        accepted_deviations=True,
+    )
+
+    read_count = 0
+    orig_read_recipe = dr_mod.read_recipe
+
+    def spy_read_recipe(path: Path):
+        nonlocal read_count
+        read_count += 1
+        return orig_read_recipe(path)
+
+    monkeypatch.setattr(dr_mod, "read_recipe", spy_read_recipe)
+
+    _, report, _ = develop_frame_service(
+        frame,
+        "GBRG",
+        output_path=tmp_path / "out.tif",
+        manifest_path=recipe_path,
+        recipe_authorization=approval,
+        mode="standard",
+        apply_baseline_exposure=True,
+        camera_baseline=(0.25, "synthetic"),
+        keep_output_buffer=False,
+    )
+    assert report.status == "success"
+    assert read_count == 1
+
+    read_count = 0
+    monkeypatch.setattr(
+        "scientific_raw.workflows.pipeline.inspect_raw_service",
+        lambda _p: type(
+            "Insp",
+            (),
+            {
+                "camera_make": frame.sensor.camera_make,
+                "camera_model": frame.sensor.camera_model,
+                "cfa_pattern_string": frame.sensor.cfa_pattern,
+                "black_level_per_plane": frame.sensor.black_level_per_plane,
+                "white_level_per_plane": frame.sensor.white_level_per_plane,
+                "file_sha256": frame.source_sha256,
+                "capture": CaptureMetadata(),
+                "capture_metadata_sources": {},
+            },
+        )(),
+    )
+    resolution = validate_calibration_service(
+        manifest_path=recipe_path,
+        raw_path=tmp_path / "dummy.nef",
+        mode="standard",
+        recipe_authorization=approval,
+    )
+    assert resolution.manifest_sha256 == manifest_hash
+    assert read_count == 1
+
+
+def test_batch_run_reads_recipe_once_and_pins_hash_against_midrun_disk_mutation(
+    monkeypatch, tmp_path
+):
+    from tests.unit.test_batch_cli_and_mcp import _setup_synthetic_batch
+
+    from scientific_raw.batch import BatchJobSpec, run_batch
+    from scientific_raw.batch import runner as runner_mod
+    from scientific_raw.provenance import develop_recipe as dr_mod
+
+    recipe_path, in_dir, out_dir = _setup_synthetic_batch(monkeypatch, tmp_path)
+
+    read_count = 0
+    orig_read_recipe = dr_mod.read_recipe
+
+    def spy_read_recipe(path: Path):
+        nonlocal read_count
+        read_count += 1
+        return orig_read_recipe(path)
+
+    monkeypatch.setattr(dr_mod, "read_recipe", spy_read_recipe)
+    monkeypatch.setattr(runner_mod, "read_recipe", spy_read_recipe)
+
+    # Corrupt/overwrite .recipe on disk as soon as the first file runs in develop_raw_service
+    orig_dev_raw = runner_mod.develop_raw_service
+    mutated = False
+
+    def spy_dev_raw(*args, **kwargs):
+        nonlocal mutated
+        res = orig_dev_raw(*args, **kwargs)
+        if not mutated:
+            mutated = True
+            recipe_path.write_text('{"corrupted": true}', encoding="utf-8")
+        return res
+
+    monkeypatch.setattr(runner_mod, "develop_raw_service", spy_dev_raw)
+
+    spec = BatchJobSpec.model_validate(
+        {
+            "recipe_path": recipe_path,
+            "input": {"directory": in_dir},
+            "output": {"directory": out_dir, "format": "tiff", "color_space": "xyz_d50"},
+            "policy": {"accept_capture_deviations": True, "on_mismatch": "authorize_same_camera"},
+        }
+    )
+    manifest = run_batch(spec)
+    assert manifest.status == "completed"
+    assert manifest.counts["succeeded"] == 2
+    assert read_count == 1
+    for entry in manifest.entries:
+        assert entry.status == "succeeded"
+        report_data = json.loads((out_dir / entry.report_relative_path).read_text(encoding="utf-8"))
+        assert report_data["manifest_sha256"] == manifest.manifest_sha256
+        assert report_data["profile_sha256"] == manifest.profile_sha256

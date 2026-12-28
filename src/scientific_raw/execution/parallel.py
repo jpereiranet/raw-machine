@@ -15,6 +15,8 @@ from typing import Any
 
 import numpy as np
 
+from scientific_raw.execution.cancellation import current_cancellation_token
+
 # Each thread holds its own tile buffers: beyond 8 the speed gain is small and the
 # memory peak keeps growing.
 MAX_TILE_THREADS = 8
@@ -43,14 +45,27 @@ def limit_tile_threads(threads: int) -> Iterator[None]:
 def run_tiles(fn: Callable[[Any], None], items: Iterable[Any]) -> None:
     """Call fn on every item, in parallel when useful; the first error is re-raised."""
     work = list(items)
+    token = current_cancellation_token()
+
+    def _call(item: Any) -> None:
+        if token is not None and hasattr(token, "check"):
+            token.check()
+        fn(item)
+
     threads = min(tile_threads(), len(work))
     if threads <= 1:
         for item in work:
-            fn(item)
+            _call(item)
         return
     with ThreadPoolExecutor(max_workers=threads) as pool:
-        for _ in pool.map(fn, work):
-            pass
+        futures = [pool.submit(_call, item) for item in work]
+        for fut in futures:
+            try:
+                fut.result()
+            except BaseException:
+                for pending in futures:
+                    pending.cancel()
+                raise
 
 
 BLOCK_ROWS = 128

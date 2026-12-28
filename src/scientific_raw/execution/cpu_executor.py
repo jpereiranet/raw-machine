@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.execution.memory_budget import (
@@ -93,11 +94,21 @@ def execute_tiled_bayer_to_rgb(
             dtype, copy=False
         )
 
-    with monitor_execution() as mon:
-        run_tiles(_process, tiles)
+    try:
+        with monitor_execution() as mon:
+            run_tiles(_process, tiles)
 
+            if isinstance(out, np.memmap):
+                out.flush()
+    except BaseException:
         if isinstance(out, np.memmap):
-            out.flush()
+            close_array_memmap(out)
+        if memmap_output_path is not None and memmap_output_path.exists():
+            try:
+                memmap_output_path.unlink()
+            except OSError:
+                pass
+        raise
 
     mp = (h * w) / 1_000_000.0
     mp_per_s = mp / max(mon.duration_ms / 1000.0, 1e-9)

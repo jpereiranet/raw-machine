@@ -81,3 +81,4 @@ class ProcessingReport(StrictModel):
     capture: dict[str, Any] | None = None
     radiometry: dict[str, Any] | None = None
     artifacts: dict[str, Any] | None = None
+    proxy_steps: tuple[StepExecutionRecord, ...] | None = None

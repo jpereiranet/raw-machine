@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.gui.resources.icons import lucide_icon
 from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters
@@ -317,18 +318,24 @@ class ExportOutputSection(QWidget):
                 jpeg_quality=p.jpeg_quality,
                 target_dtype=p.target_dtype,
                 backend=self._state.export_backend,
+                keep_output_buffer=False,
             )
             if p.export_report_json:
                 report_path = out_path.with_suffix(".report.json")
-                report_path.write_text(
-                    report.model_dump_json(indent=2),
-                    encoding="utf-8",
-                )
+                atomic_write_text(report_path, report.model_dump_json(indent=2))
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)
+
         def finish_task(error: str | None) -> None:
-            self._state.tasks.finish(task_id, error=error)
+            is_cancelled = worker.cancelled or (
+                noise_cancel_token is not None and noise_cancel_token.is_cancelled()
+            )
+            self._state.tasks.finish(
+                task_id,
+                status="cancelled" if is_cancelled else None,
+                error=error,
+            )
             self.task_finished.emit(task_id, error)
         worker.signals.finished.connect(lambda _result: finish_task(None))
         worker.signals.error.connect(lambda message: finish_task(message.splitlines()[0]))

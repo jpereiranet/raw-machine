@@ -12,12 +12,18 @@ import numpy as np
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
 
+from scientific_raw.core.atomic_io import atomic_write_target
 from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.execution.parallel import map_row_blocks
-from scientific_raw.export.validity import invalidity_summary, invalidity_warnings
+from scientific_raw.export.validity import (
+    ensure_all_finite,
+    invalidity_summary,
+    invalidity_warnings,
+    quantize_float_block,
+)
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -128,23 +134,27 @@ def export_derived_jpeg(
     total = int(arr.size) if arr.size else 1
     u8 = np.empty(arr.shape, dtype=np.uint8)
 
-    def _quantize(rows: slice) -> tuple[int, int, int, int]:
-        block = np.asarray(arr[rows], dtype=np.float64)
-        scaled = block * 255.0
-        u8[rows] = np.clip(np.rint(scaled), 0.0, 255.0).astype(np.uint8)
-        return (
-            np.count_nonzero(block < 0.0),
-            np.count_nonzero(block > 1.0),
-            np.count_nonzero(scaled < 0.0),
-            np.count_nonzero(scaled > 255.0),
+    def _quantize(rows: slice) -> tuple[int, int, int, int, int]:
+        quantized, block_counts = quantize_float_block(
+            arr[rows],
+            scale=255.0,
+            max_int=255.0,
+            out_dtype=np.dtype(np.uint8),
         )
+        if quantized is not None:
+            u8[rows] = quantized
+        return block_counts
 
     counts = map_row_blocks(_quantize, arr.shape[0])
+    below_zero_cnt, above_one_cnt, clipped_low_cnt, clipped_high_cnt, non_finite_cnt = (
+        int(sum(block[i] for block in counts)) for i in range(5)
+    )
+    ensure_all_finite(non_finite_cnt, int(arr.size), format_label="JPEG")
     below_zero, above_one, clipped_low, clipped_high = (
-        float(sum(block[i] for block in counts) / total) for i in range(4)
+        float(cnt / total)
+        for cnt in (below_zero_cnt, above_one_cnt, clipped_low_cnt, clipped_high_cnt)
     )
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     img = Image.fromarray(u8, mode="RGB")
     exif = _build_basic_exif(exif_metadata)
     save_kwargs: dict[str, Any] = {
@@ -154,7 +164,8 @@ def export_derived_jpeg(
     }
     if exif is not None:
         save_kwargs["exif"] = exif.tobytes()
-    img.save(str(output_path), **save_kwargs)
+    with atomic_write_target(output_path, suffix=f"{output_path.suffix or '.jpg'}.tmp") as tmp_path:
+        img.save(str(tmp_path), **save_kwargs)
 
     return {
         "scientific_raw": True,
@@ -170,6 +181,7 @@ def export_derived_jpeg(
         "out_of_range_above_one_fraction": above_one,
         "clipped_low_fraction": clipped_low,
         "clipped_high_fraction": clipped_high,
+        "non_finite_fraction": 0.0,
         "path": str(output_path),
         **invalidity_summary(buffer),
     }
@@ -262,4 +274,9 @@ class ExportJpegOperator:
         quality = int(plan.resolved_params["quality"])
         exif_metadata = plan.resolved_params.get("exif_metadata")
         meta = export_derived_jpeg(buffer, out_path, quality=quality, exif_metadata=exif_metadata)
-        return OperatorResult(buffer=buffer, diagnostics=meta, warnings=invalidity_warnings(buffer))
+        return OperatorResult(
+            buffer=buffer,
+            diagnostics=meta,
+            warnings=invalidity_warnings(buffer),
+            resolved_params=dict(plan.resolved_params),
+        )

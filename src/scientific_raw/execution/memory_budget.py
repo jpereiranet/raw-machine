@@ -2,10 +2,36 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import numpy as np
 
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import StrictModel
+
+_ACTIVE_MEMORY_BUDGET: ContextVar[MemoryBudget | None] = ContextVar(
+    "scientific_raw_active_memory_budget", default=None
+)
+
+
+def current_memory_budget() -> MemoryBudget | None:
+    """Return the active MemoryBudget in the current execution context, if any."""
+    return _ACTIVE_MEMORY_BUDGET.get()
+
+
+@contextmanager
+def active_memory_budget(budget: MemoryBudget | None) -> Iterator[None]:
+    """Bind ``budget`` to the current context for nested tiled operators."""
+    if budget is None:
+        yield
+        return
+    token = _ACTIVE_MEMORY_BUDGET.set(budget)
+    try:
+        yield
+    finally:
+        _ACTIVE_MEMORY_BUDGET.reset(token)
 
 
 class MemoryBudget(StrictModel):

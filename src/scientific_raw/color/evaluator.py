@@ -160,15 +160,31 @@ def resolve_illuminant_mix(
 
 
 def _mixed(
-    first: object | None, second: object | None, mix: IlluminantMix | None
+    first: object | None,
+    second: object | None,
+    mix: IlluminantMix | None,
+    *,
+    name: str,
 ) -> np.ndarray | None:
-    """Weighted matrix; a set that only has one of the two keeps the one it has."""
+    """Interpolate a paired 3x3 matrix set; reject incomplete dual-illuminant pairs."""
     a = None if first is None else np.asarray(first, dtype=np.float64)
-    if mix is None:
-        return a
     b = None if second is None else np.asarray(second, dtype=np.float64)
+    if mix is None:
+        if a is None and b is not None:
+            raise ScientificRawError(
+                ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
+                f"Profile provides {name}2 without {name}1",
+            )
+        return a
+    if a is None and b is None:
+        return None
     if a is None or b is None:
-        return b if a is None else a
+        missing = f"{name}1" if a is None else f"{name}2"
+        present = f"{name}2" if a is None else f"{name}1"
+        raise ScientificRawError(
+            ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
+            f"Dual-illuminant profile provides {present} without {missing}",
+        )
     return mix.weight_first * a + (1.0 - mix.weight_first) * b
 
 
@@ -268,12 +284,12 @@ def compute_camera_to_xyz_d50_matrix(
     neutral = _resolve_neutral(profile, camera_neutral, cm1, ab, cc)
     mix = resolve_illuminant_mix(profile, camera_neutral=neutral, mode=mode)
 
-    fm1 = _mixed(profile.forward_matrix_1, profile.forward_matrix_2, mix)
+    fm1 = _mixed(profile.forward_matrix_1, profile.forward_matrix_2, mix, name="ForwardMatrix")
     if fm1 is not None:
         if fm1.shape != (3, 3) or not np.all(np.isfinite(fm1)):
             raise ScientificRawError(
                 ErrorCode.INVALID_NUMERICAL_DOMAIN,
-                "ForwardMatrix1 must be finite 3x3",
+                "ForwardMatrix must be finite 3x3",
             )
         ref_neutral = p_inv @ neutral
         if np.any(ref_neutral <= 0.0):
@@ -284,8 +300,9 @@ def compute_camera_to_xyz_d50_matrix(
         diag_inv = np.diag(1.0 / ref_neutral)
         return fm1 @ diag_inv @ p_inv
 
-    # Fallback when ForwardMatrix1 is absent (DCP-002)
-    color_matrix = _mixed(profile.color_matrix_1, profile.color_matrix_2, mix)
+    # Fallback when ForwardMatrix is absent for all active illuminants (DCP-002)
+    color_matrix = _mixed(profile.color_matrix_1, profile.color_matrix_2, mix, name="ColorMatrix")
+    assert color_matrix is not None
     if mix is not None:
         # The white of this shot, not the one the profile was evaluated with.
         src_white = np.linalg.solve(p_mat @ color_matrix, neutral)

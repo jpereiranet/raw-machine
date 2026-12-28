@@ -479,7 +479,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_calibration_manifest",
-        description="Carga y valida un manifiesto de calibración JSON (*.cal).",
+        description="Carga y valida un manifiesto de calibración JSON (*.cal). Retira el DCP cargado, salvo el que un .cal sin perfil incrustado necesita.",
         args_model=_LoadManifestArgs,
         handler=lambda args: controller.load_calibration_manifest(**args),
         stage="calibration",
@@ -489,7 +489,8 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_dcp_profile",
-        description="Carga y valida un perfil binario DCP opcional (*.dcp).",
+        description=("Carga y valida un perfil binario DCP (*.dcp). Retira el CAL cargado, salvo si es un .cal sin perfil "
+                     "incrustado hecho con este DCP. No se carga si el CAL ya lleva ese mismo perfil."),
         args_model=_LoadDcpArgs,
         handler=lambda args: controller.load_dcp_profile(**args),
         stage="calibration",

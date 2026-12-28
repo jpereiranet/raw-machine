@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import threading
 import urllib.error
@@ -27,6 +28,7 @@ from scientific_raw.mcp.schemas import McpExecutionMode, McpServerConfig
 from scientific_raw.mcp.tools import register_default_tools
 
 SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-03-26", "2024-11-05")
+_logger = logging.getLogger(__name__)
 
 
 def build_default_registry(
@@ -490,8 +492,16 @@ class BridgeHttpClient:
                     url = str(payload.get("http_url", "")).strip()
                     if url:
                         return url
-                except Exception:  # noqa: BLE001
-                    pass
+                except (
+                    OSError,
+                    UnicodeDecodeError,
+                    json.JSONDecodeError,
+                    ValueError,
+                    TypeError,
+                ) as exc:
+                    _logger.warning(
+                        "No se pudo leer el archivo de descubrimiento MCP '%s': %s", disc, exc
+                    )
         return self.config.http_url
 
     def check_health(self) -> dict[str, Any]:

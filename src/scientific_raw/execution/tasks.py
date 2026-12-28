@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
+
+TaskFinalStatus = Literal["completed", "failed", "cancelled"]
+_VALID_FINAL_STATUSES: tuple[str, ...] = ("completed", "failed", "cancelled")
 
 
 class TaskCoordinator:
@@ -40,12 +43,25 @@ class TaskCoordinator:
                                         if completed is not None else None)
             return True
 
-    def finish(self, ident: str, *, error: str | None = None, result: dict[str, Any] | None = None) -> bool:
+    def finish(
+        self,
+        ident: str,
+        *,
+        status: TaskFinalStatus | None = None,
+        error: str | None = None,
+        result: dict[str, Any] | None = None,
+    ) -> bool:
+        if status is not None and status not in _VALID_FINAL_STATUSES:
+            raise ValueError(
+                f"Unsupported task status {status!r}; expected one of {_VALID_FINAL_STATUSES}"
+            )
         with self._lock:
             if self._active is None or self._active["id"] != ident:
                 return False
-            status = "cancelled" if error and ("[CANCELLED]" in error or error == "Cancelada") else "failed" if error else "completed"
-            self._last = {**self._active, "status": status,
+            resolved_status: TaskFinalStatus = (
+                status if status is not None else ("failed" if error else "completed")
+            )
+            self._last = {**self._active, "status": resolved_status,
                           "finished_at": datetime.now(UTC).isoformat(), "error": error, "result": result}
             self._history.append(self._last)
             self._history = self._history[-32:]

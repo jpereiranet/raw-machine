@@ -40,6 +40,7 @@ from scientific_raw.auth import KnowledgeAuthManager, KnowledgeAuthSnapshot
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.execution.cancellation import CancellationToken
+from scientific_raw.execution.tasks import TaskFinalStatus
 from scientific_raw.gui.agent_highlighter import (
     AGENT_HIGHLIGHT_QSS,
     AgentUiHighlighter,
@@ -240,7 +241,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.setCentralWidget(splitter)
 
         self._build_console()
-        from scientific_raw.scratch import recover_abandoned_sessions
+        from scientific_raw.scratch import consume_fallback_warning, recover_abandoned_sessions
 
         try:
             for failure in recover_abandoned_sessions():
@@ -250,6 +251,15 @@ class ScientificRawMainWindow(QMainWindow):
                         "scratch.cleanup_failed",
                         "Could not clean up a temporary session: {failure}",
                     ).format(failure=failure)
+                )
+            fallback_warning = consume_fallback_warning()
+            if fallback_warning is not None:
+                self._warning(
+                    tr_ui(
+                        _CTX,
+                        "scratch.unavailable",
+                        "Temporary directory unavailable: {exc}",
+                    ).format(exc=fallback_warning)
                 )
         except (OSError, ValueError) as exc:
             self._warning(
@@ -1058,9 +1068,30 @@ class ScientificRawMainWindow(QMainWindow):
             self._task_dialog.label.setText(active.get("phase") or f"{active['name']}…")
             self._task_dialog.show_progress(active.get("progress"))
 
-    def _track_task_worker(self, worker: FunctionWorker, task_id: str) -> None:
-        worker.signals.finished.connect(lambda result: self._finish_task(task_id, result.get("message") if isinstance(result, dict) and result.get("code") else None))
-        worker.signals.error.connect(lambda message: self._finish_task(task_id, message.splitlines()[0]))
+    def _track_task_worker(
+        self,
+        worker: FunctionWorker,
+        task_id: str,
+        *,
+        is_cancelled: object | None = None,
+    ) -> None:
+        def _cancelled() -> bool:
+            return worker.cancelled or (callable(is_cancelled) and bool(is_cancelled()))
+
+        worker.signals.finished.connect(
+            lambda result: self._finish_task(
+                task_id,
+                result.get("message") if isinstance(result, dict) and result.get("code") else None,
+                status="cancelled" if _cancelled() else None,
+            )
+        )
+        worker.signals.error.connect(
+            lambda message: self._finish_task(
+                task_id,
+                message.splitlines()[0],
+                status="cancelled" if _cancelled() else None,
+            )
+        )
 
     def _submit_task_worker(self, worker: FunctionWorker, task_id: str) -> None:
         try:
@@ -1079,7 +1110,13 @@ class ScientificRawMainWindow(QMainWindow):
         self._show_task(task_id, f"{name}…")
         worker = FunctionWorker(fn, signals_parent=self)
         worker.signals.finished.connect(lambda result: self._finish_task(task_id, None, result))
-        worker.signals.error.connect(lambda message: self._finish_task(task_id, message.splitlines()[0]))
+        worker.signals.error.connect(
+            lambda message: self._finish_task(
+                task_id,
+                message.splitlines()[0],
+                status="cancelled" if worker.cancelled else None,
+            )
+        )
         try:
             self.pool.start(worker)
         except BaseException as exc:
@@ -1087,8 +1124,15 @@ class ScientificRawMainWindow(QMainWindow):
             raise
         return task_id
 
-    def _finish_task(self, task_id: str, error: str | None, result: dict | None = None) -> None:
-        finished = self.state.tasks.finish(task_id, error=error, result=result)
+    def _finish_task(
+        self,
+        task_id: str,
+        error: str | None,
+        result: dict | None = None,
+        *,
+        status: TaskFinalStatus | None = None,
+    ) -> None:
+        finished = self.state.tasks.finish(task_id, status=status, error=error, result=result)
         snapshot = self.state.tasks.snapshot()
         if finished or (snapshot["active"] is None and snapshot["last"] and snapshot["last"]["id"] == task_id):
             self._task_dialog.hide()
@@ -1366,7 +1410,13 @@ class ScientificRawMainWindow(QMainWindow):
                     and self._latest_preview is preview and self.preview_canvas.chart_roi is not None):
                 self.preview_canvas.chart_roi.setAngle(float(angle), finish=True)
         worker.signals.finished.connect(finish_detection)
-        worker.signals.error.connect(lambda message: self._finish_task(task_id, message.splitlines()[0]))
+        worker.signals.error.connect(
+            lambda message: self._finish_task(
+                task_id,
+                message.splitlines()[0],
+                status="cancelled" if worker.cancelled else None,
+            )
+        )
         worker.signals.error.connect(self._on_auto_detect_error)
         self._submit_task_worker(worker, task_id)
         return task_id
@@ -1793,7 +1843,7 @@ class ScientificRawMainWindow(QMainWindow):
                 **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}))
 
         worker = FunctionWorker(evaluate, signals_parent=self)
-        self._track_task_worker(worker, task_id)
+        self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
         def finished(result: dict) -> None:
             if revision != self.state.noise_revision or generation != self._noise_generation or token.is_cancelled():
                 return
@@ -2072,8 +2122,16 @@ class ScientificRawMainWindow(QMainWindow):
             self._finish_task(task_id, error)
 
         worker.signals.finished.connect(ready)
-        worker.signals.error.connect(lambda message: (self._finish_task(task_id, message.splitlines()[0]),
-                                                       self.state.error_occurred.emit(message)))
+        worker.signals.error.connect(
+            lambda message: (
+                self._finish_task(
+                    task_id,
+                    message.splitlines()[0],
+                    status="cancelled" if worker.cancelled else None,
+                ),
+                self.state.error_occurred.emit(message),
+            )
+        )
         self._submit_task_worker(worker, task_id)
         return task_id
 
@@ -2929,15 +2987,21 @@ class ScientificRawMainWindow(QMainWindow):
 
     def _open_batch_dialog(self) -> None:
         from scientific_raw.gui.batch_dialog import BatchConfigDialog
+        from scientific_raw.scratch import resolve_batch_scratch_directory
 
         dlg = BatchConfigDialog(self.state, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted or dlg.accepted_spec is None:
             return
         spec = dlg.accepted_spec
-        try:
-            scratch_dir = self.state.scratch.directory
-        except Exception:
-            scratch_dir = None
+        scratch_dir, scratch_warnings = resolve_batch_scratch_directory(self.state.scratch)
+        for warn in scratch_warnings:
+            self._warning(
+                tr_ui(
+                    _CTX,
+                    "scratch.unavailable",
+                    "Temporary directory unavailable: {exc}",
+                ).format(exc=warn)
+            )
         try:
             snap = self.mcp_bridge.controller.batch_manager.start_job(
                 spec, scratch_directory=scratch_dir

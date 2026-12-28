@@ -218,3 +218,37 @@ def test_profile_develop_converts_to_working_rgb_exactly_once(tmp_path: Path, co
         apply_trc=not color_space.endswith("_linear"),
     )
     np.testing.assert_allclose(rgb.data, expected, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "bad_neutral",
+    [
+        [0.5, 0.0, 0.8],
+        [0.0, 1.0, 0.8],
+        [-0.5, 1.0, 0.8],
+        [float("nan"), 1.0, 0.8],
+        [0.5, float("inf"), 0.8],
+        [True, 1.0, 0.8],
+        ["0.5", 1.0, 0.8],
+    ],
+)
+def test_resolve_wb_neutral_rejects_invalid_measured_and_camera_values(bad_neutral) -> None:
+    from scientific_raw.core.errors import ErrorCode
+    from scientific_raw.workflows.pipeline import _resolve_wb_neutral
+
+    with pytest.raises(ScientificRawError) as exc_measured:
+        _resolve_wb_neutral(
+            "measured",
+            manifest={"white_balance": {"measured_neutral": bad_neutral}},
+            profile=None,
+        )
+    assert exc_measured.value.code == ErrorCode.INVALID_NUMERICAL_DOMAIN
+
+    with pytest.raises(ScientificRawError) as exc_camera:
+        _resolve_wb_neutral(
+            "camera",
+            manifest=None,
+            profile=None,
+            camera_whitebalance=tuple(bad_neutral),  # type: ignore[arg-type]
+        )
+    assert exc_camera.value.code == ErrorCode.INVALID_NUMERICAL_DOMAIN

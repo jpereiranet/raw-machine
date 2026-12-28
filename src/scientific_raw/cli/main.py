@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from scientific_raw.catalog import client as catalog_client
+from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.optics.lens_catalog import list_lenses
 from scientific_raw.workflows import (
@@ -491,13 +492,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 color_space=args.color_space,
                 target_dtype=args.precision,
                 backend=args.backend,
+                keep_output_buffer=False,
             )
             report_json = json.dumps(
                 proc_report.model_dump(mode="json"), indent=2, ensure_ascii=False
             )
             if args.report is not None:
-                args.report.parent.mkdir(parents=True, exist_ok=True)
-                args.report.write_text(report_json, encoding="utf-8")
+                atomic_write_text(args.report, report_json)
             print(report_json)
             return 0
 

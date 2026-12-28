@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -44,6 +45,7 @@ from scientific_raw.mcp import (
     StdioMcpServer,
     build_default_registry,
 )
+from scientific_raw.mcp.qt_bridge import QtMainThreadDispatcher
 from scientific_raw.reconstruction.demosaicing import BAYER_PATTERNS, remosaic_rgb_to_bayer
 
 
@@ -507,3 +509,393 @@ def test_cli_mcp_config_prints_valid_json(capsys: pytest.CaptureFixture[str]) ->
     parsed = json.loads(captured.out)
     assert parsed["streamable_http"]["mcpServers"]["scientific-raw"]["url"] == "http://127.0.0.1:8766/mcp"
     assert "--port" in parsed["stdio_bridge"]["mcpServers"]["scientific-raw"]["args"]
+
+
+def test_qt_dispatcher_cancels_queued_call_on_timeout_and_skips_execution() -> None:
+    app = _get_app()
+    dispatcher = QtMainThreadDispatcher()
+    executed: list[str] = []
+
+    def _call() -> str:
+        executed.append("ran")
+        return "ok"
+
+    # Main thread is not pumping events yet, so the queued task expires in the queue.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        fut = pool.submit(lambda: dispatcher.run_on_main_thread(_call, timeout=0.05))
+        with pytest.raises(TimeoutError):
+            fut.result(timeout=2.0)
+
+    # Drain Qt event queue after timeout: the cancelled slot must not run _call().
+    for _ in range(5):
+        app.processEvents()
+        time.sleep(0.01)
+    assert executed == []
+
+    # Same guarantee via McpProtocolHandler: timed-out tools/call must not mutate later.
+    ctrl = ScientificRawAgentController()
+    reg = build_default_registry(ctrl)
+    proto = McpProtocolHandler(
+        reg,
+        McpServerConfig(),
+        dispatch_wrapper=lambda fn: dispatcher.run_on_main_thread(fn, timeout=0.05),
+    )
+    assert ctrl.session.params.exposure_ev == 0.0
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        rpc_fut = pool.submit(
+            lambda: proto.handle_payload(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 99,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "update_parameters",
+                        "arguments": {"exposure_ev": 2.5},
+                    },
+                }
+            )
+        )
+        rpc_resp = rpc_fut.result(timeout=2.0)
+    assert rpc_resp is not None
+    assert rpc_resp["result"]["isError"] is True
+    assert rpc_resp["result"]["structuredContent"]["error_code"] == "EXECUTION_ERROR"
+    assert rpc_resp["result"]["structuredContent"]["exception_type"] == "TimeoutError"
+
+    for _ in range(5):
+        app.processEvents()
+        time.sleep(0.01)
+    assert ctrl.session.params.exposure_ev == 0.0
+
+
+def test_qt_dispatcher_in_flight_timeout_does_not_corrupt_future_state() -> None:
+    app = _get_app()
+    dispatcher = QtMainThreadDispatcher()
+    captured_futs: list[Future[Any]] = []
+    orig_slot = dispatcher._execute_slot
+
+    def _recording_slot(box: tuple[Callable[[], Any], Future[Any]]) -> None:
+        captured_futs.append(box[1])
+        orig_slot(box)
+
+    dispatcher._invoke_signal.disconnect()
+    dispatcher._invoke_signal.connect(_recording_slot)
+
+    started = threading.Event()
+    worker_timed_out = threading.Event()
+    slot_errors: list[BaseException] = []
+
+    def _slow_in_flight() -> str:
+        started.set()
+        worker_timed_out.wait(timeout=2.0)
+        return "finished"
+
+    def _worker() -> None:
+        try:
+            dispatcher.run_on_main_thread(_slow_in_flight, timeout=0.15)
+        except TimeoutError:
+            worker_timed_out.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker_fut = pool.submit(_worker)
+        deadline = time.monotonic() + 2.0
+        while not started.is_set() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.002)
+        try:
+            # _slow_in_flight has finished once processEvents returns above.
+            worker_fut.result(timeout=2.0)
+        except BaseException as exc:  # noqa: BLE001
+            slot_errors.append(exc)
+
+    assert slot_errors == []
+    assert started.is_set()
+    assert worker_timed_out.is_set()
+    assert len(captured_futs) == 1
+    assert captured_futs[0].done()
+    assert not captured_futs[0].cancelled()
+    assert captured_futs[0].result() == "finished"
+
+
+def test_gui_mcp_bridge_attributes_concurrent_tool_activity_per_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scientific_raw import scratch
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    app = _get_app()
+    cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "m32_bridge.json"))
+    auth_mgr = KnowledgeAuthManager(store_path=tmp_path / "auth.json", auto_load=False)
+    win = ScientificRawMainWindow(mcp_config=cfg, start_mcp=False, auth_manager=auth_mgr)
+    try:
+        emitted_tools: list[str] = []
+        win.mcp_bridge.agent_activity.connect(emitted_tools.append)
+
+        alpha_entered = threading.Event()
+        beta_finished = threading.Event()
+
+        def _alpha_call() -> str:
+            alpha_entered.set()
+            beta_finished.wait(timeout=2.0)
+            return "alpha-ok"
+
+        def _run_alpha() -> Any:
+            win.mcp_bridge._handle_tool_started("tool_alpha", "color_wb")
+            try:
+                return win.mcp_bridge._dispatch_mcp_call(_alpha_call)
+            finally:
+                win.mcp_bridge._handle_tool_finished("tool_alpha", "color_wb", True)
+
+        def _run_beta() -> None:
+            win.mcp_bridge._handle_tool_started("tool_beta", "knowledge")
+            try:
+                win.mcp_bridge._on_background_tool_executed("tool_beta")
+            finally:
+                win.mcp_bridge._handle_tool_finished("tool_beta", "knowledge", True)
+                beta_finished.set()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            alpha_fut = pool.submit(_run_alpha)
+            beta_fut = pool.submit(lambda: (alpha_entered.wait(timeout=2.0), _run_beta())[1])
+
+            deadline = time.monotonic() + 2.0
+            while not alpha_fut.done() and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.002)
+            assert alpha_entered.is_set()
+            beta_fut.result(timeout=2.0)
+            assert alpha_fut.result(timeout=2.0) == "alpha-ok"
+
+        for _ in range(5):
+            app.processEvents()
+            time.sleep(0.005)
+        assert emitted_tools == ["tool_beta", "tool_alpha"]
+        assert win.mcp_bridge._last_tool_name in {"tool_alpha", "tool_beta"}
+
+        # A resource/prompt dispatch without _handle_tool_started must not re-emit prior tool.
+        emitted_tools.clear()
+        res = _run_while_pumping_qt(
+            app,
+            lambda: win.mcp_bridge._dispatch_mcp_call(lambda: "resource-ok"),
+        )
+        assert res == "resource-ok"
+        assert emitted_tools == []
+    finally:
+        win.close()
+
+
+def test_gui_health_endpoint_succeeds_even_when_gui_thread_is_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scientific_raw import scratch
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    app = _get_app()
+    cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "m33_bridge.json"))
+    auth_mgr = KnowledgeAuthManager(store_path=tmp_path / "auth.json", auto_load=False)
+    win = ScientificRawMainWindow(mcp_config=cfg, start_mcp=True, auth_manager=auth_mgr)
+    try:
+        win.state.raw_path = Path("sample_chart.raf")
+        win.state.params.mode = "standard"
+
+        client = BridgeHttpClient(cfg)
+        live_health = _run_while_pumping_qt(app, client.check_health)
+        assert live_health["status"] == "ok"
+        assert live_health["gui_connected"] is True
+        assert live_health["gui_responsive"] is True
+        assert live_health["raw_loaded"] is True
+        assert live_health["raw_name"] == "sample_chart.raf"
+        assert live_health["mode"] == "standard"
+
+        # Now call /health synchronously from the GUI main thread without pumping events
+        # (simulating a blocked GUI thread or modal operation): /health must still respond 200 ok.
+        blocked_health = client.check_health()
+        assert blocked_health["status"] == "ok"
+        assert blocked_health["gui_connected"] is True
+        assert blocked_health["gui_responsive"] is False
+        assert blocked_health["raw_loaded"] is True
+        assert blocked_health["raw_name"] == "sample_chart.raf"
+        assert blocked_health["mode"] == "standard"
+
+        for _ in range(5):
+            app.processEvents()
+            time.sleep(0.005)
+    finally:
+        win.close()
+
+
+def test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_backends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scientific_raw import scratch
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    _get_app()
+    cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "m36_bridge.json"))
+    auth_mgr = KnowledgeAuthManager(store_path=tmp_path / "auth.json", auto_load=False)
+    win = ScientificRawMainWindow(mcp_config=cfg, start_mcp=False, auth_manager=auth_mgr)
+    try:
+        cascaded_signals: list[str] = []
+        win.state.params_changed.connect(lambda: cascaded_signals.append("state.params_changed"))
+        win.precision_section.backend_combo.currentIndexChanged.connect(
+            lambda _i: cascaded_signals.append("precision.backend_combo")
+        )
+        win.precision_section.export_backend_combo.currentIndexChanged.connect(
+            lambda _i: cascaded_signals.append("precision.export_backend_combo")
+        )
+        win.input_section.color_source_combo.currentIndexChanged.connect(
+            lambda _i: cascaded_signals.append("input.color_source_combo")
+        )
+        win.tone_section.tone_source_combo.currentIndexChanged.connect(
+            lambda _i: cascaded_signals.append("tone.tone_source_combo")
+        )
+        win.noise_section.source.currentIndexChanged.connect(
+            lambda _i: cascaded_signals.append("noise.source")
+        )
+
+        # 1. Switch to calibrated/standard mode with profile tone curve, manual noise,
+        #    manual LCA, JPEG export and GPU backends without firing widget cascades.
+        p = win.state.params
+        p.mode = "standard"
+        p.apply_tone_curve = True
+        p.denoise_source = "MANUAL"
+        p.lca_enabled = True
+        p.lca_method = "manual"
+        p.output_format = "jpeg"
+        p.color_space = "srgb"
+        win.state.preview_backend = "gpu"
+        win.state.export_backend = "gpu"
+
+        win.mcp_bridge._sync_widgets_from_params()
+
+        assert cascaded_signals == []
+        assert win.tone_section.tone_source_combo.currentData() == "profile"
+        assert win.precision_section.backend_combo.currentData() == "gpu"
+        assert win.precision_section.export_backend_combo.currentData() == "gpu"
+        assert win.state.preview_backend == "gpu"
+        assert win.state.export_backend == "gpu"
+        assert win.noise_section.source.isEnabled() is True
+        assert win.noise_section.sigmas["R"].isEnabled() is True
+        assert win.noise_section.signal_min.isEnabled() is True
+        assert win.noise_section.mode_hint.isHidden() is True
+        assert win.optics_section.lca.mode.currentData() == "manual"
+        assert win.export_section.quality_spin.isEnabled() is True
+        assert win.export_section.encoding_combo.isEnabled() is False
+
+        # 2. Switch back to strict mode + off tone curve + TIFF:
+        #    noise controls must disable (even when denoise_source == "MANUAL") and show mode_hint.
+        p.mode = "strict"
+        p.apply_tone_curve = False
+        p.output_format = "tiff"
+        win.state.preview_backend = "cpu"
+        win.state.export_backend = "cpu"
+
+        win.mcp_bridge._sync_widgets_from_params()
+
+        assert cascaded_signals == []
+        assert win.tone_section.tone_source_combo.currentData() == "off"
+        assert win.noise_section.source.isEnabled() is False
+        assert win.noise_section.denoise_strength.isEnabled() is False
+        assert win.noise_section.sigmas["R"].isEnabled() is False
+        assert win.noise_section.signal_min.isEnabled() is False
+        assert win.noise_section.mode_hint.isHidden() is False
+        assert win.export_section.quality_spin.isEnabled() is False
+        assert win.export_section.encoding_combo.isEnabled() is True
+    finally:
+        win.close()
+
+
+def test_gui_close_stops_mcp_server_cancels_waiting_dispatch_and_guards_qobject(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import CancelledError
+
+    import shiboken6
+
+    from scientific_raw import scratch
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    app = _get_app()
+    cfg = McpServerConfig(
+        port=0,
+        discovery_path=str(tmp_path / "m38_bridge.json"),
+        request_timeout_seconds=120.0,
+    )
+    auth_mgr = KnowledgeAuthManager(store_path=tmp_path / "auth.json", auto_load=False)
+    win = ScientificRawMainWindow(mcp_config=cfg, start_mcp=True, auth_manager=auth_mgr)
+    executed: list[str] = []
+
+    def _never_runs() -> str:
+        executed.append("ran")
+        return "unexpected"
+
+    # Interactive toggle OFF -> ON must stop cleanly and remain reusable.
+    win.mcp_toggle_action.setChecked(False)
+    app.processEvents()
+    assert not win.mcp_bridge.is_running
+    win.mcp_toggle_action.setChecked(True)
+    app.processEvents()
+    assert win.mcp_bridge.is_running
+
+    bridge = win.mcp_bridge
+    dispatcher = bridge.dispatcher
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiter_fut = pool.submit(lambda: bridge._dispatch_mcp_call(_never_runs))
+        deadline = time.monotonic() + 2.0
+        while not dispatcher._state.in_flight and time.monotonic() < deadline:
+            time.sleep(0.002)
+        assert dispatcher._state.in_flight
+
+        t0 = time.monotonic()
+        win.close()
+        elapsed = time.monotonic() - t0
+        assert elapsed < 3.0
+
+        with pytest.raises((CancelledError, RuntimeError)):
+            waiter_fut.result(timeout=2.0)
+
+    assert not bridge.is_running
+    for _ in range(5):
+        app.processEvents()
+        time.sleep(0.005)
+    assert executed == []
+
+    # Post-close callbacks and deleted QObjects must not crash or emit on destroyed C++ wrappers.
+    bridge._handle_tool_started("post_close_tool", "export")
+    bridge._handle_tool_finished("post_close_tool", "export", True)
+    bridge._on_background_tool_executed("post_close_tool")
+    bridge._sync_gui_from_controller("params_updated", {"refresh_preview": True})
+    with pytest.raises(RuntimeError):
+        dispatcher.run_on_main_thread(_never_runs, timeout=1.0)
+
+    # Also simulate QObject destruction via shiboken6.delete with an active standalone dispatcher.
+    from PySide6.QtCore import QObject
+
+    parent_obj = QObject()
+    stand_disp = QtMainThreadDispatcher(parent_obj)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        fut2 = pool.submit(lambda: stand_disp.run_on_main_thread(_never_runs, timeout=120.0))
+        deadline = time.monotonic() + 2.0
+        while not stand_disp._state.in_flight and time.monotonic() < deadline:
+            time.sleep(0.002)
+        assert stand_disp._state.in_flight
+        shiboken6.delete(parent_obj)
+        with pytest.raises((CancelledError, RuntimeError)):
+            fut2.result(timeout=2.0)
+    assert executed == []
+
+
+def test_bridge_http_client_logs_warning_on_corrupt_discovery_and_falls_back(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    disc = tmp_path / "corrupt_bridge.json"
+    disc.write_text("{not-valid-json", encoding="utf-8")
+    cfg = McpServerConfig(port=8799, discovery_path=str(disc))
+    client = BridgeHttpClient(cfg)
+
+    with caplog.at_level(logging.WARNING, logger="scientific_raw.mcp.server"):
+        endpoint = client.resolve_endpoint()
+
+    assert endpoint == cfg.http_url
+    assert any("descubrimiento MCP" in rec.message for rec in caplog.records)

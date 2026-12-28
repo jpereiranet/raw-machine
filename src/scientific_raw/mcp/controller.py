@@ -20,6 +20,12 @@ from scientific_raw.color.rendering import active_layers
 from scientific_raw.color.tone_source_status import active_tone_source, tone_source_status
 from scientific_raw.auth.manager import KnowledgeAuthManager
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.calibration.source_pairing import (
+    accept_discovered_cal,
+    add_manifest,
+    add_profile,
+    dcp_relation,
+)
 from scientific_raw.catalog.snapshot import catalog_color_status
 from scientific_raw.noise.source_status import noise_source_status
 from scientific_raw.optics.lca_manual import MANUAL_LIMIT_PX
@@ -27,6 +33,7 @@ from scientific_raw.optics.lens_catalog import catalog_lens_id
 from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot, upgrade_recipe_parameters
+from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, gpu_status
@@ -191,6 +198,7 @@ class ScientificRawAgentController:
         self._headless_color_space: Literal["srgb", "adobe_rgb", "prophoto"] = "srgb"
         self._last_export_report: dict[str, Any] | None = None
         self._headless_noise_token: Any = None
+        self._last_batch_audit: tuple[Path, Any] | None = None
         self._headless_noise_generation = 0
         self._noise_lock = threading.RLock()
         if batch_manager is None:
@@ -1112,7 +1120,7 @@ class ScientificRawAgentController:
         self.session.inspection = report
         discovery = discover_adjacent_cal(path)
         self.session.cal_discovery = discovery
-        self.session.manifest_path = Path(discovery["path"]) if discovery["path"] else None
+        self.session.manifest_path = accept_discovered_cal(self.session, discovery)
         self.session.calibration = None
         self.session.calibration_validation_pending = True
         self._invalidate_headless_noise()
@@ -1166,7 +1174,24 @@ class ScientificRawAgentController:
             status.update(validate_directory(Path(str(status["directory"]))))
         except (OSError, ValueError) as exc:
             status["availability_error"] = str(exc)
-        return self._envelope(action="get_scratch_settings", stage="session", summary="Estado del directorio temporal", data=status)
+            effective_dir = status.get("effective_directory")
+            if isinstance(effective_dir, str) and effective_dir:
+                try:
+                    effective_info = validate_directory(Path(effective_dir))
+                except (OSError, ValueError):
+                    pass
+                else:
+                    status["free_bytes"] = effective_info["free_bytes"]
+                    status["total_bytes"] = effective_info["total_bytes"]
+        fallback_warning = status.get("fallback_warning")
+        warnings_list = [str(fallback_warning)] if isinstance(fallback_warning, str) and fallback_warning else []
+        return self._envelope(
+            action="get_scratch_settings",
+            stage="session",
+            summary="Estado del directorio temporal",
+            data=status,
+            warnings=warnings_list,
+        )
 
     def render_high_fidelity_preview(self) -> dict[str, Any]:
         from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
@@ -1251,13 +1276,13 @@ class ScientificRawAgentController:
             )
         self._discard_recipe_adjustments()
         self.session.cal_discovery = None
-        self.session.manifest_path = path
+        outcome = add_manifest(self.session, path)
         self._invalidate_headless_noise()
         if self._window() is None:
             self._headless_measurements = None
             self._headless_reference = None
             self._headless_neutral_ids = ()
-        self._notify_ui("manifest_loaded", {"path": str(path)})
+        self._notify_ui("manifest_loaded", {"path": str(path), "removed_dcp": outcome == "replaced"})
         win = self._window()
         if win is not None:
             task_id = win.input_section._revalidate_calibration()
@@ -1265,7 +1290,8 @@ class ScientificRawAgentController:
                 raise ScientificRawMcpError("No se pudo iniciar la validación.", code="TASK_BUSY", stage="calibration")
             return self._envelope(action="load_calibration_manifest", stage="calibration",
                                   summary="Validación CAL iniciada.", data={"status": "running",
-                                  "task_id": task_id, "manifest_path": str(path), "result_tool": "get_session_overview"})
+                                  "task_id": task_id, "manifest_path": str(path), "result_tool": "get_session_overview",
+                                  "source_pairing": outcome})
         res = self._revalidate_calibration()
         assert res is not None
         if self._window() is None and self.session.raw_path is not None:
@@ -1278,6 +1304,7 @@ class ScientificRawAgentController:
             data={
                 "manifest_path": str(path),
                 "calibration": res.model_dump(mode="json"),
+                "source_pairing": outcome,
             },
         )
 
@@ -1290,14 +1317,20 @@ class ScientificRawAgentController:
                 stage="calibration",
                 parameter="profile_path",
             )
+        if (self.session.manifest_path is not None
+                and dcp_relation(self.session.manifest_path, path) == "included"):
+            return self._envelope(
+                action="load_dcp_profile", stage="calibration",
+                summary=f"'{path.name}' no se carga: el CAL ya lleva este perfil.",
+                data={"profile_path": None, "source_pairing": "included"})
         self._discard_recipe_adjustments()
-        self.session.profile_path = path
+        outcome = add_profile(self.session, path)
         self._invalidate_headless_noise()
         if self._window() is None:
             self._headless_measurements = None
             self._headless_reference = None
             self._headless_neutral_ids = ()
-        self._notify_ui("profile_loaded", {"path": str(path)})
+        self._notify_ui("profile_loaded", {"path": str(path), "removed_cal": outcome == "replaced"})
         win = self._window()
         if win is not None:
             task_id = win.input_section._revalidate_calibration()
@@ -1305,7 +1338,7 @@ class ScientificRawAgentController:
                 raise ScientificRawMcpError("No se pudo iniciar la validación.", code="TASK_BUSY", stage="calibration")
             return self._envelope(action="load_dcp_profile", stage="calibration", summary="Validación DCP iniciada.",
                                   data={"status": "running", "task_id": task_id, "profile_path": str(path),
-                                        "result_tool": "get_session_overview"})
+                                        "result_tool": "get_session_overview", "source_pairing": outcome})
         res = self._revalidate_calibration()
         assert res is not None
         if self._window() is None and self.session.raw_path is not None:
@@ -1318,6 +1351,7 @@ class ScientificRawAgentController:
             data={
                 "profile_path": str(path),
                 "calibration": res.model_dump(mode="json"),
+                "source_pairing": outcome,
             },
         )
 
@@ -1762,7 +1796,12 @@ class ScientificRawAgentController:
                             self.session.noise_analysis = result
                             self.session.noise_analysis_status = "completed"
                 finally:
-                    self.session.tasks.finish(task_id, error=task_error or ("Cancelada" if token.is_cancelled() else None))
+                    cancelled = token.is_cancelled()
+                    self.session.tasks.finish(
+                        task_id,
+                        status="cancelled" if cancelled else None,
+                        error=task_error or ("Cancelada" if cancelled else None),
+                    )
             try:
                 threading.Thread(target=work, daemon=True, name="mcp-noise-chart").start()
             except BaseException as exc:
@@ -2704,7 +2743,11 @@ class ScientificRawAgentController:
 
             def failed(message: str) -> None:
                 win.export_section.export_btn.setEnabled(True)
-                win._finish_task(task_id, message.splitlines()[0])
+                win._finish_task(
+                    task_id,
+                    message.splitlines()[0],
+                    status="cancelled" if worker.cancelled else None,
+                )
                 self.session.error_occurred.emit(message)
 
             worker.signals.finished.connect(done)
@@ -2777,6 +2820,7 @@ class ScientificRawAgentController:
                     jpeg_quality=p.jpeg_quality,
                     target_dtype=p.target_dtype,
                     backend=self.session.export_backend,
+                    keep_output_buffer=False,
                 )
         except (ScientificRawError, OSError, ValueError) as exc:
             code = exc.code.value if isinstance(exc, ScientificRawError) else "EXPORT_ERROR"
@@ -2789,8 +2833,7 @@ class ScientificRawAgentController:
         resolved_report_path: Path | None = None
         if write_rep:
             resolved_report_path = Path(report_path) if report_path else out_path.with_suffix(".report.json")
-            resolved_report_path.parent.mkdir(parents=True, exist_ok=True)
-            resolved_report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+            atomic_write_text(resolved_report_path, report.model_dump_json(indent=2))
 
         report_dict = report.model_dump(mode="json")
         self._last_export_report = report_dict
@@ -2973,6 +3016,7 @@ class ScientificRawAgentController:
             raise ScientificRawMcpError(
                 str(exc), code=code, error_code=err_code, stage="export"
             ) from exc
+        self._last_batch_audit = (spec.input.directory, report)
         data = report.model_dump(mode="json")
         return self._envelope(
             action="audit_batch_job",
@@ -2987,15 +3031,24 @@ class ScientificRawAgentController:
 
     def start_batch_job(self, *, job_spec: dict[str, Any]) -> dict[str, Any]:
         """Start a background batch job without blocking the interactive GUI session."""
+        from scientific_raw.scratch import resolve_batch_scratch_directory
+
         spec = self._parse_batch_spec(job_spec)
-        scratch_dir = None
-        if hasattr(self.session, "scratch") and self.session.scratch is not None:
-            try:
-                scratch_dir = self.session.scratch.directory
-            except Exception:
-                scratch_dir = None
+        scratch_dir, scratch_warnings = resolve_batch_scratch_directory(
+            getattr(self.session, "scratch", None)
+        )
+        for warn in scratch_warnings:
+            self._record_log(warn)
+        audit_report = (
+            self._last_batch_audit[1]
+            if self._last_batch_audit is not None
+            and self._last_batch_audit[0] == spec.input.directory
+            else None
+        )
         try:
-            snap = self.batch_manager.start_job(spec, scratch_directory=scratch_dir)
+            snap = self.batch_manager.start_job(
+                spec, scratch_directory=scratch_dir, audit_report=audit_report
+            )
         except (ScientificRawError, OSError, ValueError) as exc:
             code = exc.code.value if isinstance(exc, ScientificRawError) else "BATCH_START_ERROR"
             err_code = exc.code if isinstance(exc, ScientificRawError) else ErrorCode.INVALID_PARAMETER
@@ -3013,6 +3066,7 @@ class ScientificRawAgentController:
                 "manifest_path": snap.manifest_path,
                 "result_tool": "get_batch_status",
             },
+            warnings=scratch_warnings,
         )
 
     def get_batch_status(self, *, batch_id: str | None = None) -> dict[str, Any]:

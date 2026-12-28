@@ -10,6 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+
 
 @dataclass(frozen=True, slots=True)
 class ToolDefinition:
@@ -296,7 +298,12 @@ class McpCapabilityRegistry:
         try:
             result = tool.handler(dict(arguments or {}))
         except BaseException as exc:
-            self.headless_tasks.finish(task_id, error=str(exc))
+            cancelled = isinstance(exc, ScientificRawError) and exc.code == ErrorCode.CANCELLED
+            self.headless_tasks.finish(
+                task_id,
+                status="cancelled" if cancelled else None,
+                error=str(exc),
+            )
             raise
         self.headless_tasks.finish(task_id)
         return result

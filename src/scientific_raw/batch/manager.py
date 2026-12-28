@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,9 +11,16 @@ from typing import Any
 from uuid import uuid4
 
 from scientific_raw.batch.runner import load_and_validate_batch_recipe, run_batch
-from scientific_raw.batch.schemas import BatchJobSpec, BatchManifest, BatchProgressSnapshot
+from scientific_raw.batch.schemas import (
+    BatchAuditReport,
+    BatchJobSpec,
+    BatchManifest,
+    BatchProgressSnapshot,
+)
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.execution.cancellation import CancellationToken
+
+_logger = logging.getLogger(__name__)
 
 
 class BatchJobManager:
@@ -45,13 +53,18 @@ class BatchJobManager:
             try:
                 cb(snapshot)
             except Exception:
-                pass
+                _logger.warning(
+                    "Fallo al notificar listener del lote %s",
+                    snapshot.batch_id,
+                    exc_info=True,
+                )
 
     def start_job(
         self,
         spec: BatchJobSpec,
         *,
         scratch_directory: Path | None = None,
+        audit_report: BatchAuditReport | None = None,
     ) -> BatchProgressSnapshot:
         """Validate recipe/spec upfront and launch run_batch in a dedicated daemon thread."""
         # Validate recipe and output combination synchronously before spawning background work.
@@ -102,6 +115,7 @@ class BatchJobManager:
                     on_progress=_on_progress,
                     scratch_directory=scratch_directory,
                     batch_id=batch_id,
+                    audit_report=audit_report,
                 )
                 with self._lock:
                     self._manifests[batch_id] = manifest

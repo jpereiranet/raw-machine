@@ -254,3 +254,191 @@ Capas opcionales y caché cifrada: `src/scientific_raw/color/rendering.py`, `src
 - Control `tone.tone_source_combo` (sustituye a `tone.tone_model_combo` y `color_wb.tone_check`); playbooks: `espacio_de_trabajo_y_previsualizacion.md#tone_source`, `calibracion_json_dcp_y_color.md`, `medicion_cartas_cgats_y_ajuste_experimental.md`.
 - Código: `color/tone_source_status.py`, `gui/sections/tone.py`. Pruebas: `tests/unit/test_tone_source.py`.
 - Pendiente: validación visual sobre distintas capturas.
+
+- Un CAL o un DCP por sesión: `src/scientific_raw/calibration/source_pairing.py`, GUI `input_calibration.py`, MCP `controller.py` / `qt_bridge.py`; pruebas `tests/unit/test_source_pairing.py`; playbook `calibracion_json_dcp_y_color.md#cal_or_dcp`. La CLI y `validate_calibration` no aplican la regla.
+
+## Exportación atómica y reanudación `skip` en lotes (M0-1)
+
+- Implementación: `src/scientific_raw/core/atomic_io.py` (`atomic_write_target`, `atomic_write_text`), `src/scientific_raw/export/{tiff,jpeg}.py`, `src/scientific_raw/batch/runner.py` (`_resolve_target_paths`, `_atomic_write_json`), `src/scientific_raw/cli/main.py`, `src/scientific_raw/gui/sections/export_output.py` y `src/scientific_raw/mcp/controller.py` (informes `.report.json`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md` (secciones 4, 8 y 9).
+- Pruebas sintéticas: `tests/unit/test_atomic_export_and_skip.py` (fallo simulado en TIFF/JPEG/texto preservando integridad previa y sin temporales residuales; regeneración de salidas parciales bajo `collision_policy="skip"`). Pendiente: pruebas de fallo en disco real/saturado con RAW de gran formato.
+
+## Rechazo explícito de muestras no finitas en buffers y exportación (M0-2)
+
+- Implementación: `src/scientific_raw/core/buffers.py` (`ImageBuffer.__post_init__` rechaza `NaN` e `Inf`), `src/scientific_raw/export/validity.py` (`quantize_float_block`, `ensure_all_finite`), `src/scientific_raw/export/{tiff,jpeg}.py` (detección de `NaN`/`Inf` y desbordamiento `float64 -> float32` antes de escribir, registrando `non_finite_fraction: 0.0`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md` (sección 4).
+- Pruebas sintéticas: `tests/unit/test_non_finite_export.py` y `tests/unit/test_core_domains_and_buffers.py` (rechazo explícito de `NaN`/`+Inf`/`-Inf` y overflow `float32` sin `RuntimeWarning` ni escritura en disco).
+
+## Aislamiento y limpieza del `memmap` de Malvar (M0-3)
+
+- Implementación: `src/scientific_raw/core/buffers.py` (`find_memmap_root`, `close_array_memmap`), `src/scientific_raw/execution/cpu_executor.py`, `src/scientific_raw/provenance/executor.py`, `src/scientific_raw/workflows/pipeline.py` (ruta única con `tempfile.mkstemp`, exclusión de `memmap_path` del hash `recipe_sha256`, cierre de `_mmap` y aviso explícito si falla el borrado), `src/scientific_raw/gui/hfp_service.py` y `keep_output_buffer=False` en `batch/runner.py`, `cli/main.py`, `gui/sections/export_output.py` y `mcp/controller.py`. Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/optica_ruido_y_ejecucion_por_tiles.md#precision_tiles`.
+- Pruebas sintéticas: `tests/unit/test_malvar_memmap_isolation.py`, `tests/unit/test_execution_budget_cancel.py`, `tests/numerical/test_tiled_execution_h11.py` y `tests/unit/test_scratch.py` (concurrencia simultánea con mismo stem y `Barrier`, limpieza en Windows sin perfil ni tras fallo posterior, cancelación de tiles). Pendiente: prueba con RAW real >= 25 MP.
+
+## Reserva exclusiva de rutas de salida en lotes paralelos (M0-4)
+
+- Implementación: `src/scientific_raw/batch/runner.py` (`_target_key`, `_resolve_target_paths`, `_process_single_item`, `run_batch` con reserva de rutas para `suffix`/`skip` y serialización vía `Condition` para `overwrite`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md` (sección 9).
+- Pruebas sintéticas: `tests/unit/test_batch_path_reservation.py` (`Barrier(2)` sobre dos RAW con igual stem y distinta capitalización bajo `suffix`, `skip` y `overwrite`).
+
+## Limpieza tolerante a fallos en `ScratchSession` (M0-5)
+
+- Implementación: `src/scientific_raw/scratch.py` (`_collect`, `lease`, `status` con captura de `OSError`, reintento diferido de carpetas retiradas, preservación de `_OWNER_FILE` mientras queden entradas bloqueadas en sesión y reporte en `cleanup_errors`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md#workspace_preview_overview`.
+- Pruebas sintéticas: `tests/unit/test_scratch.py` (fallo simulado `PermissionError` en `rmtree` / `unlink` dentro de `lease().__exit__` y `close()`, verificación de no enmascaramiento de excepciones y limpieza completa en reintento).
+
+## Propagación de cancelación cooperativa en pipeline y lotes (M0-6)
+
+- Implementación: `src/scientific_raw/execution/cancellation.py` (`active_cancellation_token`, `current_cancellation_token`), `src/scientific_raw/execution/parallel.py` (`run_tiles` comprueba token y cancela pendientes), `src/scientific_raw/provenance/executor.py` (`RecipeExecutor.execute`), `src/scientific_raw/reconstruction/demosaicing/operators.py` (`_demosaic_tiled`), `src/scientific_raw/workflows/pipeline.py` (`cancellation_token` en `develop_frame_service`/`develop_raw_service` y `_execute_step_tail`) y `src/scientific_raw/batch/runner.py` (clasificación `status="cancelled"` cuando `ErrorCode.CANCELLED`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md` (secciones 8 y 9).
+- Pruebas sintéticas: `tests/unit/test_pipeline_cancellation.py`, `tests/integration/test_noise_nlm_pipeline.py` y `tests/unit/test_execution_budget_cancel.py` (cancelación en demosaicing, entre ramas máster/proxy y en lote sin dejar archivos parciales ni marcar `failed`).
+
+## Fase CFA visible con márgenes impares de decodificación (M1-1)
+
+- Implementación: `src/scientific_raw/decoders/cfa.py` (`shift_bayer_pattern`), `src/scientific_raw/decoders/__init__.py` y `src/scientific_raw/decoders/rawpy_adapter.py` (`RawPyDecoder.inspect` y `_extract_bayer_levels` alineando `raw_pattern` con `(left_margin % 2, top_margin % 2)` y registrando `cfa_phase_offset_raw_full`). Verificada la semántica de `raw_pattern`/`raw_colors_visible` en `rawpy._rawpy.pyx`. Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/decodificacion_raw_y_radiometria.md`.
+- Pruebas sintéticas: `tests/unit/test_decoders_cfa.py` (combinaciones de paridad `(0,0)`, `(1,0)`, `(0,1)`, `(1,3)` con niveles distintos por canal, normalización y demosaicing Malvar). Pendiente: fixture RAW real con márgenes impares.
+
+## Validación estricta de pares `ForwardMatrix` en perfiles duales (M1-2)
+
+- Implementación: `src/scientific_raw/color/evaluator.py` (`_mixed` y `compute_camera_to_xyz_d50_matrix` rechazan con `ErrorCode.INCOMPLETE_PROFILE_PAYLOAD` pares asimétricos de `ForwardMatrix1`/`ForwardMatrix2` durante mezcla de doble iluminante o cuando falta `ForwardMatrix1` con `ForwardMatrix2` presente). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/calibracion_json_dcp_y_color.md` (secciones 4 y 7).
+- Pruebas sintéticas: `tests/numerical/test_dual_illuminant.py` (`test_incomplete_forward_matrix_pair_is_rejected`).
+
+## Aviso explícito al ignorar DCP externo incompatible en origen `cal` (M1-3)
+
+- Implementación: `src/scientific_raw/workflows/pipeline.py` (`_cal_profile`, `_resolve_profile_inputs`, `develop_frame_service` propagando `CompatibilityCheck(id="external_dcp_companion", status="conditional", ...)` y `report.warnings`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/calibracion_json_dcp_y_color.md#color_source`.
+- Pruebas sintéticas: `tests/unit/test_color_source_selection.py` (`test_each_source_can_be_chosen_while_the_cal_stays_loaded` y `test_cal_source_propagates_ignored_external_dcp_warning_to_develop_report`).
+
+## Validación estricta de `measured_neutral` y ganancias `camera` en WB (M1-4)
+
+- Implementación: `src/scientific_raw/workflows/pipeline.py` (`_parse_positive_triple` y `_resolve_wb_neutral`, rechazando `<= 0`, `NaN`, `Inf`, booleanos y no numéricos con `ErrorCode.INVALID_NUMERICAL_DOMAIN`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/calibracion_json_dcp_y_color.md` (sección 4, paso 4).
+- Pruebas sintéticas: `tests/numerical/test_working_rgb_and_wb.py` (`test_resolve_wb_neutral_rejects_invalid_measured_and_camera_values`).
+
+
+## Estadísticas de canal por bloques acotados y `MemoryBudget` (M1-5)
+
+- Implementación: `src/scientific_raw/workflows/pipeline.py` (`_compute_channel_stats` y helpers `_iter_array_blocks`, `_scan_channel_extrema`, `_run_quantile_pass`, procesando bloques de filas/columnas acotados sin conversión `float64` completa del búfer, aplicando afinamiento de cuantiles por histograma de 8192 bins con respaldo discreto ULP y comprobación `check_memory_budget` / `CancellationToken`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md#processing_report_schema`.
+- Pruebas sintéticas: `tests/unit/test_channel_stats.py` (equivalencia exacta frente a `np.percentile` en `float32`/`float64` con extremos `-1e307..1e307`, empates/ULP adyacentes, fila ancha, `memmap` `float32` bajo `tracemalloc`, `MemoryBudget` insuficiente y cancelación cooperativa).
+
+
+## Consulta de `MemoryBudget` en pipeline principal y lotes (M1-6)
+
+- Implementación: `src/scientific_raw/execution/memory_budget.py` (`current_memory_budget`, `active_memory_budget`), `src/scientific_raw/workflows/pipeline.py` (`_estimate_pipeline_peak_bytes`, `memory_budget` en `develop_frame_service`/`develop_raw_service` validado antes de crear temporales `memmap` y ejecutar CFA-NLM/demosaicing/color), `src/scientific_raw/provenance/executor.py`, `src/scientific_raw/reconstruction/demosaicing/operators.py` (`_demosaic_tiled` y estimación con `memmap_path`), y `src/scientific_raw/batch/runner.py` (reparto de `execution.memory_budget_mb` por archivo concurrente). Sin dependencias nuevas.
+- Playbooks: `docs/Playbooks/optica_ruido_y_ejecucion_por_tiles.md#precision_tiles` y `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output`.
+- Pruebas sintéticas: `tests/unit/test_execution_budget_cancel.py` (`test_develop_frame_checks_budget_before_demosaic_and_nlm`, `test_develop_frame_rejects_oversized_nlm_before_running`, `test_develop_frame_malvar_memmap_fits_tighter_budget_than_in_memory_bilinear`, `test_batch_runner_forwards_memory_budget_mb_per_concurrent_worker`).
+
+
+## Reutilización en memoria de `.recipe` verificado y fijación de hash (M2-1)
+
+- Implementación: `src/scientific_raw/provenance/develop_recipe.py` (`LoadedRecipe`, `load_recipe_payload`), `src/scientific_raw/workflows/pipeline.py` (`resolved_recipe` en `_resolve_profile_inputs`, `resolve_recipe_profile_inputs`, `resolve_authorized_recipe_inputs`, `validate_calibration_service`, `develop_frame_service`, `develop_raw_service`), y `src/scientific_raw/batch/runner.py` (`ResolvedBatchRecipe` pasando `dcp_bytes`, `loaded_recipe` y el propio objeto verificado a `develop_raw_service`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output`.
+- Pruebas sintéticas: `tests/unit/test_recipe_profile_inputs.py` (`test_single_develop_and_validate_read_recipe_only_once` y `test_batch_run_reads_recipe_once_and_pins_hash_against_midrun_disk_mutation`).
+
+
+## Eliminación de triple SHA-256 por RAW y materialización de píxeles en `inspect()` (M2-2)
+
+- Implementación: `src/scientific_raw/decoders/rawpy_adapter.py` (`RawPyDecoder.inspect()` clasificando `raw_type` sin tocar `raw_image_visible`; `RawPyDecoder.decode(..., verify_hash=...)`), `src/scientific_raw/workflows/pipeline.py` (`verify_inspection` en `develop_raw_service`), `src/scientific_raw/batch/schemas.py` (`BatchAuditReport._inspections`), `src/scientific_raw/batch/runner.py` (`audit_batch` + `run_batch(..., audit_report=...)` con validación por tamaño/`mtime_ns`), `src/scientific_raw/batch/manager.py` y `src/scientific_raw/mcp/controller.py` (paso de `audit_report` en herramientas MCP). Sin dependencias nuevas.
+- Playbooks: `docs/Playbooks/decodificacion_raw_y_radiometria.md` y `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output`.
+- Pruebas sintéticas: `tests/unit/test_decoders_cfa.py` (`test_rawpy_decoder_inspect_never_materializes_raw_image_visible` y `test_audit_then_run_batch_hashes_and_inspects_each_raw_once`) y `tests/unit/test_cpu_acceleration.py` (`test_decode_rejects_stale_inspection`).
+
+
+## Aislamiento de excepciones por archivo en `audit_batch` (M2-3)
+
+- Implementación: `src/scientific_raw/batch/runner.py` (`audit_batch` captura `Exception` por archivo ante fallos de lectura/metadatos como `KeyError` o `AttributeError`, registrándolos como `audit_status="error"` sin cachear la inspección ni abortar los demás archivos). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output`.
+- Pruebas sintéticas: `tests/unit/test_batch_schemas_and_metadata.py` (`test_audit_batch_isolates_per_file_metadata_exceptions`).
+
+
+## Estado final explícito en `TaskCoordinator.finish` (M2-4)
+
+- Implementación: `src/scientific_raw/execution/tasks.py` (`TaskFinalStatus`, `TaskCoordinator.finish(..., status=...)` sin inferencia sobre `"[CANCELLED]"` o `"Cancelada"`), `src/scientific_raw/gui/workers.py` (`FunctionWorker.cancelled`), `src/scientific_raw/gui/main_window.py`, `src/scientific_raw/gui/sections/export_output.py`, `src/scientific_raw/gui/sections/input_calibration.py`, `src/scientific_raw/mcp/controller.py` y `src/scientific_raw/mcp/registry.py`. Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md#cli_mcp_knowledge_db`.
+- Pruebas sintéticas: `tests/unit/test_task_coordinator.py` (`test_task_coordinator_finish_requires_explicit_cancelled_status` y `test_function_worker_marks_cancelled_on_cancelled_error`).
+
+
+## Validación y valor por defecto coherente en `resample_options` y `proxy_options` (M2-5)
+
+- Implementación: `src/scientific_raw/workflows/pipeline.py` (`_resolve_options_dict` para validar diccionario, `enabled` booleano estricto con valor por defecto `False` en ambos y claves permitidas antes de ejecutar). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output`.
+- Pruebas sintéticas: `tests/unit/test_batch_schemas_and_metadata.py` (`test_develop_frame_rejects_invalid_resample_and_proxy_options` y `test_proxy_options_defaults_enabled_to_false_consistently`).
+
+
+## Ejecución sin doble planificación y con cancelación en `_execute_step_tail` (M2-6)
+
+- Implementación: `src/scientific_raw/registry/contracts.py` (`OperatorResult.resolved_params`), `src/scientific_raw/export/resample.py`, `src/scientific_raw/color/transforms.py`, `src/scientific_raw/export/tiff.py`, `src/scientific_raw/export/jpeg.py` y `src/scientific_raw/workflows/pipeline.py` (`_execute_step_tail` reutiliza `result.resolved_params` sin volver a llamar a `op.plan()` y comprueba `cancel_token` antes y después de cada paso). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output`.
+- Pruebas sintéticas: `tests/unit/test_pipeline_cancellation.py` (`test_execute_step_tail_plans_once_and_checks_cancellation`).
+
+
+## Registro de pasos de la rama proxy en `ProcessingReport` (M2-7)
+
+- Implementación: `src/scientific_raw/provenance/recipe.py` (`ProcessingReport.proxy_steps: tuple[StepExecutionRecord, ...] | None = None`) y `src/scientific_raw/workflows/pipeline.py` (incluye `proxy_records` en `report.proxy_steps` al habilitar `proxy_options` conservando `report.steps` del máster intacto). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/exportacion_formatos_y_provenance.md#processing_report_schema`.
+- Pruebas sintéticas: `tests/integration/test_batch_dual_output_and_runner.py` (`test_develop_frame_single_decode_dual_output_and_exif` y `test_batch_audit_and_run_end_to_end_with_transfer_and_collisions`) y `tests/unit/test_batch_schemas_and_metadata.py`.
+
+
+## Cancelación de futuras MCP pendientes al vencer el timeout (M3-1)
+
+- Implementación: `src/scientific_raw/mcp/qt_bridge.py` (`QtMainThreadDispatcher.run_on_main_thread` llama a `fut.cancel()` al expirar o abortar la espera, y `_execute_slot` usa `fut.cancelled()` + `fut.set_running_or_notify_cancel()` para omitir llamadas expiradas y evitar `InvalidStateError` si ya estaban en curso). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md#bridge_workflow`.
+- Pruebas sintéticas: `tests/unit/test_mcp_server_and_gui.py` (`test_qt_dispatcher_cancels_queued_call_on_timeout_and_skips_execution` y `test_qt_dispatcher_in_flight_timeout_does_not_corrupt_future_state`).
+
+
+## Aislamiento por hilo de la atribución de herramienta MCP en `GuiMcpBridge` (M3-2)
+
+- Implementación: `src/scientific_raw/mcp/qt_bridge.py` (`GuiMcpBridge` protege `_last_tool_name` con `threading.Lock` y vincula el nombre de herramienta activo por hilo mediante `threading.local()` entre `_handle_tool_started`, `_dispatch_mcp_call` y `_handle_tool_finished`, evitando atribución cruzada entre peticiones HTTP concurrentes o reemisión en lecturas de recursos). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md#bridge_workflow`.
+- Pruebas sintéticas: `tests/unit/test_mcp_server_and_gui.py` (`test_gui_mcp_bridge_attributes_concurrent_tool_activity_per_thread`).
+
+
+## Snapshot `/health` tolerante a bloqueo del hilo GUI (M3-3)
+
+- Implementación: `src/scientific_raw/mcp/qt_bridge.py` (`GuiMcpBridge._build_health_snapshot` realiza una sonda breve sobre Qt de `0.25 s` y, si vence por diálogo modal o tarea larga, responde `200 ok` con `gui_responsive=False` usando el último estado cacheado bajo `threading.Lock` actualizado por las señales `raw_loaded`/`params_changed`/`calibration_updated` más el estado vivo thread-safe de `auth_manager.get_snapshot()`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md#verified_and_limits`.
+- Pruebas sintéticas: `tests/unit/test_mcp_server_and_gui.py` (`test_gui_health_endpoint_succeeds_even_when_gui_thread_is_blocked`).
+
+
+## Fallback seguro ante preferencias temporales corruptas o directorio ausente (M3-4)
+
+- Implementación: `src/scientific_raw/scratch.py` (`configured_directory()` y `save_directory()` toleran JSON corrupto o ilegible, `_resolve_usable_directory()` recurre con aviso a `default_directory()` si el directorio configurado falta o no es escribible, `ScratchSession.status()` expone `effective_directory` y `fallback_warning`), `src/scientific_raw/mcp/controller.py` (`get_scratch_settings()` propaga `warnings` y `effective_directory`) y `src/scientific_raw/gui/main_window.py` (muestra `consume_fallback_warning()` al arrancar). Sin dependencias nuevas.
+- Playbooks: `docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md` y `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md`.
+- Pruebas sintéticas: `tests/unit/test_scratch.py` (`test_corrupt_preferences_fall_back_to_default_with_warning_and_repair` y `test_missing_configured_directory_falls_back_to_default_for_sessions_and_gui`).
+
+
+## Sondeo no bloqueante `LK_NBLCK` en el bloqueo Windows de `scratch.py` (M3-5)
+
+- Implementación: `src/scientific_raw/scratch.py` (`_lock_file` reemplaza `msvcrt.LK_LOCK` por sondeo no bloqueante `msvcrt.LK_NBLCK` con backoff adaptativo hasta `timeout=30.0 s`, propagando de inmediato `OSError` ajenos a contención y lanzando `TimeoutError` si expira el plazo). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md`.
+- Pruebas sintéticas: `tests/unit/test_scratch.py` (`test_lock_file_contention_retries_with_lk_nblck_and_times_out_cleanly`).
+
+
+## Sincronización completa sin cascadas de señal en `_sync_widgets_from_params` (M3-6)
+
+- Implementación: `src/scientific_raw/mcp/qt_bridge.py` (`_sync_widgets_from_params` aplica `QSignalBlocker` con `ExitStack` sobre todos los controles interactivos de las 8 secciones —incluidos `precision_section.backend_combo`/`export_backend_combo`, `tone_source_combo`, `color_source_combo`, `optics_section` y `noise_section`— y llama a `w.noise_section.sync_mode()` para sincronizar `mode_hint` y habilitación completa junto con `apply_tone_curve` vía `tone_section.sync_from_state()`). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md#verified_and_limits`.
+- Pruebas sintéticas: `tests/unit/test_mcp_server_and_gui.py` (`test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_backends`).
+
+
+## Resolución explícita de directorio temporal en lotes GUI y MCP (M3-7)
+
+- Implementación: `src/scientific_raw/scratch.py` (añadida propiedad `ScratchSession.directory` —inexistente antes, lo que provocaba `AttributeError` silencioso— y helper `resolve_batch_scratch_directory()`), `src/scientific_raw/gui/main_window.py` (`_open_batch_dialog`) y `src/scientific_raw/mcp/controller.py` (`start_batch_job`: elimina `except Exception: scratch_dir = None` silencioso, transmite la ruta temporal válida y emite avisos explícitos en consola GUI / `ToolResultEnvelope.warnings` cuando falta o cae al directorio de salida). Sin dependencias nuevas.
+- Playbooks: `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output` y `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md`.
+- Pruebas sintéticas: `tests/unit/test_batch_cli_and_mcp.py` (`test_batch_scratch_directory_propagates_and_warns_on_fallback_in_mcp_and_gui`).
+
+
+## Cierre seguro del puente Qt-MCP y cancelación de esperas al cerrar ventana (M3-8)
+
+- Implementación: `src/scientific_raw/mcp/qt_bridge.py` (verificado `stop_server()` en `ScientificRawMainWindow.closeEvent()`; añadidos `_DispatcherState` con cancelación inmediata de futuros en espera ante `close()`/`destroyed` y `reopen()` para reinicio interactivo, además de guardas `_is_closing()` y `_emit_safe()` en `GuiMcpBridge` para no emitir señales ni sincronizar widgets sobre un `QObject` destruido). Sin dependencias nuevas.
+- Playbook: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md#verified_and_limits`.
+- Pruebas sintéticas: `tests/unit/test_mcp_server_and_gui.py` (`test_gui_close_stops_mcp_server_cancels_waiting_dispatch_and_guards_qobject`).
+
+
+## Higiene, registro de excepciones silenciosas y alcance de integridad `.recipe` (M4)
+
+- Implementación: `src/scientific_raw/batch/manager.py` (`BatchJobManager._notify` registra con `_logger.warning(..., exc_info=True)` los fallos de listeners sin detener el resto) y `src/scientific_raw/mcp/server.py` (`BridgeHttpClient.resolve_endpoint` acota excepciones de I/O y JSON y registra aviso antes de usar `config.http_url`). Verificado que `.gitignore` excluye `__pycache__/`, `*.py[cod]` y `*.egg-info/` sin artefactos compilados ni `egg-info` rastreados por Git (`src/scientific_raw/scratch.py` se mantiene en su ruta estable para compatibilidad de importación).
+- Playbooks: `docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md`, `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md` y `docs/Playbooks/exportacion_formatos_y_provenance.md#batch_dual_output` (aclaración explícita de que `payload_sha256` verifica integridad estructural y no autenticidad criptográfica).
+- Pruebas sintéticas: `tests/unit/test_batch_cli_and_mcp.py` (`test_batch_job_manager_logs_listener_failures_and_continues_notifying`) y `tests/unit/test_mcp_server_and_gui.py` (`test_bridge_http_client_logs_warning_on_corrupt_discovery_and_falls_back`), además de la cobertura ampliada en M0-M3 para márgenes impares (`test_decoders_cfa.py`), no finitos/uint16 (`test_non_finite_export.py`), colisiones paralelas (`test_batch_path_reservation.py`), cancelación (`test_pipeline_cancellation.py`) y timeout MCP (`test_mcp_server_and_gui.py`).

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import tempfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -54,6 +55,17 @@ class RecipeCaptureAuthorization(StrictModel):
     target_capture_sha256: str
     accepted_deviations: bool
     audit: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedRecipe:
+    """In-memory verified .recipe payload, decoded CAL JSON/bytes, and DCP bytes."""
+
+    recipe: DevelopRecipe
+    manifest_bytes: bytes | None
+    manifest: dict[str, Any] | None
+    manifest_sha256: str | None
+    dcp_bytes: bytes | None
 
 
 def _blob(data: bytes) -> RecipeBlob:
@@ -235,6 +247,23 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
         raise ValueError("El CAL JSON no coincide con el original")
     recipe_profile(manifest, dcp_bytes, recipe_color_source(recipe), recipe.catalog_snapshot)
     return recipe, manifest_bytes, dcp_bytes
+
+
+def load_recipe_payload(path: Path) -> LoadedRecipe:
+    """Read and verify a .recipe once and cache its parsed CAL manifest in memory."""
+    recipe, manifest_bytes, dcp_bytes = read_recipe(path)
+    manifest, manifest_sha = (
+        load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+        if manifest_bytes is not None
+        else (None, None)
+    )
+    return LoadedRecipe(
+        recipe=recipe,
+        manifest_bytes=manifest_bytes,
+        manifest=manifest,
+        manifest_sha256=manifest_sha,
+        dcp_bytes=dcp_bytes,
+    )
 
 
 def recipe_catalog_snapshot(manifest_path: Path | None) -> dict[str, Any] | None:

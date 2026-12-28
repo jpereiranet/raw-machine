@@ -7,7 +7,7 @@ import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from scientific_raw.core.metadata import StrictModel
 
@@ -245,6 +245,7 @@ class BatchAuditReport(StrictModel):
     can_run: bool
     warnings: tuple[str, ...] = ()
     items: tuple[BatchAuditItem, ...] = ()
+    _inspections: dict[str, tuple[tuple[int, int] | None, Any]] = PrivateAttr(default_factory=dict)
 
 
 class BatchManifestEntry(StrictModel):

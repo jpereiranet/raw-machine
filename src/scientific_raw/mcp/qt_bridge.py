@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from concurrent.futures import Future
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtWidgets import QApplication, QComboBox
+from PySide6.QtCore import QObject, QSignalBlocker, Qt, QThread, Signal
+from PySide6.QtWidgets import (
+    QAbstractSlider,
+    QAbstractSpinBox,
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QStackedWidget,
+    QWidget,
+)
 
 from scientific_raw.auth.knowledge_client import RemoteKnowledgeMcpClient
 from scientific_raw.auth.manager import KnowledgeAuthManager
@@ -30,6 +40,22 @@ def _set_combo_by_data(combo: QComboBox, value: Any) -> None:
         combo.setCurrentIndex(idx)
 
 
+class _DispatcherState:
+    """Cycle-free synchronization state shared between Qt callbacks and QObject destruction."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.closed = False
+        self.in_flight: set[Future[Any]] = set()
+
+    def close(self, *_args: object) -> None:
+        with self.lock:
+            self.closed = True
+            pending = list(self.in_flight)
+        for fut in pending:
+            fut.cancel()
+
+
 class QtMainThreadDispatcher(QObject):
     """Execute callables safely on the Qt main GUI thread from background HTTP worker threads."""
 
@@ -37,11 +63,22 @@ class QtMainThreadDispatcher(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._state = _DispatcherState()
         self._invoke_signal.connect(self._execute_slot, Qt.ConnectionType.QueuedConnection)
+        self.destroyed.connect(self._state.close)
+
+    def close(self) -> None:
+        """Stop accepting new dispatches and cancel pending futures immediately."""
+        self._state.close()
+
+    def reopen(self) -> None:
+        """Allow dispatches again after an interactive server stop/restart."""
+        with self._state.lock:
+            self._state.closed = False
 
     def _execute_slot(self, box: tuple[Callable[[], Any], Future[Any]]) -> None:
         fn, fut = box
-        if fut.cancelled():
+        if self._state.closed or fut.cancelled() or not fut.set_running_or_notify_cancel():
             return
         try:
             res = fn()
@@ -51,12 +88,34 @@ class QtMainThreadDispatcher(QObject):
             fut.set_result(res)
 
     def run_on_main_thread(self, fn: Callable[[], Any], *, timeout: float = 120.0) -> Any:
+        with self._state.lock:
+            if self._state.closed:
+                raise RuntimeError("La interfaz gráfica se está cerrando; llamada cancelada.")
         app = QApplication.instance()
         if app is None or QThread.currentThread() == self.thread():
             return fn()
         fut: Future[Any] = Future()
-        self._invoke_signal.emit((fn, fut))
-        return fut.result(timeout=timeout)
+        with self._state.lock:
+            if self._state.closed:
+                raise RuntimeError("La interfaz gráfica se está cerrando; llamada cancelada.")
+            self._state.in_flight.add(fut)
+        try:
+            try:
+                self._invoke_signal.emit((fn, fut))
+            except RuntimeError as exc:
+                raise RuntimeError("El despachador Qt ya fue destruido.") from exc
+            with self._state.lock:
+                if self._state.closed:
+                    fut.cancel()
+                    raise RuntimeError("La interfaz gráfica se está cerrando; llamada cancelada.")
+            try:
+                return fut.result(timeout=timeout)
+            except BaseException:
+                fut.cancel()
+                raise
+        finally:
+            with self._state.lock:
+                self._state.in_flight.discard(fut)
 
 
 class GuiMcpBridge(QObject):
@@ -85,7 +144,17 @@ class GuiMcpBridge(QObject):
             else KnowledgeAuthManager()
         )
         self.knowledge_client = knowledge_client or RemoteKnowledgeMcpClient(self.auth_manager)
+        self._tool_state_lock = threading.Lock()
+        self._active_tool_tls = threading.local()
         self._last_tool_name: str | None = None
+        self._closed = False
+        self._health_cache_lock = threading.Lock()
+        self._health_probe_timeout: float = 0.25
+        self._cached_health_fields: dict[str, Any] = self._snapshot_gui_health_fields()
+        for sig_name in ("raw_loaded", "params_changed", "calibration_updated"):
+            sig = getattr(window.state, sig_name, None)
+            if sig is not None and hasattr(sig, "connect"):
+                sig.connect(self._refresh_health_cache)
 
         self.controller = ScientificRawAgentController(
             session=window.state,
@@ -123,40 +192,80 @@ class GuiMcpBridge(QObject):
     def http_url(self) -> str:
         return self.http_server.http_url
 
+    def _is_closing(self) -> bool:
+        return self._closed or bool(getattr(self.window, "_closed", False))
+
+    def _emit_safe(self, signal: Any, *args: Any) -> None:
+        if self._is_closing():
+            return
+        try:
+            signal.emit(*args)
+        except RuntimeError:
+            pass
+
     def start_server(self) -> str:
+        self._closed = False
+        self.dispatcher.reopen()
         url = self.http_server.start()
         self.window._log(f"[MCP] Servidor activo en {url}")
-        self.server_state_changed.emit(True, url)
+        self._emit_safe(self.server_state_changed, True, url)
         return url
 
     def stop_server(self) -> None:
-        if self.http_server.is_running:
+        was_running = self.http_server.is_running
+        window_closed = bool(getattr(self.window, "_closed", False))
+        self._closed = True
+        self.dispatcher.close()
+        if was_running:
             self.http_server.stop()
-            self.window._log("[MCP] Servidor detenido.")
-        self.server_state_changed.emit(False, "")
+            if not window_closed:
+                try:
+                    self.window._log("[MCP] Servidor detenido.")
+                except RuntimeError:
+                    pass
+        if not window_closed:
+            try:
+                self.server_state_changed.emit(False, "")
+            except RuntimeError:
+                pass
 
     def _handle_tool_started(self, tool_name: str, stage: str) -> None:
-        self._last_tool_name = tool_name
-        self.tool_started.emit(tool_name, stage)
+        self._active_tool_tls.tool_name = tool_name
+        with self._tool_state_lock:
+            self._last_tool_name = tool_name
+        self._emit_safe(self.tool_started, tool_name, stage)
 
     def _handle_tool_finished(self, tool_name: str, stage: str, succeeded: bool) -> None:
-        self._last_tool_name = tool_name
-        self.tool_finished.emit(tool_name, stage, succeeded)
+        self._active_tool_tls.tool_name = None
+        with self._tool_state_lock:
+            self._last_tool_name = tool_name
+        self._emit_safe(self.tool_finished, tool_name, stage, succeeded)
 
     def _dispatch_mcp_call(self, fn: Callable[[], Any]) -> Any:
+        tool = getattr(self._active_tool_tls, "tool_name", None)
         result = self.dispatcher.run_on_main_thread(
             fn, timeout=self.config.request_timeout_seconds
         )
-        if self._last_tool_name:
-            tool = self._last_tool_name
-            self.dispatcher.run_on_main_thread(lambda: self.agent_activity.emit(tool))
+        if isinstance(tool, str) and tool and not self._is_closing():
+            try:
+                self.dispatcher.run_on_main_thread(
+                    lambda name=tool: self._emit_safe(self.agent_activity, name)
+                )
+            except RuntimeError:
+                pass
         return result
 
     def _on_background_tool_executed(self, tool_name: str) -> None:
-        self._last_tool_name = tool_name
+        with self._tool_state_lock:
+            self._last_tool_name = tool_name
+        if self._is_closing():
+            return
         if tool_name == "update_camera_data":  # runs off the GUI thread; widgets refresh on it
-            self.dispatcher.run_on_main_thread(self.window._on_catalog_updated)
-        self.agent_activity.emit(tool_name)
+            try:
+                self.dispatcher.run_on_main_thread(self.window._on_catalog_updated)
+            except RuntimeError:
+                return
+        self._emit_safe(self.agent_activity, tool_name)
 
     def _list_ui_elements(self, section_key: str | None = None) -> list[dict[str, str]]:
         highlighter = getattr(self.window, "agent_highlighter", None)
@@ -182,60 +291,68 @@ class GuiMcpBridge(QObject):
         )
         return res
 
+    def _snapshot_gui_health_fields(self) -> dict[str, Any]:
+        raw_path = getattr(self.window.state, "raw_path", None)
+        params = getattr(self.window.state, "params", None)
+        return {
+            "raw_loaded": raw_path is not None,
+            "raw_name": raw_path.name if raw_path is not None else None,
+            "mode": getattr(params, "mode", None),
+        }
+
+    def _refresh_health_cache(self, *_args: Any) -> None:
+        fields = self._snapshot_gui_health_fields()
+        with self._health_cache_lock:
+            self._cached_health_fields = fields
+
     def _build_health_snapshot(self) -> dict[str, Any]:
-        snap: dict[str, Any] = self.dispatcher.run_on_main_thread(
-            lambda: {
-                "gui_connected": True,
-                "raw_loaded": self.window.state.raw_path is not None,
-                "raw_name": self.window.state.raw_path.name if self.window.state.raw_path else None,
-                "mode": self.window.state.params.mode,
-                "knowledge_auth": self.auth_manager.get_snapshot().to_dict(),
-            },
-            timeout=5.0,
-        )
-        return snap
+        def _probe_on_gui() -> dict[str, Any]:
+            fields = self._snapshot_gui_health_fields()
+            with self._health_cache_lock:
+                self._cached_health_fields = fields
+            return dict(fields)
+
+        gui_responsive = True
+        try:
+            fields = self.dispatcher.run_on_main_thread(
+                _probe_on_gui,
+                timeout=self._health_probe_timeout,
+            )
+        except TimeoutError:
+            gui_responsive = False
+            with self._health_cache_lock:
+                fields = dict(self._cached_health_fields)
+        return {
+            "gui_connected": True,
+            "gui_responsive": gui_responsive,
+            **fields,
+            "knowledge_auth": self.auth_manager.get_snapshot().to_dict(),
+        }
 
     def _sync_widgets_from_params(self) -> None:
         w = self.window
         p = w.state.params
-        widgets: list[Any] = [
-            w.input_section.mode_combo,
-            w.color_section.wb_combo,
-            w.color_section.hsm_check,
-            w.color_section.look_check,
-            w.color_section.baseline_check,
-            w.tone_section.ev_spin,
-            w.demosaic_section.algo_combo,
-            w.demosaic_section.sp_strict,
-            w.demosaic_section.menon_refining,
-            w.demosaic_section.mlri_radius,
-            w.demosaic_section.mlri_reg,
-            w.demosaic_section.dl_sigma,
-            w.demosaic_section.dl_noise_var,
-            w.demosaic_section.ari_iters,
-            w.demosaic_section.ari_reg,
-            w.demosaic_section.dcb_iters,
-            w.demosaic_section.vng_k1,
-            w.demosaic_section.vng_k2,
-            w.noise_section.denoise_radius,
-            w.noise_section.denoise_strength,
-            w.noise_section.selectivity,
-            w.noise_section.patch_size,
-            w.noise_section.source,
-            w.noise_section.backend,
-            *w.noise_section.sigmas.values(),
-            w.noise_section.signal_min,
-            w.noise_section.signal_max,
-            w.precision_section.precision_combo,
-            w.export_section.format_combo,
-            w.export_section.cs_combo,
-            w.export_section.encoding_combo,
-            w.export_section.quality_spin,
-            w.export_section.report_check,
-        ]
-        for widget in widgets:
-            widget.blockSignals(True)
-        try:
+        sections: tuple[QWidget, ...] = (
+            w.input_section,
+            w.color_section,
+            w.tone_section,
+            w.demosaic_section,
+            w.optics_section,
+            w.noise_section,
+            w.precision_section,
+            w.export_section,
+        )
+        control_types = (QComboBox, QCheckBox, QAbstractSpinBox, QAbstractSlider, QStackedWidget)
+        with ExitStack() as stack:
+            seen_ids: set[int] = set()
+            for section in sections:
+                for widget_type in control_types:
+                    for widget in section.findChildren(widget_type):
+                        wid = id(widget)
+                        if wid not in seen_ids:
+                            seen_ids.add(wid)
+                            stack.enter_context(QSignalBlocker(widget))
+
             _set_combo_by_data(w.input_section.mode_combo, p.mode)
             w.input_section.sync_color_source()
             _set_combo_by_data(w.color_section.wb_combo, p.wb_mode)
@@ -286,11 +403,9 @@ class GuiMcpBridge(QObject):
             _set_combo_by_data(w.noise_section.backend, p.denoise_backend)
             for phase, spin in w.noise_section.sigmas.items():
                 spin.setValue(getattr(p, f"denoise_sigma_{phase.lower()}"))
-                spin.setEnabled(p.denoise_source == "MANUAL")
             w.noise_section.signal_min.setValue(p.denoise_signal_min)
             w.noise_section.signal_max.setValue(p.denoise_signal_max)
-            w.noise_section.signal_min.setEnabled(p.denoise_source == "MANUAL")
-            w.noise_section.signal_max.setEnabled(p.denoise_source == "MANUAL")
+            w.noise_section.sync_mode()
             _set_combo_by_data(w.precision_section.precision_combo, p.target_dtype)
             _set_combo_by_data(w.precision_section.backend_combo, w.state.preview_backend)
             _set_combo_by_data(
@@ -306,11 +421,10 @@ class GuiMcpBridge(QObject):
                 _set_combo_by_data(w.export_section.encoding_combo, p.encoding)
             w.export_section.quality_spin.setValue(p.jpeg_quality)
             w.export_section.report_check.setChecked(p.export_report_json)
-        finally:
-            for widget in widgets:
-                widget.blockSignals(False)
 
     def _sync_gui_from_controller(self, action: str, payload: dict[str, Any]) -> None:
+        if self._is_closing():
+            return
         w = self.window
         if action == "recipe_load_rolled_back":
             self._sync_widgets_from_params()
@@ -364,11 +478,16 @@ class GuiMcpBridge(QObject):
             path = Path(str(payload["path"]))
             w.input_section.manifest_edit.setText(str(path))
             w.input_section.manifest_edit.setToolTip(str(path))
+            if payload.get("removed_dcp"):
+                w.input_section.dcp_edit.clear()
             w.input_section.calibration_source_changed.emit()
         elif action == "profile_loaded":
             w.state.invalidate_noise_diagnostics()
             path = Path(str(payload["path"]))
             w.input_section.dcp_edit.setText(path.name)
+            if payload.get("removed_cal"):
+                w.input_section.manifest_edit.clear()
+                w.input_section.manifest_edit.setToolTip("")
             w.input_section.calibration_source_changed.emit()
         elif action == "calibration_cleared":
             w.state.invalidate_noise_diagnostics()

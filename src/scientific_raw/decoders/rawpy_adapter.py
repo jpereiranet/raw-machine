@@ -32,6 +32,7 @@ from scientific_raw.decoders.cfa import (
     classify_bayer_pattern,
     decode_color_desc,
     detect_layout,
+    shift_bayer_pattern,
 )
 from scientific_raw.provenance.hashing import sha256_file
 
@@ -66,9 +67,15 @@ class RawInspectionReport(StrictModel):
 def _extract_bayer_levels(
     raw: Any,
     visible_pattern: tuple[tuple[str, str], tuple[str, str]],
+    *,
+    visible_raw_pattern: np.ndarray | None = None,
 ) -> tuple[dict[str, float], dict[str, float]]:
-    """Map LibRaw black_level_per_channel and white_level to R/G1/G2/B."""
-    pattern = np.asarray(raw.raw_pattern)
+    """Map LibRaw black_level_per_channel and white_level to visible R/G1/G2/B."""
+    pattern = (
+        np.asarray(visible_raw_pattern)
+        if visible_raw_pattern is not None
+        else np.asarray(raw.raw_pattern)
+    )
     black_arr = list(raw.black_level_per_channel)
     cam_white = getattr(raw, "camera_white_level_per_channel", None)
     scalar_white = float(raw.white_level)
@@ -132,8 +139,13 @@ class RawPyDecoder:
             color_desc = decode_color_desc(raw.color_desc)
             num_colors = int(raw.num_colors)
             raw_pattern = getattr(raw, "raw_pattern", None)
-            visible_arr = np.asarray(raw.raw_image_visible)
-            is_rgb = visible_arr.ndim == 3 and visible_arr.shape[2] == 3
+            raw_type_val = getattr(raw, "raw_type", None)
+            is_stack = (
+                getattr(raw_type_val, "name", None) == "Stack"
+                or raw_type_val == 1
+                or str(raw_type_val).rsplit(".", 1)[-1] == "Stack"
+            )
+            is_rgb = bool(is_stack and num_colors == 3)
 
             layout = detect_layout(
                 num_colors=num_colors,
@@ -147,17 +159,32 @@ class RawPyDecoder:
             black_levels: dict[str, float] | None = None
             white_levels: dict[str, float] | None = None
 
+            left_margin = int(sizes.left_margin)
+            top_margin = int(sizes.top_margin)
+            phase_offset = (
+                (left_margin % 2, top_margin % 2)
+                if layout == Layout.BAYER
+                else (0, 0)
+            )
+
             if layout == Layout.BAYER and raw_pattern is not None:
-                visible_pattern = classify_bayer_pattern(raw_pattern, color_desc)
+                visible_raw_pattern = shift_bayer_pattern(
+                    raw_pattern,
+                    phase_x=phase_offset[0],
+                    phase_y=phase_offset[1],
+                )
+                visible_pattern = classify_bayer_pattern(visible_raw_pattern, color_desc)
                 pattern_str = cfa_pattern_to_string(visible_pattern)
-                black_levels, white_levels = _extract_bayer_levels(raw, visible_pattern)
+                black_levels, white_levels = _extract_bayer_levels(
+                    raw, visible_pattern, visible_raw_pattern=visible_raw_pattern
+                )
 
             geometry = Geometry(
                 visible_size=(int(sizes.width), int(sizes.height)),
-                visible_origin=(int(sizes.left_margin), int(sizes.top_margin)),
+                visible_origin=(left_margin, top_margin),
                 full_size=(int(sizes.raw_width), int(sizes.raw_height)),
                 orientation=int(getattr(sizes, "flip", 0)),
-                cfa_phase_offset_raw_full=(0, 0),
+                cfa_phase_offset_raw_full=phase_offset,
             )
 
             cam_wb = tuple(float(x) for x in raw.camera_whitebalance) if getattr(
@@ -191,15 +218,21 @@ class RawPyDecoder:
                 daylight_whitebalance=day_wb,
             )
 
-    def decode(self, path: Path, *, report: RawInspectionReport | None = None) -> RawFrame:
+    def decode(
+        self,
+        path: Path,
+        *,
+        report: RawInspectionReport | None = None,
+        verify_hash: bool = True,
+    ) -> RawFrame:
         """Decode RAW file into an immutable RawFrame without postprocessing.
 
         An inspection already made of this file may be passed to avoid repeating it;
-        it is accepted only while the file bytes still match its SHA-256.
+        unless ``verify_hash=False``, the file SHA-256 is re-checked before decoding.
         """
         if report is None:
             report = self.inspect(path)
-        elif sha256_file(path) != report.file_sha256:
+        elif verify_hash and sha256_file(path) != report.file_sha256:
             raise ScientificRawError(
                 ErrorCode.UNSUPPORTED_INPUT,
                 f"RAW file changed after inspection: {path.name}",

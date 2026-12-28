@@ -4,7 +4,8 @@ El manifiesto corresponde al RAW que lo produjo. Su uso directo exige que `sourc
 
 Al cargar un RAW, la aplicación busca en la misma carpeta un archivo con el
 mismo nombre y extensión `.cal` (por ejemplo, `foto.NEF` y `foto.cal`). Si
-existe, muestra su ruta y lo valida junto con cualquier DCP externo seleccionado.
+existe, muestra su ruta y lo valida. Si hay un DCP cargado que no corresponde a ese CAL, el CAL no se carga
+y se avisa (ver [`#cal_or_dcp`](#cal_or_dcp)).
 Un CAL incorrecto queda señalado y no se utiliza para la preview; puede elegirse
 otro manualmente. Si no existe, el campo CAL queda vacío. Se busca la extensión
 literal `.cal`, con las reglas de mayúsculas del sistema de archivos. Cambiar
@@ -40,11 +41,23 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 | Control | Tipo y opciones | Valor por defecto | Función |
 |---|---|---|---|
 | `Cargar JSON de calibración...` | Selector de archivo (`*.json`) | Sin archivo | Carga y valida el manifiesto JSON, decodifica en memoria cualquier DCP embebido y comprueba coherencia interna de hashes y etiquetas |
-| `Cargar perfil DCP opcional...` | Selector de archivo (`*.dcp`) | Sin archivo | Carga un binario `.dcp` en memoria; si hay JSON cargado, verifica igualdad de SHA-256 y equivalencia semántica matricial |
-| `Limpiar` | Botones individuales junto a JSON / DCP | — | Descarga el manifiesto JSON o el perfil `.dcp` de la sesión activa y reevalúa la compatibilidad |
+| `Cargar perfil DCP opcional...` | Selector de archivo (`*.dcp`) | Sin archivo | Carga un binario `.dcp`. Retira el CAL cargado, salvo en el caso descrito en [`#cal_or_dcp`](#cal_or_dcp) |
 | `Modo:` | `Calibrated (científico)` (valor interno `strict`) / `Fine Tuning` (valor interno `standard`) | `strict` | En `strict`, cualquier incompatibilidad de modelo o `raw_domain.id` bloquea el revelado completo |
 | `Validar compatibilidad` | Botón de ejecución manual | — | Ejecuta la comprobación formal entre RAW, manifiesto y DCP y muestra un resumen en el diálogo y en la consola |
 | Tarjeta `Estado de calibración` | Resumen dinámico | `Sin archivo RAW` | Resume fuente (`manifest`, `dcp_only`, `none`), estado de vinculación e integridad binaria |
+
+### Un CAL o un DCP {#cal_or_dcp}
+
+La sesión usa **un `.cal` o un DCP**. Al cargar uno se retira el otro, con aviso. Con el `.cal` se van también sus datos de lente y ruido.
+
+| Situación | Qué ocurre |
+|---|---|
+| CAL con el DCP incrustado y se carga ese mismo DCP | No se carga: el CAL ya lo lleva |
+| CAL con el DCP incrustado y se carga otro DCP | Queda solo el DCP |
+| CAL sin DCP incrustado (parejas `DCP+CAL` exportadas antes) y se carga su DCP | Quedan los dos: el DCP aporta la curva tonal, la `LookTable` y la verificación del binario |
+| Hay un DCP cargado y junto al RAW aparece un CAL que no le corresponde | El CAL no se carga; se avisa (`cal_discovery.status = skipped` en MCP) |
+
+La regla se aplica en la interfaz y en `load_calibration_manifest` / `load_dcp_profile` (campo `source_pairing`). La CLI (`--manifest` y `--profile`) y `validate_calibration` con rutas explícitas no cambian: verifican que ambos ficheros correspondan.
 
 ### Sección `2. Balance de Blancos y Color` {#color_wb_controls}
 
@@ -73,7 +86,7 @@ La curva tonal del perfil ya no tiene casilla en esta sección: se elige en `3. 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 1. **Carga y validación estructural del manifiesto (`load_manifest_json` + `ManifestProfileAdapter`):**
-   - Rechaza archivos superiores a `32 MiB`, constantes JSON no finitas (`NaN`, `Infinity`) y versiones de esquema distintas de `1.0.x` a `1.3.x`. En `1.3.x` exige además `manifest_stage: "final"`: un intercambio de colorimetría (`.col`) no contiene perfil y se rechaza. El bloque `prepared_dataset` de `1.3.x` no interviene en el revelado. Los perfiles con `HueSatMap` (modelos no matriciales del productor) se evalúan tras la matriz (véase `#hue_sat_map`). Si el perfil declara dos iluminantes, las matrices se mezclan según el balance de blancos de la toma (lineal en la inversa de la temperatura de color, sin extrapolar); un iluminante sin temperatura conocida impide evaluar el perfil. El peso aplicado todavía no se muestra en la interfaz.
+   - Rechaza archivos superiores a `32 MiB`, constantes JSON no finitas (`NaN`, `Infinity`) y versiones de esquema distintas de `1.0.x` a `1.3.x`. En `1.3.x` exige además `manifest_stage: "final"`: un intercambio de colorimetría (`.col`) no contiene perfil y se rechaza. El bloque `prepared_dataset` de `1.3.x` no interviene en el revelado. Los perfiles con `HueSatMap` (modelos no matriciales del productor) se evalúan tras la matriz (véase `#hue_sat_map`). Si el perfil declara dos iluminantes, las matrices se mezclan según el balance de blancos de la toma (lineal en la inversa de la temperatura de color, sin extrapolar); un iluminante sin temperatura conocida o una pareja incompleta de `ForwardMatrix1`/`ForwardMatrix2` impide evaluar el perfil (`INCOMPLETE_PROFILE_PAYLOAD`). El peso aplicado todavía no se muestra en la interfaz.
    - Comprueba consistencia exacta de hashes SHA-256 entre `profile.sha256`, `applicability.profile_sha256` y los vectores de prueba que declaren `dcp_sha256`.
    - Si `profile.storage == "embedded_base64"`, decodifica en memoria sin escribir archivos temporales (límite `16 MiB`), comprueba `size_bytes` y SHA-256 real y contrasta sus etiquetas IFD con el contenido del JSON: presencia de `ColorMatrix1` (`50721`), `ForwardMatrix1` (`50964`) con tolerancia `1e-12`, `UniqueCameraModel`, `ProfileName`, presencia de `HueSatMap`/`LookTable`, iluminante, `BaselineExposureOffset`, `DefaultBlackRender` e identidad declarada de `ProfileToneCurve` (`[0.0, 0.0, 1.0, 1.0]`).
 2. **Carga opcional de `.dcp` binario (`BinaryDcpAdapter`):**
@@ -86,8 +99,8 @@ La curva tonal del perfil ya no tiene casilla en esta sección: se elige en `3. 
    - Si hay candidato medido activo en sesión bajo modo `standard` (o en la vista previa si procede), se prioriza dicho vector.
    - En ausencia de override, según `wb_mode`:
      - `evaluator`: utiliza `effective_camera_neutral` del perfil (o lo deriva de `source_white_xyz`).
-     - `measured`: lee `white_balance.measured_neutral` del manifiesto JSON (si existe).
-     - `camera`: lee los multiplicadores `camera_whitebalance` del archivo RAW convirtiéndolos en neutral como `1 / ganancia` normalizado (a verde igual `1.0`).
+     - `measured`: lee `white_balance.measured_neutral` del manifiesto JSON (si existe) y valida que los tres componentes sean numéricos finitos y estrictamente positivos (`> 0`) antes de reescalar al anclaje del perfil.
+     - `camera`: lee los multiplicadores `camera_whitebalance` del archivo RAW validando tres valores numéricos finitos `> 0` y convirtiéndolos en neutral como `1 / ganancia` normalizado (anclado al canal verde).
 5. **Evaluación común `Camera RGB -> XYZ D50` (`color.dcp_transform`):**
    - Exige que el búfer de entrada tenga `white_balance_state` igual a `unbalanced` o `not_applicable` para impedir doble balance de blancos.
    - En convención columna con `P = AnalogBalance @ CameraCalibration`: si el perfil dispone de `ForwardMatrix1`, obtiene `ReferenceNeutral = P^{-1} @ neutral` y construye la matriz `CameraToXYZ_D50 = ForwardMatrix1 @ diag(1 / ReferenceNeutral) @ P^{-1}`. Si falta `ForwardMatrix1`, adapta cromáticamente por Bradford lineal desde `source_white_xyz` (o `D50`) a `D50` sobre `(P @ ColorMatrix1)^{-1}`.
@@ -126,7 +139,7 @@ CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP, as�
 el resultado es condicional y no demuestra equivalencia del dominio RAW.
 | `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `Fine Tuning` únicamente para pruebas exploratorias |
 | `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | Las dos tablas `HueSatMap` de un perfil dual tienen dimensiones distintas o, en el modo estricto de especificación, hay `LookTable` o curva tonal no identidad | Regenerar el perfil con dimensiones iguales, o usar un perfil sin `LookTable` ni curva |
-| `[INCOMPLETE_PROFILE_PAYLOAD]` con `HueSatMap` | El perfil declara la tabla sin datos o sus dimensiones no cuadran con los valores | Volver a exportar la calibración |
+| `[INCOMPLETE_PROFILE_PAYLOAD]` con `HueSatMap` o perfil dual | El perfil declara la tabla sin datos, sus dimensiones no cuadran, falta temperatura de iluminante o aporta solo una `ForwardMatrix` en perfil dual | Volver a exportar la calibración completa |
 | `[DUPLICATE_CORRECTION]` | El búfer ya recibió balance de blancos previo antes de entrar en `color.dcp_transform` | Asegurar un único punto de suministro de `camera_neutral` en el evaluador sin multiplicar previamente los canales |
 
 ## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
@@ -181,7 +194,7 @@ En `1. Entrada y Calibración`, **Origen del color** ofrece **Automático**, **C
 - **Automático** usa el CAL y, si no lo hay, el DCP. Sin ninguno, en modo Fine Tuning usa los datos de cámara descargados; en modo Calibrated (científico) la base de datos solo se usa si se elige.
 - **Descargar** / **Actualizar** (icono de base de datos junto al selector) no cambia el origen. Elegir el origen no descarga. Abrir un RAW no descarga.
 - Con **DCP** o **Base de cámaras**, los balances `evaluator` y `measured` pasan a **cámara**, con aviso. Al cambiar de origen se desactivan los ajustes de carta.
-- Un CAL cargado sigue vinculado a su captura y sirve de referencia de carta aunque no dé el color: con un CAL de otra captura hay que quitarlo (o usar una receta autorizada) para revelar.
+- Un CAL cargado sigue vinculado a su captura y sirve de referencia de carta aunque no dé el color: con un CAL de otra captura hay que quitarlo (o usar una receta autorizada) para revelar. Si hay un DCP externo cargado que no corresponde al CAL y se selecciona explícitamente el origen **CAL**, el sistema conserva el perfil propio del CAL y emite una comprobación `conditional` y advertencia `EXTERNAL_DCP_IGNORED_NOT_CAL_COMPANION:<código>` en validación e informes.
 - El origen se guarda en la receta, con el color de la base de datos si es el elegido, y se repite sin caché ni red. Las recetas se pueden guardar con CAL o, con `DCP` o base de datos, sin él; sin CAL solo sirven para el mismo modelo de cámara y en otra captura piden confirmación.
 - CLI: descargar con `profiles <raw> --update` y revelar con `develop --color-source catalog` (también `validate`); con `dcp` o `catalog` el balance es `camera`.
 - MCP: `update_camera_data`, `get_camera_data_status` (`color`, `color_source`, `active_color`) y `update_parameters(color_source=...)`.

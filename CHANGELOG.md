@@ -1,3 +1,11 @@
+# Un CAL o un DCP
+
+- La interfaz y MCP ya no mezclan un `.cal` con un DCP: al cargar uno se retira el otro, con aviso. Se mantienen juntos solo un `.cal` sin perfil incrustado y el DCP con el que se hizo.
+- Un DCP cargado no se sustituye por el `.cal` encontrado junto al RAW si no le corresponde.
+- No cambian las recetas, el `.cal`, la CLI ni `validate_calibration`.
+
+---
+
 # Un solo origen para la curva tonal
 
 - El panel 3 (tono) tiene el desplegable **Tone source**: ninguna, curva del perfil (`.cal` / DCP), curva PCHIP de carta o ganancia escalar de carta. Se retiran la casilla **Apply DCP ToneCurve** del panel 2 y el desplegable **Model**.

@@ -9,6 +9,8 @@ from typing import Any
 from PySide6.QtCore import QObject, QRunnable, Signal
 import shiboken6
 
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+
 
 class WorkerSignals(QObject):
     """Qt signals emitted by a background FunctionWorker."""
@@ -32,12 +34,17 @@ class FunctionWorker(QRunnable):
         self.args = args
         self.kwargs = kwargs
         self.signals = WorkerSignals(signals_parent)
+        self.cancelled = False
 
     def run(self) -> None:
         """Run the callable and emit finished or error."""
+        self.cancelled = False
         try:
             result = self.fn(*self.args, **self.kwargs)
         except Exception as exc:  # noqa: BLE001
+            self.cancelled = isinstance(exc, InterruptedError) or (
+                isinstance(exc, ScientificRawError) and exc.code == ErrorCode.CANCELLED
+            )
             tb = traceback.format_exc()
             self._emit("error", f"{exc}\n{tb}")
         else:

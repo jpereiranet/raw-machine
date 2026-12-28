@@ -85,3 +85,19 @@ def test_unknown_calibration_illuminant_is_rejected() -> None:
         )
     assert exc_info.value.code == ErrorCode.INCOMPLETE_PROFILE_PAYLOAD
     assert illuminant_cct(23) == illuminant_cct("d50") == 5003.0
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"forward_matrix_2": None},
+        {"forward_matrix_1": None},
+        {"color_matrix_2": None, "calibration_illuminant_2": None, "forward_matrix_1": None},
+    ],
+)
+def test_incomplete_forward_matrix_pair_is_rejected(changes: dict) -> None:
+    with pytest.raises(ScientificRawError) as exc_info:
+        compute_camera_to_xyz_d50_matrix(
+            _profile(**changes), camera_neutral=(0.45, 1.0, 0.8)
+        )
+    assert exc_info.value.code == ErrorCode.INCOMPLETE_PROFILE_PAYLOAD

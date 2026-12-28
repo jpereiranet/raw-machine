@@ -9,12 +9,18 @@ from typing import Any
 import numpy as np
 import tifffile
 
+from scientific_raw.core.atomic_io import atomic_write_target
 from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.execution.parallel import map_row_blocks
-from scientific_raw.export.validity import invalidity_summary, invalidity_warnings
+from scientific_raw.export.validity import (
+    ensure_all_finite,
+    invalidity_summary,
+    invalidity_warnings,
+    quantize_float_block,
+)
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -40,6 +46,15 @@ def export_scientific_tiff(
             ErrorCode.INVALID_PARAMETER,
             f"Unsupported TIFF encoding {encoding!r}; expected 'float32' or 'uint16'",
         )
+    if (
+        isinstance(uint16_scale, bool)
+        or not np.isfinite(float(uint16_scale))
+        or float(uint16_scale) <= 0.0
+    ):
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            f"uint16_scale must be finite and > 0, got {uint16_scale!r}",
+        )
 
     raw_arr = np.asarray(buffer.data)
     total = int(raw_arr.size)
@@ -49,24 +64,40 @@ def export_scientific_tiff(
     else:
         out_arr = np.empty(raw_arr.shape, dtype=np.uint16)
 
-    def _process(rows: slice) -> tuple[int, int, int, int]:
+    def _process(rows: slice) -> tuple[int, int, int, int, int]:
         if encoding == "float32":
-            chunk = raw_arr[rows]
-            return (np.count_nonzero(chunk < 0.0), np.count_nonzero(chunk > 1.0), 0, 0)
-        chunk = np.asarray(raw_arr[rows], dtype=np.float64)
-        scaled = chunk * scale
-        out_arr[rows] = np.clip(np.rint(scaled), 0.0, 65535.0).astype(np.uint16)
-        return (
-            np.count_nonzero(chunk < 0.0),
-            np.count_nonzero(chunk > 1.0),
-            np.count_nonzero(scaled < 0.0),
-            np.count_nonzero(scaled > 65535.0),
+            chunk_in = raw_arr[rows]
+            chunk_out = out_arr[rows]
+            non_finite = int(chunk_out.size - np.count_nonzero(np.isfinite(chunk_out)))
+            if np.issubdtype(raw_arr.dtype, np.floating):
+                non_finite = max(
+                    non_finite,
+                    int(chunk_in.size - np.count_nonzero(np.isfinite(chunk_in))),
+                )
+            if non_finite > 0:
+                return (0, 0, 0, 0, non_finite)
+            return (
+                int(np.count_nonzero(chunk_in < 0.0)),
+                int(np.count_nonzero(chunk_in > 1.0)),
+                0,
+                0,
+                0,
+            )
+        quantized, block_counts = quantize_float_block(
+            raw_arr[rows],
+            scale=scale,
+            max_int=65535.0,
+            out_dtype=np.dtype(np.uint16),
         )
+        if quantized is not None:
+            out_arr[rows] = quantized
+        return block_counts
 
     counts = map_row_blocks(_process, raw_arr.shape[0])
-    below_zero_cnt, above_one_cnt, clipped_low_cnt, clipped_high_cnt = (
-        int(sum(block[i] for block in counts)) for i in range(4)
+    below_zero_cnt, above_one_cnt, clipped_low_cnt, clipped_high_cnt, non_finite_cnt = (
+        int(sum(block[i] for block in counts)) for i in range(5)
     )
+    ensure_all_finite(non_finite_cnt, total, format_label=f"TIFF ({encoding})")
 
     below_zero = float(below_zero_cnt / total) if total else 0.0
     above_one = float(above_one_cnt / total) if total else 0.0
@@ -91,19 +122,20 @@ def export_scientific_tiff(
         "out_of_range_above_one_fraction": above_one,
         "clipped_low_fraction": clipped_low,
         "clipped_high_fraction": clipped_high,
+        "non_finite_fraction": 0.0,
         "applied_operations": list(buffer.applied_operations),
     }
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     metadata.update(invalidity_summary(buffer))
     photometric = "rgb" if out_arr.ndim == 3 and out_arr.shape[2] == 3 else "minisblack"
-    tifffile.imwrite(
-        str(output_path),
-        out_arr,
-        bigtiff=use_bigtiff,
-        photometric=photometric,
-        description=json.dumps(metadata, ensure_ascii=False),
-    )
+    with atomic_write_target(output_path, suffix=f"{output_path.suffix or '.tif'}.tmp") as tmp_path:
+        tifffile.imwrite(
+            str(tmp_path),
+            out_arr,
+            bigtiff=use_bigtiff,
+            photometric=photometric,
+            description=json.dumps(metadata, ensure_ascii=False),
+        )
     return metadata
 
 
@@ -207,4 +239,9 @@ class ExportTiffOperator:
             ),
             warnings=buffer.warnings,
         )
-        return OperatorResult(buffer=out_buf, diagnostics=meta, warnings=invalidity_warnings(buffer))
+        return OperatorResult(
+            buffer=out_buf,
+            diagnostics=meta,
+            warnings=invalidity_warnings(buffer),
+            resolved_params=dict(plan.resolved_params),
+        )

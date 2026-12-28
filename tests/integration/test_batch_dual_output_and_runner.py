@@ -166,6 +166,13 @@ def test_develop_frame_single_decode_dual_output_and_exif(tmp_path: Path) -> Non
     assert report.artifacts["proxy"]["relative_path"] == "proxies/img_0001.jpg"
     assert report.artifacts["proxy"]["coordinate_mapping"] == "pixel_exact_1to1"
     assert report.artifacts["proxy"]["scale_factor"] == 1.0
+    assert report.proxy_steps is not None
+    assert [(s.step_id, s.operator_id) for s in report.proxy_steps] == [
+        ("proxy_srgb", "color.xyz_to_working_rgb"),
+        ("proxy_export", "export.jpeg"),
+    ]
+    assert report.proxy_steps[0].resolved_params["color_space"] == "srgb"
+    assert report.proxy_steps[1].resolved_params["quality"] == 85
 
 
 @pytest.mark.parametrize(
@@ -318,6 +325,12 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
     assert sidecar["recipe_transfer"]["accepted_deviations"] is True
     used = {step["diagnostics"].get("backend") for step in sidecar["steps"]}
     assert ("gpu" in used) is (backend == "gpu")
+    assert [step["operator_id"] for step in sidecar["proxy_steps"]] == [
+        "transform.downsample",
+        "color.xyz_to_working_rgb",
+        "export.jpeg",
+    ]
+    assert tuple(sidecar["proxy_steps"][0]["shape"]) == (12, 16, 3)
 
     # 3. Run again with collision_policy="suffix" -> writes _1 suffixed outputs
     manifest_res_2 = run_batch(spec)

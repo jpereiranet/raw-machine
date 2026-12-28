@@ -17,6 +17,26 @@ def decode_color_desc(color_desc: bytes | str) -> str:
     return color_desc
 
 
+def shift_bayer_pattern(
+    raw_pattern: np.ndarray,
+    *,
+    phase_x: int = 0,
+    phase_y: int = 0,
+) -> np.ndarray:
+    """Shift a 2x2 full-frame raw_pattern to the visible origin (phase_x, phase_y).
+
+    In rawpy/LibRaw, ``raw_pattern`` corresponds to full-frame ``raw_image[0:2, 0:2]``,
+    whereas ``raw_image_visible`` starts at ``(top_margin, left_margin)``.
+    """
+    pattern = np.asarray(raw_pattern)
+    if pattern.shape != (2, 2):
+        raise ScientificRawError(
+            ErrorCode.UNSUPPORTED_INPUT,
+            f"Expected 2x2 Bayer raw_pattern, got shape {pattern.shape}",
+        )
+    return np.roll(pattern, shift=(-(int(phase_y) % 2), -(int(phase_x) % 2)), axis=(0, 1))
+
+
 def classify_bayer_pattern(
     raw_pattern: np.ndarray,
     color_desc: bytes | str,

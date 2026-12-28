@@ -18,7 +18,7 @@ Para conocer cómo el perfil JSON/DCP consume el dominio normalizado resultante,
 
 | Control / campo | Ubicación en GUI / CLI | Valores posibles y valor por defecto | Efecto sobre decodificación y radiometría |
 |---|---|---|---|
-| `Cargar RAW...` | Sección `1. Entrada y Calibración` (o argumento posicional en CLI) | Ruta a RAW/DNG legible por LibRaw | Ejecuta inspección inmediata (`unpack`) extrayendo mosaico visible `RAW_VISIBLE`, patrón CFA 2×2 y niveles por plano |
+| `Cargar RAW...` | Sección `1. Entrada y Calibración` (o argumento posicional en CLI) | Ruta a RAW/DNG legible por LibRaw | Ejecuta inspección de cabecera (`inspect`) extrayendo geometría, patrón CFA 2×2 y niveles sin materializar `raw_image_visible` hasta la decodificación |
 | `Modo:` | Desplegable en `1. Entrada y Calibración` (`--mode` en CLI) | `strict (científico)` (por defecto) / `calibrated` (valor interno y CLI: `standard`) | Regula la autorización de correcciones y el rechazo ante incompatibilidades; no altera las ecuaciones base de sustracción y normalización |
 | `Inspección RAW` / `scientific-raw inspect` | Botón de inspección y salida JSON en CLI | Solo lectura (`raw_path`) | Reporta SHA-256 del archivo, versiones `rawpy`/`LibRaw`, tipo de mosaico (`layout`), `color_desc`, geometría visible y completa, y niveles por plano |
 
@@ -32,9 +32,9 @@ Para conocer cómo el perfil JSON/DCP consume el dominio normalizado resultante,
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
-1. **Desempaquetado CFA nativo sin posprocesado comercial:** al abrir el RAW mediante `rawpy.imread(...)`, el decodificador lee `raw_image_visible` conservando el tipo de dato nativo entero o flotante original, sin ejecutar demosaicing, balance de blancos, curva gamma ni recorte interno de LibRaw.
-2. **Clasificación explícita de disposición y patrón Bayer:** el detector de disposición distingue `bayer` (`2×2` con canales `R`, `G`, `B`), `xtrans` (`6×6`), `monochrome` (`num_colors == 1`) y `linear_rgb`. Sobre patrón `2×2`, los dos píxeles verdes se asignan explícitamente a `G1` y `G2` en orden por filas (`row-major`) sin suponer un índice fijo en `color_desc`.
-3. **Extracción de niveles de negro y blanco por plano:** el adaptador mapea `black_level_per_channel` y `camera_white_level_per_channel` (o `white_level` escalar si los valores por canal no están definidos o son no positivos) a los cuatro planos `R`, `G1`, `G2` y `B`.
+1. **Inspección de cabecera sin decodificar píxeles y desempaquetado CFA nativo:** `RawPyDecoder.inspect()` lee geometría, `raw_type` (`Flat`/`Stack`), `raw_pattern` y niveles desde las cabeceras de LibRaw sin acceder a `raw_image_visible`, y calcula el SHA-256 una sola vez. Posteriormente, al ejecutar `RawPyDecoder.decode(report=..., verify_hash=...)`, lee `raw_image_visible` conservando el tipo de dato nativo entero o flotante original, sin ejecutar demosaicing, balance de blancos, curva gamma ni recorte interno de LibRaw; en `develop_raw_service` y en `run_batch`, las inspecciones recién verificadas se reutilizan sin recalcular un doble o triple SHA-256 salvo si cambian tamaño o marca temporal del archivo en disco.
+2. **Clasificación explícita de disposición y patrón Bayer:** el detector de disposición distingue `bayer` (`2×2` con canales `R`, `G`, `B`), `xtrans` (`6×6`), `monochrome` (`num_colors == 1`) y `linear_rgb`. Sobre patrón `2×2`, al leer `raw_pattern` (referido al origen completo `RAW_FULL`), el adaptador aplica el desplazamiento de paridad `(left_margin % 2, top_margin % 2)` para alinear `cfa_pattern_visible` con el origen del mosaico `raw_image_visible` (`RAW_VISIBLE`) y registra `cfa_phase_offset_raw_full`. Los dos píxeles verdes se asignan explícitamente a `G1` y `G2` en orden por filas (`row-major`) del área visible sin suponer un índice fijo en `color_desc`.
+3. **Extracción de niveles de negro y blanco por plano:** el adaptador mapea `black_level_per_channel` y `camera_white_level_per_channel` (o `white_level` escalar si los valores por canal no están definidos o son no positivos) a los cuatro planos visibles `R`, `G1`, `G2` y `B` siguiendo el patrón desplazado al área visible.
 4. **Linealización explícita (`raw.linearize_table`):**
    - Si se suministra una tabla LUT 1D finita y la señal de entrada es entera no negativa, aplica `L(d) = LUT[min(d, len(LUT) - 1)]`.
    - En el flujo estándar de servicio (`develop_raw_service`), actualmente se invoca el operador con `already_linear=True` al no extraerse automáticamente tablas de linealización desde el RAW desempaquetado.
@@ -90,7 +90,7 @@ El paso de normalización emite un identificador determinista derivado de los pa
 
 ### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
 
-- **Comportamiento verificado:** extracción CFA sin `postprocess()`, distinción de los cuatro planos `R/G1/G2/B` con orden de fase y `phase_offset`, cálculo global de `b_max(c)`, deltas espaciales `delta_h`/`delta_v` en el operador radiométrico, generación determinista de `raw_domain.id` y reproducción exacta de vectores RAW `float64`.
+- **Comportamiento verificado:** extracción CFA sin `postprocess()`, alineación de patrón visible y niveles por plano con márgenes pares o impares `(left_margin % 2, top_margin % 2)` (verificada sobre `rawpy` sintético; pendiente validación con RAW real de márgenes impares), distinción de los cuatro planos `R/G1/G2/B` con orden de fase y `phase_offset`, cálculo global de `b_max(c)`, deltas espaciales `delta_h`/`delta_v` en el operador radiométrico, generación determinista de `raw_domain.id` y reproducción exacta de vectores RAW `float64`.
 - **Pendientes y limitaciones conocidas:**
   - El flujo principal de servicio (`develop_raw_service`) asume actualmente `already_linear=True` y `delta_h=None, delta_v=None` salvo que un consumidor programático utilice los operadores radiométricos directamente con una tabla `lut` o mapas espaciales extraídos manualmente.
   - Los formatos X-Trans y monocromos se detectan correctamente en `inspect`, pero carecen de pipeline completo de reconstrucción en el servicio unificado.

@@ -3,9 +3,35 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+
+_ACTIVE_TOKEN: ContextVar[Any | None] = ContextVar(
+    "scientific_raw_active_cancellation_token", default=None
+)
+
+
+def current_cancellation_token() -> Any | None:
+    """Return the active CancellationToken in the current execution context, if any."""
+    return _ACTIVE_TOKEN.get()
+
+
+@contextmanager
+def active_cancellation_token(token: Any | None) -> Iterator[None]:
+    """Bind ``token`` to the current context for nested tiled operators."""
+    if token is None:
+        yield
+        return
+    ctx_token = _ACTIVE_TOKEN.set(token)
+    try:
+        yield
+    finally:
+        _ACTIVE_TOKEN.reset(ctx_token)
 
 
 class CancellationToken:

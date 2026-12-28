@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import time
 
-from scientific_raw.core.buffers import ImageBuffer
+from scientific_raw.core.buffers import ImageBuffer, close_array_memmap, find_memmap_root
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.cancellation import active_cancellation_token
+from scientific_raw.execution.memory_budget import active_memory_budget
 from scientific_raw.provenance.hashing import canonical_sha256
 from scientific_raw.provenance.recipe import (
     ProcessingRecipe,
@@ -82,48 +84,71 @@ class RecipeExecutor:
         """Validate the full recipe, execute all steps, and return buffer + report."""
         planned = self.validate_and_plan(recipe, initial_buffer, context)
 
+        initial_mm = find_memmap_root(initial_buffer.data)
         current_buffer = initial_buffer
         current_context = context
         records: list[StepExecutionRecord] = []
         applied_corrections = list(context.applied_corrections)
         all_warnings: list[str] = []
+        cancel_token = context.metadata.get("cancellation_token") or context.metadata.get(
+            "noise_cancellation_token"
+        )
 
-        for step, (_, op, plan) in zip(recipe.steps, planned, strict=True):
-            t0 = time.perf_counter()
-            result = op.execute(current_buffer, step.params, current_context)
-            duration_ms = (time.perf_counter() - t0) * 1000.0
+        try:
+            with active_cancellation_token(cancel_token), active_memory_budget(
+                context.metadata.get("memory_budget")
+            ):
+                for step, (_, op, plan) in zip(recipe.steps, planned, strict=True):
+                    if cancel_token is not None and hasattr(cancel_token, "check"):
+                        cancel_token.check()
+                    t0 = time.perf_counter()
+                    result = op.execute(current_buffer, step.params, current_context)
+                    duration_ms = (time.perf_counter() - t0) * 1000.0
 
-            if result.applied_correction_id is not None:
-                applied_corrections.append(result.applied_correction_id)
-                current_context = current_context.model_copy(
-                    update={"applied_corrections": tuple(applied_corrections)}
-                )
+                    if result.applied_correction_id is not None:
+                        applied_corrections.append(result.applied_correction_id)
+                        current_context = current_context.model_copy(
+                            update={"applied_corrections": tuple(applied_corrections)}
+                        )
 
-            invalid_frac = (
-                result.buffer.masks.invalid_fraction()
-                if result.buffer.masks is not None
-                else 0.0
-            )
-            all_warnings.extend(result.warnings)
+                    invalid_frac = (
+                        result.buffer.masks.invalid_fraction()
+                        if result.buffer.masks is not None
+                        else 0.0
+                    )
+                    all_warnings.extend(result.warnings)
 
-            records.append(
-                StepExecutionRecord(
-                    step_id=step.id,
-                    operator_id=op.describe().operator_id,
-                    version=op.describe().version,
-                    input_domain=current_buffer.descriptor.domain,
-                    output_domain=result.buffer.descriptor.domain,
-                    shape=tuple(result.buffer.data.shape),
-                    dtype=result.buffer.descriptor.dtype,
-                    duration_ms=duration_ms,
-                    resolved_params=plan.resolved_params,
-                    diagnostics=result.diagnostics,
-                    warnings=result.warnings,
-                    invalid_fraction=invalid_frac,
-                    applied_correction_id=result.applied_correction_id,
-                )
-            )
-            current_buffer = result.buffer
+                    records.append(
+                        StepExecutionRecord(
+                            step_id=step.id,
+                            operator_id=op.describe().operator_id,
+                            version=op.describe().version,
+                            input_domain=current_buffer.descriptor.domain,
+                            output_domain=result.buffer.descriptor.domain,
+                            shape=tuple(result.buffer.data.shape),
+                            dtype=result.buffer.descriptor.dtype,
+                            duration_ms=duration_ms,
+                            resolved_params=plan.resolved_params,
+                            diagnostics=result.diagnostics,
+                            warnings=result.warnings,
+                            invalid_fraction=invalid_frac,
+                            applied_correction_id=result.applied_correction_id,
+                        )
+                    )
+                    prev_buffer = current_buffer
+                    current_buffer = result.buffer
+                    prev_mm = find_memmap_root(prev_buffer.data)
+                    if (
+                        prev_mm is not None
+                        and prev_mm is not initial_mm
+                        and prev_mm is not find_memmap_root(current_buffer.data)
+                    ):
+                        close_array_memmap(prev_mm)
+        except BaseException:
+            cur_mm = find_memmap_root(current_buffer.data)
+            if cur_mm is not None and cur_mm is not initial_mm:
+                close_array_memmap(cur_mm)
+            raise
 
         recipe_hash = canonical_sha256(recipe.model_dump(mode="json"))
         cal = context.calibration

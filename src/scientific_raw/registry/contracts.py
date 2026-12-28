@@ -72,6 +72,7 @@ class OperatorResult:
     diagnostics: dict[str, Any] = field(default_factory=dict)
     warnings: tuple[str, ...] = ()
     applied_correction_id: str | None = None
+    resolved_params: dict[str, Any] | None = None
 
 
 @runtime_checkable

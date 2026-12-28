@@ -58,11 +58,16 @@ def test_image_buffer_preserves_negative_and_above_one() -> None:
     assert buf.masks.invalid_fraction() == 0.0
 
 
-def test_image_buffer_rejects_nan_and_dtype_mismatch() -> None:
+def test_image_buffer_rejects_nan_inf_and_dtype_mismatch() -> None:
     nan_arr = np.array([[0.1, np.nan], [0.2, 0.3]], dtype=np.float64)
     with pytest.raises(ScientificRawError) as exc_nan:
         ImageBuffer(data=nan_arr, descriptor=_make_descriptor())
     assert exc_nan.value.code == ErrorCode.INVALID_NUMERICAL_DOMAIN
+
+    inf_arr = np.array([[0.1, np.inf], [-np.inf, 0.3]], dtype=np.float64)
+    with pytest.raises(ScientificRawError) as exc_inf:
+        ImageBuffer(data=inf_arr, descriptor=_make_descriptor())
+    assert exc_inf.value.code == ErrorCode.INVALID_NUMERICAL_DOMAIN
 
     f32_arr = np.ones((2, 2), dtype=np.float32)
     with pytest.raises(ScientificRawError) as exc_dtype:

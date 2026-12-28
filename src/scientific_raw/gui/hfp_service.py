@@ -13,6 +13,7 @@ import numpy as np
 
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
 from scientific_raw.gui.state import engine_color_source, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters
+from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
@@ -161,56 +162,59 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             output_format="tiff",
             target_dtype=p.target_dtype,
         )
-        data = out.data
-        verify_capture()
-        if data.ndim != 3 or data.shape[2] != 3:
-            raise ValueError(
-                tr_ui(_CTX, "hfp.err_not_rgb", "Develop did not produce a three-channel RGB image")
-            )
-        lease = scratch.lease(kind="preview")
-        directory = lease.__enter__()
-        image = None
         try:
-            image = np.lib.format.open_memmap(
-                directory / "hfp-display.npy",
-                mode="w+",
-                dtype=np.uint8,
-                shape=data.shape,
-            )
-            counts = {name: np.zeros(256, dtype=np.int64) for name in ("r", "g", "b", "luminance")}
-            below = above = total = 0
-            for y in range(0, data.shape[0], 128):
-                block = np.asarray(data[y : y + 128])
-                below += int(np.count_nonzero(block < 0))
-                above += int(np.count_nonzero(block > 1))
-                total += block.size
-                for index, name in enumerate(("r", "g", "b")):
-                    counts[name] += np.histogram(np.clip(block[..., index], 0, 1), bins=256, range=(0, 1))[0]
-                luminance = 0.2126 * block[..., 0] + 0.7152 * block[..., 1] + 0.0722 * block[..., 2]
-                counts["luminance"] += np.histogram(np.clip(luminance, 0, 1), bins=256, range=(0, 1))[0]
-                rgb = working_rgb_to_display_srgb(block, p.color_space)
-                image[y : y + 128] = np.rint(rgb * 255).astype(np.uint8)
-            image.flush()
-            metadata = {
-                "width": int(data.shape[1]),
-                "height": int(data.shape[0]),
-                "working_space": p.color_space,
-                "display_space": "srgb_assumed",
-                "monitor_profile": "not_checked",
-                "capture_sha256": request.capture_sha256,
-                "demosaicing": p.demosaicing,
-                "precision": p.target_dtype,
-                "recipe_sha256": getattr(report, "recipe_sha256", None),
-                "manifest_sha256": getattr(report, "manifest_sha256", None),
-                "profile_sha256": getattr(report, "profile_sha256", None),
-                "warnings": list(report.warnings),
-                "storage": "scratch_memmap",
-            }
-        except BaseException:
-            if image is not None:
-                image._mmap.close()
-            lease.__exit__(None, None, None)
-            raise
+            data = out.data
+            verify_capture()
+            if data.ndim != 3 or data.shape[2] != 3:
+                raise ValueError(
+                    tr_ui(_CTX, "hfp.err_not_rgb", "Develop did not produce a three-channel RGB image")
+                )
+            lease = scratch.lease(kind="preview")
+            directory = lease.__enter__()
+            image = None
+            try:
+                image = np.lib.format.open_memmap(
+                    directory / "hfp-display.npy",
+                    mode="w+",
+                    dtype=np.uint8,
+                    shape=data.shape,
+                )
+                counts = {name: np.zeros(256, dtype=np.int64) for name in ("r", "g", "b", "luminance")}
+                below = above = total = 0
+                for y in range(0, data.shape[0], 128):
+                    block = np.asarray(data[y : y + 128])
+                    below += int(np.count_nonzero(block < 0))
+                    above += int(np.count_nonzero(block > 1))
+                    total += block.size
+                    for index, name in enumerate(("r", "g", "b")):
+                        counts[name] += np.histogram(np.clip(block[..., index], 0, 1), bins=256, range=(0, 1))[0]
+                    luminance = 0.2126 * block[..., 0] + 0.7152 * block[..., 1] + 0.0722 * block[..., 2]
+                    counts["luminance"] += np.histogram(np.clip(luminance, 0, 1), bins=256, range=(0, 1))[0]
+                    rgb = working_rgb_to_display_srgb(block, p.color_space)
+                    image[y : y + 128] = np.rint(rgb * 255).astype(np.uint8)
+                image.flush()
+                metadata = {
+                    "width": int(data.shape[1]),
+                    "height": int(data.shape[0]),
+                    "working_space": p.color_space,
+                    "display_space": "srgb_assumed",
+                    "monitor_profile": "not_checked",
+                    "capture_sha256": request.capture_sha256,
+                    "demosaicing": p.demosaicing,
+                    "precision": p.target_dtype,
+                    "recipe_sha256": getattr(report, "recipe_sha256", None),
+                    "manifest_sha256": getattr(report, "manifest_sha256", None),
+                    "profile_sha256": getattr(report, "profile_sha256", None),
+                    "warnings": list(report.warnings),
+                    "storage": "scratch_memmap",
+                }
+            except BaseException:
+                if image is not None:
+                    image._mmap.close()
+                lease.__exit__(None, None, None)
+                raise
+        finally:
+            close_array_memmap(out.data)
 
         def release(handle: Any) -> None:
             handle.close()

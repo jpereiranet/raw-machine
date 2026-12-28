@@ -497,4 +497,5 @@ class DownsampleOperator:
             buffer=out_buf,
             diagnostics=diag,
             warnings=invalidity_warnings(out_buf),
+            resolved_params=dict(plan.resolved_params),
         )

@@ -349,3 +349,263 @@ def test_large_preview_arrays_are_written_exactly_or_released(
         del stored, preview
         gc.collect()
     session.close()
+
+
+def test_collect_defers_oserror_without_masking_and_retries_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    session = scratch.ScratchSession()
+    orig_rmtree = shutil.rmtree
+    blocked_paths: set[Path] = set()
+
+    def selective_rmtree(path: object, *args: object, **kwargs: object) -> None:
+        p = Path(str(path))
+        if p in blocked_paths:
+            raise PermissionError(f"locked: {p.name}")
+        orig_rmtree(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(scratch.shutil, "rmtree", selective_rmtree)
+
+    # Error during rmtree in lease().__exit__ must not mask job exception or result.
+    with pytest.raises(RuntimeError, match="original job failure"):
+        with session.lease() as work:
+            capture = work.parent
+            blocked_paths.add(capture)
+            session.rotate()
+            raise RuntimeError("original job failure")
+
+    assert capture.exists()
+    assert capture in session._retired
+    errors = session.status()["cleanup_errors"]
+    assert isinstance(errors, list) and any(capture.name in err for err in errors)
+
+    # Once unlocked, a subsequent close/rotate retries cleanup and clears errors.
+    blocked_paths.clear()
+    session.close()
+    assert not capture.exists()
+    assert session._retired == set()
+    assert session.status()["cleanup_errors"] == []
+
+
+def test_close_preserves_owner_lock_when_root_entry_locked_and_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    session = scratch.ScratchSession()
+    with session.lease() as work:
+        root = work.parent.parent
+    stray = root / "locked.tmp"
+    stray.write_bytes(b"busy")
+
+    orig_unlink = Path.unlink
+
+    def blocked_unlink(self_path: Path, *args: object, **kwargs: object) -> None:
+        if self_path == stray:
+            raise PermissionError("busy file")
+        orig_unlink(self_path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", blocked_unlink)
+    session.close()
+    assert root.exists()
+    assert (root / scratch._OWNER_FILE).is_file()
+    errors = session.status()["cleanup_errors"]
+    assert isinstance(errors, list) and any("locked.tmp" in err for err in errors)
+
+    monkeypatch.undo()
+    session.close()
+    assert not root.exists()
+    assert session.status()["cleanup_errors"] == []
+
+
+@pytest.mark.parametrize(
+    "raw_content",
+    [
+        "{not-valid-json",
+        "[]",
+        '{"scratch_directory": 12345}',
+        '{"scratch_directory": "   "}',
+    ],
+)
+def test_corrupt_preferences_fall_back_to_default_with_warning_and_repair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raw_content: str
+) -> None:
+    import tempfile
+
+    from scientific_raw.mcp.controller import ScientificRawAgentController
+    from scientific_raw.mcp.server import build_default_registry
+
+    fake_temp = tmp_path / "sys_temp"
+    fake_temp.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(fake_temp))
+    settings = tmp_path / "config" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(raw_content, encoding="utf-8")
+    monkeypatch.setattr(scratch, "settings_path", lambda: settings)
+
+    expected_default = scratch.default_directory()
+    with pytest.warns(RuntimeWarning, match="Preferencias temporales"):
+        assert scratch.configured_directory() == expected_default
+
+    assert scratch.recover_abandoned_sessions() == []
+    assert scratch.consume_fallback_warning() is not None
+
+    session = scratch.ScratchSession()
+    try:
+        with pytest.warns(RuntimeWarning, match="Preferencias temporales"):
+            with session.lease() as work:
+                assert work.is_relative_to(expected_default)
+        status = session.status()
+        assert status["effective_directory"] == str(expected_default)
+        assert isinstance(status["fallback_warning"], str) and status["fallback_warning"]
+
+        ctrl = ScientificRawAgentController()
+        ctrl.session.scratch = session
+        reg = build_default_registry(ctrl)
+        mcp_res = reg.call_tool("get_scratch_settings", {})
+        assert mcp_res["ok"] is True
+        assert mcp_res["warnings"]
+        assert mcp_res["data"]["effective_directory"] == str(expected_default)
+    finally:
+        session.close()
+
+    # Repair corrupt settings.json by saving a valid directory
+    repaired = tmp_path / "repaired_scratch"
+    repaired.mkdir()
+    info = scratch.save_directory(repaired)
+    assert info["directory"] == str(repaired.resolve())
+    assert scratch.configured_directory() == repaired.resolve()
+
+
+def test_missing_configured_directory_falls_back_to_default_for_sessions_and_gui(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tempfile
+
+    from scientific_raw.gui.main_window import ScientificRawMainWindow
+    from scientific_raw.mcp.controller import ScientificRawAgentController
+    from scientific_raw.mcp.server import build_default_registry
+
+    fake_temp = tmp_path / "sys_temp"
+    fake_temp.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(fake_temp))
+    settings = tmp_path / "config" / "settings.json"
+    monkeypatch.setattr(scratch, "settings_path", lambda: settings)
+
+    configured = tmp_path / "removable_drive" / "scratch"
+    configured.mkdir(parents=True)
+    scratch.save_directory(configured)
+    configured.rmdir()
+
+    expected_default = scratch.default_directory()
+    with pytest.raises((FileNotFoundError, OSError)):
+        scratch.validate_directory(configured)
+
+    session = scratch.ScratchSession()
+    try:
+        with pytest.warns(RuntimeWarning, match="no está disponible"):
+            with session.lease() as work:
+                assert work.is_relative_to(expected_default)
+                assert work.is_dir()
+        status = session.status()
+        assert status["directory"] == str(configured.resolve(strict=False))
+        assert status["effective_directory"] == str(expected_default)
+        assert isinstance(status["fallback_warning"], str)
+        assert "no está disponible" in status["fallback_warning"]
+
+        ctrl = ScientificRawAgentController()
+        ctrl.session.scratch = session
+        reg = build_default_registry(ctrl)
+        mcp_res = reg.call_tool("get_scratch_settings", {})
+        assert mcp_res["ok"] is True
+        assert mcp_res["data"]["availability_error"]
+        assert mcp_res["data"]["effective_directory"] == str(expected_default)
+        assert mcp_res["warnings"]
+    finally:
+        session.close()
+
+    with pytest.warns(RuntimeWarning, match="no está disponible"):
+        win = ScientificRawMainWindow()
+    try:
+        log_text = win.log_view.toPlainText()
+        assert str(configured.name) in log_text or "Temporary directory unavailable" in log_text
+    finally:
+        win.close()
+
+
+def test_lock_file_contention_retries_with_lk_nblck_and_times_out_cleanly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import errno
+    import threading
+    import time
+
+    lock_path = tmp_path / ".guard.lock"
+    lock_path.write_bytes(b"1")
+
+    if hasattr(scratch, "_is_windows_lock_contention"):
+        assert scratch._is_windows_lock_contention(PermissionError(errno.EACCES, "denied"))
+        assert scratch._is_windows_lock_contention(OSError(errno.EDEADLK, "deadlock"))
+
+    import os
+
+    if os.name != "nt":
+        pytest.skip("Windows msvcrt locking contention test")
+
+    import msvcrt
+
+    # 1. Real two-handle contention: blocking acquires immediately after release (< 1s).
+    with lock_path.open("r+b") as holder, lock_path.open("r+b") as contender:
+        assert scratch._lock_file(holder, blocking=False) is True
+        assert scratch._lock_file(contender, blocking=False) is False
+        with pytest.raises(TimeoutError):
+            scratch._lock_file(contender, blocking=True, timeout=0.05)
+
+        def _release_soon() -> None:
+            time.sleep(0.05)
+            scratch._unlock_file(holder)
+
+        t0 = time.monotonic()
+        releaser = threading.Thread(target=_release_soon)
+        releaser.start()
+        try:
+            assert scratch._lock_file(contender, blocking=True, timeout=2.0) is True
+        finally:
+            releaser.join(timeout=2.0)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 0.8
+        scratch._unlock_file(contender)
+
+    # 2. Verify >10 contention retries use LK_NBLCK (never LK_LOCK) and succeed,
+    #    while non-contention OSError (e.g., EBADF) fails fast.
+    modes_seen: list[int] = []
+    attempts = 0
+    real_locking = msvcrt.locking
+
+    def _contended_locking(fd: int, mode: int, nbytes: int) -> None:
+        nonlocal attempts
+        modes_seen.append(mode)
+        if mode != msvcrt.LK_UNLCK and attempts < 14:
+            attempts += 1
+            raise PermissionError(errno.EACCES, "busy")
+        real_locking(fd, mode, nbytes)
+
+    monkeypatch.setattr(msvcrt, "locking", _contended_locking)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    with lock_path.open("r+b") as stream:
+        assert scratch._lock_file(stream, blocking=True, timeout=2.0) is True
+        assert attempts == 14
+        assert msvcrt.LK_LOCK not in modes_seen
+        assert all(m == msvcrt.LK_NBLCK for m in modes_seen)
+        scratch._unlock_file(stream)
+
+    def _ebadf_locking(fd: int, mode: int, nbytes: int) -> None:
+        raise OSError(errno.EBADF, "bad file descriptor")
+
+    monkeypatch.setattr(msvcrt, "locking", _ebadf_locking)
+    with lock_path.open("r+b") as stream:
+        with pytest.raises(OSError) as exc_info:
+            scratch._lock_file(stream, blocking=True, timeout=5.0)
+        assert exc_info.value.errno == errno.EBADF

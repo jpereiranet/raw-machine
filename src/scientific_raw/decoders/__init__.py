@@ -7,6 +7,7 @@ from scientific_raw.decoders.cfa import (
     classify_bayer_pattern,
     decode_color_desc,
     detect_layout,
+    shift_bayer_pattern,
 )
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport, RawPyDecoder
 
@@ -19,4 +20,5 @@ __all__ = [
     "classify_bayer_pattern",
     "decode_color_desc",
     "detect_layout",
+    "shift_bayer_pattern",
 ]

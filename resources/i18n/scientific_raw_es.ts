@@ -2366,343 +2366,367 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
   <context>
     <name>InputCalibrationSection</name>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="588" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="613" />
       <source>compatible</source>
       <comment>input.binding_compatible</comment>
       <translation>compatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="581" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="606" />
       <source>matching model (conditional)</source>
       <comment>input.binding_conditional</comment>
       <translation>modelo coincidente (condicional)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="584" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="609" />
       <source>incompatible model</source>
       <comment>input.binding_incompatible</comment>
       <translation>modelo incompatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="589" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="614" />
       <source>not applicable</source>
       <comment>input.binding_not_applicable</comment>
       <translation>no aplicable</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="587" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="612" />
       <source>unverified model</source>
       <comment>input.binding_unverified</comment>
       <translation>modelo sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="238" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="239" />
       <source>Download</source>
       <comment>input.catalog_download</comment>
       <translation>Descargar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="252" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="253" />
       <source>Downloaded on {date}</source>
       <comment>input.catalog_downloaded</comment>
       <translation>Descargados el {date}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="256" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="257" />
       <source>Update failed: {reason}. The downloaded copy is kept.</source>
       <comment>input.catalog_failed</comment>
       <translation>No se pudo actualizar: {reason}. Se conserva la copia descargada.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="254" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="255" />
       <source>Not downloaded yet</source>
       <comment>input.catalog_missing</comment>
       <translation>Todavía no descargados</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="243" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="244" />
       <source>Load a RAW file first</source>
       <comment>input.catalog_no_camera</comment>
       <translation>Cargue primero un archivo RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="203" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="204" />
       <source>Offline</source>
       <comment>input.catalog_offline</comment>
       <translation>Sin red</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="205" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="206" />
       <source>Use only data already downloaded; never connect to the profile service.</source>
       <comment>input.catalog_offline.tooltip</comment>
       <translation>Usa solo los datos ya descargados; nunca conecta con el servicio de perfiles.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="237" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="238" />
       <source>Update</source>
       <comment>input.catalog_update</comment>
       <translation>Actualizar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="200" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="201" />
       <source>Download the camera profile data again. Only the camera make and model and the lens id are sent.</source>
       <comment>input.catalog_update.tooltip</comment>
       <translation>Vuelve a descargar los datos del perfil de la cámara. Solo se envían la marca, el modelo y el id del objetivo.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="245" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="246" />
       <source>Updating camera data…</source>
       <comment>input.catalog_updating</comment>
       <translation>Actualizando los datos de cámara…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="191" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="192" />
       <source>Automatic</source>
       <comment>input.color_source.opt_auto</comment>
       <translation>Automático</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="192" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="193" />
       <source>CAL</source>
       <comment>input.color_source.opt_cal</comment>
       <translation>CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="194" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="195" />
       <source>Camera database</source>
       <comment>input.color_source.opt_catalog</comment>
       <translation>Base de cámaras</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="193" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="194" />
       <source>DCP</source>
       <comment>input.color_source.opt_dcp</comment>
       <translation>DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="196" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="197" />
       <source>Automatic uses the CAL, then the DCP. Without them, Fine Tuning mode uses downloaded camera data; Calibrated (scientific) mode only if you choose it.</source>
       <comment>input.color_source.tooltip</comment>
       <translation>Automático usa el CAL y, si no, el DCP. Sin ellos, el modo Fine Tuning usa los datos de cámara descargados; el modo Calibrated (científico) solo si los elige.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="188" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="189" />
       <source>Color source:</source>
       <comment>input.color_source_lbl</comment>
       <translation>Origen del color:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="179" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="180" />
       <source>Load DCP profile</source>
       <comment>input.dcp_btn.tooltip</comment>
       <translation>Cargar perfil DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="413" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="421" />
       <source>Select CAL manifest</source>
       <comment>input.dlg_select_cal</comment>
       <translation>Seleccionar manifiesto CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="437" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="450" />
       <source>Select DCP profile</source>
       <comment>input.dlg_select_dcp</comment>
       <translation>Seleccionar perfil DCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="333" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="334" />
       <source>Select RAW image</source>
       <comment>input.dlg_select_raw</comment>
       <translation>Seleccionar imagen RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="531" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="556" />
       <source>Calibration incompatible with camera in Calibrated (scientific) mode</source>
       <comment>input.err_incompatible_strict</comment>
       <translation>Calibración incompatible con la cámara en modo Calibrated (científico)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="415" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="423" />
       <source>CAL manifest (*.cal);;All files (*.*)</source>
       <comment>input.filter_cal</comment>
       <translation>Manifiesto CAL (*.cal);;Todos (*.*)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="647" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="672" />
       <source>No RAW or profile loaded.</source>
       <comment>input.info_label</comment>
       <translation>Sin RAW ni perfil cargado.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="174" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="175" />
       <source>Load CAL manifest</source>
       <comment>input.manifest_btn.tooltip</comment>
       <translation>Cargar manifiesto CAL</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="186" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="187" />
       <source>Fine Tuning</source>
       <comment>input.mode_combo.opt_fine_tuning</comment>
       <translation>Fine Tuning</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="183" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="184" />
       <source>Calibrated (scientific)</source>
       <comment>input.mode_combo.opt_strict</comment>
       <translation>Calibrated (científico)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="180" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="181" />
       <source>Mode:</source>
       <comment>input.mode_lbl</comment>
       <translation>Modo:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="39" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="40" />
       <source>unknown</source>
       <comment>input.msg_unknown</comment>
       <translation>desconocido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="177" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="178" />
       <source>Optional DCP profile (*.dcp)...</source>
       <comment>input.placeholder_dcp_path</comment>
       <translation>Perfil DCP opcional (*.dcp)...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="171" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="172" />
       <source>CAL manifest (*.cal)...</source>
       <comment>input.placeholder_manifest_path</comment>
       <translation>Manifiesto CAL (*.cal)...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="167" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="168" />
       <source>Select RAW file...</source>
       <comment>input.placeholder_raw_path</comment>
       <translation>Seleccionar archivo RAW...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="169" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="170" />
       <source>Load RAW image</source>
       <comment>input.raw_btn.tooltip</comment>
       <translation>Cargar imagen RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="603" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="628" />
       <source>CAL from this capture (SHA-256)</source>
       <comment>input.sha_compatible</comment>
       <translation>CAL de esta captura (SHA-256)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="606" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="631" />
       <source>CAL from another capture (SHA-256)</source>
       <comment>input.sha_incompatible</comment>
       <translation>CAL de otra captura (SHA-256)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="609" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="634" />
       <source>Source capture unverified</source>
       <comment>input.sha_unverified</comment>
       <translation>Captura origen sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="427" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="435" />
       <source>CAL selected: {filename}</source>
       <comment>input.status_cal_selected</comment>
       <translation>CAL seleccionado: {filename}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="448" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="459" />
+      <source>{filename} is not loaded: the CAL already carries this profile.</source>
+      <comment>input.status_dcp_included</comment>
+      <translation>No se carga {filename}: el CAL ya lleva este perfil.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="466" />
       <source>DCP selected: {filename}</source>
       <comment>input.status_dcp_selected</comment>
       <translation>DCP seleccionado: {filename}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="363" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="364" />
       <source>Inspecting {filename}...</source>
       <comment>input.status_inspecting</comment>
       <translation>Inspeccionando {filename}...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="636" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="661" />
       <source>Calibration: validation error</source>
       <comment>input.summary_cal_error</comment>
       <translation>Calibración: error de validación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="638" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="663" />
       <source>Calibration: pending validation or unavailable</source>
       <comment>input.summary_cal_pending</comment>
       <translation>Calibración: validación pendiente o no disponible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="565" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="590" />
       <source>ISO: {iso} | Time: {time} | f/: {fnum}</source>
       <comment>input.summary_capture_meta</comment>
       <translation>ISO: {iso} | Tiempo: {time} | f/: {fnum}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="619" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="644" />
       <source>Metadata: {ok} match · {diff} differ · {unv} unverified</source>
       <comment>input.summary_metadata_counts</comment>
       <translation>Metadatos: {ok} coinciden · {diff} difieren · {unv} sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="631" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="656" />
       <source>Metadata: unverified</source>
       <comment>input.summary_metadata_unverified</comment>
       <translation>Metadatos: sin verificar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="595" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="620" />
       <source>Active color: {source} · {binding}</source>
       <comment>input.summary_profile</comment>
       <translation>Color activo: {source} · {binding}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="343" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="344" />
       <source>Inspecting RAW</source>
       <comment>input.task_inspecting_raw</comment>
       <translation>Inspeccionando RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="356" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="357" />
       <source>Inspecting RAW...</source>
       <comment>input.task_inspecting_raw_ellipsis</comment>
       <translation>Inspeccionando RAW...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="484" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="509" />
       <source>Validating calibration</source>
       <comment>input.task_validating_cal</comment>
       <translation>Validando calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="497" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="522" />
       <source>Validating calibration...</source>
       <comment>input.task_validating_cal_ellipsis</comment>
       <translation>Validando calibración...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="397" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="473" />
+      <source>CAL removed: a session uses a CAL or a DCP, and the DCP was loaded. Its lens and noise data go with it.</source>
+      <comment>input.warn_cal_removed</comment>
+      <translation>CAL retirado: la sesión usa un CAL o un DCP, y se ha cargado el DCP. Sus datos de lente y ruido se retiran con él.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="405" />
       <source>Could not search for CAL: {error}</source>
       <comment>input.warn_cal_search</comment>
       <translation>No se pudo buscar CAL: {error}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="304" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="395" />
+      <source>{filename} was found beside the RAW and not loaded: a DCP is loaded. Load that CAL to use it instead.</source>
+      <comment>input.warn_cal_skipped</comment>
+      <translation>Se encontró {filename} junto al RAW y no se ha cargado: hay un DCP cargado. Cargue ese CAL si quiere usarlo en su lugar.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="305" />
       <source>Chart adjustments disabled: they were measured with another color source.</source>
       <comment>input.warn_chart_disabled</comment>
       <translation>Ajustes de carta desactivados: se midieron con otro origen de color.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="347" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="441" />
+      <source>DCP removed: a session uses a CAL or a DCP, and the CAL was loaded.</source>
+      <comment>input.warn_dcp_removed</comment>
+      <translation>DCP retirado: la sesión usa un CAL o un DCP, y se ha cargado el CAL.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="348" />
       <source>Another task is running; please wait until it finishes.</source>
       <comment>input.warn_task_busy</comment>
       <translation>Hay otra tarea en curso; espere a que termine.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="315" />
+      <location filename="../../src/scientific_raw/gui/sections/input_calibration.py" line="316" />
       <source>White balance set to camera: the chosen source has no neutral of its own.</source>
       <comment>input.warn_wb_camera</comment>
       <translation>Balance de blancos cambiado a cámara: el origen elegido no tiene neutral propio.</translation>

@@ -28,6 +28,11 @@ from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demo
 from scientific_raw.reconstruction.demosaicing.algorithms.vng4 import demosaic_vng4
 from scientific_raw.reconstruction.demosaicing.patterns import resolve_bayer_pattern
 from scientific_raw.execution import gpu_kernels
+from scientific_raw.execution.cancellation import (
+    active_cancellation_token,
+    current_cancellation_token,
+)
+from scientific_raw.execution.memory_budget import current_memory_budget
 from scientific_raw.execution.gpu_kernels import GPU_DEMOSAICING
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
@@ -88,6 +93,14 @@ class _BaseBayerDemosaicOperator:
         if "strict" in params:
             resolved["strict"] = bool(params["strict"])
         bytes_per_sample = 8 if target_dtype == "float64" else 4
+        if params.get("memmap_path") is not None and self.descriptor.operator_id in (
+            "reconstruction.bilinear",
+            "reconstruction.malvar2004",
+        ):
+            h, w = buffer.data.shape[:2]
+            est_bytes = int(min(h, 528) * min(w, 528) * 3 * bytes_per_sample * 3)
+        else:
+            est_bytes = int(buffer.data.size * 3 * bytes_per_sample)
         return ExecutionPlan(
             operator_id=self.descriptor.operator_id,
             version=self.descriptor.version,
@@ -95,7 +108,7 @@ class _BaseBayerDemosaicOperator:
             input_domain=buffer.descriptor.domain,
             output_domain=self.descriptor.output_domain,
             target_dtype=target_dtype,
-            estimated_memory_bytes=int(buffer.data.size * 3 * bytes_per_sample),
+            estimated_memory_bytes=est_bytes,
         )
 
     def _run_algorithm(
@@ -128,9 +141,13 @@ class _BaseBayerDemosaicOperator:
         else:
             if context.metadata.get("backend") == "gpu":
                 step_warnings = (f"GPU_NOT_IMPLEMENTED_RAN_ON_CPU:{operator_id}",)
-            rgb, out_masks, diagnostics = self._run_algorithm(
-                buffer.data, pattern, buffer, params, target_dtype
+            cancel_token = context.metadata.get("cancellation_token") or context.metadata.get(
+                "noise_cancellation_token"
             )
+            with active_cancellation_token(cancel_token):
+                rgb, out_masks, diagnostics = self._run_algorithm(
+                    buffer.data, pattern, buffer, params, target_dtype
+                )
 
         h_out, w_out = rgb.shape[:2]
         in_geom = buffer.descriptor.geometry
@@ -207,6 +224,8 @@ def _demosaic_tiled(
         tile_size=(512, 512),
         halo=8,
         dtype=target_dtype,
+        budget=current_memory_budget(),
+        cancel_token=current_cancellation_token(),
         memmap_output_path=Path(memmap_path) if memmap_path is not None else None,
     )
     return rgb, metrics.tile_count

@@ -4,7 +4,9 @@ from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.execution.cpu_executor import execute_tiled_bayer_to_rgb
 from scientific_raw.execution.memory_budget import (
     MemoryBudget,
+    active_memory_budget,
     check_memory_budget,
+    current_memory_budget,
     estimate_array_bytes,
 )
 from scientific_raw.execution.parallel import limit_tile_threads, run_tiles, tile_threads
@@ -17,10 +19,12 @@ __all__ = [
     "ExecutionMetrics",
     "MemoryBudget",
     "TileSpec",
+    "active_memory_budget",
     "available_ram_bytes",
     "recommended_batch_workers",
     "check_memory_budget",
     "compute_bayer_tiles",
+    "current_memory_budget",
     "estimate_array_bytes",
     "execute_tiled_bayer_to_rgb",
     "limit_tile_threads",

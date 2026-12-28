@@ -39,9 +39,7 @@ No se ofrece cancelación ni límite global de memoria para HFP. Solo se ha
 verificado su integración con datos sintéticos, no su fidelidad física.
 
 **Opciones → Preferencias…** permite seleccionar un directorio temporal existente
-y escribible. Se guarda como preferencia de usuario. La aplicación crea carpetas
-aisladas por sesión, captura y trabajo; al cambiar de captura aplaza la limpieza
-de trabajos activos hasta su finalización. No borra otros archivos del directorio.
+y escribible. Se guarda como preferencia de usuario. Si el archivo de preferencias está corrupto o el directorio configurado dejó de existir, `ScratchSession`, la recuperación al inicio y los flujos de previsualización/exportación recurren automáticamente al directorio temporal por defecto del sistema emitiendo un aviso (sin bloquear la aplicación), y guardar una nueva preferencia repara el archivo. La aplicación crea carpetas aisladas por sesión, captura y trabajo; al cambiar de captura aplaza la limpieza de trabajos activos hasta su finalización. Si un bloqueo del sistema de ficheros impide eliminar una carpeta retirada o temporal al finalizar un trabajo, el error se registra en `cleanup_errors` sin enmascarar la operación en curso y el borrado se reintenta en ciclos posteriores. No borra otros archivos del directorio.
 No se cambia la ubicación mientras haya trabajos de cálculo activos. Una preview
 visible puede seguir usando la ubicación anterior hasta que se libere. La ruta y el espacio
 libre pueden consultarse por MCP con `get_scratch_settings`; se configura con
@@ -51,7 +49,7 @@ mapas de memoria dentro de ese directorio; visor, histograma y mediciones los
 mantienen disponibles mientras los usan. La copia inicial y otras operaciones
 siguen consumiendo RAM. Malvar también usa el directorio en revelados grandes.
 Al iniciar la GUI o crear un trabajo se recuperan
-sesiones interrumpidas marcadas, preservando sesiones bloqueadas activas. La
+sesiones interrumpidas marcadas, preservando sesiones bloqueadas activas (en Windows, la coordinación del namespace temporal utiliza sondeo no bloqueante `LK_NBLCK` con reintento acotado hasta `30 s` en lugar de `LK_LOCK`, evitando fallos tras `10 s` de contención). La
 pruebas del gestor, preferencias GUI, MCP y revelado H07 sintético pasaron en el
 entorno Conda. El memmap de Malvar en capturas de 25 MP o mayores sigue sin
 verificación con una imagen real.
@@ -223,7 +221,7 @@ de la misma carpeta si existe, y muestra su ruta completa. La ausencia no impide
 cargar el RAW; una validación fallida se muestra como error y no produce preview
 calibrada hasta corregirla.
 
-«Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad. Una receta sin CAL solo puede comparar el modelo de cámara: se rechaza en otro modelo.
+«Cargar receta» verifica integridad, compara captura y CAL de sesión y muestra las discrepancias y datos desconocidos. La ventana pide aceptación explícita antes de reemplazar los ajustes de sesión. El campo `payload_sha256` garantiza únicamente integridad estructural frente a corrupción o alteraciones accidentales, no autenticidad criptográfica: cualquiera que edite el archivo `.recipe` y recalcule el hash puede producir un documento válido para carga manual. La autorización se limita a la receta y al RAW revisados; al cambiar de RAW se desactiva y hay que volver a cargar la receta. Los niveles DN siempre proceden del RAW de destino. La coincidencia de metadatos no verifica la iluminación ni la identidad de la unidad. Una receta sin CAL solo puede comparar el modelo de cámara: se rechaza en otro modelo.
 
 La preview, HFP y exportación usan la autorización y los ajustes de carta restaurados. La exposición manual se aplica igual en la vista previa y en la exportación, en modo Calibrated (scientific) y Fine Tuning, sin autorización adicional; requiere un perfil de cámara y no se combina con curva o ganancia tonal de carta. El modelo de ruido del CAL no se transfiere automáticamente a otra captura; el modo MANIFEST en esa situación se rechaza. Si una receta solicita una LUT o curva DCP activa que el revelado todavía no implementa, se rechaza la carga. Una referencia CGATS externa no se incluye en la receta: si la evidencia de carta no apunta al CAL, la ventana lo advierte y los gráficos utilizan la referencia del CAL. El informe de ejecución ya no se ofrece en el panel de salida; MCP mantiene su opción explícita.
 

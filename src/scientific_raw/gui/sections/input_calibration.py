@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.calibration.source_pairing import accept_discovered_cal, add_manifest, add_profile
 from scientific_raw.catalog import client as catalog_client
 from scientific_raw.catalog.snapshot import catalog_color_status
 from scientific_raw.provenance.develop_recipe import has_cal
@@ -386,8 +387,15 @@ class InputCalibrationSection(QWidget):
         self._state.cal_discovery = discovery
         self._state.calibration_validation_pending = True
         self._state.set_raw_inspection(path, report)
-        selected = manual_manifest or (Path(discovery["path"]) if discovery and discovery["path"] else None)
+        selected = manual_manifest or accept_discovered_cal(self._state, discovery)
         self._state.manifest_path = selected
+        if self._state.profile_path is None:
+            self.dcp_edit.clear()
+        if discovery and discovery["status"] == "skipped":
+            self._state.warning_occurred.emit(tr_ui(
+                _CTX, "input.warn_cal_skipped",
+                "{filename} was found beside the RAW and not loaded: a DCP is loaded. "
+                "Load that CAL to use it instead.").format(filename=Path(discovery["path"]).name))
         self._state.calibration_updated.emit(None)
         self.manifest_edit.setText(str(selected) if selected else "")
         self.manifest_edit.setToolTip(str(selected) if selected else "")
@@ -420,7 +428,7 @@ class InputCalibrationSection(QWidget):
         self._manifest_revision += 1
         self._state.cal_discovery = None
         self._state.recipe_authorization = None
-        self._state.manifest_path = path
+        outcome = add_manifest(self._state, path)
         self.manifest_edit.setText(str(path))
         self.manifest_edit.setToolTip(str(path))
         self._state.status_message.emit(
@@ -428,6 +436,11 @@ class InputCalibrationSection(QWidget):
                 filename=path.name
             )
         )
+        if outcome == "replaced":
+            self.dcp_edit.clear()
+            self._state.warning_occurred.emit(tr_ui(
+                _CTX, "input.warn_dcp_removed",
+                "DCP removed: a session uses a CAL or a DCP, and the CAL was loaded."))
         self.calibration_source_changed.emit()
         self._revalidate_calibration()
 
@@ -441,14 +454,26 @@ class InputCalibrationSection(QWidget):
         if not path_str:
             return
         path = Path(path_str)
+        outcome = add_profile(self._state, path)
+        if outcome == "included":
+            self._state.status_message.emit(tr_ui(
+                _CTX, "input.status_dcp_included",
+                "{filename} is not loaded: the CAL already carries this profile.").format(filename=path.name))
+            return
         self._state.recipe_authorization = None
-        self._state.profile_path = path
         self.dcp_edit.setText(path.name)
         self._state.status_message.emit(
             tr_ui(_CTX, "input.status_dcp_selected", "DCP selected: {filename}").format(
                 filename=path.name
             )
         )
+        if outcome == "replaced":
+            self.manifest_edit.clear()
+            self.manifest_edit.setToolTip("")
+            self._state.warning_occurred.emit(tr_ui(
+                _CTX, "input.warn_cal_removed",
+                "CAL removed: a session uses a CAL or a DCP, and the DCP was loaded. "
+                "Its lens and noise data go with it."))
         self.calibration_source_changed.emit()
         self._revalidate_calibration()
 
@@ -520,7 +545,11 @@ class InputCalibrationSection(QWidget):
 
     def _track_task(self, worker: FunctionWorker, task_id: str) -> None:
         def finish(error: str | None) -> None:
-            self._state.tasks.finish(task_id, error=error)
+            self._state.tasks.finish(
+                task_id,
+                status="cancelled" if worker.cancelled else None,
+                error=error,
+            )
             self.task_finished.emit(task_id, error)
         worker.signals.finished.connect(lambda _result: finish(None))
         worker.signals.error.connect(lambda message: finish(message.splitlines()[0]))

@@ -1,7 +1,7 @@
 # Interfaz CLI, servidor MCP, puente GUI y base de conocimiento {#cli_mcp_knowledge_db}
 
 `get_task_status` y `get_session_overview.task_status` muestran la tarea
-supervisada activa y la última terminada. `get_task_status(task_id=...)`
+supervisada activa y la última terminada (`completed`, `failed` o `cancelled` asignado explícitamente por `TaskCoordinator.finish(..., status=...)` sin inferencia por subcadenas del error). `get_task_status(task_id=...)`
 consulta una de las últimas 32 tareas, o `requested=null` si ya no está en el
 historial. Mientras una de las tareas GUI
 integradas está activa, el registro MCP rechaza operaciones de escritura con
@@ -47,8 +47,7 @@ La pantalla supone sRGB sin consultar el perfil ICC del monitor. `select_gui_tab
 admite `hfp` cuando esa pestaña existe. La ejecución no ofrece cancelación y no
 equivale a validación física o coincidencia de compresión de exportación.
 
-`get_scratch_settings` consulta la preferencia del directorio temporal, espacio
-libre cuando es accesible y trabajos de la sesión. `set_scratch_directory`
+`get_scratch_settings` consulta la preferencia del directorio temporal, `effective_directory` activo cuando hay fallback, espacio libre cuando es accesible, `fallback_warning` en `warnings` y trabajos de la sesión. `set_scratch_directory`
 establece una carpeta existente y escribible; rechaza cambios con trabajos
 activos. El memmap de Malvar en revelado GUI y MCP la utiliza. Al comenzar un
 trabajo se recuperan sesiones abandonadas marcadas. `render_preview` y
@@ -128,7 +127,7 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 | Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe `.report.json` |
 | Exportación | `get_export_status` / `cancel_export_noise` | Lectura/escritura | Consulta informe y estado GUI; solicita cancelar únicamente la etapa de ruido de una exportación iniciada en GUI |
 | Lotes (Batch) | `audit_batch_job` | Lectura | Audita un `BatchJobSpec` sobre el directorio de entrada sin decodificar píxeles |
-| Lotes (Batch) | `start_batch_job` | Escritura | Inicia un lote `BatchJobSpec` en segundo plano (`BatchJobManager`, independiente de `TaskCoordinator`) |
+| Lotes (Batch) | `start_batch_job` | Escritura | Inicia un lote `BatchJobSpec` en segundo plano (`BatchJobManager`, independiente de `TaskCoordinator`), resolviendo el directorio temporal (`warnings` si recurre al directorio por defecto o de salida) |
 | Lotes (Batch) | `get_batch_status` | Lectura | Consulta el progreso del lote activo o último lote y conteos de `batch_manifest.json` |
 | Lotes (Batch) | `cancel_batch_job` | Escritura | Solicita cancelación cooperativa del lote en curso sin quedar bloqueado por `TASK_BUSY` |
 
@@ -176,7 +175,7 @@ los parámetros del filtro.
 
 1. Abrir la GUI de Scientific RAW (`scientific-raw gui --mcp`, o activar `Agente IA (MCP) -> Activar servidor MCP local` dentro de la ventana). El servidor HTTP escucha en `http://127.0.0.1:8766` soportando versiones de protocolo MCP `2025-03-26` y `2024-11-05`.
 2. Usar `Agente IA (MCP) -> Copiar configuración JSON para cliente MCP` (o `scientific-raw mcp config`) e incorporarla al cliente MCP externo; por defecto apunta a `scientific-raw mcp serve --transport stdio --mode bridge --host 127.0.0.1 --port 8766`.
-3. Todas las llamadas mutadoras o de UI despachan de forma segura al hilo principal Qt (`QtMainThreadDispatcher`, timeout `120 s`), actualizan los widgets y la consola (`Registro de ejecución` + `Agente`), y aplican automáticamente el resaltado visual (`active` cian durante ejecución o `ok`/`warning`/`review` según configuración).
+3. Todas las llamadas mutadoras o de UI despachan de forma segura al hilo principal Qt (`QtMainThreadDispatcher`, timeout `120 s`; si vence el tiempo antes de iniciar la ejecución en cola, se cancela el futuro y la ranura Qt omite ejecutar la tarea tardía), actualizan los widgets y la consola (`Registro de ejecución` + `Agente`), y aplican automáticamente el resaltado visual (`active` cian durante ejecución o `ok`/`warning`/`review` según configuración).
 4. Si `Seguir al agente` está activado en el menú, cuando el agente actúa o resalta un control (`input.*`, `color_wb.*`, `tone.*`, `demosaicing.*`, `export.*`, `chart.*`), el acordeón expande automáticamente la sección correspondiente.
 
 ### Autenticación contra Metron CSK (`Autenticación Knowledge DB...`) {#knowledge_auth_workflow}
@@ -217,7 +216,7 @@ los parámetros del filtro.
 
 ### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
 
-- **Comportamiento verificado:** despacho multihilo seguro hacia Qt con timeout de `120 s`, comunicación HTTP/stdio JSON-RPC 2.0, persistencia y caducidad local TTL del token Knowledge DB, saneamiento de claves de auditoría interna en respuestas remotas y sincronización bidireccional de controles y pestañas GUI.
+- **Comportamiento verificado:** despacho multihilo seguro hacia Qt con timeout de `120 s`, cancelación preventiva de llamadas en cola tras expirar el timeout (`set_running_or_notify_cancel` / `fut.cancel`) y al cerrar la ventana (`closeEvent` llama a `stop_server()` y cancela de inmediato futuros pendientes evitando esperas de `120 s` o emisiones sobre `QObject` destruidos), aislamiento por hilo de la atribución de actividad de herramientas MCP bajo peticiones HTTP concurrentes, endpoint `/health` tolerante a bloqueos del hilo GUI (sonda corta con respaldo en caché protegido por lock y `gui_responsive`), sincronización bidireccional de controles y pestañas GUI mediante `QSignalBlocker` por sección (incluidos `tone_source_combo` para `apply_tone_curve`, habilitación de ruido según `mode`, motores de backend y formato), comunicación HTTP/stdio JSON-RPC 2.0, persistencia y caducidad local TTL del token Knowledge DB y saneamiento de claves de auditoría interna en respuestas remotas.
 - **Pendientes y limitaciones conocidas:**
   - En modo `standalone` (sin Qt), las herramientas de estimación/aplicación de carta (`diagnose_chart_wb`, `apply_chart_wb(apply=True)`, `diagnose_chart_tone`, `apply_chart_tone(apply=True)`) no operan al depender de los manejadores de pestañas de la ventana principal; únicamente permiten limpiar/desactivar en estado headless.
   - `lca_enabled` se transmite a `develop_and_export` y admite únicamente `lca_domain="cfa"`; con LCA se requiere demosaicing bilineal o Malvar. Los controles `denoise_*` se transmiten al revelado; incluyen fuente, backend, intensidad, radio, parche, h, sigma por fase y rango manual. Las fuentes diagnósticas no autorizan la aplicación. La exposición y capas DCP mantienen sus limitaciones propias.
@@ -238,7 +237,7 @@ hay pruebas sintéticas ejecutadas; falta validación con RAW reales.
 
 ## Recetas de revelado
 
-`save_develop_recipe` guarda la receta, con el CAL o sin él (color de un DCP o de la base de datos); si se omite la ruta usa el nombre del RAW y no sobrescribe la ruta predeterminada existente. `inspect_develop_recipe` verifica el documento y `audit_develop_recipe` compara la receta con el RAW y CAL de sesión sin modificarla. La auditoría devuelve los hashes, las diferencias y los desconocidos.
+`save_develop_recipe` guarda la receta, con el CAL o sin él (color de un DCP o de la base de datos); si se omite la ruta usa el nombre del RAW y no sobrescribe la ruta predeterminada existente. `inspect_develop_recipe` verifica el documento y `audit_develop_recipe` compara la receta con el RAW y CAL de sesión sin modificarla. La auditoría devuelve los hashes, las diferencias y los desconocidos (`payload_sha256` comprueba integridad estructural, no autenticidad criptográfica ni autoría: cualquiera que modifique el JSON y recalcule el hash produce una receta estructuralmente válida).
 
 `load_develop_recipe` requiere `recipe_path`, `accepted_recipe_sha256`, `accepted_capture_sha256`, `accepted_current_manifest_sha256` (o null) y `accept_deviations=true`. La aceptación debe corresponder a la auditoría que el usuario haya revisado. La herramienta verifica de nuevo los recursos y restaura la sesión; el estado y los informes incluyen la autorización y la evidencia. La GUI agrupa auditoría y confirmación en un único botón.
 

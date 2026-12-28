@@ -323,4 +323,5 @@ class XyzToWorkingRgbOperator:
             buffer=out_buf,
             diagnostics={"color_space": cs, "apply_srgb_trc": trc_srgb, "apply_trc": trc_any,
                          **diagnostics},
+            resolved_params=dict(plan.resolved_params),
         )

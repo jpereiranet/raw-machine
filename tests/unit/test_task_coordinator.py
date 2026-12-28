@@ -201,3 +201,59 @@ def test_gui_chart_diagnostic_runs_on_worker(monkeypatch, tmp_path, kind):
     finally:
         release.set()
         window.close()
+
+
+def test_task_coordinator_finish_requires_explicit_cancelled_status():
+    tasks = TaskCoordinator()
+
+    # An ordinary error containing "[CANCELLED]" or "Cancelada" must NOT flip status to cancelled.
+    t1 = tasks.begin("Job 1")
+    assert t1 is not None
+    assert tasks.finish(t1, error="Upstream reported [CANCELLED] token")
+    assert tasks.snapshot(t1)["requested"]["status"] == "failed"
+
+    t2 = tasks.begin("Job 2")
+    assert t2 is not None
+    assert tasks.finish(t2, error="Cancelada")
+    assert tasks.snapshot(t2)["requested"]["status"] == "failed"
+
+    # Passing status="cancelled" marks the task cancelled even with custom or None error text.
+    t3 = tasks.begin("Job 3")
+    assert t3 is not None
+    assert tasks.finish(t3, status="cancelled", error="Stopped by user")
+    snap3 = tasks.snapshot(t3)["requested"]
+    assert snap3["status"] == "cancelled"
+    assert snap3["error"] == "Stopped by user"
+
+    t4 = tasks.begin("Job 4")
+    assert t4 is not None
+    with pytest.raises(ValueError, match="Unsupported task status"):
+        tasks.finish(t4, status="invalid")  # type: ignore[arg-type]
+    assert tasks.snapshot()["active"]["id"] == t4
+    assert tasks.finish(t4, status="cancelled")
+    assert tasks.snapshot(t4)["requested"]["status"] == "cancelled"
+
+
+def test_function_worker_marks_cancelled_on_cancelled_error():
+    from PySide6.QtCore import QCoreApplication
+    from scientific_raw.core.errors import ErrorCode, ScientificRawError
+    from scientific_raw.gui.workers import FunctionWorker
+
+    _ = QCoreApplication.instance() or QCoreApplication([])
+
+    def _raise_cancel():
+        raise ScientificRawError(ErrorCode.CANCELLED, "aborted")
+
+    worker = FunctionWorker(_raise_cancel)
+    seen_errors: list[str] = []
+    worker.signals.error.connect(seen_errors.append)
+    worker.run()
+    assert worker.cancelled is True
+    assert len(seen_errors) == 1
+
+    def _raise_fail():
+        raise RuntimeError("boom")
+
+    worker2 = FunctionWorker(_raise_fail)
+    worker2.run()
+    assert worker2.cancelled is False
