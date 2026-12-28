@@ -98,6 +98,18 @@ def test_database_baseline_needs_one_value_and_travels_in_the_recipe(tmp_path, m
         catalog_baseline_exposure("Make", "Model")
 
 
+def test_ambiguous_baseline_rejected_without_using_cache(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(client, "camera_status", lambda *a, **k: {"cached": True})
+    monkeypatch.setattr(client, "fetch", lambda *a, **k: SimpleNamespace(
+        document={"development": {"rendering_hints": [
+            {"baseline_exposure": 0.35}, {"baseline_exposure": 0.5}]}},
+        downloaded_at="2026-01-01T00:00:00Z"))
+    with pytest.raises(ScientificRawError, match="CATALOG_BASELINE_EXPOSURE_UNAVAILABLE"):
+        catalog_baseline_exposure("Make", "Model")
+
+
 @pytest.mark.skipif(not protection.available(), reason="DPAPI is a Windows service")
 def test_cache_is_encrypted_and_plain_files_are_still_read(tmp_path, monkeypatch):
     path = _download(tmp_path, monkeypatch, [0.35])

@@ -91,6 +91,8 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 
 El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `get_noise_diagnostics` hasta `completed`, `error`, `cancelled` o `stale`. La respuesta conserva valores sin redondear, máscara y huella de captura, opciones y revisión; no equivale a validación física. `get_parameters.parameter_effects` identifica ajustes de preview y casillas que el revelado todavía no consume. `get_export_status` no inventa progreso; la cancelación de ruido no promete cancelar el resto del flujo y no cubre `develop_and_export` iniciado por MCP. Esta exportación es asíncrona con GUI y síncrona sin interfaz.
 
+Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva la corrección y comunica la recuperación; `get_parameters` refleja `apply_baseline_exposure=false`. En modo headless una petición explícita sigue fallando cuando falta un valor único, sin inventar uno.
+
 ### Catálogo de herramientas MCP locales {#mcp_local_tools}
 
 | Categoría | Herramienta MCP | Tipo | Efecto resumido |
@@ -117,7 +119,7 @@ El ensayo MCP de ruido es asíncrono: tras `evaluate_noise_chart`, consultar `ge
 | Vista previa y cartas | `load_cgats_reference` | Escritura | Carga CGATS o restablece referencia del manifiesto (`use_manifest=True`) |
 | Vista previa y cartas | `measure_chart_cfa` | Escritura | Mide DN CFA y RGB/Lab/ΔE00 provisionales de todos los parches |
 | Vista previa y cartas | `get_chart_measurements` | Lectura | Devuelve mediciones actuales por parche y estadísticos ΔE00 |
-| Vista previa y cartas | `get_chart_regions` | Lectura | Devuelve límites, polígonos y huellas; `include_masks` añade máscaras empaquetadas con presupuesto explícito |
+| Vista previa y cartas | `get_chart_regions` | Lectura | Devuelve carta, límites, polígonos, huellas y `catalog_neutral` según la secuencia explícita del catálogo; `include_masks` añade máscaras empaquetadas con presupuesto explícito |
 | Vista previa y cartas | `get_chart_analysis` | Lectura | Devuelve series actuales y base de OECF/WB/ΔE y diagnósticos candidatos disponibles |
 | Ruido | `evaluate_noise_chart` / `get_noise_diagnostics` / `cancel_noise_chart` | Escritura/lectura | Inicia, consulta y cancela el ensayo local; resultado numérico completo y procedencia, también en modo sin GUI |
 | Ajuste experimental | `diagnose_chart_wb` | Escritura | Estima propuesta experimental de neutral WB sobre carta medida |

@@ -86,6 +86,7 @@ class FineTuningControls(QWidget):
         self.action_button.setStyleSheet(_FINE_TUNING_BUTTON_STYLE)
         self.reset_button = QPushButton()
         self.reset_button.setStyleSheet(_FINE_TUNING_BUTTON_STYLE)
+        self._update_button_heights()
 
         row.addWidget(self.action_button, 1)
         row.addWidget(self.reset_button, 0)
@@ -116,7 +117,15 @@ class FineTuningControls(QWidget):
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate_ui()
+        elif event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange):
+            self._update_button_heights()
         super().changeEvent(event)
+
+    def _update_button_heights(self) -> None:
+        if not hasattr(self, "reset_button"):
+            return
+        for button in (self.action_button, self.reset_button):
+            button.setMinimumHeight(button.fontMetrics().height() + 16)
 
     def retranslate_ui(self) -> None:
         self.reset_button.setText(tr_ui(_CTX, "fine_tuning.reset_btn", "Reset"))

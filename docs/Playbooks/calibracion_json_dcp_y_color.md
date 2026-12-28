@@ -164,6 +164,7 @@ el resultado es condicional y no demuestra equivalencia del dominio RAW.
 - `LookTable` y curva tonal salen del fichero DCP (también del DCP embebido en un `.cal`). La base de datos no entrega sus datos: si el perfil declara la capa y se pide, el revelado se rechaza.
 - La curva tonal conserva el tono en ProPhoto lineal; por encima de 1 sigue en proporción al final de la curva, sin recortar.
 - `BaselineExposure`: etiqueta 50730 del DNG; si el RAW no la trae, valor de los datos de cámara ya descargados (debe ser único entre modos de sensor). Se suma el `BaselineExposureOffset` del perfil. La receta guarda el valor de la base de datos.
+- Si la vista previa GUI encuentra que los datos de cámara no están descargados o no proporcionan un valor único, desactiva esta casilla, informa en advertencias y solicita otra vista previa sin la corrección. La descarga de color sigue siendo independiente. MCP expone el valor efectivo mediante `get_parameters`; en ejecución sin GUI una solicitud explícita con exposición no disponible sigue fallando y no sustituye el valor por cero. La recuperación de GUI se verifica con datos sintéticos; queda pendiente repetirla con la captura afectada.
 - La curva tonal y `BaselineExposure` no se combinan con el ajuste tonal de carta.
 - CLI: `develop --mode standard --look-table --tone-curve --baseline-exposure`. MCP: `apply_look_table`, `apply_tone_curve`, `apply_baseline_exposure`.
 - Los `opcodes` de la base de datos no se aplican: no identifican el objetivo y podrían corregir con los datos de otro.

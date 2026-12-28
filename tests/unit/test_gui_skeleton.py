@@ -564,6 +564,27 @@ def test_chart_roi_obeys_catalog_ratio_and_allows_rotation() -> None:
         win.close()
 
 
+@pytest.mark.parametrize("reason", ["CATALOG_BASELINE_EXPOSURE_UNAVAILABLE", "CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED"])
+def test_missing_catalog_baseline_recovers_preview_and_ignores_stale_errors(reason: str) -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        win.color_section.baseline_check.setChecked(True)
+        generation = win._preview_generation
+        error = f"[MISSING_CALIBRATION_CONTEXT] {reason}: no value\ntraceback"
+        win._on_preview_error(generation - 1, True, error)
+        assert win.state.params.apply_baseline_exposure
+        win._on_preview_error(generation, True, error)
+        assert not win.color_section.baseline_check.isChecked()
+        assert not win.state.params.apply_baseline_exposure
+        assert win._preview_generation > generation
+        assert "BaselineExposure" in win.warnings_view.toPlainText()
+        assert "turned off" in win.warnings_view.toPlainText()
+        assert not win.state.params.apply_baseline_exposure
+    finally:
+        win.close()
+
+
 def test_chart_sampling_outlines_follow_drag_and_measurement_is_invalidated() -> None:
     _get_app()
     win = ScientificRawMainWindow()
@@ -583,6 +604,28 @@ def test_chart_sampling_outlines_follow_drag_and_measurement_is_invalidated() ->
         assert not win._chart_patches
         canvas.chart_roi.stateChanged(finish=True)
         assert len(win._chart_patches) == 24
+    finally:
+        win.close()
+
+
+def test_catalog_neutral_outlines_follow_chart_rotation() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.preview_canvas.set_image(np.zeros((400, 600, 3), dtype=np.uint8))
+        win._place_chart()
+        canvas = win.preview_canvas
+        for angle in (0, 25):
+            canvas.chart_roi.setAngle(angle, finish=True)
+            for index, patch in enumerate(win._chart_patches):
+                color = canvas._patch_overlays[2 * index].opts["pen"].color().name()
+                assert (color == "#00e5ff") == (patch.patch_id in {"019", "020", "021", "022", "023", "024"})
+                assert canvas._patch_overlays[2 * index + 1].opts["pen"].color().name() == "#ffd600"
+        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("gs"))
+        win._place_chart()
+        assert all(canvas._patch_overlays[2 * i].opts["pen"].color().name() != "#00e5ff"
+                   for i in range(len(win._chart_patches)))
     finally:
         win.close()
 

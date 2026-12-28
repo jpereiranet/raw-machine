@@ -3477,9 +3477,15 @@ Pulse «Estimar WB» para calcular la propuesta y comparar antes vs. predicho.</
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/main_window.py" line="1478" />
-      <source>{count} patches; yellow: readout (60 % per side). Unverified.</source>
+      <source>{count} patches; cyan: catalog neutral; yellow: readout (60 % per side). Unverified.</source>
       <comment>chart.regions.summary</comment>
-      <translation>{count} parches; amarillo: lectura (60 % por lado). Sin verificar.</translation>
+      <translation>{count} parches; cian: neutro del cat?logo; amarillo: lectura (60 % por lado). Sin verificar.</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="2674" />
+      <source>BaselineExposure is unavailable or ambiguous for this camera. It has been turned off; the preview will be regenerated without it.</source>
+      <comment>preview.baseline_unavailable_disabled</comment>
+      <translation>BaselineExposure no está disponible o es ambiguo para esta cámara. Se ha desactivado; la vista previa se volverá a generar sin aplicarlo.</translation>
     </message>
     <message>
       <location filename="../../src/scientific_raw/gui/main_window.py" line="1300" />

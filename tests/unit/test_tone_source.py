@@ -78,3 +78,28 @@ def test_gui_selector_drives_the_state_and_excludes_the_chart():
     state.notify_params_changed()
     assert section.source() == "off"
     window.close()
+
+
+def test_chart_tone_buttons_reserve_height_after_font_and_source_changes():
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtGui import QFont
+    from scientific_raw.gui.main_window import ScientificRawMainWindow
+
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    window = ScientificRawMainWindow()
+    try:
+        window.resize(900, 600)
+        window.show()
+        window._accordion_sections["tone"].toggle_btn.setChecked(True)
+        section = window.tone_section
+        for source in ("pchip", "scalar_gain"):
+            section.set_source(source)
+            for size in (10, 18):
+                section.fine_tuning.setFont(QFont("Arial", size))
+                app.processEvents()
+                for button in (section.fine_tuning.action_button, section.fine_tuning.reset_button):
+                    assert button.isVisible()
+                    assert button.height() >= button.fontMetrics().height() + 16
+                    assert button.height() >= button.sizeHint().height()
+    finally:
+        window.close()

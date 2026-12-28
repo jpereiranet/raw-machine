@@ -125,7 +125,8 @@ class PreviewCanvas(QWidget):
         for item in self._patch_overlays:
             item.setVisible(visible)
 
-    def set_patch_regions(self, patches: Any) -> None:
+    def set_patch_regions(self, patches: Any, neutral_ids: Sequence[str] = ()) -> None:
+        neutral_ids = frozenset(neutral_ids)
         for item in self._patch_overlays:
             self.plot_widget.removeItem(item)
         self._patch_overlays.clear()
@@ -137,7 +138,8 @@ class PreviewCanvas(QWidget):
             else:
                 r = patch.preview
                 xs, ys = [r.x0, r.x1, r.x1, r.x0, r.x0], [r.y0, r.y0, r.y1, r.y1, r.y0]
-            item = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pg.mkPen((255, 255, 255, 165), width=1))
+            pen = pg.mkPen('#00e5ff', width=2) if patch.patch_id in neutral_ids else pg.mkPen((255, 255, 255, 165), width=1)
+            item = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pen)
             self.plot_widget.addItem(item)
             item.setVisible(self._chart_visible)
             self._patch_overlays.append(item)

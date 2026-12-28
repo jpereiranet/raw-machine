@@ -1518,7 +1518,7 @@ class ScientificRawMainWindow(QMainWindow):
         except (ValueError, KeyError, TypeError) as exc:
             self.chart_controls.status.setText(str(exc))
             return
-        self.preview_canvas.set_patch_regions(self._chart_patches)
+        self.preview_canvas.set_patch_regions(self._chart_patches, chart.neutral_sequence)
         if (self.state.inspection is not None and self.preview_service._cached_path == self.state.raw_path
                 and self.preview_service._cached_frame is not None
                 and self.preview_service._cached_frame.source_sha256 == self.state.inspection.file_sha256):
@@ -1528,7 +1528,7 @@ class ScientificRawMainWindow(QMainWindow):
             tr_ui(
                 _CTX,
                 "chart.regions.summary",
-                "{count} patches; yellow: readout (60 % per side). Unverified.",
+                "{count} patches; cyan: catalog neutral; yellow: readout (60 % per side). Unverified.",
             ).format(count=len(self._chart_patches))
         )
 
@@ -2658,9 +2658,34 @@ class ScientificRawMainWindow(QMainWindow):
         )
         self._track_task_worker(worker, task_id)
         worker.signals.finished.connect(lambda res: self._on_preview_ready(gen, res))
-        worker.signals.error.connect(self.state.error_occurred.emit)
+        baseline_requested = p.apply_baseline_exposure
+        worker.signals.error.connect(
+            lambda message: self._on_preview_error(gen, baseline_requested, message)
+        )
         self._submit_task_worker(worker, task_id)
         return task_id
+
+    def _on_preview_error(self, generation: int, baseline_requested: bool, message: str) -> None:
+        if generation != self._preview_generation:
+            return
+        first_line = message.splitlines()[0] if message else ""
+        missing_baseline = first_line.startswith((
+            "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_UNAVAILABLE:",
+            "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED:",
+        ))
+        if baseline_requested and self.state.params.apply_baseline_exposure and missing_baseline:
+            self.state.warning_occurred.emit(tr_ui(
+                _CTX, "preview.baseline_unavailable_disabled",
+                "BaselineExposure is unavailable or ambiguous for this camera. "
+                "It has been turned off; the preview will be regenerated without it."
+            ))
+            if self.color_section.baseline_check.isChecked():
+                self.color_section.baseline_check.setChecked(False)
+            else:
+                self.state.params.apply_baseline_exposure = False
+                self.state.notify_params_changed(refresh_preview=True)
+            return
+        self.state.error_occurred.emit(message)
 
     def _on_preview_ready(self, generation: int, result: PreviewResult) -> None:
         if generation != self._preview_generation:

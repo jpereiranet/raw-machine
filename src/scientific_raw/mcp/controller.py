@@ -1711,13 +1711,16 @@ class ScientificRawAgentController:
         regions = win._chart_patches if win is not None else self._headless_patches
         if not regions:
             raise McpPreconditionError("No hay una carta situada.", stage="chart", missing_prerequisite="chart_roi")
+        chart_id = win.chart_controls.chart_combo.currentData() if win is not None else self._headless_chart_id
+        chart = next((c for c in self._get_catalog().charts if c.id == chart_id), None)
+        neutral_ids = frozenset(chart.neutral_sequence if chart is not None else ())
         total = sum(p.raw_selection.size for p in regions if p.raw_selection is not None)
         if include_masks and total > 4_000_000:
             raise McpParameterError("Las máscaras superan el presupuesto de 4 millones de muestras.", parameter="include_masks")
         items = []
         for p in regions:
             mask = p.raw_selection
-            data = {"patch_id": p.patch_id,
+            data = {"patch_id": p.patch_id, "catalog_neutral": p.patch_id in neutral_ids,
                 "raw_bounds": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
                 "preview_bounds": [p.preview.x0, p.preview.y0, p.preview.x1, p.preview.y1],
                 "polygon_preview": [list(point) for point in p.polygon],
@@ -1729,6 +1732,7 @@ class ScientificRawAgentController:
                 data["mask_encoding"] = "numpy.packbits_row_major_big"
             items.append(data)
         return self._envelope(action="get_chart_regions", stage="chart", summary="Geometría de carta.", data={
+            "chart_id": chart_id,
             "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
             "raw_coordinate_system": "RAW_VISIBLE", "preview_coordinate_system": "SUPERPIXEL_PREVIEW", "regions": items})
 

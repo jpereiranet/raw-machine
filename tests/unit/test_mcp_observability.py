@@ -14,6 +14,18 @@ from scientific_raw.measurement.regions import Region
 from scientific_raw.mcp import McpProtocolHandler, McpServerConfig, ScientificRawAgentController, build_default_registry
 
 
+def test_chart_regions_report_catalog_neutral_headless():
+    controller = ScientificRawAgentController()
+    controller._headless_chart_id = "classic"
+    controller._headless_patches = tuple(
+        PatchRegion(ident, Region(0, 0, 2, 2), Region(0, 0, 4, 4))
+        for ident in ("001", "019")
+    )
+    data = controller.get_chart_regions()["data"]
+    assert data["chart_id"] == "classic"
+    assert [region["catalog_neutral"] for region in data["regions"]] == [False, True]
+
+
 def test_headless_noise_job_retains_full_result_and_invalidates(monkeypatch):
     controller = ScientificRawAgentController()
     rng = np.random.default_rng(42)

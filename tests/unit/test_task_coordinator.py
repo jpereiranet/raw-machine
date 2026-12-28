@@ -68,6 +68,45 @@ def test_headless_mcp_serializes_concurrent_writes():
     assert registry.call_tool("get_task_status", {"task_id": finished_id})["data"]["requested"]["status"] == "completed"
 
 
+def test_gui_retries_preview_without_ambiguous_baseline(monkeypatch, tmp_path):
+    import time
+    from PySide6.QtWidgets import QApplication
+    from scientific_raw import scratch
+    from scientific_raw.core.errors import ErrorCode, ScientificRawError
+    from scientific_raw.gui.main_window import ScientificRawMainWindow
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
+    calls = []
+
+    def render(*args, **kwargs):
+        calls.append(kwargs["apply_baseline_exposure"])
+        if calls[-1]:
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "CATALOG_BASELINE_EXPOSURE_UNAVAILABLE: no unique value")
+        raise ValueError("synthetic preview stopped")
+
+    monkeypatch.setattr("scientific_raw.gui.main_window.render_stored_preview", render)
+    window = ScientificRawMainWindow(start_mcp=False)
+    try:
+        window.color_section.baseline_check.setChecked(True)
+        window.state.raw_path = tmp_path / "sample.cr2"
+        window._run_fast_preview()
+        deadline = time.monotonic() + 10
+        while len(calls) < 2 and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert calls == [True, False]
+        assert not window.state.params.apply_baseline_exposure
+        assert not window.color_section.baseline_check.isChecked()
+        assert "BaselineExposure" in window.warnings_view.toPlainText()
+        assert window.mcp_bridge.controller.get_parameters()["data"]["parameters"]["apply_baseline_exposure"] is False
+    finally:
+        window.pool.waitForDone(5000)
+        app.processEvents()
+        window.close()
+
+
 def test_gui_chart_measurement_runs_off_thread_and_updates_on_completion(monkeypatch, tmp_path):
     from types import SimpleNamespace
     from PySide6.QtWidgets import QApplication

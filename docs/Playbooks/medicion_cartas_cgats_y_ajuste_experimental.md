@@ -72,7 +72,8 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
 
 1. **Situar o detectar la carta sobre `Preview`:**
    - Seleccionar la carta adecuada en `Carta:`. Si es `ColorChecker Classic`, puede pulsarse `Detectar carta` (si la detección devuelve exactamente un candidato, coloca y gira automáticamente el ROI ámbar ajustado a las 4 esquinas); para cualquier carta o ajuste manual, pulsar `Situar ROI carta` y arrastrar/rotar el rectángulo sobre los parches.
-   - El visor superpone los contornos exteriores blancos de cada parche y el polígono interior amarillo de muestreo calculado según `inset`.
+   - El visor muestra en cian los contornos exteriores de los parches incluidos explícitamente en `neutral_sequence` y en blanco los demás; el polígono interior amarillo indica el área de muestreo. Use la ubicación de los neutros como ayuda visual para comprobar la orientación. Una secuencia ausente no produce marcas cian; esta indicación no verifica automáticamente la orientación ni sustituye la comprobación visual.
+   - `get_chart_regions` expone `chart_id` y `catalog_neutral` por región en GUI y headless, según la secuencia explícita del catálogo. La comprobación de orientación con capturas reales queda pendiente.
 2. **Asociar referencia colorimétrica (opcional para lectura CFA, necesaria para Lab/ΔE00 y OECF):**
    - Si el manifiesto JSON contiene `reference_target` coincidente con el `chart_id`, D50 y observador 2°, `Referencia JSON` asocia las referencias automáticamente.
    - Alternativamente, cargar un archivo externo con `Cargar CGATS`; los parches se emparejan por identificador explícito normalizado (`001`, `019`, o coordenadas `A1..D6` en Classic), nunca por mero orden posicional.
@@ -86,6 +87,7 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
    - Solo si el análisis justifica su uso y se trabaja en modo `standard`, pulsar `Aplicar WB a sesión`.
 5. **Diagnosticar y aplicar candidato tonal experimental (en `3. Tono`):**
    - Confirmar `EV == 0.00`, elegir en `Origen tonal:` `Carta: curva PCHIP monótona` (`pchip`) o `Carta: ganancia escalar` (`scalar_gain`) y pulsar `Estimar Tonal`.
+   - Los botones de estimación y reinicio reservan altura según la fuente de interfaz; el mismo control se comparte con el ajuste WB. Si el panel no cabe en la ventana, desplácese por la barra lateral.
    - El modelo `scalar_gain` ajusta ganancia escalar en `CIE L*` con pérdida robusta `Cauchy` ponderada uniforme; el modelo `pchip` requiere al menos `6` niveles neutros crecientes válidos para construir el interpolador monótono sobre el intervalo observado `[Y_min, Y_max]`.
    - Inspeccionar la pestaña `OECF` (curva frente a identidad `1:1`) y, bajo modo `standard`, pulsar `Aplicar Tonal a sesión` si se decide activar su uso experimental en vista previa y exportación.
 
