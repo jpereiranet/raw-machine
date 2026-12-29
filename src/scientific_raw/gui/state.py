@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
 from typing import Any, Literal
@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, Signal
 
 from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.i18n import tr_ui
 
@@ -79,6 +80,12 @@ class DevelopParameters:
 
     exposure_ev: float = 0.0
 
+    sharpen_amount: float = 0.0  # 0 leaves the development untouched
+    sharpen_method: Literal["multiscale"] = "multiscale"
+    sharpen_radius: float = 1.0
+    sharpen_noise_threshold: float = 2.0
+    sharpen_halo_limit: float = 0.8
+
     target_dtype: Literal["float64", "float32"] = "float64"
 
     output_format: Literal["tiff", "jpeg"] = "tiff"
@@ -128,6 +135,25 @@ def lens_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | 
         return None
     return lens_request(params.lens_source, params.lens_id, components, manual_values(params),
                         params.tca_source)
+
+
+def sharpen_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
+    """Sharpening request; ``None`` in strict mode or with amount 0."""
+    from scientific_raw.detail.sharpen import SharpenSettings
+
+    if params.mode != "standard":
+        return None
+    try:
+        settings = SharpenSettings(
+            amount=params.sharpen_amount, method=params.sharpen_method,
+            radius=params.sharpen_radius, noise_threshold=params.sharpen_noise_threshold,
+            halo_limit=params.sharpen_halo_limit)
+    except ScientificRawError as exc:
+        raise ValueError(tr_ui(_CTX_STATE, "state.err_sharpen_settings",
+                               "Invalid sharpening settings: {error}").format(error=exc.message)) from exc
+    if settings.amount == 0:
+        return None
+    return {**asdict(settings), "authorized": True}
 
 
 def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
@@ -253,6 +279,10 @@ class GuiSessionState(QObject):
         self.noise_analysis_context: dict[str, Any] | None = None
         self.last_export_report: dict[str, Any] | None = None
         self.last_export_context: dict[str, Any] | None = None
+        # Detail analysis shown in the Detail tab; the same fields exist headless for MCP.
+        self.detail_analysis: Any | None = None
+        self.detail_status = "unavailable"
+        self.detail_error: str | None = None
         self.params = DevelopParameters()
         # Machine preference, deliberately outside DevelopParameters: recipes must not carry it.
         self.preview_backend: Literal["cpu", "gpu"] = "cpu"

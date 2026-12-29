@@ -406,6 +406,8 @@ class GuiMcpBridge(QObject):
             w.noise_section.signal_min.setValue(p.denoise_signal_min)
             w.noise_section.signal_max.setValue(p.denoise_signal_max)
             w.noise_section.sync_mode()
+            w.sharpness_section.sync_from_state()
+            w.sharpness_section.sync_mode()
             _set_combo_by_data(w.precision_section.precision_combo, p.target_dtype)
             _set_combo_by_data(w.precision_section.backend_combo, w.state.preview_backend)
             _set_combo_by_data(

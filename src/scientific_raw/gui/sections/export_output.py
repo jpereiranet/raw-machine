@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.gui.resources.icons import lucide_icon
-from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters
+from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters, sharpen_options_from_parameters
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.provenance.recipe import ProcessingReport
@@ -182,6 +182,7 @@ class ExportOutputSection(QWidget):
         p = replace(self._state.params, demosaicing_params=deepcopy(self._state.params.demosaicing_params))
         try:
             noise_options = noise_options_from_parameters(p)
+            sharpen_options = sharpen_options_from_parameters(p)
             if noise_options and p.target_dtype != "float64" and p.denoise_strength > 0:
                 raise ValueError(
                     tr_ui(_CTX, "export.err_float64_required", "CFA-NLM requires float64 precision")
@@ -309,6 +310,7 @@ class ExportOutputSection(QWidget):
                 apply_tone_curve=p.apply_tone_curve,
                 apply_baseline_exposure=p.apply_baseline_exposure,
                 exposure_ev=p.exposure_ev,
+                sharpen_options=sharpen_options,
                 camera_neutral_override=chart_neutral,
                 chart_tone_nodes=chart_tone_nodes,
                 chart_exposure_gain=chart_exposure_gain,

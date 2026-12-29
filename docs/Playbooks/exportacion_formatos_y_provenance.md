@@ -4,7 +4,7 @@ La exportación TIFF o JPEG no escribe una imagen auxiliar de máscara. El infor
 
 ## 1. Propósito y alcance {#panel_overview}
 
-Este manual documenta la etapa final del pipeline (`8. Salida y Exportación`): la escritura de archivos TIFF/BigTIFF científicos o JPEG derivados para visualización, las políticas de cuantización y notificación de clipping, la generación del informe reproducible `*.report.json` con huella SHA-256 canónica de receta y fuentes, y las reglas deterministas que prohíben dobles correcciones o cambios silenciosos de dominio.
+Este manual documenta la etapa final del pipeline (`9. Salida y Exportación`): la escritura de archivos TIFF/BigTIFF científicos o JPEG derivados para visualización, las políticas de cuantización y notificación de clipping, la generación del informe reproducible `*.report.json` con huella SHA-256 canónica de receta y fuentes, y las reglas deterministas que prohíben dobles correcciones o cambios silenciosos de dominio.
 
 Para la configuración de los espacios cromáticos de destino, consúltese [calibración JSON, DCP y color](calibracion_json_dcp_y_color.md); para las opciones de línea de comandos y herramientas MCP de exportación, véase [CLI, servidor MCP y base de conocimiento](cli_mcp_y_base_de_conocimiento.md).
 
@@ -18,7 +18,7 @@ En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP
 
 ## 3. Referencia de controles y parámetros {#ui_controls_reference}
 
-### Sección `8. Salida y Exportación` {#export_section_controls}
+### Sección `9. Salida y Exportación` {#export_section_controls}
 
 | Control | Tipo y opciones | Valor por defecto | Regla y comportamiento |
 |---|---|---|---|
@@ -129,7 +129,7 @@ La estimación de memoria procede de un revelado con proxy de un RAW de 24 MP; n
 
 ## Motor de exportación (CPU o GPU) {#export_engine}
 
-En `7. Precisión`, **Motor de exportación** elige `CPU` (inicial) o `GPU (CUDA, solo float32)`. En lotes es **Motor de procesado** del diálogo batch (`execution.backend` del trabajo). Por CLI: `develop --backend gpu --precision float32` o `batch --backend gpu`. Por MCP: `update_parameters(export_backend="gpu")`, y `execution.backend` en el trabajo batch. Es una elección de ejecución: no forma parte de la receta ni de su hash.
+En `8. Precisión`, **Motor de exportación** elige `CPU` (inicial) o `GPU (CUDA, solo float32)`. En lotes es **Motor de procesado** del diálogo batch (`execution.backend` del trabajo). Por CLI: `develop --backend gpu --precision float32` o `batch --backend gpu`. Por MCP: `update_parameters(export_backend="gpu")`, y `execution.backend` en el trabajo batch. Es una elección de ejecución: no forma parte de la receta ni de su hash.
 
 Con GPU se calculan el demosaico bilineal o Malvar, la matriz de color y la conversión al espacio de trabajo con su curva. El resto (decodificación, normalización, LCA, ruido, ajustes de carta, estadísticas y escritura TIFF/JPEG) sigue en CPU. Cada paso calculado en GPU lo registra en el informe (`diagnostics.backend`, dispositivo y versión de CuPy). Con superpíxel o Menon, el demosaico se hace en CPU y el informe lo avisa con `GPU_NOT_IMPLEMENTED_RAN_ON_CPU`.
 

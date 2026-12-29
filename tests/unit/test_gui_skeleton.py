@@ -1086,8 +1086,9 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
             "4. Demosaicing",
             "5. Optics",
             "6. Noise",
-            "7. Precision & Execution",
-            "8. Output & Export",
+            "7. Sharpness",
+            "8. Precision & Execution",
+            "9. Output & Export",
         ]
         # Verify Fine Tuning buttons start disabled with CFA measurement tooltip
         wb_ft = win.color_section.fine_tuning

@@ -25,7 +25,8 @@ En la GUI, el modo `strict` se presenta como `Calibrated (scientific)` y el modo
 | Control | Ubicación / opciones | Comportamiento |
 |---|---|---|
 | `Carta:` | Desplegable de selección (16 cartas del catálogo interno) | Define la rejilla, relación de aspecto, permiso de rotación, margen de recorte (`inset`) y análisis elegibles |
-| `Situar carta` | Botón en barra de carta | Inserta sobre la pestaña `Preview` un ROI ámbar proporcional (con tiradores de escala y rotación si la carta la admite) |
+| `Situar` | Botón a la derecha del selector `Carta:` | Inserta sobre la pestaña `Preview` un ROI ámbar proporcional (con tiradores de escala y rotación si la carta la admite), ya vertical si la orientación es `90°` o `270°` |
+| Orientación (sin rótulo) | Desplegable `0°`, `90°`, `180°`, `270°` entre `Auto` y `Medir CFA` | Giro horario de la carta física dentro del ROI; ver [orientación de la carta](#chart_orientation) |
 | `Auto` | Botón en barra de carta | Ejecuta segmentación automática exclusivamente para `ColorChecker Classic` (`classic`) vía `colour-checker-detection` y alinea el ROI con las 4 esquinas detectadas (`TL, TR, BR, BL`) |
 | `CGATS…` | Selector (`*.txt`, `*.cgats`, `*.ti3`, `*.it8`) | Lee una tabla CGATS (`<= 8.000.000 bytes`); para utilizar Lab exige D50, observador 2° y columnas `LAB_L`, `LAB_A`, `LAB_B` |
 | `Usar CAL` | Botón en barra de carta | Restablece como referencia colorimétrica el bloque `reference_target` del manifiesto JSON cargado |
@@ -64,6 +65,10 @@ En la GUI, el modo `strict` se presenta como `Calibrated (scientific)` y el modo
 | `3. Tono` | `Origen tonal:` | `Carta: curva PCHIP monótona` (`pchip`) / `Carta: ganancia escalar (1 parám.)` (`scalar_gain`) | Activa el ajuste tonal de carta, con curva monótona nodal o factor escalar único; excluye la curva del perfil |
 | `3. Tono` | `Estimar Tonal` / `Aplicar Tonal a sesión` | Botón de dos fases + `Reset Tonal` | Estima la relación tonal frente a `Y` de referencia y permite activarla en modo `standard` |
 
+#### Orientación de la carta {#chart_orientation}
+
+El desplegable reasigna los parches dentro del contorno ya colocado (a mano o con `Auto`) para que cada identificador siga a su parche físico: con `90°`, la esquina superior izquierda canónica de la carta está arriba a la derecha del ROI; con `180°`, abajo a la derecha; con `270°`, abajo a la izquierda. El contorno no se mueve, salvo al pasar entre `0°/180°` y `90°/270°` cuando su proporción encaja mejor girada: entonces intercambia ancho y alto alrededor del centro. El ángulo libre del ROI (tirador de giro) es independiente. Cambiar la orientación invalida las mediciones, que deben repetirse. La selección se mantiene al cambiar de carta o de imagen. No hay detección automática de la orientación: compruébela con las marcas cian de los neutros.
+
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 Los controles de carta ocupan la columna izquierda del bloque: selector, acciones, referencia y conmutador de visibilidad. `Ocultar carta` esconde el marco y los contornos de parches; `Mostrar carta` los recupera conservando su geometría. El botón azul indica la referencia seleccionada: `Usar CAL` cuando hay un manifiesto activo y no se ha seleccionado CGATS, o `CGATS` cuando se carga una referencia externa. Sin manifiesto ni CGATS, ningún botón aparece activo. La visibilidad no modifica las mediciones.
@@ -71,7 +76,7 @@ Los controles de carta ocupan la columna izquierda del bloque: selector, accione
 Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mide una celda CFA de 2 × 2 píxeles RAW mediante la misma conversión Lab D50 provisional de la preview que las mediciones de carta. Requiere una preview calibrada y rechaza celdas inválidas. La lista flotante admite hasta 20 muestras; `Borrar muestras` la elimina y sale del modo. Los cambios que solicitan una nueva preview eliminan la lista para evitar valores obsoletos. La validación interactiva y con capturas reales queda pendiente.
 
 1. **Situar o detectar la carta sobre `Preview`:**
-   - Seleccionar la carta adecuada en `Carta:`. Si es `ColorChecker Classic`, puede pulsarse `Detectar carta` (si la detección devuelve exactamente un candidato, coloca y gira automáticamente el ROI ámbar ajustado a las 4 esquinas); para cualquier carta o ajuste manual, pulsar `Situar ROI carta` y arrastrar/rotar el rectángulo sobre los parches.
+   - Seleccionar la carta adecuada en `Carta:`. Si es `ColorChecker Classic`, puede pulsarse `Auto` (si la detección devuelve exactamente un candidato, coloca y gira automáticamente el ROI ámbar ajustado a las 4 esquinas); para cualquier carta o ajuste manual, pulsar `Situar` y arrastrar/rotar el rectángulo sobre los parches. Si la carta aparece girada en la escena, elegir `90°`, `180°` o `270°` en el desplegable de orientación.
    - El visor muestra en cian los contornos exteriores de los parches incluidos explícitamente en `neutral_sequence` y en blanco los demás; el polígono interior amarillo indica el área de muestreo. Use la ubicación de los neutros como ayuda visual para comprobar la orientación. Una secuencia ausente no produce marcas cian; esta indicación no verifica automáticamente la orientación ni sustituye la comprobación visual.
    - `get_chart_regions` expone `chart_id` y `catalog_neutral` por región en GUI y headless, según la secuencia explícita del catálogo. La comprobación de orientación con capturas reales queda pendiente.
 2. **Asociar referencia colorimétrica (opcional para lectura CFA, necesaria para Lab/ΔE00 y OECF):**
@@ -121,7 +126,7 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
 
 | Síntoma o mensaje | Causa probable | Solución |
 |---|---|---|
-| `La detección automática solo está disponible para 'classic'` o encuentra `0` o `>1` cartas | Se intentó usar `Detectar carta` con otra carta distinta de Classic, o el encuadre contiene reflejos, fuerte perspectiva o varias cartas | Seleccionar manualmente `Situar ROI carta`, alinear las 4 esquinas sobre la carta real y volver a medir |
+| `La detección automática solo está disponible para 'classic'` o encuentra `0` o `>1` cartas | Se intentó usar `Auto` con otra carta distinta de Classic, o el encuadre contiene reflejos, fuerte perspectiva o varias cartas | Seleccionar manualmente `Situar`, alinear las 4 esquinas sobre la carta real y volver a medir |
 | `El CGATS debe declarar ILLUMINATION_NAME D50 y OBSERVER_ANGLE 2` | El archivo CGATS cargado corresponde a otro iluminante (`D65`, `A`) u observador (`10°`), o supera `8 MB` | Exportar o convertir la tabla CGATS a `D50` con observador `2°` y columnas `LAB_L`, `LAB_A`, `LAB_B` |
 | `Modo «Calibrated (científico)» activo` al intentar pulsar `Aplicar WB` o `Aplicar Tonal` | Protección científica activa impidiendo mutar la calibración base del perfil | Si se desea probar el ajuste experimental de carta, seleccionar `Fine Tuning` en `1. Entrada y Calibración` |
 | `Pon la exposición en 0.00 EV antes de diagnosticar` | Se movió el deslizador `EV` de la vista previa antes de lanzar `Estimar WB` o `Estimar Tonal` | Restablecer `EV = 0.00` en `3. Tono` antes de estimar cualquier candidato |
@@ -131,7 +136,7 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
 
 ### Automatización disponible {#automation_scope}
 
-- **MCP (sesión GUI o headless parcial):** `list_chart_catalog`, `select_chart_and_place_roi` (con `auto_detect=True` o `corners=[[x,y],...]`), `load_cgats_reference`, `measure_chart_cfa`, `get_chart_measurements`, `diagnose_chart_wb`, `apply_chart_wb`, `diagnose_chart_tone` y `apply_chart_tone`. En exportación verifica la integridad SHA-256 de la evidencia calculada (`chart_calibration`).
+- **MCP (sesión GUI o headless parcial):** `list_chart_catalog`, `select_chart_and_place_roi` (con `auto_detect=True` o `corners=[[x,y],...]`, y `orientation` = `0|90|180|270`; enviado solo, gira el ROI ya situado; `get_chart_regions`, `get_chart_analysis` y `get_session_overview` devuelven la orientación vigente), `load_cgats_reference`, `measure_chart_cfa`, `get_chart_measurements`, `diagnose_chart_wb`, `apply_chart_wb`, `diagnose_chart_tone` y `apply_chart_tone`. En exportación verifica la integridad SHA-256 de la evidencia calculada (`chart_calibration`).
 
 ### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
 

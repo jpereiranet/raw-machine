@@ -148,14 +148,16 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Pestaña 3 | `Delta-E` | Gráfico de barras CIEDE2000 por parche coloreado con referencia sRGB y resumen estadístico |
 | Pestaña 4 | `OECF` | Curvas tonales experimentales (`L*` medido frente a referencia o `log10 Y`), modelo perceptual y comparación de nodos PCHIP |
 | Pestaña 5 | `WB` | Desviación de cromaticidad `(Δa*, Δb*)` en parches neutros antes y después del candidato WB |
+| Pestaña tras `Ruido` | `Detalle` | Mapa en falso color y estadísticas de energía de detalle; véase [análisis de detalle](analisis_de_detalle.md) |
 | Sección 1 | `1. Entrada y Calibración` | Carga de RAW, manifiesto JSON y perfil DCP; modo `strict` / `standard`; validación e inspección |
 | Sección 2 | `2. Balance de Blancos y Color` | Selección de origen WB (`Evaluador del manifiesto`, `WB medido de carta`, `WB de cámara`), capas DCP y ajuste fino WB de carta |
 | Sección 3 | `3. Tono` | Compensación visual de exposición (`EV`) y `Origen tonal:` (ninguno, curva del perfil o ajuste desde la carta), véase `#tone_source` |
 | Sección 4 | `4. Demosaicing` | Selección del algoritmo de interpolación Bayer entre 10 métodos y sus parámetros avanzados dinámicos |
 | Sección 5 | `5. Óptica` | Controles de activación y dominio (`CFA` / `RGB`) para aberración cromática lateral (véase alcance en la sección de limitaciones) |
 | Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
-| Sección 7 | `7. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
-| Sección 8 | `8. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG e informe JSON |
+| Sección 7 | `7. Nitidez` | Enfoque multiescala leve con lupa al 100 %; la vista previa rápida no lo muestra. Véase [enfoque](enfoque_sharpness.md) |
+| Sección 8 | `8. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
+| Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG e informe JSON |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
@@ -165,7 +167,7 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 4. Revisar en la cabecera del histograma los indicadores `<0: ...% | >1: ...%` para confirmar si la escena contiene valores negativos (producto de sustracción de negro o transformaciones matriciales) o señales por encima de la unidad antes de la compresión de pantalla.
 5. Si se requiere analizar una carta de color o tonos, utilizar la barra de herramientas de carta situada entre el histograma y las pestañas centrales, alternando entre `Preview`, `Mediciones`, `Delta-E`, `OECF` y `WB`.
 6. Revisar continuamente la pestaña `Advertencias científicas (N)` en la consola inferior para verificar si existen incompatibilidades de cámara/dominio, falta de manifiesto o bloqueos debidos al modo `strict`.
-7. Configurar la salida en `8. Salida y Exportación` y lanzar el revelado completo de producción, que ejecuta el grafo científico completo en segundo plano y genera el informe de procedencia si está marcado.
+7. Configurar la salida en `9. Salida y Exportación` y lanzar el revelado completo de producción, que ejecuta el grafo científico completo en segundo plano y genera el informe de procedencia si está marcado.
 
 ## 5. Resultados y visualizaciones {#outputs_and_visualizations}
 
@@ -229,7 +231,7 @@ Verificado con pruebas sintéticas; la aplicación a imágenes reales y la equiv
 
 ## Motor de previsualización (CPU o GPU) {#preview_engine}
 
-En `7. Precisión`, el control **Motor de previsualización** elige `CPU` (inicial) o `GPU (NVIDIA CUDA)`. Es una preferencia del equipo para la sesión: no se guarda en recetas ni afecta a la exportación (que tiene su [propio selector](exportacion_formatos_y_provenance.md#export_engine)), a la vista de alta fidelidad ni a las mediciones de carta. Por MCP se cambia con `update_parameters(preview_backend=...)` y se consulta en `get_parameters` (`preview_backend` y, con GPU, `gpu`).
+En `8. Precisión`, el control **Motor de previsualización** elige `CPU` (inicial) o `GPU (NVIDIA CUDA)`. Es una preferencia del equipo para la sesión: no se guarda en recetas ni afecta a la exportación (que tiene su [propio selector](exportacion_formatos_y_provenance.md#export_engine)), a la vista de alta fidelidad ni a las mediciones de carta. Por MCP se cambia con `update_parameters(preview_backend=...)` y se consulta en `get_parameters` (`preview_backend` y, con GPU, `gpu`).
 
 Con GPU se calculan en float32 la matriz de color o el balance, la ganancia, la exposición, el recorte estadístico y la curva sRGB de la preview superpixel. La decodificación, la normalización, el superpixel y LCA siguen en CPU. Con curva tonal de carta, la preview se calcula en CPU; el registro indica el motor usado en cada preview. Si la GPU no está disponible, el control vuelve a `CPU` y muestra el motivo; si falla durante el cálculo, se muestra el error sin recalcular en CPU.
 

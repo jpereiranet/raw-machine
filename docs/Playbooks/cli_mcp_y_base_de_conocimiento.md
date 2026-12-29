@@ -76,7 +76,8 @@ Para los flujos científicos manipulados por estas interfaces, véanse [espacio 
 |---|---|---|
 | `scientific-raw inspect <raw_path>` | Ruta al RAW/DNG | `0`: JSON `RawInspectionReport` completo; `2`: error de lectura/dominio; `1`: error inesperado |
 | `scientific-raw validate` | `--manifest <json>`, `--profile <dcp>`, `--raw <raw>`, `--mode strict|standard` (`strict`) | `0`: `CalibrationResolution` JSON; `2`: error de validación o falta de fuentes |
-| `scientific-raw develop <raw_path> --output <tif>` | `--demosaicing` (`malvar2004`), `--manifest`, `--profile`, `--report`, `--encoding float32|uint16` (`float32`), `--precision float64|float32` (`float64`), `--denoise`, `--denoise-strength` (`0.3`), `--denoise-backend cpu|gpu` (`cpu`), `--denoise-source AUTO|MANIFEST|EXTERNAL` (`AUTO`), `--denoise-catalog`, `--lens-id`, `--lens-components`, `--wb evaluator|measured|camera` (`evaluator`), `--color-space` (`xyz_d50`), `--mode strict|standard` (`strict`) | `0`: resumen JSON + escritura `.report.json` si se indica `--report`; `2`: error científico |
+| `scientific-raw develop <raw_path> --output <tif>` | `--demosaicing` (`malvar2004`), `--manifest`, `--profile`, `--report`, `--encoding float32|uint16` (`float32`), `--precision float64|float32` (`float64`), `--denoise`, `--denoise-strength` (`0.3`), `--denoise-backend cpu|gpu` (`cpu`), `--denoise-source AUTO|MANIFEST|EXTERNAL` (`AUTO`), `--denoise-catalog`, `--sharpen 0..1` (con `--sharpen-radius`, `--sharpen-threshold`, `--sharpen-halo`; exige `--mode standard` y perfil, véase [enfoque](enfoque_sharpness.md)), `--lens-id`, `--lens-components`, `--wb evaluator|measured|camera` (`evaluator`), `--color-space` (`xyz_d50`), `--mode strict|standard` (`strict`) | `0`: resumen JSON + escritura `.report.json` si se indica `--report`; `2`: error científico |
+| `scientific-raw detail <raw_path>` | `--stage capture|developed` (`capture`), `--window 64|128|256` (`128`), `--demosaicing`, `--manifest`, `--profile`, `--color-source`, `--mode`, `--wb`, `--noise-source`, `--denoise-catalog`, `--output <json>`, `--map`, `--overwrite`; véase [análisis de detalle](analisis_de_detalle.md) | `0`: informe JSON; `2`: error científico o ficheros existentes |
 | `scientific-raw batch` | `--spec <job.json>` o `<recipe> --input-dir <dir> --output-dir <dir>` con `--recursive`, `--format tiff|jpeg`, `--color-space`, `--encoding`, `--quality`, `--collision skip|overwrite|suffix`, `--scale` / `--max-edge`, `--resample-method`, `--proxy-1to1` / `--proxy-max-edge` / `--proxy-factor`, `--accept-deviations`, `--on-mismatch`, `--manifest-noise-policy`, `--workers`, `--audit-only` | `0`: `BatchAuditReport` o `BatchManifest` JSON; `2`: error de contrato o lote abortado/fallido |
 | `scientific-raw gui` | `--mcp`, `--mcp-host` (`127.0.0.1`), `--mcp-port` (`8766`) | `0` al cerrar ventana |
 | `scientific-raw mcp serve` | `--transport stdio|http` (`stdio`), `--mode bridge|standalone` (`bridge`), `--host` (`127.0.0.1`), `--port` (`8766`) | `0` o `2` |
@@ -99,7 +100,7 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 |---|---|---|---|
 | Sesión y estado | `get_session_overview` | Lectura | Devuelve resumen completo de RAW, calibración, parámetros, preview, carta y Metron CSK |
 | Sesión y estado | `get_parameters` | Lectura | Devuelve parámetros activos `DevelopParameters` y sus dominios válidos |
-| Sesión y estado | `update_parameters` | Escritura | Actualiza parámetros (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `lca_*`, `exposure_ev`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `export_report_json`) sincronizando la GUI |
+| Sesión y estado | `update_parameters` | Escritura | Actualiza parámetros (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `sharpen_*`, `lca_*`, `exposure_ev`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `export_report_json`) sincronizando la GUI |
 | Sesión y estado | `list_operators` | Lectura | Lista operadores científicos registrados, versiones, dominios y parámetros |
 | Entrada y calibración | `inspect_raw` | Lectura | Inspecciona un RAW sin alterar la sesión |
 | Entrada y calibración | `load_raw_file` | Escritura | Carga RAW/DNG, revalida calibración y opcionalmente genera preview (`render_preview=True`) |
@@ -115,7 +116,7 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 | Vista previa y cartas | `set_preview_view` | Escritura/UI | Configura canal, escala y ámbito (`full`, `selection`, `hfp`) del histograma, zoom y visibilidad de carta; requiere GUI. HFP fija la escala a su espacio de generación |
 | Vista previa y cartas | `measure_preview_point` | Lectura | Mide una celda superpixel y su soporte CFA de 2×2, con coordenadas de preview |
 | Vista previa y cartas | `list_chart_catalog` | Lectura | Devuelve catálogo de 16 cartas disponibles y versión/SHA-256 |
-| Vista previa y cartas | `select_chart_and_place_roi` | Escritura | Selecciona `chart_id` y sitúa, rota (`angle`), aplica `corners` o autodetecta `classic` (`auto_detect=True`) |
+| Vista previa y cartas | `select_chart_and_place_roi` | Escritura | Selecciona `chart_id` y sitúa, rota (`angle`), orienta los parches (`orientation` 0/90/180/270), aplica `corners` o autodetecta `classic` (`auto_detect=True`) |
 | Vista previa y cartas | `load_cgats_reference` | Escritura | Carga CGATS o restablece referencia del manifiesto (`use_manifest=True`) |
 | Vista previa y cartas | `measure_chart_cfa` | Escritura | Mide DN CFA y RGB/Lab/ΔE00 provisionales de todos los parches |
 | Vista previa y cartas | `get_chart_measurements` | Lectura | Devuelve mediciones actuales por parche y estadísticos ΔE00 |
@@ -126,6 +127,7 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 | Ajuste experimental | `apply_chart_wb` | Escritura | Activa, desactiva o restablece candidato WB (activar exige modo `standard`) |
 | Ajuste experimental | `diagnose_chart_tone` | Escritura | Estima candidato tonal `pchip` o `scalar_gain` |
 | Ajuste experimental | `apply_chart_tone` | Escritura | Activa, desactiva o restablece ajuste tonal (activar exige modo `standard`) |
+| Enfoque | `render_sharpness_loupe` | Lectura/UI | Recorte al 100 % del revelado de exportación con el enfoque de la sesión; puede responder `running` con la interfaz abierta. Véase [enfoque](enfoque_sharpness.md#mcp) |
 | Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe `.report.json` |
 | Exportación | `get_export_status` / `cancel_export_noise` | Lectura/escritura | Consulta informe y estado GUI; solicita cancelar únicamente la etapa de ruido de una exportación iniciada en GUI |
 | Lotes (Batch) | `audit_batch_job` | Lectura | Audita un `BatchJobSpec` sobre el directorio de entrada sin decodificar píxeles |
@@ -136,7 +138,9 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 La interfaz no muestra ese control durante la ventana de espera. La herramienta
 MCP conserva la cancelación cooperativa; cancelar no modifica la autorización ni
 los parámetros del filtro.
-| Asistencia en GUI | `select_gui_tab` | Lectura/UI | Cambia pestaña (`preview`, `measurements`, `delta_e`, `oecf`, `wb`, `lca`, `noise`) o expande sección lateral |
+| Análisis de detalle | `analyze_detail` / `cancel_detail_analysis` | Escritura | Inicia o cancela el análisis espectral de la etapa `capture` o `developed` |
+| Análisis de detalle | `get_detail_analysis` / `export_detail_analysis` | Lectura / Escritura | Estado (incluido `stale`), informe, ventana o mapa; exporta JSON, NPZ y PNG. Véase [análisis de detalle](analisis_de_detalle.md) |
+| Asistencia en GUI | `select_gui_tab` | Lectura/UI | Cambia pestaña (`preview`, `measurements`, `delta_e`, `oecf`, `wb`, `lca`, `noise`, `detail`) o expande sección lateral |
 | Asistencia en GUI | `get_console_logs` | Lectura/UI | Lee últimas líneas (`1..500`, por defecto `80`) de registro y advertencias |
 | Asistencia en GUI | `highlight_ui_elements` / `clear_ui_highlights` | Lectura/UI | Resalta (`review` ámbar, `warning` rojo, `active` cian, `ok` verde, con pulso opcional y nota tooltip) o limpia controles en Qt |
 

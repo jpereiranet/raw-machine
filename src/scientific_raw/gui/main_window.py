@@ -7,6 +7,7 @@ import json
 import sys
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, QEvent, Qt, QThreadPool, QTimer, Signal
@@ -39,6 +40,10 @@ from PySide6.QtWidgets import (
 from scientific_raw.auth import KnowledgeAuthManager, KnowledgeAuthSnapshot
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.detail.render import export_analysis, export_paths
+from scientific_raw.detail.loupe import build_loupe_base, loupe_request_from_state
+from scientific_raw.detail.service import request_from_state, run_detail_analysis
+from scientific_raw.detail.sharpen import SharpenSettings
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.execution.tasks import TaskFinalStatus
 from scientific_raw.gui.agent_highlighter import (
@@ -56,6 +61,7 @@ from scientific_raw.gui.sections import (
     ExportOutputSection,
     InputCalibrationSection,
     NoiseSection,
+    SharpnessSection,
     OpticsSection,
     PrecisionExecSection,
     ToneSection,
@@ -70,6 +76,8 @@ from scientific_raw.gui.widgets import (
 )
 from scientific_raw.gui.widgets.analysis_tabs import DeltaETab, LcaTab, NoiseTab, OecfTab, WbTab
 from scientific_raw.gui.widgets.chart_controls import ChartControls
+from scientific_raw.gui.widgets.detail_tab import DetailTab
+from scientific_raw.gui.widgets.loupe_dialog import LoupeDialog
 from scientific_raw.gui.widgets.measurements_table import MeasurementsTable
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import (
@@ -85,7 +93,12 @@ from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
 from scientific_raw.noise.source_status import cal_noise_block, noise_source_status
 from scientific_raw.optics.source_status import lens_source_status
-from scientific_raw.measurement.chart_geometry import PatchRegion, rotated_chart_regions
+from scientific_raw.measurement.chart_geometry import (
+    PatchRegion,
+    footprint_needs_transpose,
+    oriented_aspect_ratio,
+    rotated_chart_regions,
+)
 from scientific_raw.measurement.color_readings import preview_patch_color
 from scientific_raw.measurement.plot_data import (
     graph_data,
@@ -186,6 +199,7 @@ class ScientificRawMainWindow(QMainWindow):
         self._point_samples: list[str] = []
         self._chart_geometry_hold = False
         self._chart_patches = ()
+        self._chart_orientation = 0
         self.top_panel = QWidget()
         top_row = QHBoxLayout(self.top_panel)
         top_row.setContentsMargins(0, 0, 0, 0)
@@ -206,6 +220,10 @@ class ScientificRawMainWindow(QMainWindow):
         self.wb_tab = WbTab()
         self.lca_tab = LcaTab()
         self.noise_tab = NoiseTab()
+        self.detail_tab = DetailTab()
+        self._detail_token: CancellationToken | None = None
+        self.loupe_dialog: LoupeDialog | None = None
+        self._loupe_token: CancellationToken | None = None
         self.preview_tabs.addTab(image_tab, tr_ui(_CTX, "tab.preview", "Preview"))
         self.hfp_tab = QWidget()
         hfp_layout = QVBoxLayout(self.hfp_tab)
@@ -223,6 +241,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.preview_tabs.addTab(self.wb_tab, tr_ui(_CTX, "tab.wb", "WB"))
         self.preview_tabs.addTab(self.lca_tab, tr_ui(_CTX, "tab.lca", "LCA"))
         self.preview_tabs.addTab(self.noise_tab, tr_ui(_CTX, "tab.noise", "Noise"))
+        self.preview_tabs.addTab(self.detail_tab, tr_ui(_CTX, "tab.detail", "Detail"))
         preview_layout.addWidget(self.preview_tabs, 1)
         splitter.addWidget(preview_panel)
 
@@ -634,9 +653,18 @@ class ScientificRawMainWindow(QMainWindow):
         sec_noise.set_content_widget(self.noise_section)
         self.accordion.add_section(sec_noise)
 
+        self.sharpness_section = SharpnessSection(self.state)
+        sec_sharp = AccordionSection(
+            tr_ui(_CTX, "section.sharpness.title", "7. Sharpness"),
+            icon_name="scan",
+            expanded=False,
+        )
+        sec_sharp.set_content_widget(self.sharpness_section)
+        self.accordion.add_section(sec_sharp)
+
         self.precision_section = PrecisionExecSection(self.state)
         sec_prec = AccordionSection(
-            tr_ui(_CTX, "section.precision.title", "7. Precision & Execution"),
+            tr_ui(_CTX, "section.precision.title", "8. Precision & Execution"),
             icon_name="cpu",
             expanded=False,
         )
@@ -647,7 +675,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.export_section.task_started.connect(self._show_task)
         self.export_section.task_finished.connect(self._finish_task)
         sec_exp = AccordionSection(
-            tr_ui(_CTX, "section.export.title", "8. Output & Export"),
+            tr_ui(_CTX, "section.export.title", "9. Output & Export"),
             icon_name="download",
             expanded=False,
         )
@@ -661,6 +689,7 @@ class ScientificRawMainWindow(QMainWindow):
             "demosaicing": sec_dem,
             "optics": sec_opt,
             "noise": sec_noise,
+            "sharpness": sec_sharp,
             "precision": sec_prec,
             "export": sec_exp,
         }
@@ -691,6 +720,9 @@ class ScientificRawMainWindow(QMainWindow):
         idx_noise = self.preview_tabs.indexOf(self.noise_tab)
         if idx_noise >= 0:
             self.preview_tabs.setTabText(idx_noise, tr_ui(_CTX, "tab.noise", "Noise"))
+        idx_detail = self.preview_tabs.indexOf(self.detail_tab)
+        if idx_detail >= 0:
+            self.preview_tabs.setTabText(idx_detail, tr_ui(_CTX, "tab.detail", "Detail"))
         self.options_menu.setTitle(tr_ui(_CTX, "menu.options", "Options"))
         self.preferences_action.setText(tr_ui(_CTX, "menu.options.preferences", "Preferences…"))
         self.tools_menu.setTitle(tr_ui(_CTX, "menu.tools", "Tools"))
@@ -754,11 +786,14 @@ class ScientificRawMainWindow(QMainWindow):
         self._accordion_sections["noise"].set_title(
             tr_ui(_CTX, "section.noise.title", "6. Noise")
         )
+        self._accordion_sections["sharpness"].set_title(
+            tr_ui(_CTX, "section.sharpness.title", "7. Sharpness")
+        )
         self._accordion_sections["precision"].set_title(
-            tr_ui(_CTX, "section.precision.title", "7. Precision & Execution")
+            tr_ui(_CTX, "section.precision.title", "8. Precision & Execution")
         )
         self._accordion_sections["export"].set_title(
-            tr_ui(_CTX, "section.export.title", "8. Output & Export")
+            tr_ui(_CTX, "section.export.title", "9. Output & Export")
         )
         self._on_mcp_state_changed(self.mcp_bridge.is_running, self.mcp_bridge.http_url or "")
         self._apply_kb_auth_snapshot(self.auth_manager.get_snapshot())
@@ -801,7 +836,8 @@ class ScientificRawMainWindow(QMainWindow):
                 for widget in area.findChildren(widget_type):
                     widget.valueChanged.connect(self._invalidate_hfp)
             for widget in area.findChildren(QAbstractButton):
-                if widget is not self.chart_controls.hfp_button:
+                if widget not in (self.chart_controls.hfp_button,
+                                  self.sharpness_section.loupe_button):
                     widget.clicked.connect(self._invalidate_hfp)
         self.chart_controls.visibility_changed.connect(self.preview_canvas.set_chart_visible)
         self.chart_controls.sampling_changed.connect(self._sampling_changed)
@@ -809,6 +845,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.chart_controls.place_requested.connect(self._place_chart)
         self.chart_controls.auto_requested.connect(self._auto_detect_chart)
         self.chart_controls.measure_requested.connect(self._start_chart_measurement)
+        self.chart_controls.orientation_changed.connect(self._chart_orientation_changed)
         self.color_section.fine_tuning.estimate_requested.connect(lambda: self._start_chart_diagnostic("wb"))
         self.color_section.fine_tuning.apply_toggled.connect(self._apply_chart_wb)
         self.color_section.fine_tuning.reset_requested.connect(self._reset_chart_wb)
@@ -843,6 +880,16 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.calibration_updated.connect(self._on_calibration_updated)
         self.state.warning_occurred.connect(self._warning)
         self.state.error_occurred.connect(self._on_error)
+        self.sharpness_section.loupe_requested.connect(self._open_loupe)
+        self.state.raw_loaded.connect(self._discard_loupe)
+        self.state.params_changed.connect(self._check_loupe)
+        self.state.calibration_updated.connect(self._check_loupe)
+        self.detail_tab.analyze_requested.connect(self._start_detail_analysis)
+        self.detail_tab.cancel_requested.connect(self._cancel_detail_analysis)
+        self.detail_tab.export_requested.connect(self._export_detail_analysis)
+        self.state.raw_loaded.connect(self._discard_detail_analysis)
+        self.state.params_changed.connect(self._check_detail_outdated)
+        self.state.calibration_updated.connect(self._check_detail_outdated)
 
     def _save_develop_recipe(self) -> None:
         proposed_path = str(self.state.raw_path.with_suffix(".recipe")) if self.state.raw_path else ""
@@ -1017,6 +1064,7 @@ class ScientificRawMainWindow(QMainWindow):
         elif not active:
             self.histogram.hfp_button.setChecked(False)
         for control in (self.chart_controls.place_button, self.chart_controls.auto_button,
+                        self.chart_controls.orientation_combo,
                         self.chart_controls.sample_button, self.chart_controls.measure_button):
             control.setEnabled(not active)
 
@@ -1347,9 +1395,30 @@ class ScientificRawMainWindow(QMainWindow):
         try:
             catalog = self.chart_controls.catalog
             chart = next(c for c in catalog.charts if c.id == self.chart_controls.chart_combo.currentData())
-            self.preview_canvas.place_chart_roi(chart.aspect_ratio, chart.rotation_allowed)
+            self.preview_canvas.place_chart_roi(
+                oriented_aspect_ratio(chart.aspect_ratio, self.chart_controls.orientation()),
+                chart.rotation_allowed)
         except ValueError as exc:
             self.chart_controls.status.setText(str(exc))
+
+    def _chart_orientation_changed(self, orientation: int) -> None:
+        """Re-assign patches inside the ROI; turn the footprint only if it no longer fits."""
+        previous, self._chart_orientation = self._chart_orientation, orientation
+        roi = self.preview_canvas.chart_roi
+        catalog = self.chart_controls.catalog
+        if roi is None or catalog is None:
+            return
+        ident = self.chart_controls.chart_combo.currentData()
+        chart = next((c for c in catalog.charts if c.id == ident), None)
+        if chart is None:
+            return
+        self._invalidate_chart_measurement()
+        size = roi.size()
+        if (previous - orientation) % 180 and footprint_needs_transpose(
+                float(size.x()), float(size.y()), chart.aspect_ratio, orientation):
+            self.preview_canvas.transpose_chart_roi()
+        else:
+            self.preview_canvas.refresh_chart_roi()
 
     def _auto_detect_chart(self, *, origin: str = "gui", angle: float | None = None) -> str | None:
         if self._hold_geometry_for_chart():
@@ -1514,7 +1583,8 @@ class ScientificRawMainWindow(QMainWindow):
         if chart is None:
             return
         try:
-            self._chart_patches = rotated_chart_regions(chart.sample_pattern, bounds, self.preview_canvas._image_shape)
+            self._chart_patches = rotated_chart_regions(chart.sample_pattern, bounds, self.preview_canvas._image_shape,
+                                                        orientation=self.chart_controls.orientation())
         except (ValueError, KeyError, TypeError) as exc:
             self.chart_controls.status.setText(str(exc))
             return
@@ -1861,6 +1931,191 @@ class ScientificRawMainWindow(QMainWindow):
         worker.signals.finished.connect(finished)
         worker.signals.error.connect(failed)
         self._submit_task_worker(worker, task_id)
+
+    def _loupe_settings(self) -> SharpenSettings:
+        p = self.state.params
+        return SharpenSettings(
+            amount=p.sharpen_amount, method=p.sharpen_method, radius=p.sharpen_radius,
+            noise_threshold=p.sharpen_noise_threshold, halo_limit=p.sharpen_halo_limit)
+
+    def _open_loupe(self) -> None:
+        """Show the loupe, developing the image if what it holds is missing or outdated."""
+        if self.loupe_dialog is None:
+            self.loupe_dialog = LoupeDialog(self._loupe_settings, self)
+            self.loupe_dialog.update_requested.connect(self._start_loupe)
+        self.loupe_dialog.show()
+        self.loupe_dialog.raise_()
+        self._check_loupe()
+        if self.loupe_dialog.status == "ready":
+            self.loupe_dialog.render_crop()
+        elif self.loupe_dialog.status != "running":
+            self._start_loupe()
+
+    def _start_loupe(self) -> None:
+        dialog = self.loupe_dialog
+        try:
+            request = loupe_request_from_state(self.state)
+        except (ScientificRawError, ValueError, OSError) as exc:
+            self._loupe_failed(str(exc))
+            return
+        task_id = self.state.tasks.begin(
+            tr_ui(_CTX, "loupe.task_name", "Preparing the 100% loupe"), origin="gui")
+        if task_id is None:
+            self._loupe_failed(tr_ui(_CTX, "loupe.task_busy", "Another task is running"))
+            return
+        token = self._loupe_token = CancellationToken()
+        dialog.set_status("running")
+        scratch = self.state.scratch
+        worker = FunctionWorker(
+            lambda: build_loupe_base(request, scratch, token.is_cancelled), signals_parent=self)
+        self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
+
+        def finished(base: object) -> None:
+            if token is not self._loupe_token or token.is_cancelled():
+                base.close()
+                return
+            dialog.set_base(base)
+            self._check_loupe()
+
+        def failed(error: str) -> None:
+            if token is self._loupe_token and not token.is_cancelled():
+                self._loupe_failed(error.splitlines()[0])
+
+        worker.signals.finished.connect(finished)
+        worker.signals.error.connect(failed)
+        self._submit_task_worker(worker, task_id)
+
+    def _loupe_failed(self, message: str) -> None:
+        self.loupe_dialog.set_status("error", message)
+        self._log(message)
+
+    def _check_loupe(self, *_args: object) -> None:
+        """Sharpening changes repaint the crop; other development changes outdate the base."""
+        dialog = self.loupe_dialog
+        if dialog is None or dialog.base is None or dialog.status == "running":
+            return
+        try:
+            current = loupe_request_from_state(self.state).fingerprint()
+        except (ScientificRawError, ValueError, OSError):
+            current = None
+        dialog.set_status("ready" if current == dialog.base.fingerprint else "stale")
+        dialog.schedule_render()
+
+    def _discard_loupe(self, *_args: object) -> None:
+        """A crop of another capture must never stay on screen."""
+        if self._loupe_token is not None:
+            self._loupe_token.cancel()
+        if self.loupe_dialog is not None:
+            self.loupe_dialog.clear()
+
+    def _start_detail_analysis(self, *, origin: str = "gui") -> None:
+        """Analyse the chosen stage in the background; the tab keeps the Cancel button."""
+        try:
+            request = request_from_state(
+                self.state, self.detail_tab.stage(), self.detail_tab.window_size())
+        except (ScientificRawError, ValueError, OSError) as exc:
+            self._detail_failed(str(exc))
+            return
+        task_id = self.state.tasks.begin(
+            tr_ui(_CTX, "detail.task_name", "Analyzing detail"), origin=origin)
+        if task_id is None:
+            self._detail_failed(tr_ui(_CTX, "detail.task_busy", "Another task is running"))
+            return
+        token = self._detail_token = CancellationToken()
+        self.state.detail_status, self.state.detail_error = "running", None
+        self.detail_tab.set_status("running")
+        scratch = self.state.scratch
+        worker = FunctionWorker(
+            lambda: run_detail_analysis(request, scratch=scratch, cancelled=token.is_cancelled),
+            signals_parent=self)
+        self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
+
+        def finished(analysis: object) -> None:
+            if token is not self._detail_token or token.is_cancelled():
+                return
+            self.state.detail_analysis = analysis
+            self.state.detail_status = "completed"
+            self.detail_tab.show_analysis(analysis)
+            self._check_detail_outdated()
+
+        def failed(error: str) -> None:
+            if token is self._detail_token and not token.is_cancelled():
+                self._detail_failed(error.splitlines()[0])
+
+        worker.signals.finished.connect(finished)
+        worker.signals.error.connect(failed)
+        self._submit_task_worker(worker, task_id)
+
+    def _detail_failed(self, message: str) -> None:
+        self.state.detail_status, self.state.detail_error = "error", message
+        self.detail_tab.set_status("error", message)
+        self._log(message)
+
+    def _cancel_detail_analysis(self) -> None:
+        if self._detail_token is None or self.state.detail_status != "running":
+            return
+        self._detail_token.cancel()
+        self.state.detail_status = "cancelled"
+        self.detail_tab.set_status("cancelled")
+
+    def _discard_detail_analysis(self, *_args: object) -> None:
+        """A map of another capture must never stay on screen."""
+        if self._detail_token is not None:
+            self._detail_token.cancel()
+        self.state.detail_analysis = None
+        self.state.detail_status, self.state.detail_error = "unavailable", None
+        self.detail_tab.clear()
+
+    def _check_detail_outdated(self, *_args: object) -> None:
+        analysis = self.state.detail_analysis
+        if analysis is None or self.state.detail_status == "running":
+            return
+        try:
+            window = analysis.result.config.window
+            current = request_from_state(self.state, analysis.stage, window).fingerprint()
+        except (ScientificRawError, ValueError, OSError):
+            current = None
+        status = "completed" if current == analysis.fingerprint else "stale"
+        self.state.detail_status = status
+        self.detail_tab.set_status("ready" if status == "completed" else "stale")
+
+    def _export_detail_analysis(self) -> None:
+        analysis = self.state.detail_analysis
+        if analysis is None or self.state.raw_path is None:
+            return
+        proposed = str(self.state.raw_path.with_name(f"{self.state.raw_path.stem}_detail.json"))
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            tr_ui(_CTX, "detail.export.title", "Export detail analysis"),
+            proposed,
+            tr_ui(_CTX, "detail.export.filter", "Detail analysis (*.json)"),
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".json"):
+            path += ".json"
+        target = Path(path)
+        existing = [p.name for p in export_paths(target) if p.exists()]
+        if existing and QMessageBox.question(
+            self,
+            tr_ui(_CTX, "detail.export.title", "Export detail analysis"),
+            tr_ui(_CTX, "detail.export.overwrite", "Replace {files}?").format(
+                files=", ".join(existing)),
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            written = export_analysis(
+                analysis.result, target, preview=analysis.preview,
+                preview_scale=analysis.preview_scale, map_name=self.detail_tab.map_name(),
+                limits=self.detail_tab.limits(), opacity=self.detail_tab.opacity(),
+                overwrite=True)
+        except (ScientificRawError, OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, tr_ui(_CTX, "detail.export.failed", "Could not export"), str(exc))
+            return
+        self.state.status_message.emit(
+            tr_ui(_CTX, "detail.export.ok", "Detail analysis saved: {path}").format(
+                path=written["json"]))
 
     def _refresh_measurement_color(self) -> None:
         if self.measurements_table.table.rowCount():
@@ -2575,6 +2830,7 @@ class ScientificRawMainWindow(QMainWindow):
                 "reference_sha256": self.chart_controls.cgats_table.sha256 if self.chart_controls.cgats_table else manifest_hash,
                 "catalog_sha256": self.chart_controls.catalog.sha256 if self.chart_controls.catalog else None,
                 "chart_id": self.chart_controls.chart_combo.currentData(),
+                "chart_orientation": self.chart_controls.orientation(),
                 "reference_mapping": "numeric_order_or_classic_coordinate",
                 "reference_illuminant": "D50", "reference_observer": "CIE_1931_2",
                 "reference_white_xyz": self._calibration_inputs[1].white_xyz.tolist() if self._calibration_inputs and self._calibration_inputs[1] else None,
@@ -2891,6 +3147,9 @@ class ScientificRawMainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self._closed = True
         self._preview_timer.stop()
+        if self._detail_token is not None:
+            self._detail_token.cancel()
+        self._discard_loupe()
         self.auth_manager.remove_listener(self._kb_auth_listener)
         if hasattr(self, "_batch_listener"):
             self.mcp_bridge.controller.batch_manager.remove_listener(self._batch_listener)

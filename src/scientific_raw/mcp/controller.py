@@ -36,6 +36,8 @@ from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot, up
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
+from scientific_raw.detail.sharpen import LIMITS as SHARPEN_LIMITS
+from scientific_raw.detail.sharpen import METHODS as SHARPEN_METHODS
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, gpu_status
 from scientific_raw.execution.tasks import TaskCoordinator
 from scientific_raw.mcp.exceptions import (
@@ -47,7 +49,14 @@ from scientific_raw.mcp.schemas import ToolResultEnvelope
 from scientific_raw.measurement.catalog import Catalog, load_catalog, neutral_patch_ids
 from scientific_raw.measurement.cgats import CgatsTable, read_cgats
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
-from scientific_raw.measurement.chart_geometry import PatchRegion, rotated_chart_regions
+from scientific_raw.measurement.chart_geometry import (
+    CHART_ORIENTATIONS,
+    PatchRegion,
+    footprint_needs_transpose,
+    oriented_aspect_ratio,
+    rotated_chart_regions,
+    transpose_corners,
+)
 from scientific_raw.measurement.color_readings import preview_patch_color
 from scientific_raw.measurement.reference_color import (
     LabReference,
@@ -137,6 +146,9 @@ class HeadlessSessionState:
     export_backend: str = "cpu"
     last_export_report: dict[str, Any] | None = None
     last_export_context: dict[str, Any] | None = None
+    detail_analysis: Any | None = None
+    detail_status: str = "unavailable"
+    detail_error: str | None = None
 
 
 def _default_catalog_path() -> Path:
@@ -180,9 +192,12 @@ class ScientificRawAgentController:
         # Headless chart & preview fallback caches (used when no GUI window is attached)
         self._headless_catalog: Catalog | None = None
         self._headless_chart_id: str | None = None
+        self._headless_orientation = 0
+        self._headless_corners: np.ndarray | None = None
         self._headless_cgats_path: Path | None = None
         self._headless_cgats_table: CgatsTable | None = None
         self._headless_preview: PreviewResult | None = None
+        self._headless_loupe: Any = None
         self._headless_hfp: Any = None
         self._headless_hfp_revision: int | None = None
         self._headless_hfp_diagnostic: dict[str, Any] | None = None
@@ -201,6 +216,8 @@ class ScientificRawAgentController:
         self._last_batch_audit: tuple[Path, Any] | None = None
         self._headless_noise_generation = 0
         self._noise_lock = threading.RLock()
+        self._headless_detail_token: Any = None
+        self._detail_lock = threading.RLock()
         if batch_manager is None:
             from scientific_raw.batch.manager import BatchJobManager
 
@@ -333,6 +350,7 @@ class ScientificRawAgentController:
             },
             "chart": {
                 "chart_id": chart_id,
+                "orientation": self._chart_orientation(),
                 "cgats_path": str(cgats_path) if cgats_path else None,
                 "patch_count": len(patches),
                 "has_measurements": has_measurements,
@@ -410,6 +428,9 @@ class ScientificRawAgentController:
                        ("lens_enabled", "lens_source", "lens_id", "lens_distortion", "lens_tca", "lens_vignetting",
                         "tca_source", "optics_apply",
                         *MANUAL_PARAMS)},
+                    **{f"sharpen_{key}": {"preview": False, "export": True} for key in
+                       ("amount", "method", "radius", "noise_threshold", "halo_limit")},
+                    "sharpen_note": "El enfoque solo actúa en modo standard con sharpen_amount > 0; la vista previa rápida no lo muestra (ver render_sharpness_loupe o HFP).",
                     "note": "apply_tone_curve es la fuente tonal 'profile'; las fuentes de carta se activan con apply_chart_tone y la excluyen.",
                 },
                 "allowed_domains": {
@@ -419,6 +440,7 @@ class ScientificRawAgentController:
                     "lens_source": ["auto", "cal", "catalog", "manual"],
                     "tca_source": ["lens_source", "auto", "cal", "catalog"],
                     "demosaicing": list(VALID_DEMOSAICING),
+                    "sharpen_method": list(SHARPEN_METHODS),
                     "denoise_source": ["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"],
                     "denoise_backend": ["cpu", "gpu"],
                     "preview_backend": list(PROCESSING_BACKENDS),
@@ -544,6 +566,16 @@ class ScientificRawAgentController:
                     parameter="denoise_strength",
                 )
             clean["denoise_strength"] = st
+
+        for key, (low, high) in SHARPEN_LIMITS.items():
+            name = f"sharpen_{key}"
+            if name in clean:
+                value = float(clean[name])
+                if not np.isfinite(value) or not low <= value <= high:
+                    raise McpParameterError(f"{name} debe estar entre {low} y {high}.", parameter=name)
+                clean[name] = value
+        if "sharpen_method" in clean and clean["sharpen_method"] not in SHARPEN_METHODS:
+            raise McpParameterError("sharpen_method inválido.", parameter="sharpen_method")
 
         if "lca_method" in clean and clean["lca_method"] not in ("auto", "manual"):
             raise McpParameterError("lca_method inválido.", parameter="lca_method")
@@ -899,6 +931,8 @@ class ScientificRawAgentController:
             stored = {"color_source": "auto", "apply_baseline_exposure": False, "lens_source": "auto",
                       "tca_source": "lens_source", "optics_apply": True,
                       **{name: spec[3] for name, spec in MANUAL_PARAMS.items()},
+                      "sharpen_amount": 0.0, "sharpen_method": "multiscale", "sharpen_radius": 1.0,
+                      "sharpen_noise_threshold": 2.0, "sharpen_halo_limit": 0.8,
                       "lca_method": "auto", "lca_red_1": 0.0, "lca_red_3": 0.0, "lca_red_5": 0.0,
                       "lca_blue_1": 0.0, "lca_blue_3": 0.0, "lca_blue_5": 0.0, **recipe.parameters}
             stored = upgrade_recipe_parameters(stored)
@@ -1124,6 +1158,8 @@ class ScientificRawAgentController:
         self.session.calibration = None
         self.session.calibration_validation_pending = True
         self._invalidate_headless_noise()
+        self._discard_headless_detail()
+        self._discard_headless_loupe()
         self._last_export_report = None
         if hasattr(self.session, "last_export_report"):
             self.session.last_export_report = None
@@ -1245,6 +1281,79 @@ class ScientificRawAgentController:
                 data["image"] = {"mime_type": "image/png", "width": image.width,
                                  "height": image.height, "base64": base64.b64encode(output.getvalue()).decode("ascii")}
         return self._envelope(action="get_high_fidelity_preview", stage="preview", summary="Estado de HFP", data=data)
+
+    def _discard_headless_loupe(self) -> None:
+        if self._headless_loupe is not None:
+            self._headless_loupe.close()
+            self._headless_loupe = None
+
+    def render_sharpness_loupe(self, *, x: int | None = None, y: int | None = None,
+                               size: int = 512, original: bool = False,
+                               include_image: bool = True) -> dict[str, Any]:
+        """One crop of the export development with the session's sharpening, at 100 %."""
+        from scientific_raw.detail.loupe import (
+            build_loupe_base,
+            loupe_request_from_state,
+            to_display,
+        )
+        from scientific_raw.detail.sharpen import SharpenSettings
+
+        def answer(status: str, data: dict[str, Any], warnings: tuple[str, ...] = ()) -> dict[str, Any]:
+            return self._envelope(action="render_sharpness_loupe", stage="detail",
+                                  summary=f"Lupa de enfoque: {status}.",
+                                  data={"status": status, **data}, warnings=warnings)
+
+        try:
+            request = loupe_request_from_state(self.session)
+            win = self._window()
+            if win is not None:
+                win._open_loupe()
+                dialog = win.loupe_dialog
+                if dialog.status == "error":
+                    raise ValueError(dialog._message)
+                if dialog.status != "ready" or dialog.base is None:
+                    return answer("running", {"result_tool": "render_sharpness_loupe"})
+                base = dialog.base
+            else:
+                base = self._headless_loupe
+                if base is None or base.fingerprint != request.fingerprint():
+                    self._discard_headless_loupe()
+                    base = self._headless_loupe = build_loupe_base(request, self.session.scratch)
+            p = self.session.params
+            settings = SharpenSettings(
+                amount=p.sharpen_amount, method=p.sharpen_method, radius=p.sharpen_radius,
+                noise_threshold=p.sharpen_noise_threshold, halo_limit=p.sharpen_halo_limit)
+            box = base.box(x, y, size)
+            height, width = base.size
+            if original:
+                xyz, diagnostics = base.original(box), None
+            else:
+                xyz, diagnostics = base.sharpened(box, settings)
+            if win is not None:
+                left, top, w, h = box
+                win.loupe_dialog._center = (left + w // 2, top + h // 2)
+                win.loupe_dialog.original.setChecked(original)
+                win.loupe_dialog.render_crop()
+            image = None
+            if include_image:
+                from PIL import Image
+
+                output = io.BytesIO()
+                Image.fromarray(to_display(xyz)).save(output, format="PNG")
+                image = {"mime_type": "image/png", "width": box[2], "height": box[3],
+                         "base64": base64.b64encode(output.getvalue()).decode("ascii")}
+        except InterruptedError as exc:
+            raise ScientificRawMcpError(str(exc), code="LOUPE_CANCELLED", stage="detail") from exc
+        except (ScientificRawError, OSError, ValueError) as exc:
+            code = exc.code.value if isinstance(exc, ScientificRawError) else "LOUPE_ERROR"
+            raise ScientificRawMcpError(str(exc), code=code, stage="detail") from exc
+        return answer("ready", {
+            "image_size": [width, height],
+            "box": dict(zip(("left", "top", "width", "height"), box, strict=True)),
+            "settings": asdict(settings), "original": original,
+            "diagnostics": diagnostics, "noise_estimate": base.noise.as_dict(),
+            "display": "srgb_8bit", "image": image,
+        }, base.warnings)
 
     def set_scratch_directory(self, directory: str) -> dict[str, Any]:
         try:
@@ -1685,6 +1794,7 @@ class ScientificRawAgentController:
             "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
             "manifest_sha256": self.session.calibration.manifest_sha256 if self.session.calibration else None,
             "chart_id": win.chart_controls.chart_combo.currentData() if win is not None else self._headless_chart_id,
+            "chart_orientation": self._chart_orientation(),
             "reference": reference.description if reference is not None else None,
             "reference_white_xyz": safe(reference.white_xyz) if reference is not None else None,
             "reference_labs": safe(reference.labs) if reference is not None else None,
@@ -1733,6 +1843,7 @@ class ScientificRawAgentController:
             items.append(data)
         return self._envelope(action="get_chart_regions", stage="chart", summary="Geometría de carta.", data={
             "chart_id": chart_id,
+            "orientation": self._chart_orientation(),
             "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
             "raw_coordinate_system": "RAW_VISIBLE", "preview_coordinate_system": "SUPERPIXEL_PREVIEW", "regions": items})
 
@@ -1852,6 +1963,177 @@ class ScientificRawAgentController:
             win.noise_tab.clear_noise("Evaluación de ruido cancelada.")
         return self._envelope(action="cancel_noise_chart", stage="noise", summary="Cancelación de ruido.",
                               data={"cancelled": running, "status": self.session.noise_analysis_status})
+
+    def analyze_detail(self, *, stage: str = "capture", window: int = 128) -> dict[str, Any]:
+        """Start the same background detail analysis as the Detail tab."""
+        from scientific_raw.detail.engine import DetailConfig
+        from scientific_raw.detail.service import request_from_state, run_detail_analysis
+
+        try:
+            DetailConfig(window=window)
+            request = request_from_state(self.session, stage, window)
+        except (ScientificRawError, ValueError, OSError) as exc:
+            raise McpPreconditionError(str(exc), stage="detail",
+                                       missing_prerequisite="raw_and_stage_settings") from exc
+        active = self.session.tasks.snapshot()["active"]
+        if active is not None:
+            raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+                                        code="TASK_BUSY", stage="detail", details={"active": active})
+        win = self._window()
+        if win is not None:
+            win.detail_tab.select(stage=stage, window=window)
+            win._start_detail_analysis(origin="mcp")
+            return self.get_detail_analysis()
+
+        from scientific_raw.execution.cancellation import CancellationToken
+
+        with self._detail_lock:
+            task_id = self.session.tasks.begin("Analizando detalle", origin="mcp")
+            if task_id is None:
+                raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+                                            code="TASK_BUSY", stage="detail")
+            token = self._headless_detail_token = CancellationToken()
+            self.session.detail_analysis = None
+            self.session.detail_status, self.session.detail_error = "running", None
+            scratch = self.session.scratch
+
+        def work() -> None:
+            error = None
+            try:
+                analysis = run_detail_analysis(request, scratch=scratch,
+                                               cancelled=token.is_cancelled)
+            except InterruptedError:
+                pass
+            except Exception as exc:  # reported through the session, never silently
+                error = str(exc)
+                with self._detail_lock:
+                    if token is self._headless_detail_token and not token.is_cancelled():
+                        self.session.detail_status, self.session.detail_error = "error", error
+            else:
+                with self._detail_lock:
+                    if token is self._headless_detail_token and not token.is_cancelled():
+                        self.session.detail_analysis = analysis
+                        self.session.detail_status = "completed"
+            finally:
+                cancelled = token.is_cancelled()
+                self.session.tasks.finish(
+                    task_id, status="cancelled" if cancelled else None,
+                    error=error or ("Cancelada" if cancelled else None))
+
+        try:
+            threading.Thread(target=work, daemon=True, name="mcp-detail").start()
+        except BaseException as exc:
+            self.session.detail_status, self.session.detail_error = "error", str(exc)
+            self.session.tasks.finish(task_id, error=str(exc))
+            raise
+        return self.get_detail_analysis()
+
+    def _discard_headless_detail(self) -> None:
+        if self._window() is not None:
+            return
+        with self._detail_lock:
+            if self._headless_detail_token is not None:
+                self._headless_detail_token.cancel()
+                self._headless_detail_token = None
+            self.session.detail_analysis = None
+            self.session.detail_status, self.session.detail_error = "unavailable", None
+
+    def _current_detail(self) -> tuple[Any, str, str | None]:
+        """Stored analysis, its status (``stale`` when a setting changed) and error."""
+        from scientific_raw.detail.service import request_from_state
+
+        with self._detail_lock:
+            analysis = getattr(self.session, "detail_analysis", None)
+            status = getattr(self.session, "detail_status", "unavailable")
+            error = getattr(self.session, "detail_error", None)
+        if analysis is not None and status in ("completed", "stale"):
+            try:
+                current = request_from_state(
+                    self.session, analysis.stage, analysis.result.config.window).fingerprint()
+            except (ScientificRawError, ValueError, OSError):
+                current = None
+            status = "completed" if current == analysis.fingerprint else "stale"
+        return analysis, status, error
+
+    def get_detail_analysis(self, *, window_row: int | None = None,
+                            window_column: int | None = None,
+                            map_name: str | None = None) -> dict[str, Any]:
+        """Status, versioned report and, on request, one window or one numeric map."""
+        from scientific_raw.detail.render import MAP_UNITS, map_values, report
+
+        if (window_row is None) != (window_column is None):
+            raise McpParameterError("Indique window_row y window_column juntos.",
+                                    stage="detail", parameter="window_row")
+        analysis, status, error = self._current_detail()
+        data: dict[str, Any] = {"status": status, "error": error, "report": None,
+                                "window": None, "map": None}
+        warnings: tuple[str, ...] = ()
+        if analysis is not None:
+            result = analysis.result
+            data["report"] = report(result)
+            warnings = tuple(result.warnings)
+            if window_row is not None:
+                try:
+                    data["window"] = result.window_info(window_row, window_column)
+                except ScientificRawError as exc:
+                    raise McpParameterError(str(exc), stage="detail",
+                                            parameter="window_row") from exc
+            if map_name is not None:
+                values = map_values(result, map_name)
+                data["map"] = {
+                    "name": map_name, "unit": MAP_UNITS[map_name],
+                    "rows_columns": list(result.grid_shape),
+                    "origin_px": list(result.window_origin(0, 0)),
+                    "stride_px": result.config.stride, "window_px": result.config.window,
+                    "values": [[float(v) if np.isfinite(v) else None for v in row]
+                               for row in values],
+                }
+        if status == "stale":
+            warnings = (*warnings, "Resultado desfasado: cambió un ajuste de esta etapa.")
+        return self._envelope(action="get_detail_analysis", stage="detail",
+                              summary=f"Análisis de detalle: {status}.", data=data,
+                              warnings=warnings)
+
+    def cancel_detail_analysis(self) -> dict[str, Any]:
+        running = getattr(self.session, "detail_status", None) == "running"
+        win = self._window()
+        if running and win is not None:
+            win._cancel_detail_analysis()
+        elif running:
+            with self._detail_lock:
+                if self._headless_detail_token is not None:
+                    self._headless_detail_token.cancel()
+                self.session.detail_status = "cancelled"
+        return self._envelope(action="cancel_detail_analysis", stage="detail",
+                              summary="Cancelación del análisis de detalle.",
+                              data={"cancelled": running,
+                                    "status": getattr(self.session, "detail_status", "unavailable")})
+
+    def export_detail_analysis(self, *, output_path: str, map_name: str = "fine_band_energy",
+                               scale_low: float | None = None, scale_high: float | None = None,
+                               opacity: float = 0.65, overwrite: bool = False) -> dict[str, Any]:
+        """Write the JSON report, numeric maps (NPZ) and picture (PNG) of the analysis."""
+        from scientific_raw.detail.render import export_analysis
+
+        analysis, status, _ = self._current_detail()
+        if analysis is None:
+            raise McpPreconditionError("No hay un análisis de detalle que exportar.",
+                                       stage="detail", missing_prerequisite="detail_analysis")
+        if (scale_low is None) != (scale_high is None):
+            raise McpParameterError("Indique scale_low y scale_high juntos.",
+                                    stage="detail", parameter="scale_low")
+        limits = None if scale_low is None else (float(scale_low), float(scale_high))
+        try:
+            written = export_analysis(
+                analysis.result, Path(output_path), preview=analysis.preview,
+                preview_scale=analysis.preview_scale, map_name=map_name, limits=limits,
+                opacity=opacity, overwrite=overwrite)
+        except (ScientificRawError, OSError, ValueError) as exc:
+            raise McpParameterError(str(exc), stage="detail", parameter="output_path") from exc
+        return self._envelope(
+            action="export_detail_analysis", stage="detail", summary="Análisis exportado.",
+            data={"status": status, "files": written},
+            warnings=("Resultado desfasado.",) if status == "stale" else ())
 
     def get_export_status(self) -> dict[str, Any]:
         win = self._window()
@@ -2082,6 +2364,10 @@ class ScientificRawAgentController:
             data={"version": catalog.version, "sha256": catalog.sha256, "charts": charts},
         )
 
+    def _chart_orientation(self) -> int:
+        win = self._window()
+        return win.chart_controls.orientation() if win is not None else self._headless_orientation
+
     def select_chart_and_place_roi(
         self,
         *,
@@ -2089,6 +2375,7 @@ class ScientificRawAgentController:
         auto_detect: bool = False,
         corners: list[list[float]] | None = None,
         angle: float | None = None,
+        orientation: int | None = None,
     ) -> dict[str, Any]:
         """Select a chart from catalog and place or auto-detect its ROI."""
         win = self._window()
@@ -2118,11 +2405,30 @@ class ScientificRawAgentController:
                 parameter="chart_id",
                 allowed=[c.id for c in catalog.charts],
             )
+        if orientation is not None and orientation not in CHART_ORIENTATIONS:
+            raise McpParameterError(
+                f"Orientación no válida '{orientation}'.", stage="chart", parameter="orientation",
+                allowed=list(CHART_ORIENTATIONS),
+            )
+        previous_chart_id = (win.chart_controls.chart_combo.currentData()
+                             if win is not None else self._headless_chart_id)
+        previous_orientation = self._chart_orientation()
+        # Orientation alone rotates the ROI already placed instead of replacing it.
+        rotate_only = (
+            orientation is not None and corners is None and angle is None and not auto_detect
+            and previous_chart_id == resolved_id
+            and (win.preview_canvas.chart_roi is not None if win is not None
+                 else bool(self._headless_patches) and self._headless_corners is not None)
+        )
         self._headless_chart_id = resolved_id
         if win is not None:
             idx = win.chart_controls.chart_combo.findData(resolved_id)
             if idx >= 0:
                 win.chart_controls.chart_combo.setCurrentIndex(idx)
+            if orientation is not None:
+                win.chart_controls.set_orientation(orientation)
+        elif orientation is not None:
+            self._headless_orientation = orientation
 
         preview = win._latest_preview if win is not None else self._headless_preview
         if preview is None:
@@ -2164,7 +2470,9 @@ class ScientificRawAgentController:
             detected_corners = [[float(x), float(y)] for x, y in candidates[0].corners]
 
         if win is not None:
-            if detected_corners is not None:
+            if rotate_only:
+                pass  # the orientation selector already re-assigned the patches
+            elif detected_corners is not None:
                 win.preview_canvas.place_chart_roi_from_corners(
                     np.asarray(detected_corners, dtype=np.float64),
                     rotation_allowed=chart.rotation_allowed,
@@ -2175,30 +2483,31 @@ class ScientificRawAgentController:
                 win.preview_canvas.chart_roi.setAngle(float(angle), finish=True)
             patches = win._chart_patches
         else:
-            if detected_corners is None:
-                h, w = img_shape
-                ratio = chart.aspect_ratio or 1.5
-                roi_w = min(w * 0.5, h * 0.5 * ratio)
-                roi_h = roi_w / ratio
-                x0 = (w - roi_w) / 2.0
-                y0 = (h - roi_h) / 2.0
-                bounds_obj: Any = {
-                    "origin": (x0, y0),
-                    "width": roi_w,
-                    "height": roi_h,
-                    "angle": float(angle or 0.0),
-                }
+            current = self._headless_orientation
+            if rotate_only:
+                points = self._headless_corners
+                width, height = (float(np.linalg.norm(points[i] - points[0])) for i in (1, 2))
+                if (previous_orientation - current) % 180 and footprint_needs_transpose(
+                        width, height, chart.aspect_ratio, current):
+                    points = transpose_corners(points)
             else:
-                pts = np.asarray(detected_corners, dtype=np.float64)
-                x0, y0 = float(np.min(pts[:, 0])), float(np.min(pts[:, 1]))
-                x1, y1 = float(np.max(pts[:, 0])), float(np.max(pts[:, 1]))
-                bounds_obj = {
-                    "origin": (x0, y0),
-                    "width": max(1.0, x1 - x0),
-                    "height": max(1.0, y1 - y0),
-                    "angle": float(angle or 0.0),
-                }
-            patches = rotated_chart_regions(chart.sample_pattern, bounds_obj, img_shape)
+                if detected_corners is None:
+                    h, w = img_shape
+                    ratio = oriented_aspect_ratio(chart.aspect_ratio or 1.5, current)
+                    roi_w = min(w * 0.5, h * 0.5 * ratio)
+                    roi_h = roi_w / ratio
+                    x0 = (w - roi_w) / 2.0
+                    y0 = (h - roi_h) / 2.0
+                    points = np.array([(x0, y0), (x0 + roi_w, y0), (x0, y0 + roi_h)])
+                else:
+                    points = np.asarray(detected_corners, dtype=np.float64)[[0, 1, 3]]
+                if angle is not None:
+                    # Same convention as the GUI ROI: rotate about its origin.
+                    rad = np.radians(float(angle))
+                    turn = np.array([[np.cos(rad), -np.sin(rad)], [np.sin(rad), np.cos(rad)]])
+                    points = points[0] + (points - points[0]) @ turn.T
+            patches = rotated_chart_regions(chart.sample_pattern, points, img_shape, orientation=current)
+            self._headless_corners = points
             self._headless_patches = patches
             self._headless_measurements = None
             self._headless_reference = None
@@ -2214,6 +2523,7 @@ class ScientificRawAgentController:
                 "patch_count": len(patches),
                 "patch_ids": [p.patch_id for p in patches],
                 "auto_detected": auto_detect,
+                "orientation": self._chart_orientation(),
             },
         )
 
@@ -2778,7 +3088,8 @@ class ScientificRawAgentController:
 
         try:
             from scientific_raw.gui.state import (lca_active, lca_options_from_parameters,
-                                                   lens_options_from_parameters, noise_options_from_parameters)
+                                                   lens_options_from_parameters, noise_options_from_parameters,
+                                                   sharpen_options_from_parameters)
 
             noise_options = noise_options_from_parameters(p)
             noise_regions = getattr(self.session, "noise_chart_regions", ())
@@ -2815,6 +3126,7 @@ class ScientificRawAgentController:
                     apply_tone_curve=p.apply_tone_curve,
                     apply_baseline_exposure=p.apply_baseline_exposure,
                     exposure_ev=p.exposure_ev,
+                    sharpen_options=sharpen_options_from_parameters(p),
                     camera_neutral_override=self.session.chart_neutral,
                     chart_tone_nodes=self.session.chart_tone_nodes,
                     chart_exposure_gain=self.session.chart_exposure_gain,
@@ -2864,7 +3176,8 @@ class ScientificRawAgentController:
     def select_gui_tab(
         self,
         *,
-        preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = None,
+        preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise",
+                             "detail"] | None = None,
         accordion_section: str | None = None,
     ) -> dict[str, Any]:
         """Switch the active preview/analysis tab or expand an accordion section in the GUI."""
@@ -2882,7 +3195,8 @@ class ScientificRawAgentController:
                    "oecf": win.preview_tabs.indexOf(win.oecf_tab),
                    "wb": win.preview_tabs.indexOf(win.wb_tab),
                    "lca": win.preview_tabs.indexOf(win.lca_tab),
-                   "noise": win.preview_tabs.indexOf(win.noise_tab)}
+                   "noise": win.preview_tabs.indexOf(win.noise_tab),
+                   "detail": win.preview_tabs.indexOf(win.detail_tab)}
         if preview_tab is not None:
             if preview_tab not in tab_map:
                 raise McpParameterError(

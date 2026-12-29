@@ -32,7 +32,7 @@ class RecipeBlob(StrictModel):
 
 class DevelopRecipe(StrictModel):
     document_type: Literal["scientific_raw.develop_recipe"] = "scientific_raw.develop_recipe"
-    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0"] = "1.3.0"
+    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"] = "1.4.0"
     created_utc: datetime
     producer: str = "scientific-raw"
     manifest: dict[str, Any] | RecipeBlob | None = None  # None: developed without a CAL
@@ -192,7 +192,7 @@ def create_recipe(manifest_bytes: bytes | None, parameters: dict[str, Any],
     else:
         manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     recipe_profile(manifest, dcp_bytes, color_source, catalog_snapshot)
-    data = {"document_type": "scientific_raw.develop_recipe", "schema_version": "1.3.0",
+    data = {"document_type": "scientific_raw.develop_recipe", "schema_version": "1.4.0",
             "created_utc": datetime.now(UTC).isoformat(), "producer": "scientific-raw",
             "manifest": manifest,
             "manifest_original_json": None if manifest_bytes is None else manifest_bytes.decode("utf-8"),
@@ -218,12 +218,12 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
         raise ValueError("Hash de receta incorrecto")
     recipe = DevelopRecipe.model_validate(data)
     if recipe.catalog_snapshot is not None:
-        if recipe.schema_version not in ("1.2.0", "1.3.0"):
+        if recipe.schema_version not in ("1.2.0", "1.3.0", "1.4.0"):
             raise ValueError("Esta versión de receta no admite datos de catálogo")
         validate_snapshot(recipe.catalog_snapshot)
     dcp_bytes = _bytes(recipe.external_dcp) if recipe.external_dcp is not None else None
     if recipe.manifest is None:
-        if (recipe.schema_version not in ("1.2.0", "1.3.0") or recipe.manifest_original_json is not None
+        if (recipe.schema_version not in ("1.2.0", "1.3.0", "1.4.0") or recipe.manifest_original_json is not None
                 or recipe.manifest_sha256 is not None):
             raise ValueError("Receta sin CAL mal formada")
         color_source = recipe_color_source(recipe)

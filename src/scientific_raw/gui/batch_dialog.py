@@ -522,12 +522,14 @@ class BatchConfigDialog(QDialog):
                 _CTX,
                 "batch.recipe_summary_fmt",
                 "Camera: {camera} | Mode: {mode} | Demosaic: {demosaic} | "
-                "Denoise: {denoise} | Recipe output: {fmt} ({cs})",
+                "Denoise: {denoise} | Sharpness: {sharpen} | Recipe output: {fmt} ({cs})",
             ).format(
                 camera=cam,
                 mode=p.get("mode", "strict"),
                 demosaic=p.get("demosaicing", "malvar2004"),
                 denoise=f"{denoise_src}" if denoise_on else "off",
+                sharpen=(f"{p['sharpen_amount']:.2f}"
+                         if p.get("mode") == "standard" and p.get("sharpen_amount") else "off"),
                 fmt=p.get("output_format", "tiff"),
                 cs=p.get("color_space", "xyz_d50"),
             )

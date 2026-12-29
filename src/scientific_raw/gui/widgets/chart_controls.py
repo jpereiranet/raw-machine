@@ -20,6 +20,7 @@ from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.measurement.catalog import load_catalog
 from scientific_raw.measurement.cgats import read_cgats
+from scientific_raw.measurement.chart_geometry import CHART_ORIENTATIONS
 
 _CTX = "ChartControls"
 
@@ -41,6 +42,7 @@ class ChartControls(QWidget):
     reference_changed = Signal()
     visibility_changed = Signal(bool)
     sampling_changed = Signal(bool)
+    orientation_changed = Signal(int)
 
     def __init__(self, state: GuiSessionState, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -55,6 +57,12 @@ class ChartControls(QWidget):
         left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(2)
         self.chart_combo = bind_ui_id(QComboBox(), "chart.chart_combo")
+        # Long card labels must not push the Place button out of the column.
+        self.chart_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.chart_combo.setMinimumContentsLength(14)
+        self.orientation_combo = bind_ui_id(QComboBox(), "chart.orientation_combo")
+        for degrees in CHART_ORIENTATIONS:
+            self.orientation_combo.addItem(f"{degrees}°", degrees)
         self.hfp_button = bind_ui_id(QPushButton("High-Fidelity Preview"), "chart.hfp_button")
         self.place_button = bind_ui_id(QPushButton(), "chart.place_button")
         self.auto_button = bind_ui_id(QPushButton("Auto"), "chart.auto_button")
@@ -63,11 +71,12 @@ class ChartControls(QWidget):
         self.chart_lbl = QLabel()
         chart_row.addWidget(self.chart_lbl)
         chart_row.addWidget(self.chart_combo, 1)
+        chart_row.addWidget(self.place_button)
         left.addLayout(chart_row)
         row = QHBoxLayout()
-        row.addWidget(self.place_button)
-        row.addWidget(self.auto_button)
-        row.addWidget(self.measure_button)
+        row.addWidget(self.auto_button, 1)
+        row.addWidget(self.orientation_combo)
+        row.addWidget(self.measure_button, 1)
         left.addLayout(row)
         self.reference_label = QLabel()
         self.cgats_button = bind_ui_id(QPushButton("CGATS…"), "chart.cgats_button")
@@ -112,10 +121,22 @@ class ChartControls(QWidget):
         self.place_button.clicked.connect(self.place_requested.emit)
         self.auto_button.clicked.connect(self.auto_requested.emit)
         self.measure_button.clicked.connect(self.measure_requested.emit)
+        self.orientation_combo.currentIndexChanged.connect(
+            lambda _index: self.orientation_changed.emit(self.orientation())
+        )
         self.cgats_button.clicked.connect(self._select_cgats)
         self.reset_button.clicked.connect(self._use_manifest)
         state.calibration_updated.connect(self._sync_manifest)
         self._load_catalog(Path(str(files("scientific_raw.measurement").joinpath("card_catalog.json"))))
+
+    def orientation(self) -> int:
+        """Clockwise rotation of the chart inside its ROI, in degrees."""
+        return int(self.orientation_combo.currentData() or 0)
+
+    def set_orientation(self, degrees: int) -> None:
+        index = self.orientation_combo.findData(int(degrees))
+        if index >= 0:
+            self.orientation_combo.setCurrentIndex(index)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -124,7 +145,10 @@ class ChartControls(QWidget):
 
     def retranslate_ui(self) -> None:
         self.chart_lbl.setText(tr_ui(_CTX, "chart.chart_lbl", "Chart:"))
-        self.place_button.setText(tr_ui(_CTX, "chart.place_button", "Place chart"))
+        self.place_button.setText(tr_ui(_CTX, "chart.place_button", "Place"))
+        self.orientation_combo.setToolTip(
+            tr_ui(_CTX, "chart.orientation_combo.tooltip", "Chart orientation (clockwise)")
+        )
         self.measure_button.setText(tr_ui(_CTX, "chart.measure_button", "Measure CFA"))
         self.reference_label.setText(tr_ui(_CTX, "chart.reference_lbl", "Reference:"))
         self.reset_button.setText(tr_ui(_CTX, "chart.reset_button", "Use CAL"))

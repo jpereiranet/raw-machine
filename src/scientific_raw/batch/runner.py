@@ -128,6 +128,11 @@ class _StrictRecipeParams(BaseModel):
     lens_tca: bool = True
     lens_vignetting: bool = True
     exposure_ev: float = Field(ge=-4.0, le=4.0)
+    sharpen_amount: float = Field(default=0.0, ge=0.0, le=1.0)
+    sharpen_method: Literal["multiscale"] = "multiscale"
+    sharpen_radius: float = Field(default=1.0, ge=0.5, le=2.0)
+    sharpen_noise_threshold: float = Field(default=2.0, ge=0.0, le=5.0)
+    sharpen_halo_limit: float = Field(default=0.8, ge=0.0, le=1.0)
     target_dtype: Literal["float64", "float32"]
     output_format: Literal["tiff", "jpeg"]
     color_space: Literal[
@@ -229,6 +234,14 @@ def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | Non
             },
         }
     return opts
+
+
+def _sharpen_options(p: dict[str, Any]) -> dict[str, Any] | None:
+    if p["mode"] != "standard" or p["sharpen_amount"] == 0:
+        return None
+    return {"amount": p["sharpen_amount"], "method": p["sharpen_method"],
+            "radius": p["sharpen_radius"], "noise_threshold": p["sharpen_noise_threshold"],
+            "halo_limit": p["sharpen_halo_limit"], "authorized": True}
 
 
 def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
@@ -890,6 +903,7 @@ def _process_single_item(
             apply_tone_curve=p["apply_tone_curve"],
             apply_baseline_exposure=p["apply_baseline_exposure"],
             exposure_ev=p["exposure_ev"],
+            sharpen_options=_sharpen_options(p),
             camera_neutral_override=resolved.chart_neutral,
             chart_tone_nodes=resolved.chart_tone_nodes,
             chart_exposure_gain=resolved.chart_exposure_gain,

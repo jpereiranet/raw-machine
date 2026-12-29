@@ -89,6 +89,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_develop.add_argument("--denoise-backend", choices=("cpu", "gpu"), default="cpu", help="CFA-NLM backend (GPU is experimental float32)")
     p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
     p_develop.add_argument("--denoise-catalog", action="store_true", help="In AUTO, complete the model with the camera profile database (sends camera make and model)")
+    p_develop.add_argument("--sharpen", type=float, default=None, metavar="AMOUNT",
+                           help="Authorize multiscale sharpening, 0 to 1 (calibrated mode, needs a profile)")
+    p_develop.add_argument("--sharpen-radius", type=float, default=1.0, help="Sharpening radius, 0.5 to 2 px")
+    p_develop.add_argument("--sharpen-threshold", type=float, default=2.0,
+                           help="Leave detail below this many noise sigmas untouched, 0 to 5")
+    p_develop.add_argument("--sharpen-halo", type=float, default=0.8, help="Halo limit, 0 to 1")
     p_develop.add_argument("--offline-profiles", action="store_true", help="Use only camera data already downloaded")
     p_develop.add_argument("--lens-id", default=None, help="Authorize the correction of this catalogue lens (see lens-list), or 'cal' for the lens of --manifest")
     p_develop.add_argument("--lens-components", default="distortion,chromatic,vignetting",
@@ -125,6 +131,33 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=("strict", "standard"),
         default="strict",
     )
+
+    p_detail = sub.add_parser(
+        "detail", help="Spectral detail analysis of a RAW file (band energy maps and statistics)")
+    p_detail.add_argument("raw_path", type=Path, help="Path to RAW file")
+    p_detail.add_argument("--stage", choices=("capture", "developed"), default="capture",
+                          help="capture: camera green after demosaicing; developed: linear luminance "
+                               "(needs a profile; lens, LCA and noise reduction are not applied here)")
+    p_detail.add_argument("--window", type=int, choices=(64, 128, 256), default=128)
+    p_detail.add_argument("--demosaicing", default="malvar2004",
+                          choices=("bilinear", "malvar2004", "menon2007", "mlri", "dlmmse2005",
+                                   "ari", "dcb", "ahd", "vng4"))
+    p_detail.add_argument("--manifest", type=Path, default=None, help="Calibration JSON or .recipe")
+    p_detail.add_argument("--profile", type=Path, default=None, help="External DCP (developed stage)")
+    p_detail.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto")
+    p_detail.add_argument("--mode", choices=("strict", "standard"), default="strict")
+    p_detail.add_argument("--wb", choices=("evaluator", "measured", "camera"), default="evaluator")
+    p_detail.add_argument("--noise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO",
+                          help="Noise model of the capture stage; EXTERNAL uses the camera database")
+    p_detail.add_argument("--denoise-catalog", action="store_true",
+                          help="In AUTO, complete the noise model with the camera database "
+                               "(sends camera make and model)")
+    p_detail.add_argument("--output", type=Path, default=None,
+                          help="Write <name>.json, .npz and .png")
+    p_detail.add_argument("--map", default="fine_band_energy",
+                          choices=("fine_band_energy", "very_fine", "fine", "medium", "coarse",
+                                   "hfer", "centroid", "state"), help="Map drawn in the PNG")
+    p_detail.add_argument("--overwrite", action="store_true", help="Replace existing output files")
 
     p_batch = sub.add_parser("batch", help="Audit or execute a batch develop job from a .recipe")
     p_batch.add_argument("recipe", nargs="?", type=Path, default=None, help="Path to .recipe file")
@@ -409,6 +442,45 @@ def _run_mcp(args: argparse.Namespace) -> int:
     raise ValueError(f"Unhandled mcp action: {action!r}")
 
 
+def _run_detail(args: argparse.Namespace) -> int:
+    from scientific_raw.detail.render import export_analysis, export_paths, report
+    from scientific_raw.detail.service import DetailRequest, run_detail_analysis
+    from scientific_raw.scratch import ScratchSession
+
+    if args.output is not None and not args.overwrite:
+        existing = [p.name for p in export_paths(args.output) if p.exists()]
+        if existing:  # refuse before spending the analysis
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
+                                     f"Files already exist: {', '.join(existing)}")
+    develop = scratch = None
+    if args.stage == "developed":
+        wb = args.wb
+        if args.color_source in ("dcp", "catalog") and wb != "camera":
+            print("white balance set to camera: the chosen color source has no neutral of its own",
+                  file=sys.stderr)
+            wb = "camera"
+        develop = {"manifest_path": args.manifest, "profile_path": args.profile,
+                   "color_source": args.color_source, "mode": args.mode, "wb_mode": wb}
+        scratch = ScratchSession()
+    request = DetailRequest(
+        raw_path=args.raw_path, stage=args.stage, window=args.window,
+        demosaicing=args.demosaicing, manifest_path=args.manifest,
+        noise_source=args.noise_source,
+        noise_catalog=True if args.denoise_catalog else "downloaded", develop_options=develop)
+    try:
+        analysis = run_detail_analysis(request, scratch=scratch)
+    finally:
+        if scratch is not None:
+            scratch.close()
+    document = report(analysis.result)
+    if args.output is not None:
+        document["files"] = export_analysis(
+            analysis.result, args.output, preview=analysis.preview,
+            preview_scale=analysis.preview_scale, map_name=args.map, overwrite=args.overwrite)
+    print(json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point returning POSIX exit code."""
     parser = _build_parser()
@@ -486,6 +558,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                                 "backend": args.denoise_backend, "source": args.denoise_source,
                                 "catalog": args.denoise_catalog}
                                if args.denoise else None),
+                sharpen_options=({"amount": args.sharpen, "radius": args.sharpen_radius,
+                                  "noise_threshold": args.sharpen_threshold,
+                                  "halo_limit": args.sharpen_halo, "authorized": True}
+                                 if args.sharpen is not None else None),
                 encoding=args.encoding,
                 mode=args.mode,
                 wb_mode=args.wb,
@@ -501,6 +577,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 atomic_write_text(args.report, report_json)
             print(report_json)
             return 0
+
+        if args.command == "detail":
+            return _run_detail(args)
 
         if args.command == "batch":
             from scientific_raw.batch import BatchJobSpec, audit_batch, run_batch

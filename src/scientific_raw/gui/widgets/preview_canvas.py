@@ -263,6 +263,25 @@ class PreviewCanvas(QWidget):
         pos = (float(center[0] - offset_x), float(center[1] - offset_y))
         self._create_chart_roi(pos, (rw, rh), angle=angle_deg, rotation_allowed=rotation_allowed)
 
+    def transpose_chart_roi(self) -> None:
+        """Swap the ROI width and height about its centre, keeping its angle."""
+        if self.chart_roi is None:
+            return
+        size = self.chart_roi.size()
+        width, height = float(size.x()), float(size.y())
+        angle = float(self.chart_roi.angle())
+        center = self.chart_roi.mapToParent(pg.Point(width / 2, height / 2))
+        rad = math.radians(angle)
+        cos_a, sin_a = math.cos(rad), math.sin(rad)
+        pos = (float(center.x()) - 0.5 * (height * cos_a - width * sin_a),
+               float(center.y()) - 0.5 * (height * sin_a + width * cos_a))
+        self._create_chart_roi(pos, (height, width), angle=angle,
+                               rotation_allowed=self.chart_roi.rotatable)
+
+    def refresh_chart_roi(self) -> None:
+        """Announce the current ROI again, e.g. after its orientation changed."""
+        self._emit_chart_roi()
+
     def _emit_chart_roi(self) -> None:
         if self.chart_roi is not None:
             s = self.chart_roi.size()

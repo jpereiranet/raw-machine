@@ -106,6 +106,11 @@ TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "get_batch_status": ("export", "export.batch_btn"),
     "cancel_batch_job": ("export", "export.batch_btn"),
     "render_high_fidelity_preview": ("chart", "chart.hfp_button"),
+    "analyze_detail": ("detail", "detail.analyze_btn"),
+    "get_detail_analysis": ("detail", "detail.map_combo"),
+    "cancel_detail_analysis": ("detail", "detail.cancel_btn"),
+    "export_detail_analysis": ("detail", "detail.export_btn"),
+    "render_sharpness_loupe": ("sharpness", "sharpen.loupe_button"),
 }
 
 
@@ -600,6 +605,56 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             tr_ui(_CTX, "highlighter.export.batch_btn", "Batch process"), "button",
         )
 
+    sec = getattr(window, "sharpness_section", None)
+    if sec is not None:
+        _reg(
+            sec, "amount", "sharpen.amount", "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.amount", "Sharpening amount"), "spin",
+        )
+        _reg(
+            sec, "radius", "sharpen.radius", "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.radius", "Sharpening radius"), "spin",
+        )
+        _reg(
+            sec, "noise_threshold", "sharpen.noise_threshold", "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.noise_threshold", "Sharpening noise threshold"), "spin",
+        )
+        _reg(
+            sec, "halo_limit", "sharpen.halo_limit", "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.halo_limit", "Sharpening halo limit"), "spin",
+        )
+        _reg(
+            sec, "loupe_button", "sharpen.loupe_button", "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.loupe_button", "Sharpness loupe"), "button",
+        )
+
+    tab = getattr(window, "detail_tab", None)
+    if tab is not None:
+        _reg(
+            tab, "stage_combo", "detail.stage_combo", "detail",
+            tr_ui(_CTX, "highlighter.detail.stage_combo", "Detail analysis stage"), "combo",
+        )
+        _reg(
+            tab, "window_combo", "detail.window_combo", "detail",
+            tr_ui(_CTX, "highlighter.detail.window_combo", "Detail window size"), "combo",
+        )
+        _reg(
+            tab, "map_combo", "detail.map_combo", "detail",
+            tr_ui(_CTX, "highlighter.detail.map_combo", "Detail map"), "combo",
+        )
+        _reg(
+            tab, "analyze_btn", "detail.analyze_btn", "detail",
+            tr_ui(_CTX, "highlighter.detail.analyze_btn", "Analyze detail"), "button",
+        )
+        _reg(
+            tab, "cancel_btn", "detail.cancel_btn", "detail",
+            tr_ui(_CTX, "highlighter.detail.cancel_btn", "Cancel detail analysis"), "button",
+        )
+        _reg(
+            tab, "export_btn", "detail.export_btn", "detail",
+            tr_ui(_CTX, "highlighter.detail.export_btn", "Export detail analysis"), "button",
+        )
+
     cc = getattr(window, "chart_controls", None)
     if cc is not None:
         _reg(
@@ -613,6 +668,10 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         _reg(
             cc, "place_button", "chart.place_button", "chart",
             tr_ui(_CTX, "highlighter.chart.place_button", "Place chart"), "button",
+        )
+        _reg(
+            cc, "orientation_combo", "chart.orientation_combo", "chart",
+            tr_ui(_CTX, "highlighter.chart.orientation_combo", "Chart orientation"), "combo",
         )
         _reg(
             cc, "auto_button", "chart.auto_button", "chart",

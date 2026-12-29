@@ -58,6 +58,12 @@ from scientific_raw.execution.memory_budget import (
 from scientific_raw.execution.parallel import run_tiles, tile_threads
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.decoders.cfa import classify_bayer_pattern
+from scientific_raw.detail.noise_model import (
+    developed_noise_floor,
+    normalized_cfa,
+    resolve_capture_noise,
+)
+from scientific_raw.detail.sharpen import SharpenOperator
 from scientific_raw.export import DownsampleOperator, ExportJpegOperator, ExportTiffOperator
 from scientific_raw.noise.nlm_operator import CfaNlmOperator
 from scientific_raw.noise.profile_catalog import catalog_noise_profile
@@ -122,6 +128,7 @@ def build_default_registry() -> OperatorRegistry:
     registry.register(ProfileLookOperator())
     registry.register(ChartToneCurveOperator())
     registry.register(DownsampleOperator())
+    registry.register(SharpenOperator())
     registry.register(ExportTiffOperator())
     registry.register(ExportJpegOperator())
     return registry
@@ -1185,6 +1192,7 @@ def _estimate_pipeline_peak_bytes(
     has_dcp: bool,
     has_working_rgb: bool,
     backend: str,
+    has_sharpen: bool = False,
 ) -> int:
     """Estimate peak host RAM bytes before executing demosaicing/NLM and color transforms."""
     height, width = int(shape[0]), int(shape[1])
@@ -1229,7 +1237,56 @@ def _estimate_pipeline_peak_bytes(
             downstream_bytes = rgb_bytes
         peak_bytes = max(peak_bytes, downstream_bytes)
 
+    if has_sharpen:  # input and output XYZ; the filters work in strips
+        peak_bytes = max(peak_bytes, 2 * rgb_bytes)
+
     return int(peak_bytes)
+
+
+def _sharpen_noise_floor(
+    frame: RawFrame, pattern: Any, steps: list[RecipeStep], *, profile: Any, manifest: Any,
+    noise_params: dict[str, Any] | None, noise_options: dict[str, Any] | None,
+    catalog_snapshot: Any, mode: str, target_dtype: str, resolution: CalibrationResolution,
+    input_label: str,
+) -> tuple[Any, str | None]:
+    """Camera noise after this development, or ``None`` and why it is unknown.
+
+    The model is taken from the noise settings when noise reduction is on; otherwise
+    from the CAL or the camera data already downloaded, without connecting.
+    """
+    requested = noise_params or noise_options or {}
+    cfa = normalized_cfa(frame, pattern)
+    channels, info = resolve_capture_noise(
+        frame, cfa, pattern, manifest=manifest, source=requested.get("source", "AUTO"),
+        manual_model=requested.get("manual_model"), snapshot=catalog_snapshot,
+        external=requested.get("external_profile"))
+    if channels is None:
+        return None, str(info.get("reason"))
+    start = next(i for i, step in enumerate(steps) if step.id == "demosaic")
+    patch_steps = [step for step in steps[start:] if step.id not in ("lens", "sharpen")]
+    neutral = next((s.params.get("camera_neutral") for s in patch_steps if s.id == "dcp"), None)
+    run_mode = "strict" if mode != "standard" else "standard"
+    recipe = ProcessingRecipe(
+        mode=run_mode,
+        inputs=(RecipeInput(id="capture", path=input_label, sha256=frame.source_sha256),),
+        calibration=RecipeCalibration(profile_source=resolution.profile_source,  # type: ignore[arg-type]
+                                      manifest=None, profile=None,
+                                      manifest_sha256=resolution.manifest_sha256,
+                                      profile_sha256=profile.profile_sha256),
+        steps=tuple(patch_steps),
+    )
+    context = ProcessingContext(
+        mode=run_mode, reference_dtype=target_dtype,  # type: ignore[arg-type]
+        calibration=CalibrationContext(
+            profile_source=resolution.profile_source,  # type: ignore[arg-type]
+            manifest_sha256=resolution.manifest_sha256, profile_sha256=profile.profile_sha256,
+            authorized_corrections=resolution.authorized_corrections),
+    )
+    floor = developed_noise_floor(
+        channels, pattern, patch_steps, descriptor=cfa.descriptor, context=context,
+        recipe=recipe, neutral=neutral or profile.effective_camera_neutral,
+        source=str(info.get("source")))
+    return floor, None
 
 
 def develop_frame_service(
@@ -1262,6 +1319,7 @@ def develop_frame_service(
     apply_baseline_exposure: bool = False,
     camera_baseline: tuple[float, str] | None = None,
     exposure_ev: float = 0.0,
+    sharpen_options: dict[str, Any] | None = None,
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     chart_exposure_gain: float | None = None,
@@ -1403,6 +1461,17 @@ def develop_frame_service(
             "Calibration binding is incompatible in strict mode",
             details={"checks": [c.model_dump() for c in resolution.checks]},
         )
+
+    if sharpen_options is not None:
+        if set(sharpen_options) - {"amount", "method", "radius", "noise_threshold", "halo_limit",
+                                   "authorized"}:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Unsupported sharpening options")
+        if sharpen_options.get("authorized") is not True or mode != "standard":
+            raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                                     "Sharpening requires authorization and calibrated mode")
+        if profile is None:
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                                     "Sharpening requires a calibration profile")
 
     demosaic_op = (
         demosaicing
@@ -1563,6 +1632,18 @@ def develop_frame_service(
             f"color_space={color_space!r} requires a calibration profile to reach XYZ_D50",
         )
 
+    sharpen_warnings: list[str] = []
+    if sharpen_options is not None:
+        floor, reason = _sharpen_noise_floor(
+            frame, pattern, steps, profile=profile, manifest=manifest,
+            noise_params=active_noise_params, noise_options=noise_options,
+            catalog_snapshot=catalog_snapshot, mode=mode, target_dtype=target_dtype,
+            resolution=resolution, input_label=input_label)
+        if floor is None:
+            sharpen_warnings.append(f"SHARPEN_NOISE_FROM_IMAGE_ONLY: {reason}")
+        steps.append(RecipeStep(id="sharpen", operator="detail.sharpen", params={
+            **sharpen_options, "noise_model": None if floor is None else floor.as_dict()}))
+
     pre_branch_count = len(steps)
 
     if _resolve_options_dict(
@@ -1669,6 +1750,7 @@ def develop_frame_service(
         has_dcp=(profile is not None),
         has_working_rgb=(profile is not None and color_space != "xyz_d50"),
         backend=backend,
+        has_sharpen=sharpen_options is not None,
     )
     check_memory_budget(estimated_peak, effective_budget)
 
@@ -1909,6 +1991,7 @@ def develop_frame_service(
         if (wb_mode == "measured" and camera_neutral_override is None and manifest is not None
                 and resolution.profile_source in ("dcp_only", "catalog")):
             extra_warnings.append("WB_MEASURED_FROM_CAL_WITH_OTHER_COLOR_SOURCE")
+        extra_warnings.extend(sharpen_warnings)
         if apply_baseline_exposure:
             extra_warnings.append(
                 f"BASELINE_EXPOSURE_APPLIED_EV={baseline_ev:+.4f} ({baseline_source or 'database'})"
@@ -1927,6 +2010,7 @@ def develop_frame_service(
             is_linear = (
                 color_space in ("xyz_d50", "srgb_linear", "adobe_rgb_linear", "prophoto_linear")
                 and chart_tone_nodes is None
+                and not (sharpen_options or {}).get("amount")
             )
             update_fields["capture"] = _build_capture_metadata_block(frame, capture_metadata_sources)
             update_fields["radiometry"] = {
@@ -2011,6 +2095,7 @@ def develop_raw_service(
     apply_tone_curve: bool = False,
     apply_baseline_exposure: bool = False,
     exposure_ev: float = 0.0,
+    sharpen_options: dict[str, Any] | None = None,
     camera_neutral_override: tuple[float, float, float] | None = None,
     chart_tone_nodes: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     chart_exposure_gain: float | None = None,
@@ -2108,6 +2193,7 @@ def develop_raw_service(
         apply_baseline_exposure=apply_baseline_exposure,
         camera_baseline=camera_baseline,
         exposure_ev=exposure_ev,
+        sharpen_options=sharpen_options,
         camera_neutral_override=camera_neutral_override,
         chart_tone_nodes=chart_tone_nodes,
         chart_exposure_gain=chart_exposure_gain,

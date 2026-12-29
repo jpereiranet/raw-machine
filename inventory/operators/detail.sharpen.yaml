@@ -1,0 +1,31 @@
+schema_version: '0.1.0'
+operator_id: detail.sharpen
+method_id: detail.multiscale_lightness_sharpening
+implementation_version: '1.0.0'
+status: implemented
+category: detail
+family: multiscale_unsharp
+sources:
+  - source_id: a_trous_b3_spline
+    role: published_method
+    reference: 'Starck, Murtagh, Bijaoui: undecimated (a trous) wavelet transform with the B3 spline'
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: XYZ_D50
+  output_domain: XYZ_D50
+  layouts: [XYZ]
+  linear_operator: false
+  deterministic: true
+  internal_clipping: false
+  apply_once: true
+  correction_id: sharpen
+validation:
+  requirement_ids: []
+  evidence_ids: [tests/numerical/test_sharpen.py, tests/unit/test_sharpen_pipeline.py]
+limitations:
+  - 'Calibrated (standard) mode only. Synthetic evidence only; no real captures yet.'
+  - 'Noise bound from the camera model assumes grey areas.'

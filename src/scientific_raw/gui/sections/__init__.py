@@ -7,6 +7,7 @@ from scientific_raw.gui.sections.input_calibration import InputCalibrationSectio
 from scientific_raw.gui.sections.noise import NoiseSection
 from scientific_raw.gui.sections.optics import OpticsSection
 from scientific_raw.gui.sections.precision_exec import PrecisionExecSection
+from scientific_raw.gui.sections.sharpness import SharpnessSection
 from scientific_raw.gui.sections.tone import ToneSection
 
 __all__ = [
@@ -17,5 +18,6 @@ __all__ = [
     "NoiseSection",
     "OpticsSection",
     "PrecisionExecSection",
+    "SharpnessSection",
     "ToneSection",
 ]

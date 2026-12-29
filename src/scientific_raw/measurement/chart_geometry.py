@@ -19,6 +19,56 @@ class PatchRegion:
     sampling_polygon: tuple[tuple[float, float], ...] = ()
 
 
+CHART_ORIENTATIONS = (0, 90, 180, 270)
+
+
+def orient_corners(corners: tuple, orientation: int = 0) -> np.ndarray:
+    """Remap the (origin, horizontal end, vertical end) of a ROI to a rotated chart.
+
+    ``orientation`` is the clockwise rotation of the physical chart inside the ROI
+    footprint. The footprint does not move; only the corner that receives the
+    chart's canonical top-left changes, so patch IDs stay physically invariant.
+    """
+    if orientation not in CHART_ORIENTATIONS:
+        raise ValueError("Orientación de carta no válida (0, 90, 180 o 270)")
+    points = np.asarray(corners, dtype=np.float64)
+    if points.shape != (3, 2):
+        raise ValueError("Esquinas de carta no válidas")
+    origin, horizontal, vertical = points
+    ring = (origin, horizontal, horizontal + vertical - origin, vertical)
+    shift = orientation // 90
+    return np.array([ring[shift], ring[(shift + 1) % 4], ring[(shift + 3) % 4]])
+
+
+def oriented_aspect_ratio(aspect_ratio: float | None, orientation: int = 0) -> float | None:
+    """Width/height of the ROI footprint in the image for a rotated chart."""
+    if aspect_ratio is None or orientation % 180 == 0:
+        return aspect_ratio
+    return 1.0 / aspect_ratio
+
+
+def footprint_needs_transpose(width: float, height: float, aspect_ratio: float | None,
+                              orientation: int) -> bool:
+    """True when swapping width and height fits the oriented chart better."""
+    expected = oriented_aspect_ratio(aspect_ratio, orientation)
+    if expected is None or width <= 0 or height <= 0:
+        return False
+    current = width / height
+    return abs(math.log(current * expected)) < abs(math.log(current / expected))
+
+
+def transpose_corners(corners: tuple) -> np.ndarray:
+    """Swap the side lengths of a (origin, horizontal, vertical) ROI about its centre."""
+    origin, horizontal, vertical = np.asarray(corners, dtype=np.float64)
+    u, v = horizontal - origin, vertical - origin
+    width, height = np.linalg.norm(u), np.linalg.norm(v)
+    if width <= 0 or height <= 0:
+        raise ValueError("ROI degenerada")
+    new_u, new_v = u * (height / width), v * (width / height)
+    start = origin + (u + v) / 2 - (new_u + new_v) / 2
+    return np.array([start, start + new_u, start + new_v])
+
+
 def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, float],
                              image_shape: tuple[int, int]) -> tuple[PatchRegion, ...]:
     """Rasterize whole superpixel cells inside each axis-aligned sampling rectangle.
@@ -92,7 +142,8 @@ def _samples(pattern: dict) -> list[tuple[str, float, float, float, float]]:
 
 
 def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int, int], *,
-                          sampling_fraction: float = 0.60) -> tuple[PatchRegion, ...]:
+                          sampling_fraction: float = 0.60,
+                          orientation: int = 0) -> tuple[PatchRegion, ...]:
     """Project rectangular patches into preview and select complete CFA cells.
 
     Corners describe the origin, horizontal and vertical ends of the ROI.
@@ -105,6 +156,7 @@ def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int,
         raise ValueError("Fracción de muestreo no válida")
     if points.shape != (3, 2) or not np.isfinite(points).all():
         raise ValueError("Esquinas de carta no válidas")
+    points = orient_corners(points, orientation)
     origin = points[0]
     matrix = np.column_stack((points[1] - origin, points[2] - origin))
     if abs(np.linalg.det(matrix)) < 1e-8:

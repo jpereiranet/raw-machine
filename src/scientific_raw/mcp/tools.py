@@ -122,6 +122,14 @@ class _GetHfpArgs(BaseModel):
     max_dimension: int = Field(default=1024, ge=1, le=4096)
 
 
+class _SharpnessLoupeArgs(BaseModel):
+    x: int | None = Field(default=None, ge=0, description="Columna del centro del recorte; por defecto, el centro de la imagen.")
+    y: int | None = Field(default=None, ge=0, description="Fila del centro del recorte.")
+    size: int = Field(default=512, ge=16, le=2048, description="Lado del recorte en píxeles de imagen.")
+    original: bool = Field(default=False, description="Devolver el recorte sin enfoque para comparar.")
+    include_image: bool = True
+
+
 class _GetChartRegionsArgs(BaseModel):
     include_masks: bool = Field(default=False, description="Incluir máscaras binarias empaquetadas en base64.")
 
@@ -177,6 +185,11 @@ class _UpdateParametersArgs(BaseModel):
     denoise_sigma_b: float | None = Field(default=None, ge=0, le=1)
     denoise_signal_min: float | None = Field(default=None, ge=0, le=16)
     denoise_signal_max: float | None = Field(default=None, ge=0, le=16)
+    sharpen_amount: float | None = Field(default=None, ge=0, le=1, description="Enfoque multiescala: intensidad; 0 no toca la imagen. Solo modo standard; no se ve en la vista previa rápida.")
+    sharpen_method: Literal["multiscale"] | None = Field(default=None, description="Método de enfoque.")
+    sharpen_radius: float | None = Field(default=None, ge=0.5, le=2, description="Radio del detalle a reforzar (px).")
+    sharpen_noise_threshold: float | None = Field(default=None, ge=0, le=5, description="Deja intacto el detalle por debajo de este múltiplo del ruido.")
+    sharpen_halo_limit: float | None = Field(default=None, ge=0, le=1, description="Contención del sobreimpulso en bordes; 1 no permite ninguno.")
     preview_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Cálculo de la vista previa: CPU o GPU float32. No afecta a la exportación ni se guarda en recetas.")
     export_backend: Literal["cpu", "gpu"] | None = Field(default=None, description="Cálculo de la exportación de una imagen: CPU, o GPU float32 (requiere target_dtype=float32). En batch usar execution.backend.")
     lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
@@ -252,6 +265,13 @@ class _SelectChartRoiArgs(BaseModel):
         default=None,
         description="Ángulo de rotación opcional en grados para el ROI.",
     )
+    orientation: Literal[0, 90, 180, 270] | None = Field(
+        default=None,
+        description=(
+            "Orientación horaria de la carta dentro del ROI (reasigna parches). Omitido: se conserva "
+            "la actual. Si es el único cambio, gira el ROI existente sin volver a situarlo."
+        ),
+    )
 
 
 class _LoadCgatsArgs(BaseModel):
@@ -310,8 +330,35 @@ class _BatchIdArgs(BaseModel):
     )
 
 
+_DetailMap = Literal["fine_band_energy", "very_fine", "fine", "medium", "coarse", "hfer",
+                     "centroid", "state"]
+
+
+class _AnalyzeDetailArgs(BaseModel):
+    stage: Literal["capture", "developed"] = Field(
+        default="capture",
+        description="capture: verde de cámara tras el demosaico, sin reducción de ruido, óptica ni perfil. developed: luminancia lineal tras todos los ajustes actuales. Sus valores no son comparables.",
+    )
+    window: Literal[64, 128, 256] = Field(default=128, description="Lado de la ventana en píxeles; paso de media ventana.")
+
+
+class _GetDetailArgs(BaseModel):
+    window_row: int | None = Field(default=None, ge=0, description="Fila de la ventana a detallar (junto con window_column).")
+    window_column: int | None = Field(default=None, ge=0, description="Columna de la ventana a detallar.")
+    map_name: _DetailMap | None = Field(default=None, description="Mapa numérico a devolver; los valores no evaluables son null.")
+
+
+class _ExportDetailArgs(BaseModel):
+    output_path: str = Field(description="Ruta del informe .json; junto a él se escriben .npz y .png.")
+    map_name: _DetailMap = Field(default="fine_band_energy", description="Mapa dibujado en el PNG.")
+    scale_low: float | None = Field(default=None, description="Límite inferior de escala fija (con scale_high); si se omiten la escala es relativa a la imagen.")
+    scale_high: float | None = Field(default=None, description="Límite superior de escala fija.")
+    opacity: float = Field(default=0.65, ge=0.0, le=1.0, description="Opacidad del mapa sobre la imagen.")
+    overwrite: bool = Field(default=False, description="Permitir sustituir ficheros existentes.")
+
+
 class _SelectGuiTabArgs(BaseModel):
-    preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise"] | None = Field(
+    preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise", "detail"] | None = Field(
         default=None, description="Pestaña principal del área de previsualización/análisis."
     )
     accordion_section: str | None = Field(
@@ -368,6 +415,13 @@ def register_default_tools(
     registry.register_tool(name="get_high_fidelity_preview", description="Consulta estado, datos y PNG opcional de HFP.",
                            args_model=_GetHfpArgs, handler=lambda args: controller.get_high_fidelity_preview(**args),
                            stage="preview", read_only=True, tags=("preview", "hfp"))
+
+    registry.register_tool(
+        name="render_sharpness_loupe",
+        description="Recorte al 100 % del revelado de exportación con el enfoque de la sesión (sharpen_*). La primera llamada revela la imagen completa; con la interfaz abierta puede responder 'running' y hay que repetirla. Requiere modo standard y perfil.",
+        args_model=_SharpnessLoupeArgs, handler=lambda args: controller.render_sharpness_loupe(**args),
+        stage="detail", read_only=False, tags=("detail", "sharpen", "preview"),
+    )
 
     registry.register_tool(name="get_scratch_settings", description="Consulta directorio temporal y trabajos activos.",
                            args_model=_EmptyArgs, handler=lambda _args: controller.get_scratch_settings(),
@@ -567,6 +621,29 @@ def register_default_tools(
         name="cancel_noise_chart", description="Cancela el ensayo local de ruido en curso.",
         args_model=_EmptyArgs, handler=lambda _args: controller.cancel_noise_chart(),
         stage="noise", read_only=False, tags=("noise", "cancellation"),
+    )
+    registry.register_tool(
+        name="analyze_detail",
+        description="Inicia el análisis espectral de detalle (energía por bandas en ventanas, con estados de validez) del RAW cargado. No mide enfoque ni modifica la imagen.",
+        args_model=_AnalyzeDetailArgs, handler=lambda args: controller.analyze_detail(**args),
+        stage="detail", read_only=False, tags=("detail", "analysis"),
+    )
+    registry.register_tool(
+        name="get_detail_analysis",
+        description="Obtiene el estado (incluido 'stale'), el informe versionado y, si se pide, una ventana o un mapa numérico del análisis de detalle.",
+        args_model=_GetDetailArgs, handler=lambda args: controller.get_detail_analysis(**args),
+        stage="detail", read_only=True, tags=("detail", "diagnostics"),
+    )
+    registry.register_tool(
+        name="cancel_detail_analysis", description="Cancela el análisis de detalle en curso.",
+        args_model=_EmptyArgs, handler=lambda _args: controller.cancel_detail_analysis(),
+        stage="detail", read_only=False, tags=("detail", "cancellation"),
+    )
+    registry.register_tool(
+        name="export_detail_analysis",
+        description="Exporta el análisis de detalle a JSON, NPZ y PNG sin sobrescribir salvo que se pida.",
+        args_model=_ExportDetailArgs, handler=lambda args: controller.export_detail_analysis(**args),
+        stage="detail", read_only=False, tags=("detail", "export"),
     )
 
     registry.register_tool(
