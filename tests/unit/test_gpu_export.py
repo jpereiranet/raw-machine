@@ -52,14 +52,12 @@ def test_pixel_transform_matches_cpu_reference(color_space: str | None) -> None:
 
 
 def test_export_engine_is_checked_before_any_work() -> None:
-    require_export_backend("cpu", "float64")
-    with pytest.raises(ScientificRawError, match="float32"):
-        require_export_backend("gpu", "float64")
+    require_export_backend("cpu")
     with pytest.raises(ScientificRawError, match="Unknown backend"):
-        require_export_backend("tpu", "float32")
-    with pytest.raises(ScientificRawError, match="float32"):
-        develop_raw_service(Path("missing.nef"), output_path=Path("x.tif"), backend="gpu")
-    assert BatchExecutionSpec().backend == "cpu"
+        require_export_backend("tpu")
+    with pytest.raises(ScientificRawError, match="Unknown backend"):
+        develop_raw_service(Path("missing.nef"), output_path=Path("x.tif"), backend="tpu")
+    assert BatchExecutionSpec().backend == "auto"
 
 
 @pytest.mark.skipif(not gpu_status()["available"], reason="no CUDA GPU")

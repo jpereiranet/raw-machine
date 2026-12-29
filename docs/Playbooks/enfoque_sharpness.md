@@ -73,7 +73,24 @@ por activar el enfoque.
 
 ### Lupa 100 % {#loupe}
 
-La primera apertura revela la imagen completa (puede tardar como una HFP). Después,
+La primera apertura revela la imagen completa y tarda como una HFP; la lupa
+cuenta los segundos y `Cancelar` (o cerrar la ventana) detiene el cálculo.
+Mientras dura no se pueden lanzar otras tareas; el aviso dice cuál ocupa la
+sesión.
+
+Casi todo el tiempo puede irse en la reducción de ruido, que en `Ajuste fino`
+actúa si hay modelo de cámara. En un ensayo sintético de 12 Mpx (CPU de 20
+hilos, GPU RTX 4500 Ada):
+
+| Reducción de ruido | Revelado completo |
+|---|---|
+| En CPU | 100,7 s |
+| En GPU (valor inicial, si se detecta) | 3,9 s |
+| Intensidad 0 | 1,7 s |
+
+Los mismos tiempos valen para la HFP y la exportación. El
+[dispositivo de cálculo](espacio_de_trabajo_y_previsualizacion.md#compute_device) se elige en
+`Opciones`. Después,
 al mover los controles de enfoque solo se recalcula el recorte de 512 × 512 px,
 igual al que escribe la exportación con los mismos ajustes. Un píxel de imagen
 ocupa un píxel de pantalla y se muestra en sRGB.
@@ -82,6 +99,8 @@ ocupa un píxel de pantalla y se muestra en sRGB.
 * `Mostrar sin enfoque` para comparar.
 * Si cambia otro ajuste del revelado, la lupa lo avisa y ofrece `Actualizar`.
   El recorte sigue mostrando el revelado anterior hasta entonces.
+* `Cancelar` (`loupe.cancel_button`) es solo de la interfaz; no hay herramienta
+  MCP equivalente.
 
 ## 6. Receta, lotes y CLI {#recipe_batch_cli}
 

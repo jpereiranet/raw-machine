@@ -11,6 +11,7 @@ from pathlib import Path
 from scientific_raw.catalog import client as catalog_client
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.device import compute_device
 from scientific_raw.optics.lens_catalog import list_lenses
 from scientific_raw.workflows import (
     develop_raw_service,
@@ -55,8 +56,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_profiles.add_argument("--offline-profiles", action="store_true", help="Never connect")
 
     p_develop = sub.add_parser("develop", help="Develop a RAW file to scientific TIFF")
-    p_develop.add_argument("--backend", choices=("cpu", "gpu"), default="cpu",
-                           help="gpu requires --precision float32")
+    p_develop.add_argument("--backend", choices=("auto", "cpu", "gpu"), default="auto",
+                           help="compute device; auto follows the saved preference (GPU by default)")
     p_develop.add_argument("raw_path", type=Path, help="Path to RAW file")
     p_develop.add_argument("--output", type=Path, required=True, help="Output TIFF path")
     p_develop.add_argument(
@@ -86,7 +87,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_develop.add_argument("--report", type=Path, default=None, help="Optional report JSON path")
     p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution")
     p_develop.add_argument("--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1")
-    p_develop.add_argument("--denoise-backend", choices=("cpu", "gpu"), default="cpu", help="CFA-NLM backend (GPU is experimental float32)")
+    p_develop.add_argument("--denoise-backend", choices=("auto", "cpu", "gpu"), default="auto", help="CFA-NLM device; auto follows --backend (GPU computes in float32)")
     p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
     p_develop.add_argument("--denoise-catalog", action="store_true", help="In AUTO, complete the model with the camera profile database (sends camera make and model)")
     p_develop.add_argument("--sharpen", type=float, default=None, metavar="AMOUNT",
@@ -230,8 +231,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default="disable",
     )
     p_batch.add_argument("--workers", type=int, default=1)
-    p_batch.add_argument("--backend", choices=("cpu", "gpu"), default="cpu",
-                         help="gpu requires a float32 recipe")
+    p_batch.add_argument("--backend", choices=("auto", "cpu", "gpu"), default="auto",
+                         help="compute device; auto follows the saved preference (GPU by default)")
     p_batch.add_argument("--audit-only", action="store_true", help="Audit batch without writing images")
 
     p_mcp = sub.add_parser("mcp", help="Run or inspect the Scientific RAW MCP agent server")
@@ -460,7 +461,8 @@ def _run_detail(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             wb = "camera"
         develop = {"manifest_path": args.manifest, "profile_path": args.profile,
-                   "color_source": args.color_source, "mode": args.mode, "wb_mode": wb}
+                   "color_source": args.color_source, "mode": args.mode, "wb_mode": wb,
+                   "backend": compute_device()}
         scratch = ScratchSession()
     request = DetailRequest(
         raw_path=args.raw_path, stage=args.stage, window=args.window,
@@ -541,6 +543,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("white balance set to camera: the chosen color source has no neutral of its own",
                       file=sys.stderr)
                 args.wb = "camera"
+            device = compute_device() if args.backend == "auto" else args.backend
+            denoise_device = device if args.denoise_backend == "auto" else args.denoise_backend
             _, proc_report, _ = develop_raw_service(
                 args.raw_path,
                 output_path=args.output,
@@ -555,7 +559,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                                "components": [c for c in args.lens_components.split(",") if c]}
                               if args.lens_id else None),
                 noise_options=({"enabled": True, "authorized": True, "strength": args.denoise_strength,
-                                "backend": args.denoise_backend, "source": args.denoise_source,
+                                "backend": denoise_device, "source": args.denoise_source,
                                 "catalog": args.denoise_catalog}
                                if args.denoise else None),
                 sharpen_options=({"amount": args.sharpen, "radius": args.sharpen_radius,
@@ -567,7 +571,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 wb_mode=args.wb,
                 color_space=args.color_space,
                 target_dtype=args.precision,
-                backend=args.backend,
+                backend=device,
                 keep_output_buffer=False,
             )
             report_json = json.dumps(

@@ -176,7 +176,7 @@ Doble iluminante: `color/illuminants.py` y `color/evaluator.py` interpolan las d
 
 - Implementación propia: `execution/backend.py`, `gui/preview_gpu.py`, `gui/{preview_service,state,main_window}.py`, `gui/sections/precision_exec.py`, MCP (`preview_backend`).
 - Dependencias opcionales (extra `gpu`): CuPy (MIT), librerías CUDA 12.1 de NVIDIA (EULA propietaria), véase `THIRD_PARTY_NOTICES.md`.
-- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#preview_engine`, `optica_ruido_y_ejecucion_por_tiles.md`.
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md` (hoy `#compute_device`), `optica_ruido_y_ejecucion_por_tiles.md`.
 - Pruebas: `tests/unit/test_gpu_preview.py` (NumPy siempre; CuPy si hay GPU), `tests/numerical/test_noise_gpu.py`, `tests/conftest.py`.
 
 ## GPU en la exportación y el batch (fase 2)
@@ -470,3 +470,21 @@ Capas opcionales y caché cifrada: `src/scientific_raw/color/rendering.py`, `src
 - Resultados (2026-12-29, Conda `raw-machine`, `QT_QPA_PLATFORM=offscreen`, excluyendo `test_lens_manual.py` y `test_optics_core.py`): 710 superadas, 1 omitida y 9 fallos de `test_cal_lens.py` por la falta de `optics_core`. `python -m scientific_raw.i18n.build --check`: 0. `mcp manifest --output`: 72 herramientas.
 - Tiempos en este equipo con un RAW sintético de 24 MP: revelado 1,9 s sin enfoque y 4,6 s con él; primera apertura de la lupa 3,0 s; recorte posterior 40 ms.
 - Sobreimpulso con cantidad 1 y valores iniciales: 0,4 % del escalón en el borde suave del ensayo (límite fijado 2 %) y 4,7 % en un borde muy nítido.
+
+## Lupa de enfoque: progreso y cancelación
+
+`enfoque_sharpness.md` (Lupa 100 %). Verificado: la cancelación libera la sesión
+(`test_loupe_shows_it_is_working_and_can_be_cancelled`) y detiene el filtro de
+ruido CFA en CPU en 0,1 s. Tiempos medidos con un RAW sintético de 4310×2868:
+100,7 s con reducción de ruido en CPU (99,0 s del operador `noise.cfa_nlm`),
+3,9 s en GPU y 1,7 s con intensidad 0. Pendiente: medir con capturas reales y
+comparar numéricamente GPU y CPU en este flujo.
+
+## Dispositivo de cálculo global (GPU o CPU)
+
+- Implementación: `execution/device.py`; `workflows/pipeline.py`, `batch/{schemas,runner}.py`, `cli/main.py`, `detail/service.py`, `gui/{main_window,state,hfp_service,preview_service,batch_dialog}.py`, `gui/sections/{precision_exec,noise,export_output,lca_controls}.py`, `noise/nlm_operator.py`, `optics/{lca_adapter,lca_manual,lca_operator}.py`, `mcp/{controller,tools,qt_bridge}.py`. ADR-010. Sin dependencias nuevas.
+- Sustituye a `preview_backend`, `export_backend` y `denoise_backend` y a sus cuatro selectores (`precision.backend_combo`, `precision.export_backend_combo`, `noise.backend`, `batch.backend_combo`). Las secciones anteriores de este documento los citan como estaban entonces.
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#compute_device`, `exportacion_formatos_y_provenance.md#export_engine`, `cli_mcp_y_base_de_conocimiento.md`, `enfoque_sharpness.md` y `optica_ruido_y_ejecucion_por_tiles.md`.
+- Resultados (2026-12-29, Conda `raw-machine`, `QT_QPA_PLATFORM=offscreen`, RTX 4500 Ada; excluyendo `test_lens_manual.py`, `test_optics_core.py` y `test_cal_lens.py` por la falta de `optics_core`): pruebas en `tests/unit/test_compute_device.py` (GPU contra CPU: ruido con tolerancia absoluta 1e-4 en XYZ, aberración cromática 1e-12) y suite completa. `python -m scientific_raw.i18n.build --check`: 0. Tiempos en el playbook.
+- Pendiente: kernels GPU para enfoque, análisis Detail, objetivo y demosaicos distintos de bilineal y Malvar; ruido en GPU con capturas reales; equipos con varias tarjetas.
+

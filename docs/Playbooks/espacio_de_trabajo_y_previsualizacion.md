@@ -229,15 +229,41 @@ La preview, HFP y exportación usan la autorización y los ajustes de carta rest
 
 Verificado con pruebas sintéticas; la aplicación a imágenes reales y la equivalencia física de distintas capturas siguen sin verificar.
 
-## Motor de previsualización (CPU o GPU) {#preview_engine}
+## Dispositivo de cálculo (GPU o CPU) {#compute_device}
 
-En `8. Precisión`, el control **Motor de previsualización** elige `CPU` (inicial) o `GPU (NVIDIA CUDA)`. Es una preferencia del equipo para la sesión: no se guarda en recetas ni afecta a la exportación (que tiene su [propio selector](exportacion_formatos_y_provenance.md#export_engine)), a la vista de alta fidelidad ni a las mediciones de carta. Por MCP se cambia con `update_parameters(preview_backend=...)` y se consulta en `get_parameters` (`preview_backend` y, con GPU, `gpu`).
+`Opciones > Dispositivo de cálculo` (`menu.options.compute`) elige una vez para todos los
+procesos: vista previa, HFP, lupa, pestaña Detail, exportación y lotes. El valor inicial es
+la GPU; el menú muestra el modelo y la memoria de la tarjeta detectada (la primera de CUDA).
+Sin GPU compatible la opción aparece deshabilitada, con el motivo al pasar el ratón, y se
+trabaja en CPU. La elección se guarda para las siguientes sesiones y la comparten la
+interfaz, la CLI y el servidor MCP del mismo usuario. No forma parte de las recetas ni de
+su hash. El registro indica el dispositivo al iniciar y al cambiarlo.
 
-Con GPU se calculan en float32 la matriz de color o el balance, la ganancia, la exposición, el recorte estadístico y la curva sRGB de la preview superpixel. La decodificación, la normalización, el superpixel y LCA siguen en CPU. Con curva tonal de carta, la preview se calcula en CPU; el registro indica el motor usado en cada preview. Si la GPU no está disponible, el control vuelve a `CPU` y muestra el motivo; si falla durante el cálculo, se muestra el error sin recalcular en CPU.
+| Etapa | Con GPU |
+|---|---|
+| Vista previa superpixel: color, exposición y curva | GPU (float32). Con curva tonal de carta o capas `LookTable`/curva del perfil, CPU |
+| Reducción de ruido CFA-NLM | GPU (cálculo float32, resultado float64), con cualquier precisión |
+| Aberración cromática lateral | GPU (float64), con cualquier precisión |
+| Demosaico bilineal o Malvar, matriz de color y curva de salida | GPU solo con precisión float32; con float64, CPU |
+| Otros demosaicos, objetivo, enfoque, análisis Detail, medición de cartas y escritura de archivos | CPU (sin implementación en GPU) |
 
-Instalación opcional: `python -m pip install -e ".[gpu]"`. Requiere una GPU NVIDIA con driver compatible con CUDA 12.1.
+Para otra ejecución sin cambiar la preferencia: variable de entorno
+`SCIENTIFIC_RAW_DEVICE=cpu|gpu`, `--backend` en la [CLI](cli_mcp_y_base_de_conocimiento.md)
+o `update_parameters(compute_device=...)` por MCP, que vale para el proceso en curso y se
+consulta en `get_parameters` (`compute`: preferencia, dispositivo en uso y GPU detectada).
 
-**Verificado** en una RTX 3060 Laptop con driver 531.14 y un NEF de 24 MP: diferencia máxima con la CPU de 4,8e-7 en RGB lineal y de 1 nivel en la imagen de 8 bits. **Pendiente:** otras GPU y drivers, sensores mayores y memoria de vídeo insuficiente.
+Instalación opcional: `python -m pip install -e ".[gpu]"`, y `".[noise-gpu]"` para el ruido.
+Requiere una GPU NVIDIA con driver compatible con CUDA 12.1. Un fallo durante el cálculo en
+GPU (por ejemplo, falta de memoria de vídeo) se muestra como error; no se repite en CPU.
+
+**Verificado** en una RTX 4500 Ada con un RAW sintético de 4310×2868, Malvar y reducción de
+ruido con modelo manual: exportación float64 en 103,3 s en CPU y 5,1 s en GPU (ruido 100,2 s
+y 2,0 s), con diferencia máxima de 4,7e-7 en sRGB codificado. La lupa abre en 3,8 s y la HFP
+tarda 5,8 s. Aberración cromática: 3,46 s en CPU y 0,24 s en GPU una vez compilado el
+kernel, diferencia máxima 7e-16. La vista previa float32 se había ensayado antes en una RTX
+3060 Laptop con un NEF de 24 MP (diferencia máxima 4,8e-7 en RGB lineal). **Pendiente:**
+otras GPU y drivers, equipos con varias tarjetas, capturas reales para el ruido en GPU,
+sensores mayores y memoria de vídeo insuficiente.
 
 ## Origen tonal {#tone_source}
 

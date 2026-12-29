@@ -127,14 +127,22 @@ La estimación de memoria procede de un revelado con proxy de un RAW de 24 MP; n
 - **Verificado en pruebas sintéticas:** validación estricta de `BatchJobSpec`, precisión `float64` de `transform.downsample` y propagación de máscaras, salida dual con EXIF en proxy `JPEG`, transferencia autorizada por cámara (`RecipeCaptureAuthorization`), políticas de colisión y cancelación cooperativa entre pasos y tiles (clasificando como `cancelled` sin dejar archivos parciales).
 - **Pendiente / limitaciones:** falta validación con lotes reales de cámaras en disco; la transferencia de una receta a otra captura no demuestra equivalencia física de iluminación ni de unidad. Por defecto, el modo por lotes parte de `accept_capture_deviations=True`, `on_mismatch="authorize_same_camera"` y `manifest_noise_policy="disable"` (desactivando el denoising de manifiesto en otras tomas hasta definir una política validada de extrapolación del ruido).
 
-## Motor de exportación (CPU o GPU) {#export_engine}
+## Exportación en GPU o CPU {#export_engine}
 
-En `8. Precisión`, **Motor de exportación** elige `CPU` (inicial) o `GPU (CUDA, solo float32)`. En lotes es **Motor de procesado** del diálogo batch (`execution.backend` del trabajo). Por CLI: `develop --backend gpu --precision float32` o `batch --backend gpu`. Por MCP: `update_parameters(export_backend="gpu")`, y `execution.backend` en el trabajo batch. Es una elección de ejecución: no forma parte de la receta ni de su hash.
+La exportación de una imagen y los lotes usan el
+[dispositivo de cálculo](espacio_de_trabajo_y_previsualizacion.md#compute_device) elegido en
+`Opciones`. En un trabajo batch, `execution.backend` admite `auto` (inicial: la preferencia
+del equipo), `cpu` o `gpu`; por CLI, `develop --backend` y `batch --backend` admiten los
+mismos valores. No forma parte de la receta ni de su hash; las recetas antiguas que
+guardaban el motor de ruido se leen ignorándolo.
 
-Con GPU se calculan el demosaico bilineal o Malvar, la matriz de color y la conversión al espacio de trabajo con su curva. El resto (decodificación, normalización, LCA, ruido, ajustes de carta, estadísticas y escritura TIFF/JPEG) sigue en CPU. Cada paso calculado en GPU lo registra en el informe (`diagnostics.backend`, dispositivo y versión de CuPy). Con superpíxel o Menon, el demosaico se hace en CPU y el informe lo avisa con `GPU_NOT_IMPLEMENTED_RAN_ON_CPU`.
-
-Requisitos: instalación `.[gpu]` y precisión float32. Con float64 se rechaza antes de empezar. Como la reducción de ruido CFA-NLM exige float64, no puede combinarse con la exportación en GPU. Si falta memoria de vídeo, la operación falla con error; no se repite en CPU.
-
-La escritura, la cuantización TIFF/JPEG y las estadísticas usan varios hilos de CPU con cualquiera de los dos motores, sin cambiar el contenido de los archivos.
+Con GPU se reduce el ruido CFA y se corrige la aberración cromática con cualquier precisión;
+el demosaico bilineal o Malvar, la matriz de color y la conversión al espacio de trabajo con
+su curva solo con float32. Como la reducción de ruido exige float64, con ella activa el
+demosaico y el color se calculan en CPU. El resto (decodificación, normalización, objetivo,
+enfoque, ajustes de carta, estadísticas y escritura TIFF/JPEG) sigue en CPU. Los pasos
+calculados en GPU lo registran en el informe (`diagnostics.backend`); el ruido añade el
+aviso `NOISE_GPU_FLOAT32_SYNTHETIC_VALIDATION_ONLY`. Con float32, superpíxel o Menon se
+demosaican en CPU y el informe lo avisa con `GPU_NOT_IMPLEMENTED_RAN_ON_CPU`.
 
 **Verificado** en una RTX 3060 Laptop con un NEF de 24 MP y perfil: diferencia máxima de 1,3e-6 en el resultado float32, 1 código en TIFF uint16 y 4 niveles en menos del 0,01 % de las muestras del JPEG; máscaras idénticas. **Pendiente:** otras GPU, sensores mayores, memoria insuficiente real y lotes largos.

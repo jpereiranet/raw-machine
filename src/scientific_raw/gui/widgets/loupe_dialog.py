@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 import numpy as np
@@ -92,13 +93,14 @@ class LoupeDialog(QDialog):
     """Owns the developed base it shows and releases it when replaced or cleared."""
 
     update_requested = Signal()
+    cancel_requested = Signal()  # the button, or closing the window
 
     def __init__(self, settings: Callable[[], SharpenSettings], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._settings = settings
         self.base: LoupeBase | None = None
         self._center = (0, 0)
-        self._status = "empty"  # empty, running, ready, stale, error
+        self._status = "empty"  # empty, running, ready, stale, cancelled, error
         self._message = ""
         self.box: tuple[int, int, int, int] | None = None
         self.changed_fraction: float | None = None
@@ -127,6 +129,15 @@ class LoupeDialog(QDialog):
         self.update_button = bind_ui_id(QPushButton(), "loupe.update_button")
         self.update_button.clicked.connect(self.update_requested.emit)
         side.addWidget(self.update_button)
+        self.cancel_button = bind_ui_id(QPushButton(), "loupe.cancel_button")
+        self.cancel_button.clicked.connect(self.cancel_requested.emit)
+        side.addWidget(self.cancel_button)
+        self.finished.connect(lambda _result: self.cancel_requested.emit())
+        self._started = 0.0
+        self._slow = False
+        self._clock = QTimer(self)
+        self._clock.setInterval(1000)
+        self._clock.timeout.connect(lambda: self.set_status(self._status, self._message))
         side.addStretch(1)
         self.crop = _Crop()
         self.crop.setMinimumSize(SIZE, SIZE)
@@ -143,15 +154,41 @@ class LoupeDialog(QDialog):
     def status(self) -> str:
         return self._status
 
+    def set_running(self, slow_noise_reduction: bool) -> None:
+        """A development starts: count its seconds and say why it may take long."""
+        self._started, self._slow = time.monotonic(), slow_noise_reduction
+        self.set_status("running")
+
+    def elapsed(self) -> float:
+        """Seconds since the last development started."""
+        return time.monotonic() - self._started
+
     def set_status(self, status: str, message: str = "") -> None:
         self._status, self._message = status, message
-        self.update_button.setEnabled(status in ("stale", "error"))
+        self.update_button.setEnabled(status in ("stale", "cancelled", "error"))
+        self.cancel_button.setVisible(status == "running")
+        if status != "running":
+            self._clock.stop()
+        elif not self._clock.isActive():
+            self._clock.start()
+        running = tr_ui(_CTX, "loupe.status.running", "Developing the image…")
+        if status == "running":
+            running = f"{running} {self.elapsed():.0f} s"
+            if self._slow:
+                running += "\n" + tr_ui(
+                    _CTX,
+                    "loupe.status.slow",
+                    "Noise reduction on the CPU can take minutes. With a compatible GPU, "
+                    "choose it in Options > Compute device.",
+                )
         texts = {
             "empty": "",
-            "running": tr_ui(_CTX, "loupe.status.running", "Developing the image…"),
+            "running": running,
             "ready": "",
             "stale": tr_ui(_CTX, "loupe.status.stale",
                            "Development settings changed. Press Update."),
+            "cancelled": tr_ui(_CTX, "loupe.status.cancelled",
+                               "Development cancelled. Press Update to start again."),
             "error": message,
         }
         self.status_label.setText(texts[status])
@@ -250,5 +287,6 @@ class LoupeDialog(QDialog):
         self.setWindowTitle(tr_ui(_CTX, "loupe.title", "Sharpness loupe (100%)"))
         self.original.setText(tr_ui(_CTX, "loupe.original", "Show without sharpening"))
         self.update_button.setText(tr_ui(_CTX, "loupe.update_button", "Update"))
+        self.cancel_button.setText(tr_ui(_CTX, "loupe.cancel_button", "Cancel"))
         self.set_status(self._status, self._message)
         self._show_info()

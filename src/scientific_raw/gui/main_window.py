@@ -66,6 +66,12 @@ from scientific_raw.gui.sections import (
     PrecisionExecSection,
     ToneSection,
 )
+from scientific_raw.execution.device import (
+    COMPUTE_DEVICES,
+    compute_device,
+    device_report,
+    set_preferred_device,
+)
 from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, noise_options_from_parameters, lens_options_from_parameters
 from scientific_raw.gui.widgets import (
     AccordionContainer,
@@ -295,6 +301,7 @@ class ScientificRawMainWindow(QMainWindow):
         )
         bind_ui_id(self.preferences_action, "menu.options.preferences")
         self.preferences_action.triggered.connect(self._scratch_preferences)
+        self._build_compute_menu()
 
         self.tools_menu = self.menuBar().addMenu(tr_ui(_CTX, "menu.tools", "Tools"))
         bind_ui_id(self.tools_menu, "menu.tools")
@@ -311,12 +318,14 @@ class ScientificRawMainWindow(QMainWindow):
             auth_manager=auth_manager,
         )
         self._logged_params = asdict(self.state.params)
+        self._logged_preview_backend: str | None = None
         self._connect_signals()
         self._sync_chart_apply_controls()
         self.statusBar().showMessage(
             tr_ui(_CTX, "status.ready", "Ready. Load a RAW file to begin.")
         )
         self._log("Session started. Initial parameters: " + repr(self._logged_params))
+        self._log_compute_device()
 
     def _build_console(self) -> None:
         self.log_dock = QDockWidget(
@@ -694,6 +703,59 @@ class ScientificRawMainWindow(QMainWindow):
             "export": sec_exp,
         }
 
+    def _build_compute_menu(self) -> None:
+        """Options > Compute device: one choice for every process of the application."""
+        self.compute_menu = self.options_menu.addMenu("")
+        bind_ui_id(self.compute_menu, "menu.options.compute")
+        self.compute_menu.setToolTipsVisible(True)
+        group = QActionGroup(self)
+        self._compute_actions: dict[str, QAction] = {}
+        for device in COMPUTE_DEVICES:
+            action = QAction("", self, checkable=True)
+            bind_ui_id(action, f"menu.options.compute.{device}")
+            action.triggered.connect(lambda _checked, d=device: self.choose_compute_device(d))
+            group.addAction(action)
+            self.compute_menu.addAction(action)
+            self._compute_actions[device] = action
+        self.sync_compute_device()
+
+    def sync_compute_device(self) -> None:
+        """Show the detected GPU and the device in use in the menu."""
+        report = device_report()
+        gpu = self._compute_actions["gpu"]
+        self.compute_menu.setTitle(
+            tr_ui(_CTX, "menu.options.compute", "Compute device"))
+        if report["gpu_available"]:
+            gpu.setText(tr_ui(_CTX, "menu.options.compute.gpu", "GPU: {name} ({memory} GB)").format(
+                name=report["gpu_name"], memory=round(report["gpu_vram_bytes"] / 2**30)))
+            gpu.setToolTip("")
+        else:
+            gpu.setText(tr_ui(_CTX, "menu.options.compute.no_gpu", "GPU: none compatible detected"))
+            gpu.setToolTip(str(report["gpu_unavailable_reason"]))
+        gpu.setEnabled(report["gpu_available"])
+        self._compute_actions["cpu"].setText(tr_ui(_CTX, "menu.options.compute.cpu", "CPU"))
+        self._compute_actions[report["in_use"]].setChecked(True)
+
+    def choose_compute_device(self, device: str) -> None:
+        """The user's choice in the menu, kept for the next sessions."""
+        set_preferred_device(device, persist=True)
+        self.sync_compute_device()
+        self._log_compute_device()
+        self.state.notify_params_changed()
+
+    def _log_compute_device(self) -> None:
+        report = device_report()
+        if report["in_use"] == "gpu":
+            self._log(tr_ui(_CTX, "compute.log_gpu", "Compute device: GPU, {name}.").format(
+                name=report["gpu_name"]))
+        elif report["preferred"] == "gpu":
+            self._log(tr_ui(
+                _CTX, "compute.log_no_gpu",
+                "Compute device: CPU, because no compatible GPU was detected ({reason}).",
+            ).format(reason=report["gpu_unavailable_reason"]))
+        else:
+            self._log(tr_ui(_CTX, "compute.log_cpu", "Compute device: CPU."))
+
     def _switch_language(self, lang: str) -> None:
         get_translation_manager().apply_language(lang, QApplication.instance())
 
@@ -725,6 +787,7 @@ class ScientificRawMainWindow(QMainWindow):
             self.preview_tabs.setTabText(idx_detail, tr_ui(_CTX, "tab.detail", "Detail"))
         self.options_menu.setTitle(tr_ui(_CTX, "menu.options", "Options"))
         self.preferences_action.setText(tr_ui(_CTX, "menu.options.preferences", "Preferences…"))
+        self.sync_compute_device()
         self.tools_menu.setTitle(tr_ui(_CTX, "menu.tools", "Tools"))
         self.batch_action.setText(tr_ui(_CTX, "menu.tools.batch", "Batch Processing..."))
         self.batch_details_btn.setText(tr_ui(_CTX, "batch.status_details_btn", "Details"))
@@ -1083,7 +1146,8 @@ class ScientificRawMainWindow(QMainWindow):
         )
         if task_id is None:
             self.state.warning_occurred.emit(
-                tr_ui(_CTX, "task.busy", "Another task is running; please wait until it finishes.")
+                self._with_active_task(tr_ui(
+                    _CTX, "task.busy", "Another task is running; please wait until it finishes."))
             )
             return
         self._show_task(
@@ -1103,6 +1167,11 @@ class ScientificRawMainWindow(QMainWindow):
         worker.signals.finished.connect(lambda result: self._hfp_ready(revision, result))
         worker.signals.error.connect(self._hfp_error)
         self._submit_task_worker(worker, task_id)
+
+    def _with_active_task(self, message: str) -> str:
+        """``message`` followed by the name of the task that holds the session."""
+        name = self.state.tasks.active_name()
+        return message if name is None else f"{message} ({name})"
 
     def _show_task(self, task_id: str, message: str) -> None:
         self._task_dialog.label.setText(message)
@@ -1452,7 +1521,8 @@ class ScientificRawMainWindow(QMainWindow):
         )
         if task_id is None:
             self.state.warning_occurred.emit(
-                tr_ui(_CTX, "task.busy", "Another task is running; please wait until it finishes.")
+                self._with_active_task(tr_ui(
+                    _CTX, "task.busy", "Another task is running; please wait until it finishes."))
             )
             return
         self._show_task(task_id, tr_ui(_CTX, "chart.detect.task_progress", "Detecting chart…"))
@@ -1622,7 +1692,8 @@ class ScientificRawMainWindow(QMainWindow):
         )
         if task_id is None:
             self.state.warning_occurred.emit(
-                tr_ui(_CTX, "task.busy", "Another task is running; please wait until it finishes.")
+                self._with_active_task(tr_ui(
+                    _CTX, "task.busy", "Another task is running; please wait until it finishes."))
             )
             return
         self._show_task(
@@ -1943,6 +2014,7 @@ class ScientificRawMainWindow(QMainWindow):
         if self.loupe_dialog is None:
             self.loupe_dialog = LoupeDialog(self._loupe_settings, self)
             self.loupe_dialog.update_requested.connect(self._start_loupe)
+            self.loupe_dialog.cancel_requested.connect(self._cancel_loupe)
         self.loupe_dialog.show()
         self.loupe_dialog.raise_()
         self._check_loupe()
@@ -1961,10 +2033,12 @@ class ScientificRawMainWindow(QMainWindow):
         task_id = self.state.tasks.begin(
             tr_ui(_CTX, "loupe.task_name", "Preparing the 100% loupe"), origin="gui")
         if task_id is None:
-            self._loupe_failed(tr_ui(_CTX, "loupe.task_busy", "Another task is running"))
+            self._loupe_failed(self._with_active_task(
+                tr_ui(_CTX, "loupe.task_busy", "Another task is running")))
             return
         token = self._loupe_token = CancellationToken()
-        dialog.set_status("running")
+        noise = (request.develop_options or {}).get("noise_options") or {}
+        dialog.set_running(bool(noise.get("strength")) and noise.get("backend") == "cpu")
         scratch = self.state.scratch
         worker = FunctionWorker(
             lambda: build_loupe_base(request, scratch, token.is_cancelled), signals_parent=self)
@@ -1975,6 +2049,8 @@ class ScientificRawMainWindow(QMainWindow):
                 base.close()
                 return
             dialog.set_base(base)
+            self._log(tr_ui(_CTX, "loupe.log_ready", "Loupe: image developed in {seconds} s.").format(
+                seconds=f"{dialog.elapsed():.1f}"))
             self._check_loupe()
 
         def failed(error: str) -> None:
@@ -1984,6 +2060,14 @@ class ScientificRawMainWindow(QMainWindow):
         worker.signals.finished.connect(finished)
         worker.signals.error.connect(failed)
         self._submit_task_worker(worker, task_id)
+
+    def _cancel_loupe(self) -> None:
+        """Stop a development still running; a loupe already shown stays as it is."""
+        dialog = self.loupe_dialog
+        if dialog is None or dialog.status != "running" or self._loupe_token is None:
+            return
+        self._loupe_token.cancel()
+        dialog.set_status("cancelled")
 
     def _loupe_failed(self, message: str) -> None:
         self.loupe_dialog.set_status("error", message)
@@ -2019,7 +2103,8 @@ class ScientificRawMainWindow(QMainWindow):
         task_id = self.state.tasks.begin(
             tr_ui(_CTX, "detail.task_name", "Analyzing detail"), origin=origin)
         if task_id is None:
-            self._detail_failed(tr_ui(_CTX, "detail.task_busy", "Another task is running"))
+            self._detail_failed(self._with_active_task(
+                tr_ui(_CTX, "detail.task_busy", "Another task is running")))
             return
         token = self._detail_token = CancellationToken()
         self.state.detail_status, self.state.detail_error = "running", None
@@ -2909,7 +2994,7 @@ class ScientificRawMainWindow(QMainWindow):
             apply_baseline_exposure=p.apply_baseline_exposure,
             **self._preview_lens_kwargs(),
             **({"lens_draft": True} if self.state.lens_draft else {}),
-            **({"backend": "gpu"} if self.state.preview_backend == "gpu" else {}),
+            backend=compute_device(),
             signals_parent=self,
         )
         self._track_task_worker(worker, task_id)
@@ -2947,7 +3032,8 @@ class ScientificRawMainWindow(QMainWindow):
         if generation != self._preview_generation:
             return
         self._latest_preview = result
-        if self.state.preview_backend == "gpu":
+        if result.backend != self._logged_preview_backend:
+            self._logged_preview_backend = result.backend
             self._log(
                 tr_ui(_CTX, "preview.log.backend", "Preview computed on: {backend}").format(
                     backend=result.backend.upper()

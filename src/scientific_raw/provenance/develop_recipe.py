@@ -126,7 +126,9 @@ def has_cal(path: Path | None) -> bool:
 
 def upgrade_recipe_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
     """Drop retired switches from stored parameters, keeping what the recipe asked for."""
-    upgraded = {k: v for k, v in parameters.items() if k != "exposure_authorized"}
+    # The noise engine was stored in recipes before it became a preference of the machine.
+    retired = ("exposure_authorized", "denoise_backend")
+    upgraded = {k: v for k, v in parameters.items() if k not in retired}
     # Recipes with the old noise switch off must not start denoising.
     if upgraded.pop("denoise_enabled", None) is False:
         upgraded["denoise_strength"] = 0.0

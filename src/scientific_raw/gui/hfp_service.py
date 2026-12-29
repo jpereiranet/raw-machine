@@ -15,6 +15,7 @@ from scientific_raw.gui.display_color import working_rgb_to_display_srgb
 from scientific_raw.gui.state import engine_color_source, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters, sharpen_options_from_parameters
 from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.device import compute_device
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
 
@@ -162,6 +163,7 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             color_space=p.color_space,
             output_format="tiff",
             target_dtype=p.target_dtype,
+            backend=compute_device(),
         )
         try:
             data = out.data

@@ -13,6 +13,7 @@ from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
+from scientific_raw.execution.device import compute_device
 from scientific_raw.i18n import tr_ui
 
 _CTX_STATE = "GuiState"
@@ -39,7 +40,6 @@ class DevelopParameters:
     denoise_patch_size: int = 5
     denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] = "AUTO"
     denoise_catalog: bool = False
-    denoise_backend: Literal["cpu", "gpu"] = "cpu"
     denoise_sigma_r: float = 0.0
     denoise_sigma_g1: float = 0.0
     denoise_sigma_g2: float = 0.0
@@ -183,11 +183,9 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
         )
     if params.denoise_source not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
         raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_source", "Invalid noise source"))
-    if params.denoise_backend not in ("cpu", "gpu"):
-        raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_backend", "Invalid noise backend"))
     opts: dict[str, Any] = {"enabled": True, "authorized": True,
                             "source": params.denoise_source, "strength": params.denoise_strength,
-                            "search_radius_raw": params.denoise_radius, "backend": params.denoise_backend,
+                            "search_radius_raw": params.denoise_radius, "backend": compute_device(),
                             "h": params.denoise_h, "patch_size_raw": params.denoise_patch_size}
     if params.denoise_catalog or params.denoise_source == "EXTERNAL":
         opts["catalog"] = True
@@ -284,10 +282,7 @@ class GuiSessionState(QObject):
         self.detail_status = "unavailable"
         self.detail_error: str | None = None
         self.params = DevelopParameters()
-        # Machine preference, deliberately outside DevelopParameters: recipes must not carry it.
-        self.preview_backend: Literal["cpu", "gpu"] = "cpu"
         self.lens_draft = False  # a slider is being dragged: the preview may be coarse
-        self.export_backend: Literal["cpu", "gpu"] = "cpu"
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""

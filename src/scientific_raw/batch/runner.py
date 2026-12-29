@@ -36,6 +36,7 @@ from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import SensorMetadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 from scientific_raw.execution.cancellation import CancellationToken
+from scientific_raw.execution.device import compute_device
 from scientific_raw.execution.memory_budget import MemoryBudget
 from scientific_raw.execution.parallel import limit_tile_threads, tile_threads
 from scientific_raw.optics.lens_catalog import lens_request
@@ -93,7 +94,6 @@ class _StrictRecipeParams(BaseModel):
     denoise_patch_size: int = Field(ge=1, le=31)
     denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"]
     denoise_catalog: bool = False
-    denoise_backend: Literal["cpu", "gpu"]
     denoise_sigma_r: float = Field(ge=0.0, le=1.0)
     denoise_sigma_g1: float = Field(ge=0.0, le=1.0)
     denoise_sigma_g2: float = Field(ge=0.0, le=1.0)
@@ -176,6 +176,12 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     atomic_write_text(path, text)
 
 
+def _batch_device(spec: BatchJobSpec) -> str:
+    """The device a job asks for; "auto" is the preference of this machine."""
+    requested = spec.execution.backend
+    return compute_device() if requested == "auto" else requested
+
+
 def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | None:
     if p["mode"] != "standard":
         return None
@@ -200,7 +206,6 @@ def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | Non
         "source": p["denoise_source"],
         "strength": float(p["denoise_strength"]),
         "search_radius_raw": int(p["denoise_radius"]),
-        "backend": p["denoise_backend"],
         "h": float(p["denoise_h"]),
         "patch_size_raw": int(p["denoise_patch_size"]),
     }
@@ -841,7 +846,8 @@ def _process_single_item(
         recipe_auth = None if item.is_source_capture else _build_authorization(resolved, item)
 
         p = resolved.parameters
-        eff_noise = dict(resolved.noise_options) if resolved.noise_options is not None else None
+        eff_noise = (None if resolved.noise_options is None
+                     else {**resolved.noise_options, "backend": _batch_device(spec)})
         item_warnings: list[str] = []
         if eff_noise is not None and not item.is_source_capture and p["denoise_source"] == "MANIFEST":
             if spec.policy.manifest_noise_policy == "fallback_auto":
@@ -916,7 +922,7 @@ def _process_single_item(
             proxy_options=proxy_opts,
             collect_scientific_metrics=True,
             inspection=insp,
-            backend=spec.execution.backend,
+            backend=_batch_device(spec),
             keep_output_buffer=False,
             memory_budget=memory_budget,
             resolved_recipe=resolved,
@@ -1001,7 +1007,7 @@ def run_batch(
 ) -> BatchManifest:
     """Execute a validated BatchJobSpec over all discovered RAW files."""
     resolved = load_and_validate_batch_recipe(spec)
-    require_export_backend(spec.execution.backend, resolved.parameters["target_dtype"])
+    require_export_backend(_batch_device(spec))
     files = discover_raw_files(spec.input)
     run_id = batch_id or uuid4().hex
     started_utc = datetime.now(UTC).isoformat()

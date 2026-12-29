@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +33,58 @@ def _develop(raw: Path, profile: Path | None, output: Path, **extra: object):
 
 def _step(report: object) -> object:
     return next((s for s in report.steps if s.operator_id == "detail.sharpen"), None)
+
+
+def test_loupe_shows_it_is_working_and_can_be_cancelled(
+        tmp_path: Path, dcp: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from scientific_raw.decoders import RawPyDecoder
+    from scientific_raw.gui import main_window
+
+    def endless(request: object, scratch: object, cancelled: Callable[[], bool]) -> None:
+        while not cancelled():
+            time.sleep(0.01)
+        raise InterruptedError("loupe cancelled")
+
+    monkeypatch.setattr(main_window, "build_loupe_base", endless)
+    app = QApplication.instance() or QApplication([])
+    window = main_window.ScientificRawMainWindow()
+
+    def pump(until: Callable[[], bool]) -> None:
+        for _ in range(1500):
+            app.processEvents()
+            if until():
+                return
+            time.sleep(0.02)
+        raise AssertionError("timed out")
+
+    def idle() -> bool:
+        return window.state.tasks.active_name() is None
+
+    try:
+        raw = write_dng(tmp_path / "gui.dng")
+        window.state.set_raw_inspection(raw, RawPyDecoder().inspect(raw))
+        pump(idle)
+        window.state.profile_path = dcp
+        window.state.params.mode = "standard"
+        window.state.params.color_source = "dcp"
+        window._open_loupe()
+        dialog = window.loupe_dialog
+        assert dialog.status == "running", dialog.status_label.text()
+        assert not dialog.cancel_button.isHidden() and " s" in dialog.status_label.text()
+        assert window._with_active_task("busy") == f"busy ({window.state.tasks.active_name()})"
+        dialog.cancel_button.click()
+        assert dialog.status == "cancelled" and dialog.update_button.isEnabled()
+        pump(idle)
+        dialog.update_button.click()
+        assert dialog.status == "running" and not idle()
+        dialog.reject()  # closing the window also stops the work
+        pump(idle)
+        assert dialog.status == "cancelled" and dialog.cancel_button.isHidden()
+    finally:
+        window.close()
 
 
 def test_amount_zero_is_identical_and_full_amount_sharpens(tmp_path: Path, dcp: Path) -> None:  # noqa: F811

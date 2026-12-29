@@ -6,7 +6,6 @@ in by the private helpers so that the maths is also tested with NumPy/SciPy.
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -14,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
-from scientific_raw.execution.backend import gpu_status, load_cupy
+from scientific_raw.execution.backend import GPU_LOCK, gpu_status, load_cupy
 from scientific_raw.execution.tile_scheduler import compute_bayer_tiles
 from scientific_raw.reconstruction.demosaicing.algorithms import bilinear, malvar2004
 
@@ -22,9 +21,6 @@ GPU_DEMOSAICING = ("reconstruction.bilinear", "reconstruction.malvar2004")
 _TILE = (1024, 2048)
 _HALO = 8
 _ROWS = 512
-
-# One consumer at a time: parallel batch files must not compete for video memory.
-_LOCK = threading.Lock()
 
 
 def gpu_diagnostics() -> dict[str, Any]:
@@ -36,7 +32,7 @@ def gpu_diagnostics() -> dict[str, Any]:
 @contextmanager
 def _device() -> Iterator[Any]:
     cp = load_cupy()
-    with _LOCK:
+    with GPU_LOCK:
         try:
             yield cp
         except cp.cuda.memory.OutOfMemoryError as exc:

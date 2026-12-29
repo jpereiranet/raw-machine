@@ -74,6 +74,7 @@ class LcaCfaOperator:
             roi=params.get("roi"), profile=Profile.from_dict(raw_profile) if raw_profile is not None else None,
             config=Config(**params.get("config", {})),
             interpolation=params.get("interpolation", "catmull_rom"),
+            device=str(context.metadata.get("device", "cpu")),
         )
         if result.applied:
             out = ImageBuffer(out.data, out.descriptor, out.masks,

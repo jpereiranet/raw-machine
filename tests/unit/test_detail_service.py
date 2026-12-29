@@ -247,6 +247,19 @@ def test_gui_tab_follows_the_session(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert "%" in tab.cards[2].value_label.text()
         tab._show_window((1, 1))
         assert "px" in tab.window_label.text()
+        window.preview_tabs.setCurrentWidget(tab)
+        for width in (1300, 1700):
+            window.resize(width, 900)
+            window.show()
+            for _ in range(20):
+                app.processEvents()
+            left, right = tab.columns
+            assert abs(left.width() - right.width()) <= 1, (width, left.width(), right.width())
+        tab.select(map_name="state")
+        legend = tab.legend_label.text()
+        assert "%" in legend and "not how much detail" in legend
+        noisy = tab.analysis.result.noise_energy is None
+        assert ("Noise floor unknown" in legend) == noisy
         tab.select(map_name="hfer")
         assert tab.limits() is None
         tab.scale_combo.setCurrentIndex(1)

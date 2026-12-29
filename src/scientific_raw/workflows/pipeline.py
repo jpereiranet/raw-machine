@@ -1146,16 +1146,11 @@ def _lens_step(frame: RawFrame, lens_options: dict[str, Any],
                       params={"plan": plan, "authorized": True})
 
 
-def require_export_backend(backend: str, target_dtype: str) -> None:
-    """Reject an unusable export engine before any work; there is no silent fallback."""
+def require_export_backend(backend: str) -> None:
+    """Reject an unusable compute device before any work; there is no silent fallback."""
     if backend not in PROCESSING_BACKENDS:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Unknown backend {backend!r}")
     if backend == "gpu":
-        if target_dtype != "float32":
-            raise ScientificRawError(
-                ErrorCode.INVALID_PARAMETER,
-                "GPU export requires float32 precision; select float32 or use the CPU",
-            )
         load_cupy()
 
 
@@ -1231,7 +1226,8 @@ def _estimate_pipeline_peak_bytes(
     peak_bytes = max(peak_bytes, demosaic_bytes)
 
     if has_dcp or has_working_rgb:
-        if has_dcp and not use_malvar_memmap and backend != "gpu":
+        gpu_color = backend == "gpu" and target_dtype == "float32"
+        if has_dcp and not use_malvar_memmap and not gpu_color:
             downstream_bytes = 2 * rgb_bytes
         else:
             downstream_bytes = rgb_bytes
@@ -1348,13 +1344,15 @@ def develop_frame_service(
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Run the full H07 scientific pipeline on a RawFrame and export TIFF.
 
-    ``backend="gpu"`` runs demosaicing (bilinear, Malvar) and the colour matrices and
-    curves on CUDA in float32. It is an execution choice and is not part of the recipe.
+    ``backend="gpu"`` is the compute device, not part of the recipe. Lateral chromatic
+    aberration runs on CUDA at either precision; demosaicing (bilinear, Malvar) and the
+    colour matrices and curves only with float32. CFA noise reduction takes its own
+    ``noise_options["backend"]``. Everything else runs on the CPU.
     """
     effective_cancel_token = cancellation_token or noise_cancellation_token
     if effective_cancel_token is not None and hasattr(effective_cancel_token, "check"):
         effective_cancel_token.check()
-    require_export_backend(backend, target_dtype)
+    require_export_backend(backend)
     pattern = resolve_bayer_pattern(visible_pattern)
     black = frame.sensor.black_level_per_plane
     white = frame.sensor.white_level_per_plane
@@ -1840,7 +1838,9 @@ def develop_frame_service(
                   "noise_cancellation_token": effective_cancel_token,
                   "cancellation_token": effective_cancel_token,
                   "memory_budget": effective_budget,
-                  "backend": backend},
+                  # The demosaicing and colour kernels exist in float32 only.
+                  "backend": backend if target_dtype == "float32" else "cpu",
+                  "device": backend},
     )
 
     proxy_diag: dict[str, Any] | None = None
@@ -2126,7 +2126,7 @@ def develop_raw_service(
     effective_cancel_token = cancellation_token or noise_cancellation_token
     if effective_cancel_token is not None and hasattr(effective_cancel_token, "check"):
         effective_cancel_token.check()
-    require_export_backend(backend, target_dtype)
+    require_export_backend(backend)
     inspected_here = inspection is None
     insp = inspection if inspection is not None else inspect_raw_service(raw_path)
     if insp.cfa_pattern_string not in BAYER_PATTERNS and insp.cfa_pattern_visible is None:

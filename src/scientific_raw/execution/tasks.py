@@ -28,6 +28,11 @@ class TaskCoordinator:
                             "phase": None, "progress": None, "error": None}
             return ident
 
+    def active_name(self) -> str | None:
+        """Name of the running task, or ``None``."""
+        with self._lock:
+            return None if self._active is None else str(self._active["name"])
+
     def update(self, ident: str, *, phase: str | None = None, completed: int | None = None,
                total: int | None = None, unit: str | None = None) -> bool:
         """Publish measured work counts; unknown totals remain indeterminate."""

@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QSignalBlocker
 from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QWidget
 
-from scientific_raw.execution.backend import gpu_status
+from scientific_raw.execution.device import device_report
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.i18n import bind_ui_id, tr_ui
 
@@ -29,18 +29,6 @@ class PrecisionExecSection(QWidget):
         self.precision_combo.addItem("", "float32")
         layout.addRow(self.precision_lbl, self.precision_combo)
 
-        self.backend_lbl = QLabel()
-        self.backend_combo = bind_ui_id(QComboBox(), "precision.backend_combo")
-        self.backend_combo.addItem("", "cpu")
-        self.backend_combo.addItem("", "gpu")
-        layout.addRow(self.backend_lbl, self.backend_combo)
-        self.export_backend_lbl = QLabel()
-        self.export_backend_combo = bind_ui_id(QComboBox(), "precision.export_backend_combo")
-        self.export_backend_combo.addItem("", "cpu")
-        self.export_backend_combo.addItem("", "gpu")
-        layout.addRow(self.export_backend_lbl, self.export_backend_combo)
-        self._gpu_error: str | None = None
-
         self.note_label = QLabel()
         self.note_label.setWordWrap(True)
         self.note_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
@@ -48,8 +36,7 @@ class PrecisionExecSection(QWidget):
 
         self.retranslate_ui()
         self.precision_combo.currentIndexChanged.connect(self._sync_to_state)
-        self.backend_combo.currentIndexChanged.connect(self._sync_backend)
-        self.export_backend_combo.currentIndexChanged.connect(self._sync_export_backend)
+        state.params_changed.connect(self._update_note)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -75,62 +62,26 @@ class PrecisionExecSection(QWidget):
                     "float32 (production / lower RAM)",
                 ),
             )
-        self.backend_lbl.setText(tr_ui(_CTX, "precision.backend_lbl", "Preview engine:"))
-        with QSignalBlocker(self.backend_combo):
-            self.backend_combo.setItemText(
-                0, tr_ui(_CTX, "precision.backend_combo.opt_cpu", "CPU")
-            )
-            self.backend_combo.setItemText(
-                1, tr_ui(_CTX, "precision.backend_combo.opt_gpu", "GPU (NVIDIA CUDA)")
-            )
-        self.export_backend_lbl.setText(
-            tr_ui(_CTX, "precision.export_backend_lbl", "Export engine:")
-        )
-        with QSignalBlocker(self.export_backend_combo):
-            self.export_backend_combo.setItemText(
-                0, tr_ui(_CTX, "precision.export_backend_combo.opt_cpu", "CPU")
-            )
-            self.export_backend_combo.setItemText(
-                1,
-                tr_ui(_CTX, "precision.export_backend_combo.opt_gpu", "GPU (CUDA, float32 only)"),
-            )
         self._update_note()
 
     def _update_note(self) -> None:
         note = tr_ui(_CTX, "precision.note_label", "Preview always runs in fast float32.")
-        if self._gpu_error:
+        report = device_report()
+        if report["in_use"] == "gpu":
             note += " " + tr_ui(
-                _CTX, "precision.note_gpu_error", "GPU unavailable: {reason}"
-            ).format(reason=self._gpu_error)
+                _CTX, "precision.note_device_gpu",
+                "Compute device: GPU, {name} (change it in Options > Compute device).",
+            ).format(name=report["gpu_name"])
+            if self._state.params.target_dtype == "float64":
+                note += " " + tr_ui(
+                    _CTX, "precision.note_float64_stages",
+                    "With float64, demosaicing and color run on the CPU; noise reduction "
+                    "still uses the GPU.")
+        else:
+            note += " " + tr_ui(
+                _CTX, "precision.note_device_cpu",
+                "Compute device: CPU (change it in Options > Compute device).")
         self.note_label.setText(note)
-
-    def _sync_backend(self) -> None:
-        backend = self.backend_combo.currentData()
-        self._gpu_error = None
-        if backend == "gpu":
-            status = gpu_status()
-            if not status["available"]:
-                self._gpu_error = str(status["reason"])
-                backend = "cpu"
-                with QSignalBlocker(self.backend_combo):
-                    self.backend_combo.setCurrentIndex(0)
-        self._update_note()
-        if backend != self._state.preview_backend:
-            self._state.preview_backend = backend
-            self._state.notify_params_changed()
-
-    def _sync_export_backend(self) -> None:
-        backend = self.export_backend_combo.currentData()
-        self._gpu_error = None
-        if backend == "gpu":
-            status = gpu_status()
-            if not status["available"]:
-                self._gpu_error = str(status["reason"])
-                backend = "cpu"
-                with QSignalBlocker(self.export_backend_combo):
-                    self.export_backend_combo.setCurrentIndex(0)
-        self._update_note()
-        self._state.export_backend = backend
 
     def _sync_to_state(self) -> None:
         self._state.params.target_dtype = self.precision_combo.currentData()

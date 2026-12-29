@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.execution.device import compute_device
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
@@ -223,7 +224,7 @@ class LcaControls(QWidget):
         self._set_status(tr_ui(_CTX, "optics.lca.estimating", "Estimating…"))
         self._run(estimate_lca, lambda found: self._ready(path, found, tr_ui(
             _CTX, "optics.lca.estimated", "Estimated from the image ({status})").format(
-                status=found["status"])))
+                status=found["status"])), compute_device())
 
     def _copy(self, lens_id: str) -> None:
         from scientific_raw.gui.preview_service import copy_lca_terms

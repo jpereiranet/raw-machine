@@ -62,15 +62,17 @@ def test_backend_preference_is_not_a_develop_parameter() -> None:
     assert "preview_backend" not in asdict(DevelopParameters())
 
 
-def test_mcp_sets_and_reports_preview_backend(monkeypatch) -> None:
+def test_mcp_sets_and_reports_the_compute_device(monkeypatch) -> None:
+    from scientific_raw.execution import device
     from scientific_raw.mcp import controller as mcp_controller
 
+    status = {"available": True, "device": "Test GPU", "vram_bytes": 8 << 30, "reason": None}
+    monkeypatch.setattr(device, "gpu_status", lambda: dict(status))
     agent = mcp_controller.ScientificRawAgentController()
-    monkeypatch.setattr(mcp_controller, "gpu_status", lambda: {"available": True, "reason": None})
-    data = agent.update_parameters(preview_backend="gpu")["data"]
-    assert data["preview_backend"] == "gpu" and agent.session.preview_backend == "gpu"
-    agent.update_parameters(preview_backend="cpu")
-    monkeypatch.setattr(mcp_controller, "gpu_status", lambda: {"available": False, "reason": "x"})
+    data = agent.update_parameters(compute_device="gpu")["data"]
+    assert data["compute"]["in_use"] == "gpu" and data["compute"]["gpu_name"] == "Test GPU"
+    assert agent.update_parameters(compute_device="cpu")["data"]["compute"]["in_use"] == "cpu"
+    status.update(available=False, reason="x")
     with pytest.raises(Exception, match="GPU no disponible"):
-        agent.update_parameters(preview_backend="gpu")
-    assert agent.session.preview_backend == "cpu"
+        agent.update_parameters(compute_device="gpu")
+    assert device.preferred_device() == "cpu"

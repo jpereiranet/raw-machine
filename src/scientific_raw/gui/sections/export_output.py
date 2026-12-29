@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.gui.resources.icons import lucide_icon
+from scientific_raw.execution.device import compute_device
 from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters, sharpen_options_from_parameters
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
@@ -319,7 +320,7 @@ class ExportOutputSection(QWidget):
                 output_format=p.output_format,
                 jpeg_quality=p.jpeg_quality,
                 target_dtype=p.target_dtype,
-                backend=self._state.export_backend,
+                backend=compute_device(),
                 keep_output_buffer=False,
             )
             if p.export_report_json:

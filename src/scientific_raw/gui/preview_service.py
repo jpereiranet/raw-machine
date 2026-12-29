@@ -168,13 +168,14 @@ def render_stored_preview(service: Any, scratch: Any, *args: Any, **kwargs: Any)
         return store_preview_on_disk(service.render_fast_preview(*args, **kwargs), scratch)
 
 
-def estimate_lca(raw_path: Path) -> dict[str, Any]:
+def estimate_lca(raw_path: Path, device: str = "cpu") -> dict[str, Any]:
     """Automatic LCA estimate as manual coefficients; ``coefficients`` is ``None`` if not valid."""
     from scientific_raw.optics.lca_adapter import analyze_lca
 
     service = PreviewService()
     frame, _, pattern = service._load_frame(raw_path)
-    _, result = analyze_lca(service.normalized_cfa(frame, pattern, require_levels=True), pattern)
+    _, result = analyze_lca(service.normalized_cfa(frame, pattern, require_levels=True), pattern,
+                            device=device)
     coefficients = None
     if result.applied:
         red, blue = corner_pixels(result.profile)
@@ -285,6 +286,7 @@ class PreviewService:
         pattern: tuple[tuple[str, str], tuple[str, str]],
         lca_enabled: bool,
         lca_options: dict[str, Any] | None = None,
+        device: str = "cpu",
     ) -> tuple[np.ndarray, dict | None]:
         """Superpixel camera RGB, which no WB, profile or tone control changes."""
         cached = self._cached_camera_rgb
@@ -300,12 +302,12 @@ class PreviewService:
             for mask in (buf.masks.invalid, buf.masks.saturated, buf.masks.near_saturated) if buf.masks else ():
                 if mask is not None:
                     valid &= ~mask
-            data, _, lca_diagnostics = corrected_mosaic(buf.data, pattern, valid, lca_options)
+            data, _, lca_diagnostics = corrected_mosaic(buf.data, pattern, valid, lca_options, device)
             buf = ImageBuffer(data, buf.descriptor, buf.masks, buf.applied_operations, buf.warnings)
         elif lca_enabled:
             from scientific_raw.optics.lca_adapter import analyze_lca
 
-            buf, lca_result = analyze_lca(buf, pattern)
+            buf, lca_result = analyze_lca(buf, pattern, device=device)
             lca_diagnostics = lca_result.to_dict()
         # Fast 2x2 superpixel demosaic in float32
         cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
@@ -421,7 +423,7 @@ class PreviewService:
         use_gpu = backend == "gpu" and chart_tone_nodes is None
         xp = load_cupy() if use_gpu else None
         frame, insp, pattern = self._load_frame(raw_path)
-        cam_rgb, lca_diagnostics = self._camera_rgb(frame, pattern, lca_enabled, lca_options)
+        cam_rgb, lca_diagnostics = self._camera_rgb(frame, pattern, lca_enabled, lca_options, backend)
         lens_diagnostics = None
         if lens_options is not None:
             cam_rgb, lens_diagnostics = self._lens_rgb(frame, cam_rgb, lens_options, lca_diagnostics,

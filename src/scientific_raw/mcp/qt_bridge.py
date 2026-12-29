@@ -400,7 +400,6 @@ class GuiMcpBridge(QObject):
             w.noise_section.patch_size.setValue(p.denoise_patch_size)
             _set_combo_by_data(w.noise_section.source, p.denoise_source)
             w.noise_section.sync_sources()
-            _set_combo_by_data(w.noise_section.backend, p.denoise_backend)
             for phase, spin in w.noise_section.sigmas.items():
                 spin.setValue(getattr(p, f"denoise_sigma_{phase.lower()}"))
             w.noise_section.signal_min.setValue(p.denoise_signal_min)
@@ -409,10 +408,7 @@ class GuiMcpBridge(QObject):
             w.sharpness_section.sync_from_state()
             w.sharpness_section.sync_mode()
             _set_combo_by_data(w.precision_section.precision_combo, p.target_dtype)
-            _set_combo_by_data(w.precision_section.backend_combo, w.state.preview_backend)
-            _set_combo_by_data(
-                w.precision_section.export_backend_combo, w.state.export_backend
-            )
+            w.sync_compute_device()
 
             _set_combo_by_data(w.export_section.format_combo, p.output_format)
             is_tiff = p.output_format == "tiff"

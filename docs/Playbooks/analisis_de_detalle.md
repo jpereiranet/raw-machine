@@ -26,7 +26,7 @@ desenfoque y ningún mapa afirma que una zona esté enfocada.
 | `Window` | `detail.window_combo` | 64, 128, 256 px (128) | Lado de la ventana; paso de media ventana |
 | `Analyze` / `Cancel` | `detail.analyze_btn`, `detail.cancel_btn` | | Cálculo en segundo plano, cancelable |
 | `Export…` | `detail.export_btn` | | JSON, NPZ y PNG |
-| `Map` | `detail.map_combo` | detalle fino, cuatro bandas, HFER, centroide, validez (detalle fino) | Mapa dibujado sobre la imagen |
+| `Map` | `detail.map_combo` | detalle fino, cuatro bandas, HFER, centroide, fiabilidad de la medida (detalle fino) | Mapa dibujado sobre la imagen |
 | Escala | `detail.scale_combo`, `detail.scale_low`, `detail.scale_high` | automática o fija (automática) | Límites del color |
 | `Overlay` | `detail.opacity` | 0–100 % (65 %) | Opacidad del mapa |
 
@@ -55,7 +55,16 @@ aporta A²/2); en pantalla se expresa en dB.
 `Fine detail` es la suma de muy fina y fina. `HFER` es su porcentaje sobre las
 cuatro bandas. El centroide es la frecuencia media ponderada por potencia.
 
-### Estados de validez {#validity_states}
+### Fiabilidad de la medida {#validity_states}
+
+El mapa `Measurement reliability` no mide detalle ni nitidez: indica en qué
+ventanas se puede confiar en los demás mapas. Su leyenda da el porcentaje de
+ventanas de cada color (`<1 %` o `>99 %` cuando redondear ocultaría que hay
+algunas). Las estadísticas usan solo las ventanas válidas.
+
+`Baja confianza` y `Bajo el suelo de ruido` solo pueden aparecer en la etapa
+Captura con un modelo de ruido disponible. Sin suelo de ruido, la leyenda avisa
+de que ahí no se distingue el ruido del detalle.
 
 | Estado | Criterio |
 |---|---|
@@ -70,7 +79,7 @@ cuatro bandas. El centroide es la frecuencia media ponderada por potencia.
 
 1. Cargar el RAW y elegir demosaico.
 2. Abrir **Detail**, elegir etapa y ventana y pulsar `Analyze`.
-3. Revisar primero el mapa de validez y la tarjeta `Noise floor`.
+3. Revisar primero el mapa de fiabilidad y la tarjeta `Noise floor`.
 4. Elegir un mapa. Apuntar a una ventana para ver sus valores y su espectro radial.
 5. Para comparar capturas, usar escala fija y los mismos ajustes y etapa.
 6. Exportar si se necesita conservar la evidencia.
@@ -84,7 +93,11 @@ desfasado. Al cargar otro RAW se descarta.
   evaluable; trama oscura en baja confianza. Los bordes sin celda no se evalúan.
 * Tarjetas: detalle fino (mediana e intervalo intercuartílico), HFER, cobertura
   válida y estado del suelo de ruido.
-* Tabla por banda y espectro radial de la ventana apuntada.
+* La pestaña se divide en dos columnas iguales, como las demás de análisis: mapa
+  a la izquierda y datos a la derecha.
+* Bajo las cuatro cifras, dos pestañas: `Gráfico de frecuencias` (espectro
+  radial y datos de la ventana apuntada) y `Tabla de estadísticas` (por banda,
+  de toda la imagen).
 * Las estadísticas usan **solo ventanas válidas**.
 * Exportación: `<nombre>.json` (versión de esquema, procedencia, resumen, avisos;
   los valores no definidos son `null`), `<nombre>.npz` (mapas numéricos) y

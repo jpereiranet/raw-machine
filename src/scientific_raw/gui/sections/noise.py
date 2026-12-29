@@ -53,10 +53,6 @@ class NoiseSection(QWidget):
         # A reason code with no spaces must not widen the sidebar.
         self.source_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.source_status.setStyleSheet("color: #9ca3af; font-size: 11px;")
-        self.backend = bind_ui_id(QComboBox(), "noise.backend")
-        self.backend.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.backend.addItem("", "cpu")
-        self.backend.addItem("", "gpu")
         self.denoise_radius = bind_ui_id(QSpinBox(), "noise.denoise_radius")
         self.denoise_radius.setRange(0, 18)
         self.denoise_radius.setSingleStep(2)
@@ -78,14 +74,12 @@ class NoiseSection(QWidget):
         self.mode_hint.setStyleSheet("color: #fbbf24; font-size: 11px;")
         layout.addRow(self.mode_hint)
         self.source_lbl = QLabel()
-        self.backend_lbl = QLabel()
         self.radius_lbl = QLabel()
         self.strength_lbl = QLabel()
         self.selectivity_lbl = QLabel()
         self.patch_size_lbl = QLabel()
         layout.addRow(self.source_lbl, self.source)
         layout.addRow(self.source_status)
-        layout.addRow(self.backend_lbl, self.backend)
         layout.addRow(self._pairs(
             (self.radius_lbl, self.denoise_radius), (self.strength_lbl, self.denoise_strength),
             (self.selectivity_lbl, self.selectivity), (self.patch_size_lbl, self.patch_size)))
@@ -125,7 +119,6 @@ class NoiseSection(QWidget):
         self.source.currentIndexChanged.connect(lambda: self.sync_sources())
         state.raw_loaded.connect(lambda _report: self.sync_sources())
         state.calibration_updated.connect(lambda _resolution: self.sync_sources())
-        self.backend.currentIndexChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.denoise_radius.valueChanged.connect(lambda: self._sync_to_state(refresh_preview=False))
         self.denoise_strength.valueChanged.connect(
             lambda: self._sync_to_state(refresh_preview=False)
@@ -157,7 +150,7 @@ class NoiseSection(QWidget):
         calibrated = self._state.params.mode == "standard"
         manual = calibrated and self._state.params.denoise_source == "MANUAL"
         self.mode_hint.setVisible(not calibrated)
-        for widget in (self.source, self.backend, self.denoise_radius, self.denoise_strength,
+        for widget in (self.source, self.denoise_radius, self.denoise_strength,
                        self.selectivity, self.patch_size, self.evaluate_button):
             widget.setEnabled(calibrated)
         for widget in (*self.sigmas.values(), self.signal_min, self.signal_max):
@@ -229,15 +222,7 @@ class NoiseSection(QWidget):
             _CTX, "noise.source.tooltip",
             "Automatic uses a .cal measured on this capture and completes or replaces it with the camera "
             "data already downloaded; without either, no noise is removed."))
-        with QSignalBlocker(self.backend):
-            self.backend.setItemText(
-                0, tr_ui(_CTX, "noise.backend.opt_cpu", "CPU float64 (reference)")
-            )
-            self.backend.setItemText(
-                1, tr_ui(_CTX, "noise.backend.opt_gpu", "GPU float32 (experimental)")
-            )
         self.source_lbl.setText(tr_ui(_CTX, "noise.source_lbl", "Source:"))
-        self.backend_lbl.setText(tr_ui(_CTX, "noise.backend_lbl", "Execution:"))
         self.radius_lbl.setText(tr_ui(_CTX, "noise.radius_lbl", "Radius:"))
         self.denoise_radius.setToolTip(
             tr_ui(_CTX, "noise.denoise_radius.tooltip", "RAW radius, expressed as an even integer.")
@@ -272,7 +257,6 @@ class NoiseSection(QWidget):
         p.denoise_h = float(self.selectivity.value())
         p.denoise_patch_size = self.patch_size.value()
         p.denoise_source = self.source.currentData()
-        p.denoise_backend = self.backend.currentData()
         for phase, spin in self.sigmas.items():
             setattr(p, f"denoise_sigma_{phase.lower()}", float(spin.value()))
         p.denoise_signal_min = float(self.signal_min.value())

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 from scientific_raw.core.buffers import ImageBuffer, MaskSet, RawFrame
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
-from scientific_raw.execution.backend import prepare_cupy_environment
+from scientific_raw.execution.backend import GPU_LOCK, prepare_cupy_environment
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -130,21 +131,23 @@ class CfaNlmOperator:
                                            current_rois=rois, manual_model=params.get("manual_model"), options=options,
                                            cancelled=cancelled, **external_kwargs)
             requested_strength = config.strength
-            needs_gpu_tiles = (params.get("backend", "cpu") == "gpu"
-                               and buffer.data.size * 160 > params.get("max_vram_bytes", 536_870_912))
-            if buffer.data.size > config.max_pixels or params.get("force_tiles", False) or needs_gpu_tiles:
-                outcome = denoise_cfa_tiled(raw, selected, config,
-                    tile_size_raw=tuple(params.get("tile_size_raw", (1024, 1024))),
-                    max_output_bytes=params.get("max_output_bytes", 1_073_741_824),
-                    backend=params.get("backend", "cpu"), max_vram_bytes=params.get("max_vram_bytes", 536_870_912),
-                    cancelled=cancelled)
-            elif params.get("backend", "cpu") == "gpu":
-                from sensor_noise_core.gpu import denoise_cfa_gpu
+            device_lock = GPU_LOCK if params.get("backend", "cpu") == "gpu" else nullcontext()
+            with device_lock:
+                needs_gpu_tiles = (params.get("backend", "cpu") == "gpu"
+                                   and buffer.data.size * 160 > params.get("max_vram_bytes", 536_870_912))
+                if buffer.data.size > config.max_pixels or params.get("force_tiles", False) or needs_gpu_tiles:
+                    outcome = denoise_cfa_tiled(raw, selected, config,
+                        tile_size_raw=tuple(params.get("tile_size_raw", (1024, 1024))),
+                        max_output_bytes=params.get("max_output_bytes", 1_073_741_824),
+                        backend=params.get("backend", "cpu"), max_vram_bytes=params.get("max_vram_bytes", 536_870_912),
+                        cancelled=cancelled)
+                elif params.get("backend", "cpu") == "gpu":
+                    from sensor_noise_core.gpu import denoise_cfa_gpu
 
-                outcome = denoise_cfa_gpu(raw, selected, config,
-                    max_vram_bytes=params.get("max_vram_bytes", 536_870_912), cancelled=cancelled)
-            else:
-                outcome = denoise_cfa(raw, selected, config, cancelled=cancelled)
+                    outcome = denoise_cfa_gpu(raw, selected, config,
+                        max_vram_bytes=params.get("max_vram_bytes", 536_870_912), cancelled=cancelled)
+                else:
+                    outcome = denoise_cfa(raw, selected, config, cancelled=cancelled)
             if cancelled is not None and cancelled():
                 raise InterruptedError("CFA denoising cancelled")
         except InterruptedError as exc:

@@ -44,6 +44,7 @@ from scientific_raw.batch import (
 )
 from scientific_raw.calibration import load_manifest_json
 from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.execution.device import compute_device
 from scientific_raw.execution.workers import recommended_batch_workers
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.i18n import bind_ui_id, tr_ui
@@ -276,11 +277,6 @@ class BatchConfigDialog(QDialog):
         self.workers_spin.setRange(0, 8)  # 0 = automatic, from free RAM and image size
         pol_form.addRow(self.workers_lbl, self.workers_spin)
 
-        self.backend_lbl = QLabel()
-        self.backend_combo = bind_ui_id(QComboBox(), "batch.backend_combo")
-        self.backend_combo.addItem("", "cpu")
-        self.backend_combo.addItem("", "gpu")
-        pol_form.addRow(self.backend_lbl, self.backend_combo)
         layout.addWidget(self.policy_group)
 
         # 6. Audit summary
@@ -400,12 +396,6 @@ class BatchConfigDialog(QDialog):
             self.mismatch_combo.setItemText(2, tr_ui(_CTX, "batch.mismatch_combo.opt_abort", "Abort batch on mismatch"))
         self.noise_policy_lbl.setText(tr_ui(_CTX, "batch.noise_policy_lbl", "If recipe uses MANIFEST noise:"))
         self.workers_lbl.setText(tr_ui(_CTX, "batch.workers_lbl", "Parallel files:"))
-        self.backend_lbl.setText(tr_ui(_CTX, "batch.backend_lbl", "Processing engine:"))
-        with QSignalBlocker(self.backend_combo):
-            self.backend_combo.setItemText(0, tr_ui(_CTX, "batch.backend_combo.opt_cpu", "CPU"))
-            self.backend_combo.setItemText(
-                1, tr_ui(_CTX, "batch.backend_combo.opt_gpu", "GPU (CUDA, float32 recipe)")
-            )
         self.workers_spin.setSpecialValueText(tr_ui(_CTX, "batch.workers_spin.opt_auto", "Auto"))
         self.workers_spin.setToolTip(
             tr_ui(
@@ -738,7 +728,7 @@ class BatchConfigDialog(QDialog):
             ),
             execution=BatchExecutionSpec(
                 max_workers=self._resolve_workers(Path(in_dir), self.recursive_chk.isChecked()),
-                backend=str(self.backend_combo.currentData()),
+                backend=compute_device(),
             ),
         )
 

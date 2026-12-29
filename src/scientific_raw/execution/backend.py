@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import warnings
 from functools import lru_cache
 from importlib import metadata
@@ -11,6 +12,9 @@ from typing import Any
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 
 PROCESSING_BACKENDS = ("cpu", "gpu")
+
+# One consumer at a time: parallel batch files must not compete for video memory.
+GPU_LOCK = threading.Lock()
 
 
 def prepare_cupy_environment() -> None:

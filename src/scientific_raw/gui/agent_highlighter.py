@@ -528,10 +528,6 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             tr_ui(_CTX, "highlighter.noise.source", "Noise source"), "combo",
         )
         _reg(
-            sec, "backend", "noise.backend", "noise",
-            tr_ui(_CTX, "highlighter.noise.backend", "Noise backend"), "combo",
-        )
-        _reg(
             sec, "selectivity", "noise.selectivity", "noise",
             tr_ui(_CTX, "highlighter.noise.selectivity", "Noise selectivity"), "spin",
         )

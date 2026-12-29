@@ -10,6 +10,7 @@ import numpy as np
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import CoordinateSystem, Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.backend import load_cupy
 from scientific_raw.optics.lca_engine import Config, Frame, Profile, Result, process
 from scientific_raw.reconstruction.demosaicing.patterns import resolve_bayer_pattern
 
@@ -23,6 +24,7 @@ def analyze_lca(
     config: Config | None = None,
     interpolation: str = "catmull_rom",
     profile: Profile | None = None,
+    device: str = "cpu",
 ) -> tuple[ImageBuffer, Result]:
     """Analyze an explicitly prepared full-active-area CFA without clipping.
 
@@ -51,8 +53,11 @@ def analyze_lca(
             if mask is not None:
                 valid &= ~mask
     frame = Frame(buffer.data, cfa, valid=valid)
+    if device == "gpu":
+        load_cupy()  # also prepares the CUDA runtime before the engine imports CuPy
     result = process(
-        frame, mode=mode, roi=roi, config=config, interpolation=interpolation, profile=profile
+        frame, mode=mode, roi=roi, config=config, interpolation=interpolation, profile=profile,
+        backend="cuda" if device == "gpu" else "cpu",
     )
     output = result.correction.mosaic
     out_masks = MaskSet(

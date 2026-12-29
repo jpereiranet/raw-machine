@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.backend import load_cupy
 from scientific_raw.optics.lca_engine import Frame, Geometry, Profile, apply_lca
 from scientific_raw.reconstruction.demosaicing.patterns import resolve_bayer_pattern
 
@@ -51,13 +52,17 @@ def resolve_lca_options(options: dict[str, Any], size: tuple[int, int],
 
 
 def corrected_mosaic(data: np.ndarray, visible_pattern: object, valid: np.ndarray | None,
-                     options: dict[str, Any]) -> tuple[np.ndarray, np.ndarray | None, dict[str, Any]]:
+                     options: dict[str, Any], device: str = "cpu"
+                     ) -> tuple[np.ndarray, np.ndarray | None, dict[str, Any]]:
     """``(mosaic, valid, diagnostics)`` for preview: the correction without edge measurements."""
     resolved = resolve_lca_options(options, (data.shape[1], data.shape[0]), visible_pattern)
     profile = Profile.from_dict(resolved["profile"])
     if profile.identity:
         return data, valid, {"status": "IDENTITY", "applied": False}
-    result = apply_lca(Frame(data, cfa_string(visible_pattern), valid=valid), profile)
+    if device == "gpu":
+        load_cupy()
+    result = apply_lca(Frame(data, cfa_string(visible_pattern), valid=valid), profile,
+                       backend="cuda" if device == "gpu" else "cpu")
     return result.mosaic, result.valid, {"status": "CORRECTION_APPLIED_UNVERIFIED", "applied": True}
 
 

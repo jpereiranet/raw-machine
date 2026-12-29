@@ -32,6 +32,7 @@ from scientific_raw.detail.engine import (
     measure_noise_transfer,
 )
 from scientific_raw.detail.noise_model import normalized_cfa, resolve_capture_noise
+from scientific_raw.execution.device import compute_device
 
 STAGES = ("capture", "developed")
 CLIP_LEVEL = 0.99  # of the normalized white level: cameras clip slightly below it
@@ -133,6 +134,7 @@ def request_from_state(state: Any, stage: str = "capture", window: int = 128) ->
             "noise_chart_regions": getattr(state, "noise_chart_regions", ()) or None,
             "noise_chart_capture_sha256": getattr(state, "noise_chart_capture_sha256", None),
             "target_dtype": p.target_dtype,
+            "backend": compute_device(),
         })
         authorization = getattr(state, "recipe_authorization", None)
         if authorization is not None:

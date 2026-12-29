@@ -15,7 +15,7 @@ sesión y trabajo. Véase el [playbook](docs/Playbooks/espacio_de_trabajo_y_prev
 de exportación. La visualización supone un monitor sRGB; no consulta perfiles ICC.
 La integración se ha probado con datos sintéticos, no con fidelidad física real.
 
-El núcleo compartido de ruido se encuentra en `packages/sensor-noise-core/`; camera-calibration caracteriza cartas y exporta el [contrato de ruido](docs/contracts/noise_statistics_v1.md). El revelado admite CFA-NLM bajo autorización explícita, con CPU float64 o GPU CUDA opcional y tiles. La pestaña Ruido permite evaluar localmente la escala neutral antes de exportar. El manifiesto conserva el vínculo con su captura RAW; una receta puede transferir ajustes con aceptación explícita. La validación física sigue pendiente.
+El núcleo compartido de ruido se encuentra en `packages/sensor-noise-core/`; camera-calibration caracteriza cartas y exporta el [contrato de ruido](docs/contracts/noise_statistics_v1.md). El revelado admite CFA-NLM bajo autorización explícita, en GPU CUDA (por defecto si se detecta) o CPU float64, con tiles. La pestaña Ruido permite evaluar localmente la escala neutral antes de exportar. El manifiesto conserva el vínculo con su captura RAW; una receta puede transferir ajustes con aceptación explícita. La validación física sigue pendiente.
 
 La sección **5. Óptica** ofrece LCA automática sobre Bayer y la pestaña **LCA** muestra el diagnóstico. El revelado admite esta corrección con demosaicing bilineal o Malvar y registra estadísticas de muestras inválidas sin exportar su máscara espacial. La validación física independiente sigue pendiente; consulte el [playbook de óptica](docs/Playbooks/optica_ruido_y_ejecucion_por_tiles.md#lca).
 

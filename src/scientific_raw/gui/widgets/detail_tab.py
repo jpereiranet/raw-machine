@@ -1,4 +1,4 @@
-"""Detail tab: false-color map of local band energy with validity and statistics."""
+"""Detail tab: false-color map of local band energy, its reliability and statistics."""
 
 from __future__ import annotations
 
@@ -17,10 +17,11 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSlider,
-    QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -110,10 +111,11 @@ class DetailTab(QWidget):
 
         self.state_label = bind_ui_id(QLabel(), "detail.status_label")
         self.state_label.setWordWrap(True)
-        root.addWidget(self.state_label)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        root.addWidget(splitter, 1)
+        # Two halves of fixed ratio, as in the other analysis tabs: map left, figures right.
+        columns = QHBoxLayout()
+        columns.setSpacing(10)
+        root.addLayout(columns, 1)
 
         left = QWidget()
         left_layout = QVBoxLayout(left)
@@ -148,31 +150,42 @@ class DetailTab(QWidget):
         self.zoom = ZoomBar()
         self.zoom.set_low_quality_warning(False)
         left_layout.addWidget(self.zoom)
-        splitter.addWidget(left)
 
         right = QWidget()
-        right.setMinimumWidth(380)
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(6)
+        right_layout.addWidget(self.state_label)
         cards = QGridLayout()
         cards.setSpacing(6)
         self.cards = [MetricCard("") for _ in range(4)]
         for index, card in enumerate(self.cards):
             cards.addWidget(card, index // 2, index % 2)
         right_layout.addLayout(cards)
+        # Chart and table take turns, so each gets the whole height below the cards.
+        self.figure_tabs = bind_ui_id(QTabWidget(), "detail.figure_tabs")
+        right_layout.addWidget(self.figure_tabs, 1)
+        chart_page = QWidget()
+        chart_layout = QVBoxLayout(chart_page)
+        chart_layout.setContentsMargins(4, 4, 4, 4)
+        table_page = QWidget()
+        table_layout = QVBoxLayout(table_page)
+        table_layout.setContentsMargins(4, 4, 4, 4)
+        self.figure_tabs.addTab(chart_page, "")
+        self.figure_tabs.addTab(table_page, "")
         self.band_table = bind_ui_id(QTableWidget(len(BANDS), 5), "detail.band_table")
         self.band_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.band_table.verticalHeader().hide()
         self.band_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.band_table.verticalHeader().setDefaultSectionSize(24)
+        self.band_table.verticalHeader().setDefaultSectionSize(34)
         self.band_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.band_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        right_layout.addWidget(self.band_table)
+        table_layout.addWidget(self.band_table)
+        table_layout.addStretch(1)
         self.window_label = bind_ui_id(QLabel(), "detail.window_info")
         self.window_label.setWordWrap(True)
         self.window_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        right_layout.addWidget(self.window_label)
+        chart_layout.addWidget(self.window_label)
         self.spectrum = pg.PlotWidget(enableMenu=False)
         self.spectrum.setBackground("#1e1e1e")
         self.spectrum.showGrid(x=False, y=True, alpha=0.25)
@@ -182,14 +195,16 @@ class DetailTab(QWidget):
         for _, low, _ in BANDS:
             self.spectrum.addItem(pg.InfiniteLine(low, angle=90, pen=pg.mkPen("#4b5563")))
         self.spectrum_curve = self.spectrum.plot(pen=pg.mkPen("#60a5fa", width=2))
-        right_layout.addWidget(self.spectrum, 1)
+        chart_layout.addWidget(self.spectrum, 1)
         self.note_label = QLabel()
         self.note_label.setWordWrap(True)
         self.note_label.setStyleSheet("color: #9ca3af; font-size: 11px;")
         right_layout.addWidget(self.note_label)
-        splitter.addWidget(right)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 1)
+        for column in (left, right):
+            # Equal halves whatever each side would prefer to measure.
+            column.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            columns.addWidget(column, 1)
+        self.columns = (left, right)
 
         self.analyze_btn.clicked.connect(self.analyze_requested)
         self.cancel_btn.clicked.connect(self.cancel_requested)
@@ -349,9 +364,7 @@ class DetailTab(QWidget):
         self.low_label.setText("—" if low is None else f"{low:.2f} {unit}")
         self.high_label.setText("—" if high is None else f"{high:.2f} {unit}")
         if name == "state":
-            self.legend_label.setText(" &nbsp; ".join(
-                f"<span style='color: rgb{color};'>■</span> {self._state_name(state)}"
-                for state, color in STATE_COLORS.items()))
+            self.legend_label.setText(self._reliability_legend())
             return
         scale_text = (
             tr_ui(_CTX, "detail.legend.fixed", "Fixed scale, comparable between images.")
@@ -368,6 +381,38 @@ class DetailTab(QWidget):
             "Grey hatching: not evaluable. Dark hatching: low confidence.",
         )
         self.legend_label.setText(f"{scale_text} {hatching}")
+
+    def _reliability_legend(self) -> str:
+        """Color key with the share of windows of each state, and what the map means."""
+        result = self.analysis.result if self.analysis else None
+
+        def share(state: DetailState) -> str:
+            if result is None:
+                return ""
+            percent = 100.0 * np.count_nonzero(result.state == state) / result.state.size
+            # A few windows must not read as none, nor almost all of them as all.
+            if 0 < percent < 1:
+                return " &lt;1 %"
+            if 99 < percent < 100:
+                return " &gt;99 %"
+            return f" {percent:.0f} %"
+
+        keys = " &nbsp; ".join(
+            f"<span style='color: rgb{color};'>■</span> {self._state_name(state)}{share(state)}"
+            for state, color in STATE_COLORS.items())
+        lines = [keys, tr_ui(
+            _CTX,
+            "detail.legend.reliability",
+            "Where the other maps can be trusted, not how much detail there is. "
+            "Percentages are of analysis windows; the statistics use only the valid ones.",
+        )]
+        if result is not None and result.noise_energy is None:
+            lines.append(tr_ui(
+                _CTX,
+                "detail.legend.no_noise",
+                "Noise floor unknown: noise cannot be told apart from detail here.",
+            ))
+        return "<br>".join(lines)
 
     def _fill_figures(self) -> None:
         summary = self.analysis.result.summary() if self.analysis else None
@@ -504,7 +549,7 @@ class DetailTab(QWidget):
             "coarse": tr_ui(_CTX, "detail.map.opt_coarse", "Coarse band (16–64 px)"),
             "hfer": tr_ui(_CTX, "detail.map.opt_hfer", "High-frequency energy ratio (HFER)"),
             "centroid": tr_ui(_CTX, "detail.map.opt_centroid", "Spectral centroid"),
-            "state": tr_ui(_CTX, "detail.map.opt_state", "Validity"),
+            "state": tr_ui(_CTX, "detail.map.opt_state", "Measurement reliability"),
         }
         for index in range(self.map_combo.count()):
             self.map_combo.setItemText(index, labels[self.map_combo.itemData(index)])
@@ -512,6 +557,10 @@ class DetailTab(QWidget):
             0, tr_ui(_CTX, "detail.scale.opt_auto", "Automatic scale"))
         self.scale_combo.setItemText(1, tr_ui(_CTX, "detail.scale.opt_fixed", "Fixed scale"))
         self.opacity_lbl.setText(tr_ui(_CTX, "detail.opacity_label", "Overlay"))
+        self.figure_tabs.setTabText(
+            0, tr_ui(_CTX, "detail.figures.tab_chart", "Frequency chart"))
+        self.figure_tabs.setTabText(
+            1, tr_ui(_CTX, "detail.figures.tab_table", "Statistics table"))
         self.band_table.setHorizontalHeaderLabels([
             tr_ui(_CTX, "detail.table.col_band", "Band"),
             tr_ui(_CTX, "detail.table.col_frequency", "cyc/px"),

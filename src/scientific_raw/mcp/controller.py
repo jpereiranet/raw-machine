@@ -38,7 +38,12 @@ from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.detail.sharpen import LIMITS as SHARPEN_LIMITS
 from scientific_raw.detail.sharpen import METHODS as SHARPEN_METHODS
-from scientific_raw.execution.backend import PROCESSING_BACKENDS, gpu_status
+from scientific_raw.execution.device import (
+    COMPUTE_DEVICES,
+    compute_device,
+    device_report,
+    set_preferred_device,
+)
 from scientific_raw.execution.tasks import TaskCoordinator
 from scientific_raw.mcp.exceptions import (
     McpParameterError,
@@ -142,8 +147,6 @@ class HeadlessSessionState:
     noise_analysis_error: str | None = None
     noise_analysis_context: dict[str, Any] | None = None
     noise_revision: int = 0
-    preview_backend: str = "cpu"
-    export_backend: str = "cpu"
     last_export_report: dict[str, Any] | None = None
     last_export_context: dict[str, Any] | None = None
     detail_analysis: Any | None = None
@@ -397,8 +400,7 @@ class ScientificRawAgentController:
             summary="Parámetros activos de procesado y exportación.",
             data={
                 "parameters": asdict(self.session.params),
-                "preview_backend": self.session.preview_backend,
-                "export_backend": self.session.export_backend,
+                "compute": device_report(),
                 "tone_source": active_tone_source(
                     self.session.params.apply_tone_curve, self.session.chart_tone_nodes,
                     self.session.chart_exposure_gain),
@@ -411,11 +413,9 @@ class ScientificRawAgentController:
                 "lens_sources": lens_source_status(
                     self.session.manifest_path, self.session.inspection, self.session.params.lens_id,
                     recipe_catalog_snapshot(self.session.manifest_path)),
-                "gpu": (gpu_status() if "gpu" in (self.session.preview_backend,
-                                                  self.session.export_backend) else None),
                 "parameter_effects": {
-                    "preview_backend": {"preview": True, "export": False},
-                    "export_backend": {"preview": False, "export": True},
+                    "compute_device": {"preview": True, "export": True},
+                    "compute_device_note": "Preferencia de la máquina (no va en recetas). En GPU: vista previa, reducción de ruido CFA y aberración cromática; demosaico bilineal/Malvar y color solo con float32. El resto se calcula en CPU.",
                     "exposure_ev": {"preview": True, "export": True},
                     "apply_hue_sat_map": {"preview": True, "export": True},
                     "apply_look_table": {"preview": True, "export": True},
@@ -442,9 +442,7 @@ class ScientificRawAgentController:
                     "demosaicing": list(VALID_DEMOSAICING),
                     "sharpen_method": list(SHARPEN_METHODS),
                     "denoise_source": ["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"],
-                    "denoise_backend": ["cpu", "gpu"],
-                    "preview_backend": list(PROCESSING_BACKENDS),
-                    "export_backend": list(PROCESSING_BACKENDS),
+                    "compute_device": list(COMPUTE_DEVICES),
                     "lca_domain": list(VALID_LCA_DOMAINS),
                     "lca_method": ["auto", "manual"],
                     "target_dtype": list(VALID_DTYPES),
@@ -461,18 +459,16 @@ class ScientificRawAgentController:
         clean = {k: v for k, v in updates.items() if v is not None}
         if not clean:
             return self.get_parameters()
-        engines = {k: clean.pop(k) for k in ("preview_backend", "export_backend") if k in clean}
-        for name, engine in engines.items():
-            if engine not in PROCESSING_BACKENDS:
+        device = clean.pop("compute_device", None)
+        if device is not None:
+            if device not in COMPUTE_DEVICES:
+                raise McpParameterError("compute_device inválido.", parameter="compute_device",
+                                        allowed=COMPUTE_DEVICES)
+            status = device_report()
+            if device == "gpu" and not status["gpu_available"]:
                 raise McpParameterError(
-                    f"{name} inválido.", parameter=name, allowed=PROCESSING_BACKENDS,
-                )
-            if engine == "gpu" and not gpu_status()["available"]:
-                raise McpParameterError(
-                    f"GPU no disponible: {gpu_status()['reason']}", parameter=name,
-                    allowed=("cpu",),
-                )
-        preview_backend = engines.get("preview_backend")
+                    f"GPU no disponible: {status['gpu_unavailable_reason']}",
+                    parameter="compute_device", allowed=("cpu",))
 
         unknown = set(clean) - set(asdict(p))
         if unknown:
@@ -602,8 +598,6 @@ class ScientificRawAgentController:
             raise McpParameterError("denoise_catalog debe ser booleano.", parameter="denoise_catalog")
         if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
             raise McpParameterError("denoise_source inválido.", parameter="denoise_source")
-        if "denoise_backend" in clean and clean["denoise_backend"] not in ("cpu", "gpu"):
-            raise McpParameterError("denoise_backend inválido.", parameter="denoise_backend")
         if "denoise_h" in clean:
             value = float(clean["denoise_h"])
             if not np.isfinite(value) or not 0.1 <= value <= 4:
@@ -652,14 +646,13 @@ class ScientificRawAgentController:
             self.session.chart_tone_evidence = None
         if clean:
             self._invalidate_headless_noise()
-        backend_changed = preview_backend is not None and preview_backend != self.session.preview_backend
-        if backend_changed:
-            self.session.preview_backend = preview_backend
-        if "export_backend" in engines:
-            self.session.export_backend = engines["export_backend"]
+        device_changed = device is not None and device != compute_device()
+        if device is not None:
+            # For this process only: the saved preference of the user is changed from the menu.
+            set_preferred_device(device)
 
-        refresh_preview = backend_changed or bool({"wb_mode", "exposure_ev", "color_source"} & set(clean))
-        changed = sorted([*clean, *engines])
+        refresh_preview = device_changed or bool({"wb_mode", "exposure_ev", "color_source"} & set(clean))
+        changed = sorted([*clean, *(["compute_device"] if device is not None else [])])
         self._notify_ui("params_updated", {"changed": changed, "refresh_preview": refresh_preview})
 
         validation_task = None
@@ -680,8 +673,7 @@ class ScientificRawAgentController:
             stage="parameters",
             summary=f"Actualizados {len(changed)} parámetros ({', '.join(changed)}).",
             data={"updated": changed, "parameters": asdict(p),
-                  "preview_backend": self.session.preview_backend,
-                  "export_backend": self.session.export_backend,
+                  "compute": device_report(),
                   "validation_task_id": validation_task},
         )
 
@@ -1595,7 +1587,7 @@ class ScientificRawAgentController:
                 apply_tone_curve=p.apply_tone_curve,
                 apply_baseline_exposure=p.apply_baseline_exposure,
                 lens_options=lens_options_from_parameters(p),
-                **({"backend": "gpu"} if self.session.preview_backend == "gpu" else {}),
+                backend=compute_device(),
             )
         except (ScientificRawError, OSError, ValueError) as exc:
             raise ScientificRawMcpError(
@@ -2245,7 +2237,7 @@ class ScientificRawAgentController:
             raise McpPreconditionError("Cargue primero un RAW.", stage="optics",
                                        missing_prerequisite="raw_loaded")
         try:
-            estimate = estimate_lca(self.session.raw_path)
+            estimate = estimate_lca(self.session.raw_path, compute_device())
         except (ScientificRawError, OSError, ValueError) as exc:
             raise ScientificRawMcpError(f"No se pudo estimar la LCA: {exc}",
                                         code="LCA_ESTIMATE_ERROR", stage="optics") from exc
@@ -3135,7 +3127,7 @@ class ScientificRawAgentController:
                     output_format=p.output_format,
                     jpeg_quality=p.jpeg_quality,
                     target_dtype=p.target_dtype,
-                    backend=self.session.export_backend,
+                    backend=compute_device(),
                     keep_output_buffer=False,
                 )
         except (ScientificRawError, OSError, ValueError) as exc:

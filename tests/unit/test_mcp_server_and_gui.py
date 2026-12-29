@@ -736,12 +736,6 @@ def test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_back
     try:
         cascaded_signals: list[str] = []
         win.state.params_changed.connect(lambda: cascaded_signals.append("state.params_changed"))
-        win.precision_section.backend_combo.currentIndexChanged.connect(
-            lambda _i: cascaded_signals.append("precision.backend_combo")
-        )
-        win.precision_section.export_backend_combo.currentIndexChanged.connect(
-            lambda _i: cascaded_signals.append("precision.export_backend_combo")
-        )
         win.input_section.color_source_combo.currentIndexChanged.connect(
             lambda _i: cascaded_signals.append("input.color_source_combo")
         )
@@ -753,7 +747,7 @@ def test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_back
         )
 
         # 1. Switch to calibrated/standard mode with profile tone curve, manual noise,
-        #    manual LCA, JPEG export and GPU backends without firing widget cascades.
+        #    manual LCA and JPEG export without firing widget cascades.
         p = win.state.params
         p.mode = "standard"
         p.apply_tone_curve = True
@@ -762,17 +756,12 @@ def test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_back
         p.lca_method = "manual"
         p.output_format = "jpeg"
         p.color_space = "srgb"
-        win.state.preview_backend = "gpu"
-        win.state.export_backend = "gpu"
 
         win.mcp_bridge._sync_widgets_from_params()
 
         assert cascaded_signals == []
         assert win.tone_section.tone_source_combo.currentData() == "profile"
-        assert win.precision_section.backend_combo.currentData() == "gpu"
-        assert win.precision_section.export_backend_combo.currentData() == "gpu"
-        assert win.state.preview_backend == "gpu"
-        assert win.state.export_backend == "gpu"
+        assert win._compute_actions["cpu"].isChecked()  # the test session computes on the CPU
         assert win.noise_section.source.isEnabled() is True
         assert win.noise_section.sigmas["R"].isEnabled() is True
         assert win.noise_section.signal_min.isEnabled() is True
@@ -786,8 +775,6 @@ def test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_back
         p.mode = "strict"
         p.apply_tone_curve = False
         p.output_format = "tiff"
-        win.state.preview_backend = "cpu"
-        win.state.export_backend = "cpu"
 
         win.mcp_bridge._sync_widgets_from_params()
 
