@@ -27,7 +27,9 @@ Con `Amount` 0 (valor inicial) la imagen queda exactamente como sin el bloque.
 | `Halo limit` | `sharpen.halo_limit` | 0–1 (0,8) | Contiene el sobreimpulso junto a los bordes; 1 no permite ninguno en la claridad antes de conservar la media |
 | `Loupe 100%` | `sharpen.loupe_button` | | Abre la lupa |
 
-El método disponible es `multiscale`.
+Cada valor tiene un deslizador y una caja numérica que se mueven juntos: el
+deslizador ajusta a 0,01 y la caja admite escribir la cifra. El método disponible
+es `multiscale`.
 
 ## 4. Qué hace {#method}
 
@@ -73,10 +75,13 @@ por activar el enfoque.
 
 ### Lupa 100 % {#loupe}
 
-La primera apertura revela la imagen completa y tarda como una HFP; la lupa
-cuenta los segundos y `Cancelar` (o cerrar la ventana) detiene el cálculo.
-Mientras dura no se pueden lanzar otras tareas; el aviso dice cuál ocupa la
-sesión.
+La ventana tiene a la izquierda un navegador con la imagen de la vista previa,
+disponible al abrir, y a la derecha el área oscura donde aparece el recorte. La
+primera apertura revela la imagen completa y tarda como una HFP: mientras tanto
+gira un indicador, se cuentan los segundos y `Cancelar` (o cerrar la ventana)
+detiene el cálculo. Mientras dura no se pueden lanzar otras tareas; el aviso dice
+cuál ocupa la sesión. Si todavía no hay vista previa, el navegador se rellena al
+terminar el revelado.
 
 Casi todo el tiempo puede irse en la reducción de ruido, que en `Ajuste fino`
 actúa si hay modelo de cámara. En un ensayo sintético de 12 Mpx (CPU de 20
@@ -97,8 +102,10 @@ ocupa un píxel de pantalla y se muestra en sRGB.
 
 * Clic en la miniatura o arrastre sobre el recorte para moverse.
 * `Mostrar sin enfoque` para comparar.
-* Si cambia otro ajuste del revelado, la lupa lo avisa y ofrece `Actualizar`.
-  El recorte sigue mostrando el revelado anterior hasta entonces.
+* `Revelar de nuevo` (`loupe.update_button`) solo aparece cuando hace falta:
+  si cambia un ajuste del revelado que no es de enfoque (exposición, ruido,
+  color…), tras cancelar o tras un error. Hasta pulsarlo, el recorte sigue
+  mostrando el revelado anterior.
 * `Cancelar` (`loupe.cancel_button`) es solo de la interfaz; no hay herramienta
   MCP equivalente.
 

@@ -157,7 +157,7 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
 | Sección 7 | `7. Nitidez` | Enfoque multiescala leve con lupa al 100 %; la vista previa rápida no lo muestra. Véase [enfoque](enfoque_sharpness.md) |
 | Sección 8 | `8. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
-| Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG e informe JSON |
+| Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG; el sidecar `.report.json` se escribe siempre |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 

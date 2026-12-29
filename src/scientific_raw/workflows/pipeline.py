@@ -1037,6 +1037,8 @@ def _build_capture_metadata_block(
         "exposure_time_s": cap.exposure_time_s,
         "iso": cap.iso,
         "focus_distance_m": cap.focus_distance_m,
+        "timestamp_local": cap.timestamp_local,
+        "utc_offset": cap.utc_offset,
         "timestamp_utc": cap.timestamp_utc,
         "sources": dict(capture_metadata_sources or {}),
     }
@@ -1976,6 +1978,8 @@ def develop_frame_service(
         clean_recipe = recipe_for_exec.model_copy(update={"steps": tuple(recipe_steps_for_hash)})
         update_fields: dict[str, Any] = {
             "recipe_sha256": canonical_sha256(clean_recipe.model_dump(mode="json")),
+            "source_raw": {"file_name": Path(input_label).name, "sha256": frame.source_sha256},
+            "capture": _build_capture_metadata_block(frame, capture_metadata_sources),
             "chart_calibration": chart_evidence,
             "recipe_transfer": (
                 recipe_authorization.model_dump(mode="json")
@@ -2012,7 +2016,6 @@ def develop_frame_service(
                 and chart_tone_nodes is None
                 and not (sharpen_options or {}).get("amount")
             )
-            update_fields["capture"] = _build_capture_metadata_block(frame, capture_metadata_sources)
             update_fields["radiometry"] = {
                 "ev100": _compute_ev100(frame),
                 "is_radiometrically_linear": is_linear,

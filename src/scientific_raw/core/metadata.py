@@ -69,6 +69,10 @@ class CaptureMetadata(StrictModel):
     focal_length_35mm: float | None = None
     lens_model: str | None = None
     focus_distance_m: float | None = None
+    # Camera wall clock without zone; the decimals are present only if the camera records them.
+    timestamp_local: str | None = None
+    utc_offset: str | None = None
+    # Only set when the camera records its UTC offset.
     timestamp_utc: str | None = None
     session_id: str | None = None
     illuminant: str | None = None

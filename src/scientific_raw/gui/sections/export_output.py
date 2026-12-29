@@ -8,7 +8,6 @@ from copy import deepcopy
 
 from PySide6.QtCore import QEvent, QSignalBlocker, QThreadPool, Signal
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -85,10 +84,6 @@ class ExportOutputSection(QWidget):
         self.quality_spin.setEnabled(False)
         layout.addRow(self.quality_lbl, self.quality_spin)
 
-        self.report_check = bind_ui_id(QCheckBox(), "export.report_check")
-        self.report_check.setChecked(False)
-        self.report_check.hide()
-
         self.export_btn = bind_ui_id(QPushButton(), "export.export_btn")
         self.export_btn.setIcon(lucide_icon("download", size=15))
         self.export_btn.setStyleSheet(
@@ -108,7 +103,6 @@ class ExportOutputSection(QWidget):
         self.cs_combo.currentIndexChanged.connect(self._sync_to_state)
         self.encoding_combo.currentIndexChanged.connect(self._sync_to_state)
         self.quality_spin.valueChanged.connect(self._sync_to_state)
-        self.report_check.toggled.connect(self._sync_to_state)
         self.export_btn.clicked.connect(self._on_export_clicked)
         self.batch_btn.clicked.connect(self.batch_requested.emit)
 
@@ -142,9 +136,6 @@ class ExportOutputSection(QWidget):
                 1, tr_ui(_CTX, "export.encoding_combo.opt_uint16", "16-bit integer (uint16)")
             )
         self.quality_lbl.setText(tr_ui(_CTX, "export.quality_lbl", "JPEG quality:"))
-        self.report_check.setText(
-            tr_ui(_CTX, "export.report_check", "Save recipe report (*.report.json)")
-        )
         self.export_btn.setText(tr_ui(_CTX, "export.export_btn", "Develop and export..."))
         self.batch_btn.setText(tr_ui(_CTX, "export.batch_btn", "Batch Process..."))
 
@@ -165,7 +156,6 @@ class ExportOutputSection(QWidget):
         p.color_space = self.cs_combo.currentData()
         p.encoding = self.encoding_combo.currentData() if p.output_format == "tiff" else "uint8"
         p.jpeg_quality = int(self.quality_spin.value())
-        p.export_report_json = self.report_check.isChecked()
         self._state.notify_params_changed(refresh_preview=False)
 
     def _on_export_clicked(self) -> None:
@@ -321,11 +311,11 @@ class ExportOutputSection(QWidget):
                 jpeg_quality=p.jpeg_quality,
                 target_dtype=p.target_dtype,
                 backend=compute_device(),
+                collect_scientific_metrics=True,
                 keep_output_buffer=False,
             )
-            if p.export_report_json:
-                report_path = out_path.with_suffix(".report.json")
-                atomic_write_text(report_path, report.model_dump_json(indent=2))
+            # Every exported image gets its sidecar.
+            atomic_write_text(out_path.with_suffix(".report.json"), report.model_dump_json(indent=2))
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)

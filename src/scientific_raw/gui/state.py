@@ -100,7 +100,7 @@ class DevelopParameters:
     ] = "xyz_d50"
     encoding: Literal["float32", "uint16", "uint8"] = "float32"
     jpeg_quality: int = 95
-    export_report_json: bool = False
+    export_report_json: bool = True  # Kept for old recipes; the sidecar is always written.
 
 
 def lca_active(params: DevelopParameters) -> bool:

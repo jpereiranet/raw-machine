@@ -488,3 +488,16 @@ comparar numéricamente GPU y CPU en este flujo.
 - Resultados (2026-12-29, Conda `raw-machine`, `QT_QPA_PLATFORM=offscreen`, RTX 4500 Ada; excluyendo `test_lens_manual.py`, `test_optics_core.py` y `test_cal_lens.py` por la falta de `optics_core`): pruebas en `tests/unit/test_compute_device.py` (GPU contra CPU: ruido con tolerancia absoluta 1e-4 en XYZ, aberración cromática 1e-12) y suite completa. `python -m scientific_raw.i18n.build --check`: 0. Tiempos en el playbook.
 - Pendiente: kernels GPU para enfoque, análisis Detail, objetivo y demosaicos distintos de bilineal y Malvar; ruido en GPU con capturas reales; equipos con varias tarjetas.
 
+## Maquetación de la lupa y deslizadores de Sharpness
+
+- Implementación: `gui/widgets/loupe_dialog.py` (área oscura, indicador animado, navegador con la vista previa, botón visible solo cuando hace falta; nuevo `loupe.hint`), `gui/sections/sharpness.py` (deslizador y número por parámetro), `gui/main_window.py`. Sin parámetros nuevos ni cambios en MCP o recetas.
+- Playbook: `docs/Playbooks/enfoque_sharpness.md` (`Controles` y `Lupa 100 %`).
+- Pruebas sintéticas: `tests/unit/test_sharpen_pipeline.py`; capturas en modo `offscreen` de la lupa cargando, lista y desactualizada. Pendiente: comprobación con escalado de pantalla distinto del 100 %.
+
+## Sidecar con metadatos de captura en toda exportación
+
+- Implementación: `decoders/capture_metadata.py` (fecha local, desfase, UTC y fracciones; `datetime` de rawpy; objetivo de LibRaw; EXIF de la miniatura JPEG para contenedores no TIFF), `core/metadata.py`, `provenance/recipe.py` (`source_raw`), `workflows/pipeline.py` (`source_raw` y `capture` siempre), `export/jpeg.py`, `gui/sections/export_output.py` (sidecar siempre; se retira la casilla oculta `export.report_check`), `gui/{state,agent_highlighter}.py`, `mcp/{controller,tools,qt_bridge}.py`, `cli/main.py`. Sin dependencias nuevas.
+- Playbooks: `docs/Playbooks/exportacion_formatos_y_provenance.md#capture_time`, `cli_mcp_y_base_de_conocimiento.md` y `espacio_de_trabajo_y_previsualizacion.md`.
+- Cambio de significado: `timestamp_utc` es `null` si el RAW no declara desfase; antes podía contener la hora local.
+- Pruebas sintéticas: `tests/unit/test_export_sidecar.py` y `test_noise_gui.py`. Ejecución (2026-12-29, Conda `raw-machine`, `QT_QPA_PLATFORM=offscreen`, excluyendo `test_lens_manual.py` y `test_optics_core.py`): 726 superadas, 1 omitida y 9 fallos de `test_cal_lens.py` por la falta de `optics_core`. `python -m scientific_raw.i18n.build --check`: 0. `mcp manifest`: 72 herramientas.
+- Pendiente: RAF, CR3 y NEF reales.

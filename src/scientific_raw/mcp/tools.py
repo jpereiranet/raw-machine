@@ -242,7 +242,8 @@ class _UpdateParametersArgs(BaseModel):
         default=None, ge=1, le=100, description="Calidad JPEG [1..100]."
     )
     export_report_json: bool | None = Field(
-        default=None, description="Guardar informe de receta (*.report.json)."
+        default=None,
+        description="Obsoleto, se acepta por compatibilidad y no tiene efecto: el sidecar se escribe siempre.",
     )
 
 
@@ -308,7 +309,8 @@ class _DevelopExportArgs(BaseModel):
         default=None, description="Ruta opcional para el informe JSON (*.report.json)."
     )
     save_report_json: bool | None = Field(
-        default=None, description="Sobrescribir exportación del informe JSON."
+        default=None,
+        description="El sidecar (*.report.json) se escribe siempre; solo False lo omite en esta llamada.",
     )
     lca_options: dict[str, Any] | None = Field(
         default=None, description="Opciones LCA explícitas para esta exportación: mode, roi, profile, config e interpolation; activa LCA sin alterar la sesión."

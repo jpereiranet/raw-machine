@@ -70,13 +70,21 @@ def test_loupe_shows_it_is_working_and_can_be_cancelled(
         window.state.profile_path = dcp
         window.state.params.mode = "standard"
         window.state.params.color_source = "dcp"
+        window.state.params.wb_mode = "camera"
+        window.state.notify_params_changed()  # the preview that loading a RAW shows
+        pump(lambda: window._latest_preview is not None and idle())
         window._open_loupe()
         dialog = window.loupe_dialog
         assert dialog.status == "running", dialog.status_label.text()
         assert not dialog.cancel_button.isHidden() and " s" in dialog.status_label.text()
+        # The navigator shows the preview of the main window before anything is developed.
+        assert dialog.base is None and dialog.overview.pixmap is not None
+        assert not dialog.spinner.isHidden() and dialog.update_button.isHidden()
+        assert not dialog.original.isEnabled()
         assert window._with_active_task("busy") == f"busy ({window.state.tasks.active_name()})"
         dialog.cancel_button.click()
-        assert dialog.status == "cancelled" and dialog.update_button.isEnabled()
+        assert dialog.status == "cancelled" and not dialog.update_button.isHidden()
+        assert dialog.spinner.isHidden()
         pump(idle)
         dialog.update_button.click()
         assert dialog.status == "running" and not idle()
@@ -219,3 +227,75 @@ def test_detail_analysis_of_the_developed_stage_sees_the_sharpening(tmp_path: Pa
     assert before.fingerprint() != after.fingerprint()
     finest = [np.nanmedian(r.fine_band_energy) for r in (plain, sharp)]
     assert finest[1] > 1.2 * finest[0]
+
+
+def test_sharpening_sliders_and_numbers_move_together() -> None:
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from scientific_raw.gui.sections.sharpness import SharpnessSection
+
+    QApplication.instance() or QApplication([])
+    state = GuiSessionState()
+    state.params.mode = "standard"
+    section = SharpnessSection(state)
+    changes: list[float] = []
+    state.params_changed.connect(lambda: changes.append(state.params.sharpen_radius))
+    section.sliders["radius"].setValue(150)
+    assert section.radius.value() == 1.5 and state.params.sharpen_radius == 1.5
+    assert changes == [1.5]
+    section.noise_threshold.setValue(3.25)
+    assert section.sliders["noise_threshold"].value() == 325
+    state.params.sharpen_amount = 0.4
+    section.sync_from_state()
+    assert section.sliders["amount"].value() == 40 and len(changes) == 2
+    state.params.mode = "strict"
+    section.sync_mode()
+    assert not any(slider.isEnabled() for slider in section.sliders.values())
+
+
+def test_loupe_offers_to_develop_again_only_when_outdated(tmp_path: Path, dcp: Path) -> None:  # noqa: F811
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from scientific_raw.decoders import RawPyDecoder
+    from scientific_raw.gui import main_window
+
+    app = QApplication.instance() or QApplication([])
+    window = main_window.ScientificRawMainWindow()
+
+    def pump(until: Callable[[], bool]) -> None:
+        for _ in range(1500):
+            app.processEvents()
+            if until():
+                return
+            time.sleep(0.02)
+        raise AssertionError("timed out")
+
+    def idle() -> bool:
+        return window.state.tasks.active_name() is None
+
+    try:
+        raw = write_dng(tmp_path / "gui.dng")
+        window.state.set_raw_inspection(raw, RawPyDecoder().inspect(raw))
+        pump(idle)
+        window.state.profile_path = dcp
+        window.state.params.mode = "standard"
+        window.state.params.color_source = "dcp"
+        window.state.params.wb_mode = "camera"
+        window._open_loupe()
+        dialog = window.loupe_dialog
+        pump(lambda: dialog.status != "running" and idle())
+        assert dialog.status == "ready", dialog.status_label.text()
+        assert dialog.card.isHidden() and dialog.original.isEnabled()
+        window.sharpness_section.sliders["amount"].setValue(80)
+        assert dialog.status == "ready"  # sharpening only repaints the crop
+        window.state.params.exposure_ev = 0.5
+        window.state.notify_params_changed(refresh_preview=False)
+        assert dialog.status == "stale"
+        assert not dialog.card.isHidden() and not dialog.update_button.isHidden()
+        dialog.update_button.click()
+        pump(lambda: dialog.status != "running" and idle())
+        assert dialog.status == "ready" and dialog.card.isHidden()
+    finally:
+        window.close()

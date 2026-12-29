@@ -589,10 +589,6 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             tr_ui(_CTX, "highlighter.export.quality_spin", "JPEG quality"), "spin",
         )
         _reg(
-            sec, "report_check", "export.report_check", "export",
-            tr_ui(_CTX, "highlighter.export.report_check", "Save JSON report"), "checkbox",
-        )
-        _reg(
             sec, "export_btn", "export.export_btn", "export",
             tr_ui(_CTX, "highlighter.export.export_btn", "Develop and export"), "button",
         )

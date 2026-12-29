@@ -572,6 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 color_space=args.color_space,
                 target_dtype=args.precision,
                 backend=device,
+                collect_scientific_metrics=True,
                 keep_output_buffer=False,
             )
             report_json = json.dumps(

@@ -216,6 +216,9 @@ def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tm
         assert captured["noise_chart_regions"] == ("test-region",)
         assert captured["noise_chart_capture_sha256"] == "a"*64
         assert captured["noise_cancellation_token"] is not None
+        # The sidecar is written even though the old recipe flag above is off.
+        assert captured["collect_scientific_metrics"] is True
+        assert (tmp_path / "out.report.json").is_file()
     finally:
         export.close()
         assert qt_app is not None

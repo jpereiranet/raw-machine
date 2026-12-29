@@ -10,6 +10,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from importlib.resources import files
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -3128,6 +3129,7 @@ class ScientificRawAgentController:
                     jpeg_quality=p.jpeg_quality,
                     target_dtype=p.target_dtype,
                     backend=compute_device(),
+                    collect_scientific_metrics=True,
                     keep_output_buffer=False,
                 )
         except (ScientificRawError, OSError, ValueError) as exc:
@@ -3137,10 +3139,18 @@ class ScientificRawAgentController:
                 str(exc), code=code, error_code=err_code, stage="export"
             ) from exc
 
-        write_rep = p.export_report_json if save_report_json is None else bool(save_report_json)
         resolved_report_path: Path | None = None
-        if write_rep:
+        if save_report_json is None or save_report_json:
             resolved_report_path = Path(report_path) if report_path else out_path.with_suffix(".report.json")
+            # Artifact paths are relative to the sidecar's folder, which a custom path may change.
+            master = (report.artifacts or {}).get("master") if report_path else None
+            if master is not None:
+                try:
+                    relative = os.path.relpath(out_path, resolved_report_path.parent).replace("\\", "/")
+                except ValueError:  # another drive on Windows
+                    relative = str(out_path.resolve())
+                report = report.model_copy(update={"artifacts": {
+                    **report.artifacts, "master": {**master, "relative_path": relative}}})
             atomic_write_text(resolved_report_path, report.model_dump_json(indent=2))
 
         report_dict = report.model_dump(mode="json")

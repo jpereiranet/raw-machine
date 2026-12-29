@@ -418,7 +418,6 @@ class GuiMcpBridge(QObject):
             if is_tiff:
                 _set_combo_by_data(w.export_section.encoding_combo, p.encoding)
             w.export_section.quality_spin.setValue(p.jpeg_quality)
-            w.export_section.report_check.setChecked(p.export_report_json)
 
     def _sync_gui_from_controller(self, action: str, payload: dict[str, Any]) -> None:
         if self._is_closing():

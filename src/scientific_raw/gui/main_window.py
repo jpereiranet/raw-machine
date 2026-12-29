@@ -2015,6 +2015,8 @@ class ScientificRawMainWindow(QMainWindow):
             self.loupe_dialog = LoupeDialog(self._loupe_settings, self)
             self.loupe_dialog.update_requested.connect(self._start_loupe)
             self.loupe_dialog.cancel_requested.connect(self._cancel_loupe)
+        if self._latest_preview is not None:
+            self.loupe_dialog.set_preview(self._latest_preview.display_rgb_u8)
         self.loupe_dialog.show()
         self.loupe_dialog.raise_()
         self._check_loupe()
@@ -3044,6 +3046,8 @@ class ScientificRawMainWindow(QMainWindow):
         reset_zoom = not self._has_preview_image
         self._has_preview_image = True
         self.preview_canvas.set_image(result.display_rgb_u8, reset_zoom=reset_zoom)
+        if self.loupe_dialog is not None:
+            self.loupe_dialog.set_preview(result.display_rgb_u8)
         self.histogram.update_from_rgb(
             result.linear_rgb,
             below_zero_fraction=result.below_zero_fraction,

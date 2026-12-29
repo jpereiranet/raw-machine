@@ -78,6 +78,7 @@ class ProcessingReport(StrictModel):
     warnings: tuple[str, ...] = ()
     chart_calibration: dict[str, Any] | None = None
     recipe_transfer: dict[str, Any] | None = None
+    source_raw: dict[str, Any] | None = None
     capture: dict[str, Any] | None = None
     radiometry: dict[str, Any] | None = None
     artifacts: dict[str, Any] | None = None
