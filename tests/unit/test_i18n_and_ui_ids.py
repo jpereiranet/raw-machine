@@ -44,8 +44,7 @@ def test_live_language_switch_en_es_preserves_item_data() -> None:
         assert win.view_menu.title() == "View"
         assert win.preview_tabs.tabText(1) == "Measurements"
         assert (
-            win._accordion_sections["input"].toggle_btn.text().strip()
-            == "1. Input & Calibration"
+            win._accordion_sections["input"].toggle_btn.text().strip() == "1. Input & Calibration"
         )
 
         wb_data_before = [
@@ -63,8 +62,7 @@ def test_live_language_switch_en_es_preserves_item_data() -> None:
         assert win.view_menu.title() == "Vista"
         assert win.preview_tabs.tabText(1) == "Mediciones"
         assert (
-            win._accordion_sections["input"].toggle_btn.text().strip()
-            == "1. Entrada y Calibración"
+            win._accordion_sections["input"].toggle_btn.text().strip() == "1. Entrada y Calibración"
         )
         assert [
             win.color_section.wb_combo.itemData(i)

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from dataclasses import replace
 from copy import deepcopy
+from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSignalBlocker, QThreadPool, Signal
 from PySide6.QtWidgets import (
@@ -20,10 +20,17 @@ from PySide6.QtWidgets import (
 
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.execution.cancellation import CancellationToken
+from scientific_raw.execution.device import compute_device
 from scientific_raw.execution.tasks import EXPORT
 from scientific_raw.gui.resources.icons import lucide_icon
-from scientific_raw.execution.device import compute_device
-from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters, sharpen_options_from_parameters
+from scientific_raw.gui.state import (
+    GuiSessionState,
+    lca_active,
+    lca_options_from_parameters,
+    lens_options_from_parameters,
+    noise_options_from_parameters,
+    sharpen_options_from_parameters,
+)
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.provenance.recipe import ProcessingReport
@@ -171,7 +178,9 @@ class ExportOutputSection(QWidget):
             )
             return
 
-        p = replace(self._state.params, demosaicing_params=deepcopy(self._state.params.demosaicing_params))
+        p = replace(
+            self._state.params, demosaicing_params=deepcopy(self._state.params.demosaicing_params)
+        )
         try:
             noise_options = noise_options_from_parameters(p)
             sharpen_options = sharpen_options_from_parameters(p)
@@ -235,7 +244,11 @@ class ExportOutputSection(QWidget):
         )
         if task_id is None:
             self._state.warning_occurred.emit(
-                tr_ui(_CTX, "export.warn_task_busy", "Another task is running; please wait until it finishes.")
+                tr_ui(
+                    _CTX,
+                    "export.warn_task_busy",
+                    "Another task is running; please wait until it finishes.",
+                )
             )
             return
         self.task_started.emit(
@@ -250,8 +263,10 @@ class ExportOutputSection(QWidget):
         chart_neutral = self._state.chart_neutral
         chart_tone_nodes = self._state.chart_tone_nodes
         chart_exposure_gain = self._state.chart_exposure_gain
-        chart_evidence = {"wb": deepcopy(self._state.chart_wb_evidence),
-                          "tone": deepcopy(self._state.chart_tone_evidence)}
+        chart_evidence = {
+            "wb": deepcopy(self._state.chart_wb_evidence),
+            "tone": deepcopy(self._state.chart_tone_evidence),
+        }
         noise_chart_regions = deepcopy(self._state.noise_chart_regions)
         noise_chart_sha256 = self._state.noise_chart_capture_sha256
         if not any(chart_evidence.values()):
@@ -263,7 +278,9 @@ class ExportOutputSection(QWidget):
         noise_cancel_token = self._noise_cancel_token
         self._state.noise_diagnostics_ready.emit(None)
         self._noise_run_revision = self._state.noise_revision
-        self._export_capture_sha256 = self._state.inspection.file_sha256 if self._state.inspection else None
+        self._export_capture_sha256 = (
+            self._state.inspection.file_sha256 if self._state.inspection else None
+        )
         self._state.status_message.emit(
             tr_ui(
                 _CTX,
@@ -316,7 +333,9 @@ class ExportOutputSection(QWidget):
                 keep_output_buffer=False,
             )
             # Every exported image gets its sidecar.
-            atomic_write_text(out_path.with_suffix(".report.json"), report.model_dump_json(indent=2))
+            atomic_write_text(
+                out_path.with_suffix(".report.json"), report.model_dump_json(indent=2)
+            )
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)
@@ -331,6 +350,7 @@ class ExportOutputSection(QWidget):
                 error=error,
             )
             self.task_finished.emit(task_id, error)
+
         worker.signals.finished.connect(lambda _result: finish_task(None))
         worker.signals.error.connect(lambda message: finish_task(message.splitlines()[0]))
         worker.signals.finished.connect(self._on_export_done)
@@ -343,14 +363,21 @@ class ExportOutputSection(QWidget):
     def _on_export_done(self, result: tuple[str, ProcessingReport]) -> None:
         path_str, report = result
         self._state.last_export_report = report.model_dump(mode="json")
-        self._state.last_export_context = {"capture_sha256": getattr(self, "_export_capture_sha256", None),
-                                           "output_path": path_str, "noise_revision": getattr(self, "_noise_run_revision", None)}
+        self._state.last_export_context = {
+            "capture_sha256": getattr(self, "_export_capture_sha256", None),
+            "output_path": path_str,
+            "noise_revision": getattr(self, "_noise_run_revision", None),
+        }
         self.export_btn.setEnabled(True)
         self.noise_cancellation_available.emit(False)
         self._noise_cancel_token = None
-        noise_step = next((step for step in report.steps if step.operator_id == "noise.cfa_nlm"), None)
+        noise_step = next(
+            (step for step in report.steps if step.operator_id == "noise.cfa_nlm"), None
+        )
         if getattr(self, "_noise_run_revision", None) == self._state.noise_revision:
-            self._state.noise_diagnostics_ready.emit(noise_step.diagnostics if noise_step is not None else None)
+            self._state.noise_diagnostics_ready.emit(
+                noise_step.diagnostics if noise_step is not None else None
+            )
         else:
             self._state.noise_diagnostics_ready.emit(None)
         for step in report.steps:

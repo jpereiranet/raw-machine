@@ -89,9 +89,7 @@ def test_preview_cache_reuses_camera_rgb_and_hands_out_copies(monkeypatch) -> No
     monkeypatch.setattr(preview_service, "demosaic_superpixel", _counting)
     service = preview_service.PreviewService()
     cfa = np.full((8, 8), 0.25, dtype=np.float32)
-    monkeypatch.setattr(
-        service, "normalized_cfa", lambda *a, **k: type("Buf", (), {"data": cfa})()
-    )
+    monkeypatch.setattr(service, "normalized_cfa", lambda *a, **k: type("Buf", (), {"data": cfa})())
     frame = object()
     pattern = BAYER_PATTERNS["RGGB"]
     first, _ = service._camera_rgb(frame, pattern, False)

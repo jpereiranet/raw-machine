@@ -14,16 +14,24 @@ from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.mcp.controller import ScientificRawAgentController
 from scientific_raw.workflows.pipeline import discover_adjacent_cal
 
-
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
 
 
 def _report():
     manifest, _ = load_manifest_json(FIXTURE)
-    return RawInspectionReport(file_name="synthetic", file_sha256=manifest["source_capture"]["sha256"],
-        rawpy_version="test", libraw_version="test", raw_type="test", layout=Layout.BAYER,
-        color_desc="RGBG", num_colors=3, geometry=Geometry(visible_size=(2, 2)),
-        camera_make="NIKON CORPORATION", camera_model="NIKON D90")
+    return RawInspectionReport(
+        file_name="synthetic",
+        file_sha256=manifest["source_capture"]["sha256"],
+        rawpy_version="test",
+        libraw_version="test",
+        raw_type="test",
+        layout=Layout.BAYER,
+        color_desc="RGBG",
+        num_colors=3,
+        geometry=Geometry(visible_size=(2, 2)),
+        camera_make="NIKON CORPORATION",
+        camera_model="NIKON D90",
+    )
 
 
 def test_discovery_only_uses_same_stem(tmp_path):
@@ -49,7 +57,9 @@ def test_gui_selects_and_validates_adjacent_cal(tmp_path, monkeypatch):
     raw = tmp_path / "sample.nef"
     cal = raw.with_suffix(".cal")
     cal.write_bytes(FIXTURE.read_bytes())
-    monkeypatch.setattr("scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report())
+    monkeypatch.setattr(
+        "scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report()
+    )
     state = GuiSessionState()
     pool = QThreadPool()
     panel = InputCalibrationSection(state, pool)
@@ -77,9 +87,15 @@ def test_mcp_reports_valid_invalid_and_absent_sidecar(tmp_path, monkeypatch):
     from scientific_raw import scratch
 
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
-    monkeypatch.setattr("scientific_raw.mcp.controller.inspect_raw_service", lambda _path: _report())
-    monkeypatch.setattr("scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report())
-    monkeypatch.setattr("scientific_raw.gui.sections.input_calibration.inspect_raw_service", lambda _path: _report())
+    monkeypatch.setattr(
+        "scientific_raw.mcp.controller.inspect_raw_service", lambda _path: _report()
+    )
+    monkeypatch.setattr(
+        "scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report()
+    )
+    monkeypatch.setattr(
+        "scientific_raw.gui.sections.input_calibration.inspect_raw_service", lambda _path: _report()
+    )
     raw = tmp_path / "sample.nef"
     raw.write_bytes(b"synthetic")
     cal = raw.with_suffix(".cal")
@@ -104,9 +120,15 @@ def test_mcp_load_updates_gui_cal_control(tmp_path, monkeypatch):
 
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
-    monkeypatch.setattr("scientific_raw.mcp.controller.inspect_raw_service", lambda _path: _report())
-    monkeypatch.setattr("scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report())
-    monkeypatch.setattr("scientific_raw.gui.sections.input_calibration.inspect_raw_service", lambda _path: _report())
+    monkeypatch.setattr(
+        "scientific_raw.mcp.controller.inspect_raw_service", lambda _path: _report()
+    )
+    monkeypatch.setattr(
+        "scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report()
+    )
+    monkeypatch.setattr(
+        "scientific_raw.gui.sections.input_calibration.inspect_raw_service", lambda _path: _report()
+    )
     raw = tmp_path / "sample.nef"
     raw.write_bytes(b"synthetic")
     cal = raw.with_suffix(".cal")
@@ -116,6 +138,7 @@ def test_mcp_load_updates_gui_cal_control(tmp_path, monkeypatch):
         result = window.mcp_bridge.controller.load_raw_file(str(raw), render_preview=False)
         assert result["data"]["status"] == "running"
         import time
+
         deadline = time.monotonic() + 10
         while window.state.tasks.snapshot()["active"] is not None and time.monotonic() < deadline:
             app.processEvents()

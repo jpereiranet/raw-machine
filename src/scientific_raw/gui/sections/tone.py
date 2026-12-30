@@ -145,7 +145,8 @@ class ToneSection(QWidget):
         p = self._state.params
         previous = self.source()
         source = active_tone_source(
-            p.apply_tone_curve, self._state.chart_tone_nodes, self._state.chart_exposure_gain)
+            p.apply_tone_curve, self._state.chart_tone_nodes, self._state.chart_exposure_gain
+        )
         if source == "off" and previous != "profile":
             source = previous  # a chart source that is chosen but not applied yet
         if source in CHART_TONE_SOURCES:
@@ -160,8 +161,12 @@ class ToneSection(QWidget):
         state = self._state
         p = state.params
         status = tone_source_status(
-            state.manifest_path, state.profile_path, state.inspection,
-            state.engine_color_source(), p.mode)
+            state.manifest_path,
+            state.profile_path,
+            state.inspection,
+            state.engine_color_source(),
+            p.mode,
+        )
         selected = self.source()
         profile = status["profile"]
         index = self.tone_source_combo.findData("profile")
@@ -169,13 +174,19 @@ class ToneSection(QWidget):
         self.tone_source_combo.model().item(index).setEnabled(offered)
         lines = []
         if not profile["available"] and profile["reason"] != "NO_PROFILE":
-            lines.append(tr_ui(
-                _CTX, "tone.source_status.profile", "Profile curve not usable: {reason}").format(
-                    reason=self._reason(profile["reason"])))
+            lines.append(
+                tr_ui(
+                    _CTX, "tone.source_status.profile", "Profile curve not usable: {reason}"
+                ).format(reason=self._reason(profile["reason"]))
+            )
         if selected == "profile" and p.mode != "standard":
-            lines.append(tr_ui(
-                _CTX, "tone.source_status.needs_fine_tuning",
-                "The profile curve needs Fine Tuning mode."))
+            lines.append(
+                tr_ui(
+                    _CTX,
+                    "tone.source_status.needs_fine_tuning",
+                    "The profile curve needs Fine Tuning mode.",
+                )
+            )
         self.source_status.setText("\n".join(lines))
         self.source_status.setVisible(bool(lines))
         self.fine_tuning.setVisible(selected in CHART_TONE_SOURCES)
@@ -185,10 +196,11 @@ class ToneSection(QWidget):
         texts = {
             "NO_TONE_CURVE": tr_ui(_CTX, "tone.reason.no_curve", "it has no tone curve"),
             "CURVE_NOT_DELIVERED": tr_ui(
-                _CTX, "tone.reason.not_delivered",
-                "this color source does not carry the curve data"),
+                _CTX, "tone.reason.not_delivered", "this color source does not carry the curve data"
+            ),
             "PROFILE_NOT_USABLE": tr_ui(
-                _CTX, "tone.reason.not_usable", "the profile cannot be read"),
+                _CTX, "tone.reason.not_usable", "the profile cannot be read"
+            ),
         }
         return texts.get(code, code)
 

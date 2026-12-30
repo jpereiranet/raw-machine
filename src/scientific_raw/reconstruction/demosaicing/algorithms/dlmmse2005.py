@@ -18,13 +18,9 @@ def _directional_diff_1d(arr: np.ndarray, rb_mask: np.ndarray, axis: int) -> np.
     p = np.pad(arr, 2, mode="reflect")
     c = p[2:-2, 2:-2]
     if axis == 1:
-        est = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (
-            2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:]
-        )
+        est = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:])
     else:
-        est = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (
-            2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2]
-        )
+        est = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2])
     # At R/B sites: est is G -> est - arr = G - R/B. At G sites: est is R/B -> arr - est = G - R/B.
     return np.where(rb_mask, est - arr, arr - est)
 

@@ -54,8 +54,14 @@ def _probe() -> tuple[Any | None, dict[str, Any]]:
         }
         return cupy, status
     except Exception as exc:  # noqa: BLE001 - any failure means "not usable here"
-        return None, {"available": False, "device": None, "cupy": None, "cuda_driver": None,
-                      "vram_bytes": None, "reason": f"{type(exc).__name__}: {exc}"[:300]}
+        return None, {
+            "available": False,
+            "device": None,
+            "cupy": None,
+            "cuda_driver": None,
+            "vram_bytes": None,
+            "reason": f"{type(exc).__name__}: {exc}"[:300],
+        }
 
 
 def gpu_status() -> dict[str, Any]:

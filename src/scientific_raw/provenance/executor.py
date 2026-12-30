@@ -95,8 +95,9 @@ class RecipeExecutor:
         )
 
         try:
-            with active_cancellation_token(cancel_token), active_memory_budget(
-                context.metadata.get("memory_budget")
+            with (
+                active_cancellation_token(cancel_token),
+                active_memory_budget(context.metadata.get("memory_budget")),
             ):
                 for step, (_, op, plan) in zip(recipe.steps, planned, strict=True):
                     if cancel_token is not None and hasattr(cancel_token, "check"):

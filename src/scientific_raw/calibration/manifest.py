@@ -11,7 +11,6 @@ from typing import Any
 
 import numpy as np
 
-from scientific_raw.color.hue_sat_map import make_table
 from scientific_raw.color.dcp_parser import (
     TAG_BASELINE_EXPOSURE_OFFSET,
     TAG_CALIBRATION_ILLUMINANT_1,
@@ -30,6 +29,7 @@ from scientific_raw.color.dcp_parser import (
     TAG_UNIQUE_CAMERA_MODEL,
     BinaryDcpAdapter,
 )
+from scientific_raw.color.hue_sat_map import make_table
 from scientific_raw.color.illuminants import DNG_ILLUMINANT_NAMES
 from scientific_raw.color.profile import (
     EvaluatorContext,
@@ -63,7 +63,9 @@ def load_manifest_json(
 
         _, manifest_bytes, _ = read_recipe(path)
         if manifest_bytes is None:
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "The recipe does not include a CAL")
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT, "The recipe does not include a CAL"
+            )
         return load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     if path is None and raw_text is None:
         raise ScientificRawError(
@@ -335,9 +337,10 @@ def _check_binary_semantics(
                     f"(JSON={declared!r}, binary={mapped!r})",
                 )
 
-    if TAG_BASELINE_EXPOSURE_OFFSET in tags and profile_block.get(
-        "baseline_exposure_offset_ev"
-    ) is not None:
+    if (
+        TAG_BASELINE_EXPOSURE_OFFSET in tags
+        and profile_block.get("baseline_exposure_offset_ev") is not None
+    ):
         if (
             abs(
                 float(tags[TAG_BASELINE_EXPOSURE_OFFSET])
@@ -393,9 +396,7 @@ class ManifestProfileAdapter:
             else None
         )
         cm2 = (
-            _parse_json_matrix(matrices, "color_matrix_2")
-            if "color_matrix_2" in matrices
-            else None
+            _parse_json_matrix(matrices, "color_matrix_2") if "color_matrix_2" in matrices else None
         )
         fm2 = (
             _parse_json_matrix(matrices, "forward_matrix_2")
@@ -464,14 +465,17 @@ class ManifestProfileAdapter:
         hsm_maps = hsm.get("maps", [])
         hsm_payload_present = bool(hsm_maps)
         if hsm_payload_present and all(
-                isinstance(m, dict) and is_identity_hue_sat_map(m.get("values")) for m in hsm_maps):
+            isinstance(m, dict) and is_identity_hue_sat_map(m.get("values")) for m in hsm_maps
+        ):
             hsm_present = hsm_payload_present = False
         tables: dict[int, Any] = {}
         if hsm_present and hsm_payload_present:
             for index, entry in enumerate(hsm_maps):
                 tables[int(entry.get("illuminant_slot") or index + 1)] = make_table(
                     entry.get("dimensions_hsv") or hsm.get("dims"),
-                    entry.get("values"), entry.get("encoding"))
+                    entry.get("values"),
+                    entry.get("encoding"),
+                )
 
         lt_present = bool(profile.get("look_table", {}).get("present", False))
         tc = profile.get("tone_curve", {})

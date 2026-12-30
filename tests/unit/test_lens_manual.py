@@ -6,8 +6,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import pytest
-
 from optics_core import Image, build, manual_plan, manual_terms, select
+
 from scientific_raw.gui.state import DevelopParameters, lens_options_from_parameters
 from scientific_raw.optics.lens_manual import parameter_values
 from scientific_raw.optics.lens_operator import correct_lens
@@ -55,14 +55,35 @@ def test_negative_falloff_brightens_the_corners_and_not_the_centre():
 def test_an_adobe_profile_copied_to_manual_gives_the_same_correction():
     reference = {"fx_norm": 0.7, "fy_norm": 0.7, "cx_norm": 0.51, "cy_norm": 0.49}
     profile = {
-        "id": "p", "source": "adobe_lcp", "sensor_crop_factor": 1.5,
-        "distortion": [{**reference, "focal_mm": 30.0, "native_model": "acm",
-                        "native_terms_json": {"k1": -0.06, "k2": 0.01, "p1": 0.002}}],
-        "vignetting": [{"focal_mm": 30.0, "aperture_f": 4.0, "native_model": "acm",
-                        "alpha1": -0.2, "alpha2": 0.03, "alpha3": 0.0}],
+        "id": "p",
+        "source": "adobe_lcp",
+        "sensor_crop_factor": 1.5,
+        "distortion": [
+            {
+                **reference,
+                "focal_mm": 30.0,
+                "native_model": "acm",
+                "native_terms_json": {"k1": -0.06, "k2": 0.01, "p1": 0.002},
+            }
+        ],
+        "vignetting": [
+            {
+                "focal_mm": 30.0,
+                "aperture_f": 4.0,
+                "native_model": "acm",
+                "alpha1": -0.2,
+                "alpha2": 0.03,
+                "alpha3": 0.0,
+            }
+        ],
     }
-    source = select([profile], Image(600, 400, 1.5), focal_mm=30, aperture=4.0,
-                    components=("distortion", "vignetting"))
+    source = select(
+        [profile],
+        Image(600, 400, 1.5),
+        focal_mm=30,
+        aperture=4.0,
+        components=("distortion", "vignetting"),
+    )
     terms, notes = manual_terms(source, 600, 400)
     assert not notes
     copy = manual_plan(terms, ("distortion", "vignetting"))
@@ -84,8 +105,13 @@ def test_the_recipe_step_carries_the_numbers_and_needs_no_catalogue():
     frame = SimpleNamespace(
         sensor=SimpleNamespace(camera_make="", camera_model=""),
         capture=SimpleNamespace(focal_length_mm=None),
-        buffer=SimpleNamespace(descriptor=SimpleNamespace(geometry=SimpleNamespace(visible_size=(600, 400)))))
-    params = DevelopParameters(lens_enabled=True, optics_apply=True, lens_source="manual", lens_k1=-0.05, lens_vig_1=-0.2)
+        buffer=SimpleNamespace(
+            descriptor=SimpleNamespace(geometry=SimpleNamespace(visible_size=(600, 400)))
+        ),
+    )
+    params = DevelopParameters(
+        lens_enabled=True, optics_apply=True, lens_source="manual", lens_k1=-0.05, lens_vig_1=-0.2
+    )
     step = _lens_step(frame, lens_options_from_parameters(params))
     plan = step.params["plan"]
     assert set(plan["components"]) == {"distortion", "vignetting"}
@@ -125,8 +151,9 @@ def test_the_panel_sets_the_terms_and_the_grid():
 
 
 def test_the_aberration_may_come_from_another_source_than_the_geometry():
-    params = DevelopParameters(lens_enabled=True, optics_apply=True, lens_source="manual",
-                               lens_k1=-0.05, tca_source="cal")
+    params = DevelopParameters(
+        lens_enabled=True, optics_apply=True, lens_source="manual", lens_k1=-0.05, tca_source="cal"
+    )
     options = lens_options_from_parameters(params)
     assert options["lens_id"] == "manual" and options["components"] == ["distortion"]
     assert options["tca"] == {"lens_id": "cal"}
@@ -137,9 +164,17 @@ def test_the_aberration_may_come_from_another_source_than_the_geometry():
 def test_a_lensfun_profile_is_fitted_and_says_how_well():
     reference = {"focal_mm": 30.0, "real_focal_mm": 30.0}
     profile = {
-        "id": "p", "source": "lensfun", "sensor_crop_factor": 1.5, "aspect_ratio": 1.5,
-        "distortion": [{**reference, "native_model": "ptlens",
-                        "native_terms_json": {"a_focal": 0.004, "b_focal": -0.02, "c_focal": 0.006}}],
+        "id": "p",
+        "source": "lensfun",
+        "sensor_crop_factor": 1.5,
+        "aspect_ratio": 1.5,
+        "distortion": [
+            {
+                **reference,
+                "native_model": "ptlens",
+                "native_terms_json": {"a_focal": 0.004, "b_focal": -0.02, "c_focal": 0.006},
+            }
+        ],
     }
     source = select([profile], Image(600, 400, 1.5), focal_mm=30, components=("distortion",))
     terms, notes = manual_terms(source, 600, 400)

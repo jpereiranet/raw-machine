@@ -71,9 +71,7 @@ def _make_raw_frame(
     )
 
 
-def _synth_4phase_frames(
-    gt_rgb: np.ndarray, pattern_name: str = "RGGB"
-) -> tuple[np.ndarray, ...]:
+def _synth_4phase_frames(gt_rgb: np.ndarray, pattern_name: str = "RGGB") -> tuple[np.ndarray, ...]:
     pattern = BAYER_PATTERNS[pattern_name]
     h, w = gt_rgb.shape[:2]
     frames = []
@@ -233,7 +231,9 @@ def test_ps_t04_g1_g2_equal_weight_and_saturation_mask() -> None:
 
 def test_ps_t05_registration_photometric_drift_and_motion_rejection() -> None:
     # 1. Subpixel registration check via phase correlation
-    yy, xx = np.meshgrid(np.arange(64, dtype=np.float64), np.arange(64, dtype=np.float64), indexing="ij")
+    yy, xx = np.meshgrid(
+        np.arange(64, dtype=np.float64), np.arange(64, dtype=np.float64), indexing="ij"
+    )
     ref = np.exp(-((xx - 30.0) ** 2 + (yy - 30.0) ** 2) / 30.0)
     tgt = np.exp(-((xx - 31.25) ** 2 + (yy - 29.5) ** 2) / 30.0)
     reg = estimate_subpixel_shift(ref, tgt, nominal_dx=1.25, nominal_dy=-0.5)
@@ -254,10 +254,10 @@ def test_ps_t05_registration_photometric_drift_and_motion_rejection() -> None:
 def test_ps_011_combined_dng_inspector_classifies_linear_rgb() -> None:
     # Build minimal valid little-endian TIFF/DNG IFD0 with PhotometricInterpretation=34892, SPP=3
     entries = [
-        (256, 4, 1, 11662),   # ImageWidth
-        (257, 4, 1, 8746),    # ImageLength
-        (262, 3, 1, 34892),   # PhotometricInterpretation = LinearRaw
-        (277, 3, 1, 3),       # SamplesPerPixel = 3
+        (256, 4, 1, 11662),  # ImageWidth
+        (257, 4, 1, 8746),  # ImageLength
+        (262, 3, 1, 34892),  # PhotometricInterpretation = LinearRaw
+        (277, 3, 1, 3),  # SamplesPerPixel = 3
     ]
     header = struct.pack("<2sHI", b"II", 42, 8)
     ifd_hdr = struct.pack("<H", len(entries))

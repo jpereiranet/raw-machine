@@ -163,7 +163,11 @@ class PixelShiftOperator:
             for f in seq.frames
         )
 
-        fb_fn = (lambda cfa: demosaic_malvar2004(cfa, pattern, dtype=target_dtype)) if mode == "hybrid" else None
+        fb_fn = (
+            (lambda cfa: demosaic_malvar2004(cfa, pattern, dtype=target_dtype))
+            if mode == "hybrid"
+            else None
+        )
         ps_res = reconstruct_pixel_shift(
             frames,
             pattern,

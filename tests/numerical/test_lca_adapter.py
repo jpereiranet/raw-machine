@@ -4,19 +4,24 @@ import numpy as np
 import pytest
 
 from scientific_raw.core import (
-    Domain, Geometry, ImageBuffer, Layout, SignalDescriptor, WhiteBalanceState,
+    Domain,
+    Geometry,
+    ImageBuffer,
+    Layout,
+    ProcessingContext,
+    ScientificRawError,
+    SignalDescriptor,
+    WhiteBalanceState,
 )
 from scientific_raw.core.buffers import MaskSet
-from scientific_raw.optics.lca_adapter import analyze_lca
-from scientific_raw.optics.lca_engine import Geometry as LcaGeometry, manual_profile
-from scientific_raw.optics.lca_engine import fit_lca
-from scientific_raw.optics.lca_operator import LcaCfaOperator
-from scientific_raw.core import ProcessingContext
-from scientific_raw.core import ScientificRawError
-from scientific_raw.workflows import build_default_registry
-from scientific_raw.reconstruction.demosaicing.operators import _propagate_fullres_masks
-from scientific_raw.optics.lca_engine.synthetic import edge_scene
 from scientific_raw.export.validity import invalidity_summary
+from scientific_raw.optics.lca_adapter import analyze_lca
+from scientific_raw.optics.lca_engine import Geometry as LcaGeometry
+from scientific_raw.optics.lca_engine import fit_lca, manual_profile
+from scientific_raw.optics.lca_engine.synthetic import edge_scene
+from scientific_raw.optics.lca_operator import LcaCfaOperator
+from scientific_raw.reconstruction.demosaicing.operators import _propagate_fullres_masks
+from scientific_raw.workflows import build_default_registry
 
 
 @pytest.mark.parametrize("pattern", ["RGGB", "BGGR", "GRBG", "GBRG"])
@@ -46,10 +51,14 @@ def test_flat_scene_keeps_data_and_mask(pattern: str) -> None:
 def test_operator_profile_propagates_support_and_leaves_green_unchanged() -> None:
     data = np.arange(64 * 64, dtype=np.float64).reshape(64, 64) / 4096
     descriptor = SignalDescriptor(
-        domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
-        channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+        domain=Domain.NORMALIZED_LINEAR_CFA,
+        layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"),
+        unit="dimensionless",
+        encoding="linear",
         white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(64, 64)), dtype="float64",
+        geometry=Geometry(visible_size=(64, 64)),
+        dtype="float64",
     )
     invalid = np.zeros(data.shape, dtype=bool)
     invalid[20, 20] = True
@@ -74,7 +83,7 @@ def test_demosaicing_marks_neighbours_with_invalid_support(radius: int) -> None:
         MaskSet(invalid=invalid), np.zeros((11, 11, 3)), invalid_radius=radius
     )
     expected = np.zeros_like(invalid)
-    expected[5-radius:6+radius, 5-radius:6+radius] = True
+    expected[5 - radius : 6 + radius, 5 - radius : 6 + radius] = True
     np.testing.assert_array_equal(output.invalid, expected)
 
 
@@ -83,10 +92,14 @@ def test_automatic_operator_detects_synthetic_aberration() -> None:
     data = frame.mosaic.astype(np.float64)
     h, w = data.shape
     descriptor = SignalDescriptor(
-        domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
-        channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+        domain=Domain.NORMALIZED_LINEAR_CFA,
+        layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"),
+        unit="dimensionless",
+        encoding="linear",
         white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(w, h)), dtype="float64",
+        geometry=Geometry(visible_size=(w, h)),
+        dtype="float64",
     )
     result = LcaCfaOperator().execute(
         ImageBuffer(data, descriptor),
@@ -95,8 +108,8 @@ def test_automatic_operator_detects_synthetic_aberration() -> None:
     )
     assert result.diagnostics["status"] == "CORRECTION_APPLIED"
     estimated = result.diagnostics["profile"]
-    assert abs(sum(estimated["red"]) * profile.radius - 2.0) < .30
-    assert abs(sum(estimated["blue"]) * profile.radius + 1.5) < .30
+    assert abs(sum(estimated["red"]) * profile.radius - 2.0) < 0.30
+    assert abs(sum(estimated["blue"]) * profile.radius + 1.5) < 0.30
 
 
 def test_export_summarizes_invalid_without_mask_file() -> None:
@@ -104,13 +117,20 @@ def test_export_summarizes_invalid_without_mask_file() -> None:
     invalid = np.zeros(data.shape, dtype=bool)
     invalid[1, 2] = True
     descriptor = SignalDescriptor(
-        domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
-        channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+        domain=Domain.NORMALIZED_LINEAR_CFA,
+        layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"),
+        unit="dimensionless",
+        encoding="linear",
         white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(8, 8)), dtype="float64",
+        geometry=Geometry(visible_size=(8, 8)),
+        dtype="float64",
     )
     buffer = ImageBuffer(data, descriptor, MaskSet(invalid=invalid), ("optics.lca_cfa@2.0.0",))
-    assert invalidity_summary(buffer) == {"invalid_fraction": 1 / 64, "invalid_mask_exported": False}
+    assert invalidity_summary(buffer) == {
+        "invalid_fraction": 1 / 64,
+        "invalid_mask_exported": False,
+    }
 
 
 def test_jpeg_export_records_invalidity_without_writing_mask(tmp_path) -> None:
@@ -120,9 +140,14 @@ def test_jpeg_export_records_invalidity_without_writing_mask(tmp_path) -> None:
     invalid = np.zeros((8, 8), dtype=bool)
     invalid[1, 2] = True
     desc = SignalDescriptor(
-        domain=Domain.WORKING_LINEAR_RGB, layout=Layout.RGB, channels=("R", "G", "B"),
-        unit="dimensionless", encoding="linear", white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(8, 8)), dtype="float32",
+        domain=Domain.WORKING_LINEAR_RGB,
+        layout=Layout.RGB,
+        channels=("R", "G", "B"),
+        unit="dimensionless",
+        encoding="linear",
+        white_balance_state=WhiteBalanceState.UNBALANCED,
+        geometry=Geometry(visible_size=(8, 8)),
+        dtype="float32",
     )
     buffer = ImageBuffer(data, desc, MaskSet(invalid=invalid), ("optics.lca_cfa@2.0.0",))
     output = tmp_path / "image.jpg"
@@ -142,10 +167,14 @@ def test_registry_rejects_old_models_and_double_correction() -> None:
         registry.get("optics.lca_cfa", "1.0.0")
     data = np.ones((8, 8), dtype=np.float64)
     descriptor = SignalDescriptor(
-        domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
-        channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+        domain=Domain.NORMALIZED_LINEAR_CFA,
+        layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"),
+        unit="dimensionless",
+        encoding="linear",
         white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(8, 8)), dtype="float64",
+        geometry=Geometry(visible_size=(8, 8)),
+        dtype="float64",
     )
     context = ProcessingContext(applied_corrections=("lateral_chromatic_aberration",))
     with pytest.raises(ScientificRawError, match="DUPLICATE_CORRECTION"):
@@ -157,8 +186,13 @@ def test_registry_rejects_old_models_and_double_correction() -> None:
 def test_many_central_edges_do_not_imply_global_coverage() -> None:
     geometry = LcaGeometry(1000, 1000, "RGGB")
     observations = [
-        {"accepted": True, "x": 510 + i, "y": 510 + i % 4,
-         "normal": [1.0, 0.0], "profiles": {"G": {"mu": 0.0}}}
+        {
+            "accepted": True,
+            "x": 510 + i,
+            "y": 510 + i % 4,
+            "normal": [1.0, 0.0],
+            "profiles": {"G": {"mu": 0.0}},
+        }
         for i in range(30)
     ]
     estimate = fit_lca(observations, geometry)
@@ -177,12 +211,17 @@ def test_low_radial_coverage_fits_linear_model_with_warning_and_holdout() -> Non
         normal = np.array([np.cos(angle), np.sin(angle)])
         position = center + normal * radius * (0.25 + 0.1 * (1 + np.cos(3 * angle)))
         projection = np.dot((position - center) / radius, normal)
-        observations.append({
-            "accepted": True, "x": float(position[0]), "y": float(position[1]),
-            "normal": normal.tolist(), "profiles": {"G": {"mu": 0.0}},
-            "shift": {"R": float(2 * projection), "B": float(-1.5 * projection)},
-            "se": {"R": 0.01, "B": 0.01},
-        })
+        observations.append(
+            {
+                "accepted": True,
+                "x": float(position[0]),
+                "y": float(position[1]),
+                "normal": normal.tolist(),
+                "profiles": {"G": {"mu": 0.0}},
+                "shift": {"R": float(2 * projection), "B": float(-1.5 * projection)},
+                "se": {"R": 0.01, "B": 0.01},
+            }
+        )
     result = fit_lca(observations, geometry)
     assert result.status == "ESTIMATED"
     assert result.statistics["coverage_warnings"] == ["LOW_RADIAL_COVERAGE"]
@@ -204,10 +243,14 @@ def test_preview_demosaics_corrected_cfa_and_restores_original(monkeypatch) -> N
     data = synthetic.mosaic.astype(np.float32)
     h, w = data.shape
     desc = SignalDescriptor(
-        domain=Domain.DECODED_CFA_DN, layout=Layout.BAYER,
-        channels=("R", "G1", "G2", "B"), unit="DN", encoding="raw_native",
+        domain=Domain.DECODED_CFA_DN,
+        layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"),
+        unit="DN",
+        encoding="raw_native",
         white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(w, h)), dtype="float32",
+        geometry=Geometry(visible_size=(w, h)),
+        dtype="float32",
     )
     sensor = SensorMetadata(
         black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.0),
@@ -216,7 +259,11 @@ def test_preview_demosaics_corrected_cfa_and_restores_original(monkeypatch) -> N
     frame = RawFrame(ImageBuffer(data, desc), sensor)
     pattern = BAYER_PATTERNS["GBRG"]
     service = PreviewService()
-    monkeypatch.setattr(service, "_load_frame", lambda _: (frame, SimpleNamespace(camera_whitebalance=None), pattern))
+    monkeypatch.setattr(
+        service,
+        "_load_frame",
+        lambda _: (frame, SimpleNamespace(camera_whitebalance=None), pattern),
+    )
     initial = service.render_fast_preview(Path("synthetic.raw"), lca_enabled=False)
     corrected = service.render_fast_preview(Path("synthetic.raw"), lca_enabled=True)
     restored = service.render_fast_preview(Path("synthetic.raw"), lca_enabled=False)

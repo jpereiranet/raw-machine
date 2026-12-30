@@ -1,7 +1,8 @@
 """Task ownership and MCP observability."""
 
-import pytest
 from threading import Event, Thread
+
+import pytest
 
 from scientific_raw.execution.tasks import TaskCoordinator
 from scientific_raw.mcp.controller import ScientificRawAgentController
@@ -14,7 +15,11 @@ def test_task_exclusion_and_finish_are_owned():
     first = tasks.begin("Detectando carta")
     assert first and tasks.begin("Exportando") is None
     assert tasks.update(first, phase="Procesando", completed=2, total=5, unit="imágenes")
-    assert tasks.snapshot()["active"]["progress"] == {"completed": 2, "total": 5, "unit": "imágenes"}
+    assert tasks.snapshot()["active"]["progress"] == {
+        "completed": 2,
+        "total": 5,
+        "unit": "imágenes",
+    }
     with pytest.raises(ValueError):
         tasks.update(first, completed=6, total=5)
     assert not tasks.finish("unknown")
@@ -65,12 +70,19 @@ def test_headless_mcp_serializes_concurrent_writes():
     assert not thread.is_alive()
     assert controller.session.tasks.snapshot()["last"]["status"] == "completed"
     finished_id = controller.session.tasks.snapshot()["last"]["id"]
-    assert registry.call_tool("get_task_status", {"task_id": finished_id})["data"]["requested"]["status"] == "completed"
+    assert (
+        registry.call_tool("get_task_status", {"task_id": finished_id})["data"]["requested"][
+            "status"
+        ]
+        == "completed"
+    )
 
 
 def test_gui_retries_preview_without_ambiguous_baseline(monkeypatch, tmp_path):
     import time
+
     from PySide6.QtWidgets import QApplication
+
     from scientific_raw import scratch
     from scientific_raw.core.errors import ErrorCode, ScientificRawError
     from scientific_raw.gui.main_window import ScientificRawMainWindow
@@ -82,8 +94,10 @@ def test_gui_retries_preview_without_ambiguous_baseline(monkeypatch, tmp_path):
     def render(*args, **kwargs):
         calls.append(kwargs["apply_baseline_exposure"])
         if calls[-1]:
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                "CATALOG_BASELINE_EXPOSURE_UNAVAILABLE: no unique value")
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "CATALOG_BASELINE_EXPOSURE_UNAVAILABLE: no unique value",
+            )
         raise ValueError("synthetic preview stopped")
 
     monkeypatch.setattr("scientific_raw.gui.main_window.render_stored_preview", render)
@@ -95,12 +109,17 @@ def test_gui_retries_preview_without_ambiguous_baseline(monkeypatch, tmp_path):
         deadline = time.monotonic() + 10
         while len(calls) < 2 and time.monotonic() < deadline:
             app.processEvents()
-            time.sleep(.01)
+            time.sleep(0.01)
         assert calls == [True, False]
         assert not window.state.params.apply_baseline_exposure
         assert not window.color_section.baseline_check.isChecked()
         assert "BaselineExposure" in window.warnings_view.toPlainText()
-        assert window.mcp_bridge.controller.get_parameters()["data"]["parameters"]["apply_baseline_exposure"] is False
+        assert (
+            window.mcp_bridge.controller.get_parameters()["data"]["parameters"][
+                "apply_baseline_exposure"
+            ]
+            is False
+        )
     finally:
         window.pool.waitForDone(5000)
         app.processEvents()
@@ -109,7 +128,9 @@ def test_gui_retries_preview_without_ambiguous_baseline(monkeypatch, tmp_path):
 
 def test_gui_chart_measurement_runs_off_thread_and_updates_on_completion(monkeypatch, tmp_path):
     from types import SimpleNamespace
+
     from PySide6.QtWidgets import QApplication
+
     from scientific_raw import scratch
     from scientific_raw.gui.main_window import ScientificRawMainWindow
 
@@ -146,7 +167,9 @@ def test_gui_chart_measurement_runs_off_thread_and_updates_on_completion(monkeyp
         window._task_dialog_delay.timeout.emit()
         assert window._task_dialog.isVisible()
         active_id = window.state.tasks.snapshot()["active"]["id"]
-        window.state.tasks.update(active_id, phase="Midiendo parches", completed=1, total=2, unit="parches")
+        window.state.tasks.update(
+            active_id, phase="Midiendo parches", completed=1, total=2, unit="parches"
+        )
         window._refresh_task_progress()
         assert window._task_dialog.label.text() == "Midiendo parches"
         assert window._task_dialog.progress.maximum() == 2
@@ -164,7 +187,9 @@ def test_gui_chart_measurement_runs_off_thread_and_updates_on_completion(monkeyp
 
 def test_worker_start_failure_releases_modal(monkeypatch, tmp_path):
     from types import SimpleNamespace
+
     from PySide6.QtWidgets import QApplication
+
     from scientific_raw import scratch
     from scientific_raw.gui.main_window import ScientificRawMainWindow
 
@@ -174,12 +199,16 @@ def test_worker_start_failure_releases_modal(monkeypatch, tmp_path):
     raw = tmp_path / "sample.raw"
     window.state.raw_path = raw
     window.preview_service._cached_path = raw
-    window.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=None, masks=None))
+    window.preview_service._cached_frame = SimpleNamespace(
+        buffer=SimpleNamespace(data=None, masks=None)
+    )
     window.preview_service._cached_pattern = (("R", "G1"), ("G2", "B"))
     window._latest_preview = SimpleNamespace(linear_rgb=None, calibrated_rgb=False)
     window._chart_patches = (SimpleNamespace(patch_id="A1", raw=None, raw_selection=None),)
+
     def fail(_worker):
         raise RuntimeError("no se pudo iniciar")
+
     original_pool = window.pool
     window.pool = SimpleNamespace(start=fail)
     try:
@@ -196,7 +225,9 @@ def test_worker_start_failure_releases_modal(monkeypatch, tmp_path):
 @pytest.mark.parametrize("kind", ["wb", "tone"])
 def test_gui_chart_diagnostic_runs_on_worker(monkeypatch, tmp_path, kind):
     from types import SimpleNamespace
+
     from PySide6.QtWidgets import QApplication
+
     from scientific_raw import scratch
     from scientific_raw.gui.main_window import ScientificRawMainWindow
 
@@ -204,16 +235,23 @@ def test_gui_chart_diagnostic_runs_on_worker(monkeypatch, tmp_path, kind):
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
     window = ScientificRawMainWindow(start_mcp=False)
     started, release = Event(), Event()
-    frame = SimpleNamespace(sensor=SimpleNamespace(black_level_per_plane={}, white_level_per_plane={}),
-                            buffer=SimpleNamespace(data=None, masks=None))
+    frame = SimpleNamespace(
+        sensor=SimpleNamespace(black_level_per_plane={}, white_level_per_plane={}),
+        buffer=SimpleNamespace(data=None, masks=None),
+    )
     window.preview_service._cached_frame = frame
     window.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
     window.preview_service._cached_pattern = (("R", "G1"), ("G2", "B"))
     window._calibration_inputs = ([], object(), ("A", "B"))
     window._chart_patches = ()
     profile = SimpleNamespace(profile_sha256="profile", effective_camera_neutral=(1.0, 1.0, 1.0))
-    monkeypatch.setattr("scientific_raw.gui.main_window._resolve_profile_inputs", lambda *a, **k: (None, "manifest", profile, None))
-    monkeypatch.setattr("scientific_raw.gui.main_window._resolve_wb_neutral", lambda *a, **k: (1.0, 1.0, 1.0))
+    monkeypatch.setattr(
+        "scientific_raw.gui.main_window._resolve_profile_inputs",
+        lambda *a, **k: (None, "manifest", profile, None),
+    )
+    monkeypatch.setattr(
+        "scientific_raw.gui.main_window._resolve_wb_neutral", lambda *a, **k: (1.0, 1.0, 1.0)
+    )
 
     def tone(*args, **kwargs):
         started.set()
@@ -227,10 +265,15 @@ def test_gui_chart_diagnostic_runs_on_worker(monkeypatch, tmp_path, kind):
 
     monkeypatch.setattr("scientific_raw.gui.main_window.estimate_chart_tone", tone)
     monkeypatch.setattr("scientific_raw.gui.main_window.estimate_chart_wb", wb)
-    monkeypatch.setattr("scientific_raw.gui.main_window.predict_wb_delta_e_impact", lambda *a, **k: {})
+    monkeypatch.setattr(
+        "scientific_raw.gui.main_window.predict_wb_delta_e_impact", lambda *a, **k: {}
+    )
     applied = []
-    monkeypatch.setattr(window, "_diagnose_wb" if kind == "wb" else "_diagnose_tonal",
-                        lambda **kw: applied.append(kw["_computed"]))
+    monkeypatch.setattr(
+        window,
+        "_diagnose_wb" if kind == "wb" else "_diagnose_tonal",
+        lambda **kw: applied.append(kw["_computed"]),
+    )
     try:
         window._start_chart_diagnostic(kind)
         assert started.wait(5)
@@ -278,6 +321,7 @@ def test_task_coordinator_finish_requires_explicit_cancelled_status():
 
 def test_function_worker_marks_cancelled_on_cancelled_error():
     from PySide6.QtCore import QCoreApplication
+
     from scientific_raw.core.errors import ErrorCode, ScientificRawError
     from scientific_raw.gui.workers import FunctionWorker
 

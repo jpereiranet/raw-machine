@@ -32,4 +32,6 @@ def loads_noise_block(data: str | bytes) -> dict[str, Any]:
 
 def dumps_noise_block(block: dict[str, Any]) -> str:
     validate_noise_block(block)
-    return json.dumps(block, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return json.dumps(
+        block, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )

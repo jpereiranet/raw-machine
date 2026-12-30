@@ -1,4 +1,5 @@
 """Read and compare patch references without assuming ordering or illuminants."""
+
 from __future__ import annotations
 
 import json
@@ -96,8 +97,11 @@ def cgats_reference(table: CgatsTable, chart_id: str) -> LabReference:
             raise ValueError("SAMPLE_NAME and SAMPLE_ID identify different patches")
         ident = name if name_id else (direct_id or sample_id)
         rows.append((ident, [row["LAB_L"], row["LAB_A"], row["LAB_B"]]))
-    return LabReference(_make_labs(rows, chart_id), D50_WHITE_XYZ.copy(),
-                        "CGATS: Lab D50, 2° observer; evaluator D50 white")
+    return LabReference(
+        _make_labs(rows, chart_id),
+        D50_WHITE_XYZ.copy(),
+        "CGATS: Lab D50, 2° observer; evaluator D50 white",
+    )
 
 
 def xyz_to_lab(xyz: np.ndarray, white: np.ndarray) -> np.ndarray:
@@ -107,8 +111,8 @@ def xyz_to_lab(xyz: np.ndarray, white: np.ndarray) -> np.ndarray:
         raise ValueError("Invalid color data")
     t = xyz / white
     d = 6 / 29
-    f = np.where(t > d**3, np.cbrt(t), t / (3*d**2) + 4/29)
-    return np.array([116*f[1]-16, 500*(f[0]-f[1]), 200*(f[1]-f[2])])
+    f = np.where(t > d**3, np.cbrt(t), t / (3 * d**2) + 4 / 29)
+    return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
 
 
 def _hue_degrees(a: float, b: float) -> float:
@@ -173,12 +177,7 @@ def ciede2000(measured_lab: np.ndarray, reference_lab: np.ndarray) -> float:
     lightness_term = delta_l / s_l
     chroma_term = delta_c / s_c
     hue_term = delta_h / s_h
-    delta_e_sq = (
-        lightness_term**2
-        + chroma_term**2
-        + hue_term**2
-        + r_t * chroma_term * hue_term
-    )
+    delta_e_sq = lightness_term**2 + chroma_term**2 + hue_term**2 + r_t * chroma_term * hue_term
     return math.sqrt(max(0.0, delta_e_sq))
 
 

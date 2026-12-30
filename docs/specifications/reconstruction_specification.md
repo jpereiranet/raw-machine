@@ -11,8 +11,13 @@ REC-001: el motor recibe `ImageBuffer` con CFA, fase, escala, máscaras, geometr
 REC-002: separar implementación de referencia de adaptadores/optimizaciones. Interfaz propuesta:
 
 ```python
-result = reconstruct(cfa_buffer, algorithm_id="reconstruction.malvar2004",
-                     parameters={}, backend="numpy", policy="strict")
+result = reconstruct(
+    cfa_buffer,
+    algorithm_id="reconstruction.malvar2004",
+    parameters={},
+    backend="numpy",
+    policy="strict",
+)
 ```
 
 La llamada no recibe un perfil DCP para la ruta general. Si AHD necesita una representación auxiliar de homogeneidad perceptual, declarará la matriz y blanco auxiliares y demostrará que no modifican el dominio de salida. La selección de algoritmo no puede alterar los parámetros efectivos de calibración.

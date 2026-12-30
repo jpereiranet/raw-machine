@@ -25,8 +25,8 @@ from scipy.ndimage import correlate1d, maximum_filter, minimum_filter, uniform_f
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
-from scientific_raw.execution.parallel import run_tiles
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.parallel import run_tiles
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -37,8 +37,12 @@ from scientific_raw.registry.contracts import (
 
 METHODS = ("multiscale",)
 MAX_BAND_GAIN = 1.0  # a reinforced scale is at most (1 + amount * MAX_BAND_GAIN) times itself
-LIMITS = {"amount": (0.0, 1.0), "radius": (0.5, 2.0), "noise_threshold": (0.0, 5.0),
-          "halo_limit": (0.0, 1.0)}
+LIMITS = {
+    "amount": (0.0, 1.0),
+    "radius": (0.5, 2.0),
+    "noise_threshold": (0.0, 5.0),
+    "halo_limit": (0.0, 1.0),
+}
 MARGIN = 16  # reach of every filter, in pixels, with room to spare
 _STRIP = 256
 _TILE = 32
@@ -57,14 +61,21 @@ class SharpenSettings:
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                     f"Sharpening method must be one of {METHODS}")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, f"Sharpening method must be one of {METHODS}"
+            )
         for name, (low, high) in LIMITS.items():
             value = getattr(self, name)
-            if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not np.isfinite(value) or not low <= value <= high):
-                raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                         f"Sharpening {name} must be between {low} and {high}")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not np.isfinite(value)
+                or not low <= value <= high
+            ):
+                raise ScientificRawError(
+                    ErrorCode.INVALID_PARAMETER,
+                    f"Sharpening {name} must be between {low} and {high}",
+                )
 
     def band_weights(self) -> tuple[float, float]:
         """Share of the 1 px and 2 px scales; a larger radius moves towards the second."""
@@ -75,8 +86,9 @@ class SharpenSettings:
 
 def perceptual(y: np.ndarray) -> np.ndarray:
     """CIE L*/100, extended linearly below black and by the cube root above white."""
-    return np.where(y > 216 / 24389, 1.16 * np.cbrt(np.maximum(y, 216 / 24389)) - 0.16,
-                    y * (24389 / 2700))
+    return np.where(
+        y > 216 / 24389, 1.16 * np.cbrt(np.maximum(y, 216 / 24389)) - 0.16, y * (24389 / 2700)
+    )
 
 
 def linear(p: np.ndarray) -> np.ndarray:
@@ -86,8 +98,9 @@ def linear(p: np.ndarray) -> np.ndarray:
 def _blur(image: np.ndarray, step: int) -> np.ndarray:
     kernel = np.zeros(4 * step + 1)
     kernel[::step] = _KERNEL
-    return correlate1d(correlate1d(image, kernel, axis=0, mode="reflect"),
-                       kernel, axis=1, mode="reflect")
+    return correlate1d(
+        correlate1d(image, kernel, axis=0, mode="reflect"), kernel, axis=1, mode="reflect"
+    )
 
 
 def _bands(y: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -112,35 +125,54 @@ class NoiseEstimate:
     def bounded_by(self, floor: NoiseEstimate) -> NoiseEstimate:
         """Smaller of both at every level; ``floor`` comes from the camera noise model."""
         levels = np.array(sorted({*self.level, *floor.level}))
-        sigma = np.stack([np.minimum(self.at(levels, k), floor.at(levels, k)) for k in (0, 1)],
-                         axis=1)
-        return NoiseEstimate(tuple(float(v) for v in levels),
-                             tuple((float(a), float(b)) for a, b in sigma),
-                             f"{floor.source}+smooth_tiles_of_the_image")
+        sigma = np.stack(
+            [np.minimum(self.at(levels, k), floor.at(levels, k)) for k in (0, 1)], axis=1
+        )
+        return NoiseEstimate(
+            tuple(float(v) for v in levels),
+            tuple((float(a), float(b)) for a, b in sigma),
+            f"{floor.source}+smooth_tiles_of_the_image",
+        )
 
     def as_dict(self) -> dict[str, Any]:
-        return {"source": self.source, "unit": "cie_lightness_over_100",
-                "level": list(self.level), "sigma_per_scale": [list(s) for s in self.sigma]}
+        return {
+            "source": self.source,
+            "unit": "cie_lightness_over_100",
+            "level": list(self.level),
+            "sigma_per_scale": [list(s) for s in self.sigma],
+        }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> NoiseEstimate:
         level = tuple(float(v) for v in data["level"])
         sigma = tuple((float(a), float(b)) for a, b in data["sigma_per_scale"])
         values = np.array([*level, *(v for pair in sigma for v in pair)])
-        if (not level or len(level) != len(sigma) or not np.isfinite(values).all()
-                or any(b < a for a, b in zip(level, level[1:], strict=False))):
+        if (
+            not level
+            or len(level) != len(sigma)
+            or not np.isfinite(values).all()
+            or any(b < a for a, b in zip(level, level[1:], strict=False))
+        ):
             raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Invalid noise estimate")
         return cls(level, sigma, str(data.get("source", "given")))
 
 
 def _strips(height: int) -> list[tuple[int, int, int, int]]:
     """``(start, end, low, high)`` rows: the strip and the strip with its margin."""
-    return [(start, min(start + _STRIP, height), max(0, start - MARGIN),
-             min(height, start + _STRIP + MARGIN)) for start in range(0, height, _STRIP)]
+    return [
+        (
+            start,
+            min(start + _STRIP, height),
+            max(0, start - MARGIN),
+            min(height, start + _STRIP + MARGIN),
+        )
+        for start in range(0, height, _STRIP)
+    ]
 
 
-def estimate_noise(y: np.ndarray, protected: np.ndarray | None = None,
-                   cancelled: Callable[[], None] | None = None) -> NoiseEstimate:
+def estimate_noise(
+    y: np.ndarray, protected: np.ndarray | None = None, cancelled: Callable[[], None] | None = None
+) -> NoiseEstimate:
     """10th percentile, per lightness bin, of the robust deviation of each tile."""
     strips = _strips(y.shape[0])
     measured: list[tuple[np.ndarray, np.ndarray] | None] = [None] * len(strips)
@@ -155,12 +187,20 @@ def estimate_noise(y: np.ndarray, protected: np.ndarray | None = None,
         _, first, second, smooth = _bands(y[low:high])
 
         def tiles(image: np.ndarray) -> np.ndarray:
-            part = image[start - low:start - low + rows * _TILE, : columns * _TILE]
-            return part.reshape(rows, _TILE, columns, _TILE).swapaxes(1, 2).reshape(
-                rows * columns, _TILE * _TILE)
+            part = image[start - low : start - low + rows * _TILE, : columns * _TILE]
+            return (
+                part.reshape(rows, _TILE, columns, _TILE)
+                .swapaxes(1, 2)
+                .reshape(rows * columns, _TILE * _TILE)
+            )
 
-        deviation = np.stack([np.median(np.abs(tiles(first)), axis=1),
-                              np.median(np.abs(tiles(second)), axis=1)], axis=1) / 0.6745
+        deviation = (
+            np.stack(
+                [np.median(np.abs(tiles(first)), axis=1), np.median(np.abs(tiles(second)), axis=1)],
+                axis=1,
+            )
+            / 0.6745
+        )
         usable = deviation[:, 0] > 0  # perfectly constant tiles are padding, not noise
         if protected is not None:
             usable &= ~tiles(protected[low:high]).any(axis=1)
@@ -180,13 +220,15 @@ def estimate_noise(y: np.ndarray, protected: np.ndarray | None = None,
     return NoiseEstimate(tuple(centres), tuple((float(a), float(b)) for a, b in values))
 
 
-def _ratio(y: np.ndarray, settings: SharpenSettings, noise: NoiseEstimate,
-           protected: np.ndarray | None) -> np.ndarray:
+def _ratio(
+    y: np.ndarray, settings: SharpenSettings, noise: NoiseEstimate, protected: np.ndarray | None
+) -> np.ndarray:
     """``Y'/Y`` of one block; exactly 1 where nothing may or needs to change."""
     p, first, second, smooth = _bands(y)
     delta = np.zeros_like(p)
-    for scale, (band, weight) in enumerate(zip((first, second), settings.band_weights(),
-                                               strict=True)):
+    for scale, (band, weight) in enumerate(
+        zip((first, second), settings.band_weights(), strict=True)
+    ):
         if not weight:
             continue
         gate: Any = 1.0
@@ -228,8 +270,9 @@ def sharpen_xyz(
     if xyz.ndim != 3 or xyz.shape[2] != 3:
         raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "Sharpening needs an XYZ image")
     if protected is not None and protected.shape != xyz.shape[:2]:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "The protection mask does not match the image")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, "The protection mask does not match the image"
+        )
     if settings.amount == 0:
         return xyz, {**asdict(settings), "applied": False}
     y = xyz[..., 1]
@@ -243,9 +286,10 @@ def sharpen_xyz(
         start, end, low, high = strips[index]
         if cancelled is not None:
             cancelled()
-        ratio = _ratio(y[low:high], settings, noise,
-                       None if protected is None else protected[low:high])
-        ratio = ratio[start - low:end - low]
+        ratio = _ratio(
+            y[low:high], settings, noise, None if protected is None else protected[low:high]
+        )
+        ratio = ratio[start - low : end - low]
         out[start:end] = xyz[start:end] * ratio[..., None]
         counts[index] = int(np.count_nonzero(ratio != 1.0))
         totals[index] = float(np.abs(ratio - 1.0).sum(dtype=np.float64))
@@ -254,8 +298,11 @@ def sharpen_xyz(
     changed, total = sum(counts), sum(totals)
     pixels = xyz.shape[0] * xyz.shape[1]
     return out, {
-        **asdict(settings), "applied": True, "noise_estimate": noise.as_dict(),
-        "changed_fraction": changed / pixels, "mean_absolute_ratio_change": total / pixels,
+        **asdict(settings),
+        "applied": True,
+        "noise_estimate": noise.as_dict(),
+        "changed_fraction": changed / pixels,
+        "mean_absolute_ratio_change": total / pixels,
     }
 
 
@@ -281,8 +328,15 @@ class SharpenOperator:
         input_domains=(Domain.XYZ_D50,),
         output_domain=Domain.XYZ_D50,
         supported_layouts=(Layout.XYZ,),
-        allowed_params=("amount", "method", "radius", "noise_threshold", "halo_limit",
-                        "noise_model", "authorized"),
+        allowed_params=(
+            "amount",
+            "method",
+            "radius",
+            "noise_threshold",
+            "halo_limit",
+            "noise_model",
+            "authorized",
+        ),
         linear_operator=False,
         deterministic=True,
         internal_clipping=False,
@@ -298,41 +352,59 @@ class SharpenOperator:
 
     @staticmethod
     def _settings(params: dict[str, Any]) -> SharpenSettings:
-        return SharpenSettings(**{k: v for k, v in params.items()
-                                  if k not in ("authorized", "noise_model")})
+        return SharpenSettings(
+            **{k: v for k, v in params.items() if k not in ("authorized", "noise_model")}
+        )
 
-    def validate(self, buffer: ImageBuffer, params: dict[str, Any],
-                 context: ProcessingContext) -> ValidationReport:
+    def validate(
+        self, buffer: ImageBuffer, params: dict[str, Any], context: ProcessingContext
+    ) -> ValidationReport:
         report = validate_operator_contract(self.descriptor, buffer, params, context)
         if not report.valid:
             return report
         if params.get("authorized") is not True or context.mode != "standard":
-            return ValidationReport(valid=False, errors=(ScientificRawError(
-                ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                "Sharpening requires authorization and calibrated mode"),))
+            return ValidationReport(
+                valid=False,
+                errors=(
+                    ScientificRawError(
+                        ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                        "Sharpening requires authorization and calibrated mode",
+                    ),
+                ),
+            )
         try:
             self._settings(params)
             if params.get("noise_model") is not None:
                 NoiseEstimate.from_dict(params["noise_model"])
         except (ScientificRawError, TypeError, KeyError, ValueError) as exc:
-            error = exc if isinstance(exc, ScientificRawError) else ScientificRawError(
-                ErrorCode.INVALID_PARAMETER, str(exc))
+            error = (
+                exc
+                if isinstance(exc, ScientificRawError)
+                else ScientificRawError(ErrorCode.INVALID_PARAMETER, str(exc))
+            )
             return ValidationReport(valid=False, errors=(error,))
         return report
 
-    def plan(self, buffer: ImageBuffer, params: dict[str, Any],
-             context: ProcessingContext) -> ExecutionPlan:
+    def plan(
+        self, buffer: ImageBuffer, params: dict[str, Any], context: ProcessingContext
+    ) -> ExecutionPlan:
         self.validate(buffer, params, context).raise_if_invalid()
         return ExecutionPlan(
-            operator_id=self.descriptor.operator_id, version=self.descriptor.version,
-            resolved_params={**asdict(self._settings(params)),
-                             "noise_model": params.get("noise_model")},
-            input_domain=buffer.descriptor.domain, output_domain=self.descriptor.output_domain,
+            operator_id=self.descriptor.operator_id,
+            version=self.descriptor.version,
+            resolved_params={
+                **asdict(self._settings(params)),
+                "noise_model": params.get("noise_model"),
+            },
+            input_domain=buffer.descriptor.domain,
+            output_domain=self.descriptor.output_domain,
             target_dtype=buffer.descriptor.dtype,
-            estimated_memory_bytes=int(buffer.data.nbytes))
+            estimated_memory_bytes=int(buffer.data.nbytes),
+        )
 
-    def execute(self, buffer: ImageBuffer, params: dict[str, Any],
-                context: ProcessingContext) -> OperatorResult:
+    def execute(
+        self, buffer: ImageBuffer, params: dict[str, Any], context: ProcessingContext
+    ) -> OperatorResult:
         self.plan(buffer, params, context)
         token = context.metadata.get("cancellation_token")
         check = getattr(token, "check", None)
@@ -342,17 +414,25 @@ class SharpenOperator:
         noise = estimate_noise(buffer.data[..., 1], protected, check)
         if params.get("noise_model") is not None:
             noise = noise.bounded_by(NoiseEstimate.from_dict(params["noise_model"]))
-        out, diagnostics = sharpen_xyz(buffer.data, settings, protected=protected, noise=noise,
-                                       cancelled=check)
+        out, diagnostics = sharpen_xyz(
+            buffer.data, settings, protected=protected, noise=noise, cancelled=check
+        )
         diagnostics["noise_estimate"] = noise.as_dict()
         masks = buffer.masks
         result = ImageBuffer(
-            data=out, descriptor=buffer.descriptor,
-            masks=MaskSet(saturated=masks.saturated if masks else None,
-                          invalid=masks.invalid if masks else None,
-                          near_saturated=masks.near_saturated if masks else None,
-                          negative=(out < 0).any(axis=-1)),
+            data=out,
+            descriptor=buffer.descriptor,
+            masks=MaskSet(
+                saturated=masks.saturated if masks else None,
+                invalid=masks.invalid if masks else None,
+                near_saturated=masks.near_saturated if masks else None,
+                negative=(out < 0).any(axis=-1),
+            ),
             applied_operations=(*buffer.applied_operations, "detail.sharpen@1.0.0"),
-            warnings=buffer.warnings)
-        return OperatorResult(buffer=result, diagnostics=diagnostics,
-                              applied_correction_id=self.descriptor.correction_id)
+            warnings=buffer.warnings,
+        )
+        return OperatorResult(
+            buffer=result,
+            diagnostics=diagnostics,
+            applied_correction_id=self.descriptor.correction_id,
+        )

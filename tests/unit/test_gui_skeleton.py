@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -70,7 +70,9 @@ def test_sidebar_width_and_scrollbar_space_remain_stable() -> None:
         assert sidebar.viewport().width() == initial_viewport_width
         assert sidebar.verticalScrollBar().maximum() > 0
         assert sidebar.viewport().mapTo(sidebar, sidebar.viewport().rect().topRight()).x() < (
-            sidebar.verticalScrollBar().mapTo(sidebar, sidebar.verticalScrollBar().rect().topLeft()).x()
+            sidebar.verticalScrollBar()
+            .mapTo(sidebar, sidebar.verticalScrollBar().rect().topLeft())
+            .x()
         )
     finally:
         win.close()
@@ -88,20 +90,26 @@ def test_lca_tab_follows_wb_and_shows_measured_shifts() -> None:
         assert win.state.params.lca_domain == "cfa"
         mode.setCurrentIndex(mode.findData("off"))
         assert not win.state.params.lca_enabled and not win.state.params.lens_tca
-        win.lca_tab.show_diagnostics({
-            "status": "CORRECTION_APPLIED", "observations": [
-                {"accepted": True, "shift": {"R": 0.4, "B": -0.3}}
-            ],
-            "statistics": {"verification": {
-                "R": {"before_projected_rms_px": 0.4, "after_projected_rms_px": 0.1},
-                "B": {"before_projected_rms_px": 0.3, "after_projected_rms_px": 0.1},
-            }},
-        })
+        win.lca_tab.show_diagnostics(
+            {
+                "status": "CORRECTION_APPLIED",
+                "observations": [{"accepted": True, "shift": {"R": 0.4, "B": -0.3}}],
+                "statistics": {
+                    "verification": {
+                        "R": {"before_projected_rms_px": 0.4, "after_projected_rms_px": 0.1},
+                        "B": {"before_projected_rms_px": 0.3, "after_projected_rms_px": 0.1},
+                    }
+                },
+            }
+        )
         assert win.lca_tab.cards[0].value_label.text() == "CORRECTION_APPLIED"
         assert win.lca_tab.cards[1].value_label.text() == "1"
         assert "0.400" in win.lca_tab.cards[2].value_label.text()
-        zero_lines = [item for item in win.lca_tab.plot.getPlotItem().items
-                      if isinstance(item, pg.InfiniteLine) and item.value() == 0]
+        zero_lines = [
+            item
+            for item in win.lca_tab.plot.getPlotItem().items
+            if isinstance(item, pg.InfiniteLine) and item.value() == 0
+        ]
         assert len(zero_lines) == 1
     finally:
         win.close()
@@ -113,37 +121,65 @@ def test_preview_reports_whether_lca_was_applied() -> None:
     try:
         img = np.zeros((8, 8, 3), dtype=np.uint8)
         linear = np.zeros((8, 8, 3), dtype=np.float32)
-        result = PreviewResult(img, linear, 0, 0, False, lca_diagnostics={
-            "status": "CORRECTION_APPLIED_LOCAL_EVIDENCE", "applied": True,
-            "statistics": {}, "observations": [], "after": [],
-        })
+        result = PreviewResult(
+            img,
+            linear,
+            0,
+            0,
+            False,
+            lca_diagnostics={
+                "status": "CORRECTION_APPLIED_LOCAL_EVIDENCE",
+                "applied": True,
+                "statistics": {},
+                "observations": [],
+                "after": [],
+            },
+        )
         win._on_preview_ready(win._preview_generation, result)
         assert "LCA applied (local evidence)" in win.statusBar().currentMessage()
-        result.lca_diagnostics = {"status": "INSUFFICIENT_FEATURES", "applied": False,
-                                  "statistics": {}, "observations": [], "after": []}
+        result.lca_diagnostics = {
+            "status": "INSUFFICIENT_FEATURES",
+            "applied": False,
+            "statistics": {},
+            "observations": [],
+            "after": [],
+        }
         win._on_preview_ready(win._preview_generation, result)
         assert "LCA not applied (INSUFFICIENT_FEATURES)" in win.statusBar().currentMessage()
     finally:
         win.close()
 
 
-@pytest.mark.parametrize("verification", [{}, {
-    "R": {"before_projected_rms_px": 0.4, "after_projected_rms_px": 0.1},
-    "B": {"before_projected_rms_px": 0.3, "after_projected_rms_px": 0.2},
-}])
+@pytest.mark.parametrize(
+    "verification",
+    [
+        {},
+        {
+            "R": {"before_projected_rms_px": 0.4, "after_projected_rms_px": 0.1},
+            "B": {"before_projected_rms_px": 0.3, "after_projected_rms_px": 0.2},
+        },
+    ],
+)
 def test_lca_coverage_diagnostic_handles_both_channels(verification: dict) -> None:
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.lca_tab.show_diagnostics({
-            "status": "INSUFFICIENT_COVERAGE",
-            "observations": [{"accepted": True, "x": 1, "y": 2,
-                              "shift": {"R": 0.4, "B": -0.3}}],
-            "after": [{"accepted": True, "x": 1, "y": 2,
-                        "shift": {"R": 0.1, "B": -0.2}}],
-            "statistics": {"accepted": 20, "sectors": 2, "radial_max": 0.4,
-                           "max_projected_leverage": 0.2, "verification": verification},
-        })
+        win.lca_tab.show_diagnostics(
+            {
+                "status": "INSUFFICIENT_COVERAGE",
+                "observations": [
+                    {"accepted": True, "x": 1, "y": 2, "shift": {"R": 0.4, "B": -0.3}}
+                ],
+                "after": [{"accepted": True, "x": 1, "y": 2, "shift": {"R": 0.1, "B": -0.2}}],
+                "statistics": {
+                    "accepted": 20,
+                    "sectors": 2,
+                    "radial_max": 0.4,
+                    "max_projected_leverage": 0.2,
+                    "verification": verification,
+                },
+            }
+        )
         text = win.lca_tab.detail_label.text()
         assert "20 (minimum 12)" in text
         assert "2 of 8" in text
@@ -154,8 +190,9 @@ def test_lca_coverage_diagnostic_handles_both_channels(verification: dict) -> No
 
 
 def test_worker_finishes_after_signal_parent_is_destroyed() -> None:
-    from PySide6.QtCore import QObject
     import shiboken6
+    from PySide6.QtCore import QObject
+
     from scientific_raw.gui.workers import FunctionWorker
 
     _get_app()
@@ -165,9 +202,13 @@ def test_worker_finishes_after_signal_parent_is_destroyed() -> None:
     worker.run()
 
 
-@pytest.mark.parametrize("color_space", ["srgb", "srgb_linear", "adobe_rgb", "adobe_rgb_linear", "prophoto", "prophoto_linear"])
+@pytest.mark.parametrize(
+    "color_space",
+    ["srgb", "srgb_linear", "adobe_rgb", "adobe_rgb_linear", "prophoto", "prophoto_linear"],
+)
 def test_export_without_profile_warns_before_save_dialog(monkeypatch, color_space: str) -> None:
     from PySide6.QtCore import QThreadPool
+
     from scientific_raw.gui.sections.export_output import ExportOutputSection
     from scientific_raw.gui.state import GuiSessionState
 
@@ -178,8 +219,14 @@ def test_export_without_profile_warns_before_save_dialog(monkeypatch, color_spac
     warnings = []
     state.warning_occurred.connect(warnings.append)
     dialogs = []
-    monkeypatch.setattr("scientific_raw.gui.sections.export_output.QMessageBox.warning", lambda *args: dialogs.append(args))
-    monkeypatch.setattr("scientific_raw.gui.sections.export_output.QFileDialog.getSaveFileName", lambda *args: pytest.fail("No debe abrirse el diálogo de guardado"))
+    monkeypatch.setattr(
+        "scientific_raw.gui.sections.export_output.QMessageBox.warning",
+        lambda *args: dialogs.append(args),
+    )
+    monkeypatch.setattr(
+        "scientific_raw.gui.sections.export_output.QFileDialog.getSaveFileName",
+        lambda *args: pytest.fail("No debe abrirse el diálogo de guardado"),
+    )
     section = ExportOutputSection(state, QThreadPool.globalInstance())
     section._on_export_clicked()
     assert len(warnings) == len(dialogs) == 1
@@ -189,8 +236,11 @@ def test_export_without_profile_warns_before_save_dialog(monkeypatch, color_spac
 
 
 @pytest.mark.parametrize("source", ["manifest_path", "profile_path", "uncalibrated_tiff"])
-def test_export_preflight_allows_available_source_or_uncalibrated_tiff(monkeypatch, source: str) -> None:
+def test_export_preflight_allows_available_source_or_uncalibrated_tiff(
+    monkeypatch, source: str
+) -> None:
     from PySide6.QtCore import QThreadPool
+
     from scientific_raw.gui.sections.export_output import ExportOutputSection
     from scientific_raw.gui.state import GuiSessionState
 
@@ -201,7 +251,10 @@ def test_export_preflight_allows_available_source_or_uncalibrated_tiff(monkeypat
         setattr(state, source, Path("profile"))
         state.params.color_space = "adobe_rgb"
     dialogs = []
-    monkeypatch.setattr("scientific_raw.gui.sections.export_output.QFileDialog.getSaveFileName", lambda *args: (dialogs.append(True) or ("", "")))
+    monkeypatch.setattr(
+        "scientific_raw.gui.sections.export_output.QFileDialog.getSaveFileName",
+        lambda *args: dialogs.append(True) or ("", ""),
+    )
     section = ExportOutputSection(state, QThreadPool.globalInstance())
     section._on_export_clicked()
     assert dialogs == [True]
@@ -226,8 +279,19 @@ def test_chart_roi_is_invalidated_on_chart_change() -> None:
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.catalog = Catalog(1, "test", (Chart("grid", "Grid", 1, ("oecf",),
-            {"kind": "rectangular_grid", "columns": 2, "rows": 1, "inset": 0.1}),))
+        win.chart_controls.catalog = Catalog(
+            1,
+            "test",
+            (
+                Chart(
+                    "grid",
+                    "Grid",
+                    1,
+                    ("oecf",),
+                    {"kind": "rectangular_grid", "columns": 2, "rows": 1, "inset": 0.1},
+                ),
+            ),
+        )
         win.chart_controls.chart_combo.clear()
         win.chart_controls.chart_combo.addItem("Grid", "grid")
         win.preview_canvas.set_image(np.zeros((100, 100, 3), dtype=np.uint8))
@@ -245,18 +309,32 @@ def test_measurements_tab_populates_and_invalidates(capsys: pytest.CaptureFixtur
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.catalog = Catalog(1, "test", (Chart("grid", "Grid", 1, ("oecf",),
-            {"kind": "rectangular_grid", "columns": 2, "rows": 1, "inset": 0.1}),))
+        win.chart_controls.catalog = Catalog(
+            1,
+            "test",
+            (
+                Chart(
+                    "grid",
+                    "Grid",
+                    1,
+                    ("oecf",),
+                    {"kind": "rectangular_grid", "columns": 2, "rows": 1, "inset": 0.1},
+                ),
+            ),
+        )
         win.chart_controls.chart_combo.clear()
         win.chart_controls.chart_combo.addItem("Grid", "grid")
         win.preview_canvas.set_image(np.zeros((100, 100, 3), dtype=np.uint8))
         win._place_chart()
         win.state.raw_path = Path("synthetic.raw")
         win.preview_service._cached_path = win.state.raw_path
-        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=np.ones((200, 200)), masks=None))
+        win.preview_service._cached_frame = SimpleNamespace(
+            buffer=SimpleNamespace(data=np.ones((200, 200)), masks=None)
+        )
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
-        win._latest_preview = PreviewResult(np.zeros((100, 100, 3), np.uint8),
-                                            np.ones((100, 100, 3), np.float32), 0, 0, False)
+        win._latest_preview = PreviewResult(
+            np.zeros((100, 100, 3), np.uint8), np.ones((100, 100, 3), np.float32), 0, 0, False
+        )
         win._measure_chart_cfa()
         assert win.preview_tabs.tabText(0) == "Preview"
         assert win.preview_tabs.tabText(1) == "Measurements"
@@ -286,19 +364,26 @@ def test_missing_noise_package_does_not_interrupt_chart_measurement(monkeypatch)
 
     def import_without_noise(name, *args, **kwargs):
         if name == "scientific_raw.noise.chart_evaluation":
-            raise ModuleNotFoundError("No module named 'sensor_noise_core'", name="sensor_noise_core")
+            raise ModuleNotFoundError(
+                "No module named 'sensor_noise_core'", name="sensor_noise_core"
+            )
         return original_import(name, *args, **kwargs)
 
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("classic")
+        )
         win.preview_canvas.set_image(np.zeros((100, 150, 3), dtype=np.uint8))
         win._place_chart()
         win.state.raw_path = Path("synthetic.raw")
         win.preview_service._cached_path = win.state.raw_path
-        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=np.ones((200, 300)), masks=None))
+        win.preview_service._cached_frame = SimpleNamespace(
+            buffer=SimpleNamespace(data=np.ones((200, 300)), masks=None)
+        )
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
-        win._latest_preview = PreviewResult(np.zeros((100, 150, 3), np.uint8),
-                                            np.ones((100, 150, 3), np.float32), 0, 0, False)
+        win._latest_preview = PreviewResult(
+            np.zeros((100, 150, 3), np.uint8), np.ones((100, 150, 3), np.float32), 0, 0, False
+        )
         monkeypatch.setattr(builtins, "__import__", import_without_noise)
         win._measure_chart_cfa()
         assert win.pool.waitForDone(10000)
@@ -318,9 +403,11 @@ def test_delta_e_summary_counts_only_available_values() -> None:
     try:
         raw = {name: {"mean": 1} for name in ("R", "G1", "G2", "B")}
         base = {"rgb": np.ones(3), "lab": np.zeros(3), "count": 5}
-        readings = [("one", raw, {**base, "delta_e": 1.0}),
-                    ("two", raw, {**base, "delta_e": 3.0}),
-                    ("unmatched", raw, dict(base))]
+        readings = [
+            ("one", raw, {**base, "delta_e": 1.0}),
+            ("two", raw, {**base, "delta_e": 3.0}),
+            ("unmatched", raw, dict(base)),
+        ]
         win.measurements_table.show_measurements(readings, True, "referencia")
         summary = win.measurements_table.delta_summary.text()
         assert "mean: 2.000" in summary
@@ -339,20 +426,31 @@ def test_measurement_pipeline_compares_manifest_reference(tmp_path: Path) -> Non
     win = ScientificRawMainWindow()
     try:
         path = tmp_path / "reference.json"
-        target = {"catalog_card_id": "classic", "illuminant": "D50", "observer": "CIE_1931_2",
-                  "white_point": D50_WHITE_XYZ.tolist(), "patches": [{"patch_id": "A1", "lab": [100, 0, 0]}]}
+        target = {
+            "catalog_card_id": "classic",
+            "illuminant": "D50",
+            "observer": "CIE_1931_2",
+            "white_point": D50_WHITE_XYZ.tolist(),
+            "patches": [{"patch_id": "A1", "lab": [100, 0, 0]}],
+        }
         path.write_text(json.dumps({"reference_target": target}), encoding="utf-8")
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("classic")
+        )
         win.preview_canvas.set_image(np.zeros((100, 150, 3), dtype=np.uint8))
         win._place_chart()
         win.state.raw_path = Path("synthetic.raw")
         win.state.manifest_path = path
         win.preview_service._cached_path = win.state.raw_path
-        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=np.ones((200, 300)), masks=None))
+        win.preview_service._cached_frame = SimpleNamespace(
+            buffer=SimpleNamespace(data=np.ones((200, 300)), masks=None)
+        )
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         white_rgb = xyz_d50_to_working_rgb(D50_WHITE_XYZ, color_space="srgb", dtype="float32")
         rgb = np.broadcast_to(white_rgb, (100, 150, 3)).copy()
-        win._latest_preview = PreviewResult(np.zeros((100, 150, 3), np.uint8), rgb, 0, 0, True, True)
+        win._latest_preview = PreviewResult(
+            np.zeros((100, 150, 3), np.uint8), rgb, 0, 0, True, True
+        )
         win._measure_chart_cfa()
         assert float(win.measurements_table.table.item(0, 12).text()) == pytest.approx(0, abs=1e-4)
         assert "1/24" in win.measurements_table.delta_summary.text()
@@ -370,25 +468,37 @@ def test_measurement_pipeline_compares_manifest_reference(tmp_path: Path) -> Non
 
 def test_measurement_table_columns_share_available_width() -> None:
     from PySide6.QtWidgets import QHeaderView
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
         header = win.measurements_table.table.horizontalHeader()
         assert not header.stretchLastSection()
-        assert all(header.sectionResizeMode(i) == QHeaderView.ResizeMode.Stretch for i in range(header.count()))
+        assert all(
+            header.sectionResizeMode(i) == QHeaderView.ResizeMode.Stretch
+            for i in range(header.count())
+        )
     finally:
         win.close()
 
 
 def test_oecf_and_wb_tabs_display_identity_and_measured_curves() -> None:
     from scientific_raw.measurement.reference_color import LabReference
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        reference = LabReference({"001": np.array([50., 0, 0]),
-                                  "002": np.array([100., 0, 0])}, D50_WHITE_XYZ, "test")
-        readings = [("001", {}, {"delta_e": 1., "xyz_d50": D50_WHITE_XYZ * .3, "lab": np.array([50, 2, -3])}),
-                    ("002", {}, {"delta_e": 2., "xyz_d50": D50_WHITE_XYZ, "lab": np.array([100, -1, 4])})]
+        reference = LabReference(
+            {"001": np.array([50.0, 0, 0]), "002": np.array([100.0, 0, 0])}, D50_WHITE_XYZ, "test"
+        )
+        readings = [
+            (
+                "001",
+                {},
+                {"delta_e": 1.0, "xyz_d50": D50_WHITE_XYZ * 0.3, "lab": np.array([50, 2, -3])},
+            ),
+            ("002", {}, {"delta_e": 2.0, "xyz_d50": D50_WHITE_XYZ, "lab": np.array([100, -1, 4])}),
+        ]
         win.oecf_tab.show_measurement(readings, reference, ("001", "002"), "test")
         win.wb_tab.show_measurement(readings, reference, ("001", "002"), "test")
         curves = win.oecf_tab.plot.listDataItems()
@@ -410,12 +520,17 @@ def test_oecf_and_wb_tabs_display_identity_and_measured_curves() -> None:
 
 def test_calibration_buttons_report_diagnostics_without_applying_corrections() -> None:
     from scientific_raw.measurement.reference_color import LabReference
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        ref = LabReference({"001": np.array([50., 2, -1]), "002": np.array([100., 1, 1])}, D50_WHITE_XYZ, "test")
-        readings = [("001", {}, {"xyz_d50": D50_WHITE_XYZ * .3, "lab": np.array([50., 3, 1])}),
-                    ("002", {}, {"xyz_d50": D50_WHITE_XYZ * .8, "lab": np.array([100., 2, 3])})]
+        ref = LabReference(
+            {"001": np.array([50.0, 2, -1]), "002": np.array([100.0, 1, 1])}, D50_WHITE_XYZ, "test"
+        )
+        readings = [
+            ("001", {}, {"xyz_d50": D50_WHITE_XYZ * 0.3, "lab": np.array([50.0, 3, 1])}),
+            ("002", {}, {"xyz_d50": D50_WHITE_XYZ * 0.8, "lab": np.array([100.0, 2, 3])}),
+        ]
         win._calibration_inputs = (readings, ref, ("001", "002"))
         win._sync_chart_apply_controls()
         win.tone_section.fine_tuning.action_button.click()
@@ -436,12 +551,12 @@ def test_chart_wb_activation_and_roi_change_invalidation() -> None:
     try:
         win._has_chart_measurements = True
         win._calibration_inputs = ([], None, ())
-        win._wb_candidate = (.8, 1., 1.2)
+        win._wb_candidate = (0.8, 1.0, 1.2)
         win._wb_evidence = {"synthetic": True}
         win.state.params.mode = "standard"
         win._sync_chart_apply_controls()
         win.color_section.fine_tuning.action_button.setChecked(True)
-        assert win.state.chart_neutral == (.8, 1., 1.2)
+        assert win.state.chart_neutral == (0.8, 1.0, 1.2)
         win._invalidate_chart_measurement()
         assert win.state.chart_neutral is None
         assert not win.color_section.fine_tuning.action_button.isChecked()
@@ -451,37 +566,62 @@ def test_chart_wb_activation_and_roi_change_invalidation() -> None:
 
 
 def test_synthetic_chart_generates_and_activates_wb_and_tone() -> None:
-    from scientific_raw.color import compute_camera_to_xyz_d50_matrix, evaluate_camera_rgb_to_xyz_d50
+    from scientific_raw.color import (
+        compute_camera_to_xyz_d50_matrix,
+        evaluate_camera_rgb_to_xyz_d50,
+    )
     from scientific_raw.measurement.reference_color import LabReference, xyz_to_lab
     from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("gs"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("gs")
+        )
         win.preview_canvas.set_image(np.zeros((100, 600, 3), dtype=np.uint8))
         win._place_chart()
         assert len(win._chart_patches) == 6
-        sensor = SensorMetadata(camera_model="NIKON CORPORATION NIKON D90", cfa_pattern="RGGB",
-            black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.),
-            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.))
-        manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
+        sensor = SensorMetadata(
+            camera_model="NIKON CORPORATION NIKON D90",
+            cfa_pattern="RGGB",
+            black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.0),
+            white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
+        )
+        manifest_path = (
+            Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+        )
+        _, _, profile, _ = _resolve_profile_inputs(
+            manifest_path, None, sensor=sensor, mode="standard"
+        )
         initial = np.asarray(profile.effective_camera_neutral)
-        expected = initial * np.array([.9, 1., 1.1])
-        values = np.array([[.15+.09*i, .2+.10*i, .16+.08*i] for i in range(6)])
+        expected = initial * np.array([0.9, 1.0, 1.1])
+        values = np.array([[0.15 + 0.09 * i, 0.2 + 0.10 * i, 0.16 + 0.08 * i] for i in range(6)])
         cfa = np.zeros((200, 1200), dtype=np.float64)
-        for patch, (r, g, b) in zip(win._chart_patches, values):
+        for patch, (r, g, b) in zip(win._chart_patches, values, strict=True):
             region = patch.raw
-            tile = cfa[region.y0:region.y1, region.x0:region.x1]
-            tile[0::2, 0::2], tile[0::2, 1::2] = r*1000, g*1000
-            tile[1::2, 0::2], tile[1::2, 1::2] = g*1000, b*1000
+            tile = cfa[region.y0 : region.y1, region.x0 : region.x1]
+            tile[0::2, 0::2], tile[0::2, 1::2] = r * 1000, g * 1000
+            tile[1::2, 0::2], tile[1::2, 1::2] = g * 1000, b * 1000
         matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=expected)
         xyz = evaluate_camera_rgb_to_xyz_d50(values, matrix)
-        ref = LabReference({p.patch_id: xyz_to_lab(v, D50_WHITE_XYZ) for p, v in zip(win._chart_patches, xyz)},
-                           D50_WHITE_XYZ, "synthetic")
-        readings = [(p.patch_id, {}, {"lab": ref.labs[p.patch_id], "xyz_d50": v}) for p, v in zip(win._chart_patches, xyz)]
-        win.preview_service._cached_frame = SimpleNamespace(buffer=SimpleNamespace(data=cfa, masks=None),
-                                                            sensor=sensor, source_sha256="synthetic-sha")
+        ref = LabReference(
+            {
+                p.patch_id: xyz_to_lab(v, D50_WHITE_XYZ)
+                for p, v in zip(win._chart_patches, xyz, strict=True)
+            },
+            D50_WHITE_XYZ,
+            "synthetic",
+        )
+        readings = [
+            (p.patch_id, {}, {"lab": ref.labs[p.patch_id], "xyz_d50": v})
+            for p, v in zip(win._chart_patches, xyz, strict=True)
+        ]
+        win.preview_service._cached_frame = SimpleNamespace(
+            buffer=SimpleNamespace(data=cfa, masks=None),
+            sensor=sensor,
+            source_sha256="synthetic-sha",
+        )
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         win.state.manifest_path = manifest_path
@@ -517,12 +657,13 @@ def test_synthetic_chart_generates_and_activates_wb_and_tone() -> None:
 
 def test_tone_requires_standard_mode_and_wb_change_invalidates_tone() -> None:
     from scientific_raw.measurement.tone_curve import build_tone_candidate
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
         win._has_chart_measurements = True
         win._calibration_inputs = ([], None, ())
-        win._tone_candidate = build_tone_candidate([.1, .2, .4], [.2, .3, .5])
+        win._tone_candidate = build_tone_candidate([0.1, 0.2, 0.4], [0.2, 0.3, 0.5])
         win._tone_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
         assert not win.tone_section.fine_tuning.action_button.isCheckable()
@@ -534,11 +675,11 @@ def test_tone_requires_standard_mode_and_wb_change_invalidates_tone() -> None:
         assert win.tone_section.fine_tuning.action_button.isCheckable()
         win.tone_section.fine_tuning.action_button.setChecked(True)
         assert win.state.chart_tone_nodes is not None
-        win._wb_candidate = (.8, 1., 1.2)
+        win._wb_candidate = (0.8, 1.0, 1.2)
         win._wb_evidence = {"synthetic": True}
         win._sync_chart_apply_controls()
         win.color_section.fine_tuning.action_button.setChecked(True)
-        assert win.state.chart_neutral == (.8, 1., 1.2)
+        assert win.state.chart_neutral == (0.8, 1.0, 1.2)
         assert win.state.chart_tone_nodes is None
         assert not win.tone_section.fine_tuning.action_button.isChecked()
     finally:
@@ -559,12 +700,16 @@ def test_chart_roi_obeys_catalog_ratio_and_allows_rotation() -> None:
         assert roi.rotatable
         roi.setAngle(12, finish=True)
         assert len(win._chart_patches) == 24
-        assert any(p.raw_selection is not None and not p.raw_selection.all() for p in win._chart_patches)
+        assert any(
+            p.raw_selection is not None and not p.raw_selection.all() for p in win._chart_patches
+        )
     finally:
         win.close()
 
 
-@pytest.mark.parametrize("reason", ["CATALOG_BASELINE_EXPOSURE_UNAVAILABLE", "CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED"])
+@pytest.mark.parametrize(
+    "reason", ["CATALOG_BASELINE_EXPOSURE_UNAVAILABLE", "CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED"]
+)
 def test_missing_catalog_baseline_recovers_preview_and_ignores_stale_errors(reason: str) -> None:
     _get_app()
     win = ScientificRawMainWindow()
@@ -589,7 +734,9 @@ def test_chart_sampling_outlines_follow_drag_and_measurement_is_invalidated() ->
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("classic")
+        )
         win.preview_canvas.set_image(np.zeros((400, 600, 3), dtype=np.uint8))
         win._place_chart()
         canvas = win.preview_canvas
@@ -612,7 +759,9 @@ def test_catalog_neutral_outlines_follow_chart_rotation() -> None:
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("classic")
+        )
         win.preview_canvas.set_image(np.zeros((400, 600, 3), dtype=np.uint8))
         win._place_chart()
         canvas = win.preview_canvas
@@ -620,12 +769,18 @@ def test_catalog_neutral_outlines_follow_chart_rotation() -> None:
             canvas.chart_roi.setAngle(angle, finish=True)
             for index, patch in enumerate(win._chart_patches):
                 color = canvas._patch_overlays[2 * index].opts["pen"].color().name()
-                assert (color == "#00e5ff") == (patch.patch_id in {"019", "020", "021", "022", "023", "024"})
+                assert (color == "#00e5ff") == (
+                    patch.patch_id in {"019", "020", "021", "022", "023", "024"}
+                )
                 assert canvas._patch_overlays[2 * index + 1].opts["pen"].color().name() == "#ffd600"
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("gs"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("gs")
+        )
         win._place_chart()
-        assert all(canvas._patch_overlays[2 * i].opts["pen"].color().name() != "#00e5ff"
-                   for i in range(len(win._chart_patches)))
+        assert all(
+            canvas._patch_overlays[2 * i].opts["pen"].color().name() != "#00e5ff"
+            for i in range(len(win._chart_patches))
+        )
     finally:
         win.close()
 
@@ -636,7 +791,9 @@ def test_chart_corner_drag_preserves_aspect(card_id: str, ratio: float, angle: i
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData(card_id))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData(card_id)
+        )
         win.preview_canvas.set_image(np.zeros((1200, 1800, 3), dtype=np.uint8))
         win._place_chart()
         roi = win.preview_canvas.chart_roi
@@ -861,10 +1018,13 @@ def test_adobe_rgb_and_jpeg_export_end_to_end(tmp_path: Path) -> None:
 
 def test_export_precision_and_demosaic_changes_preserve_chart_candidates() -> None:
     from scientific_raw.measurement.tone_curve import build_tone_candidate
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("standard"))
+        win.input_section.mode_combo.setCurrentIndex(
+            win.input_section.mode_combo.findData("standard")
+        )
         win._has_chart_measurements = True
         win._calibration_inputs = ([], None, ())
         win._wb_candidate = (0.8, 1.0, 1.2)
@@ -882,10 +1042,18 @@ def test_export_precision_and_demosaic_changes_preserve_chart_candidates() -> No
 
         # Changing export format/color_space/precision/demosaicing must NOT drop chart WB/tone
         win.export_section.cs_combo.setCurrentIndex(win.export_section.cs_combo.findData("srgb"))
-        win.export_section.encoding_combo.setCurrentIndex(win.export_section.encoding_combo.findData("uint16"))
-        win.export_section.format_combo.setCurrentIndex(win.export_section.format_combo.findData("jpeg"))
-        win.precision_section.precision_combo.setCurrentIndex(win.precision_section.precision_combo.findData("float32"))
-        win.demosaic_section.algo_combo.setCurrentIndex(win.demosaic_section.algo_combo.findData("bilinear"))
+        win.export_section.encoding_combo.setCurrentIndex(
+            win.export_section.encoding_combo.findData("uint16")
+        )
+        win.export_section.format_combo.setCurrentIndex(
+            win.export_section.format_combo.findData("jpeg")
+        )
+        win.precision_section.precision_combo.setCurrentIndex(
+            win.precision_section.precision_combo.findData("float32")
+        )
+        win.demosaic_section.algo_combo.setCurrentIndex(
+            win.demosaic_section.algo_combo.findData("bilinear")
+        )
         assert win.state.chart_neutral == (0.8, 1.0, 1.2)
         assert win.state.chart_tone_nodes is not None
         assert win.color_section.fine_tuning.action_button.isChecked()
@@ -903,6 +1071,7 @@ def test_export_precision_and_demosaic_changes_preserve_chart_candidates() -> No
 
 def test_mode_combo_controls_apply_checkboxes_without_dropping_candidates() -> None:
     from scientific_raw.calibration import CalibrationResolution
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
@@ -926,7 +1095,9 @@ def test_mode_combo_controls_apply_checkboxes_without_dropping_candidates() -> N
         assert win.state.chart_neutral is None
 
         # Switching to standard makes button checkable and preserves candidate
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("standard"))
+        win.input_section.mode_combo.setCurrentIndex(
+            win.input_section.mode_combo.findData("standard")
+        )
         assert win.state.params.mode == "standard"
         assert win._wb_candidate == (0.9, 1.0, 1.1)
         assert win.color_section.fine_tuning.action_button.isEnabled()
@@ -935,7 +1106,9 @@ def test_mode_combo_controls_apply_checkboxes_without_dropping_candidates() -> N
         assert win.state.chart_neutral == (0.9, 1.0, 1.1)
 
         # Switching back to strict unapplies override & makes button non-checkable, preserving candidate
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("strict"))
+        win.input_section.mode_combo.setCurrentIndex(
+            win.input_section.mode_combo.findData("strict")
+        )
         assert win.state.chart_neutral is None
         assert not win.color_section.fine_tuning.action_button.isChecked()
         assert not win.color_section.fine_tuning.action_button.isCheckable()
@@ -945,13 +1118,19 @@ def test_mode_combo_controls_apply_checkboxes_without_dropping_candidates() -> N
 
 
 def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypatch) -> None:
-    from scientific_raw.color import compute_camera_to_xyz_d50_matrix, evaluate_camera_rgb_to_xyz_d50
+    from scientific_raw.color import (
+        compute_camera_to_xyz_d50_matrix,
+        evaluate_camera_rgb_to_xyz_d50,
+    )
     from scientific_raw.measurement.reference_color import LabReference, xyz_to_lab
     from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("gs"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("gs")
+        )
         win.preview_canvas.set_image(np.zeros((100, 600, 3), dtype=np.uint8))
         win._place_chart()
         sensor = SensorMetadata(
@@ -960,39 +1139,57 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.0),
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
         )
-        manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
+        manifest_path = (
+            Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+        )
+        _, _, profile, _ = _resolve_profile_inputs(
+            manifest_path, None, sensor=sensor, mode="standard"
+        )
         initial = np.asarray(profile.effective_camera_neutral)
         expected_wb = initial * np.array([0.85, 1.0, 1.15])
         values = np.array([[0.15 + 0.09 * i, 0.2 + 0.10 * i, 0.16 + 0.08 * i] for i in range(6)])
         cfa = np.zeros((200, 1200), dtype=np.float64)
-        for patch, (r, g, b) in zip(win._chart_patches, values):
+        for patch, (r, g, b) in zip(win._chart_patches, values, strict=True):
             region = patch.raw
-            tile = cfa[region.y0:region.y1, region.x0:region.x1]
+            tile = cfa[region.y0 : region.y1, region.x0 : region.x1]
             tile[0::2, 0::2], tile[0::2, 1::2] = r * 1000.0, g * 1000.0
             tile[1::2, 0::2], tile[1::2, 1::2] = g * 1000.0, b * 1000.0
         matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=expected_wb)
         xyz = evaluate_camera_rgb_to_xyz_d50(values, matrix)
-        ref = LabReference({p.patch_id: xyz_to_lab(v, D50_WHITE_XYZ) for p, v in zip(win._chart_patches, xyz)},
-                           D50_WHITE_XYZ, "synthetic")
+        ref = LabReference(
+            {
+                p.patch_id: xyz_to_lab(v, D50_WHITE_XYZ)
+                for p, v in zip(win._chart_patches, xyz, strict=True)
+            },
+            D50_WHITE_XYZ,
+            "synthetic",
+        )
         win.preview_service._cached_path = Path("synthetic.raw")
         win.preview_service._cached_frame = SimpleNamespace(
-            buffer=SimpleNamespace(data=cfa, masks=None), sensor=sensor, source_sha256="synthetic-sha"
+            buffer=SimpleNamespace(data=cfa, masks=None),
+            sensor=sensor,
+            source_sha256="synthetic-sha",
         )
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
         win.state.raw_path = Path("synthetic.raw")
         win.state.manifest_path = manifest_path
-        win.input_section.mode_combo.setCurrentIndex(win.input_section.mode_combo.findData("standard"))
+        win.input_section.mode_combo.setCurrentIndex(
+            win.input_section.mode_combo.findData("standard")
+        )
 
         # Provide synchronous preview helper
         def make_preview(neutral_override=None):
             mat = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral_override)
             lin_rgb = np.zeros((100, 600, 3), dtype=np.float32)
-            for patch, val in zip(win._chart_patches, values):
+            for patch, val in zip(win._chart_patches, values, strict=True):
                 p_xyz = evaluate_camera_rgb_to_xyz_d50(val, mat)
-                p_rgb = xyz_d50_to_working_rgb(p_xyz, color_space="srgb", apply_srgb_trc=False, dtype="float32")
-                lin_rgb[patch.preview.y0:patch.preview.y1, patch.preview.x0:patch.preview.x1] = p_rgb
+                p_rgb = xyz_d50_to_working_rgb(
+                    p_xyz, color_space="srgb", apply_srgb_trc=False, dtype="float32"
+                )
+                lin_rgb[
+                    patch.preview.y0 : patch.preview.y1, patch.preview.x0 : patch.preview.x1
+                ] = p_rgb
             return PreviewResult(np.zeros((100, 600, 3), np.uint8), lin_rgb, 0.0, 0.0, True, True)
 
         monkeypatch.setattr("scientific_raw.gui.main_window.manifest_reference", lambda _p, _c: ref)
@@ -1067,12 +1264,19 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
 
 def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
     from scientific_raw.measurement.reference_color import LabReference
+
     app = _get_app()
     win = ScientificRawMainWindow()
     win.show()
     app.processEvents()
     try:
-        assert [win.preview_tabs.tabText(i) for i in range(5)] == ["Preview", "Measurements", "Delta-E", "OECF", "WB"]
+        assert [win.preview_tabs.tabText(i) for i in range(5)] == [
+            "Preview",
+            "Measurements",
+            "Delta-E",
+            "OECF",
+            "WB",
+        ]
         # Verify sidebar order: 3. Tone moved right after 2. White Balance & Color
         acc_layout = win.accordion.widget().layout()
         section_titles = [
@@ -1113,13 +1317,13 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
 
         # Small residuals must still display the meaningful [-4, 4] and [0, 5] ranges
         ref = LabReference(
-            {f"{i+1:03d}": np.array([20.0 + 12.0 * i, 0.0, 0.0]) for i in range(6)},
+            {f"{i + 1:03d}": np.array([20.0 + 12.0 * i, 0.0, 0.0]) for i in range(6)},
             D50_WHITE_XYZ,
             "test",
         )
         readings = [
             (
-                f"{i+1:03d}",
+                f"{i + 1:03d}",
                 {},
                 {
                     "delta_e": 0.3,
@@ -1129,7 +1333,7 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
             )
             for i in range(6)
         ]
-        seq = tuple(f"{i+1:03d}" for i in range(6))
+        seq = tuple(f"{i + 1:03d}" for i in range(6))
         win.delta_tab.show_delta(readings, ref, "test")
         win.wb_tab.show_measurement(readings, ref, seq, "test")
         _, wb_y = win.wb_tab.plot.getViewBox().viewRange()
@@ -1142,7 +1346,7 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
         # Large residuals must auto-expand without clipping
         large_readings = [
             (
-                f"{i+1:03d}",
+                f"{i + 1:03d}",
                 {},
                 {
                     "delta_e": 8.0,
@@ -1181,14 +1385,20 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
 
 
 def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monkeypatch) -> None:
-    from scientific_raw.color import compute_camera_to_xyz_d50_matrix, evaluate_camera_rgb_to_xyz_d50
+    from scientific_raw.color import (
+        compute_camera_to_xyz_d50_matrix,
+        evaluate_camera_rgb_to_xyz_d50,
+    )
     from scientific_raw.measurement.plot_data import reference_lab_to_xyz
     from scientific_raw.measurement.reference_color import LabReference, delta_e_for_xyz, xyz_to_lab
     from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("classic")
+        )
         win.preview_canvas.set_image(np.zeros((400, 600, 3), dtype=np.uint8))
         win._place_chart()
         sensor = SensorMetadata(
@@ -1197,8 +1407,12 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.0),
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
         )
-        manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
+        manifest_path = (
+            Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+        )
+        _, _, profile, _ = _resolve_profile_inputs(
+            manifest_path, None, sensor=sensor, mode="standard"
+        )
         neutral = tuple(float(v) for v in profile.effective_camera_neutral)
         mat = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral)
         inv_mat = np.linalg.inv(mat)
@@ -1213,11 +1427,13 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
                 l_star = 20.0 + 13.0 * g_idx
                 lab = np.array([l_star, 0.0, 0.0])
             else:
-                lab = np.array([50.0 + (idx % 3) * 10.0, 20.0 - (idx % 4) * 10.0, -15.0 + (idx % 5) * 8.0])
+                lab = np.array(
+                    [50.0 + (idx % 3) * 10.0, 20.0 - (idx % 4) * 10.0, -15.0 + (idx % 5) * 8.0]
+                )
             ref_labs[patch.patch_id] = lab
             xyz_target = reference_lab_to_xyz(lab, D50_WHITE_XYZ)
             xyz_meas = xyz_target * 0.90 if patch.patch_id in gray_ids else xyz_target
-            cam_rgbs[patch.patch_id] = (inv_mat @ xyz_meas)
+            cam_rgbs[patch.patch_id] = inv_mat @ xyz_meas
 
         cfa = np.zeros((800, 1200), dtype=np.float64)
         measurements = []
@@ -1225,22 +1441,28 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
         for patch in win._chart_patches:
             r, g, b = cam_rgbs[patch.patch_id]
             reg = patch.raw
-            tile = cfa[reg.y0:reg.y1, reg.x0:reg.x1]
+            tile = cfa[reg.y0 : reg.y1, reg.x0 : reg.x1]
             tile[0::2, 0::2], tile[0::2, 1::2] = r * 1000.0, g * 1000.0
             tile[1::2, 0::2], tile[1::2, 1::2] = g * 1000.0, b * 1000.0
             xyz_val = evaluate_camera_rgb_to_xyz_d50(cam_rgbs[patch.patch_id], mat)
-            measurements.append((
-                patch.patch_id,
-                {},
-                {
-                    "xyz_d50": xyz_val,
-                    "lab": xyz_to_lab(xyz_val, D50_WHITE_XYZ),
-                    "delta_e": delta_e_for_xyz(xyz_val, ref_labs[patch.patch_id], D50_WHITE_XYZ),
-                },
-            ))
+            measurements.append(
+                (
+                    patch.patch_id,
+                    {},
+                    {
+                        "xyz_d50": xyz_val,
+                        "lab": xyz_to_lab(xyz_val, D50_WHITE_XYZ),
+                        "delta_e": delta_e_for_xyz(
+                            xyz_val, ref_labs[patch.patch_id], D50_WHITE_XYZ
+                        ),
+                    },
+                )
+            )
 
         win.preview_service._cached_frame = SimpleNamespace(
-            buffer=SimpleNamespace(data=cfa, masks=None), sensor=sensor, source_sha256="synthetic-sha"
+            buffer=SimpleNamespace(data=cfa, masks=None),
+            sensor=sensor,
+            source_sha256="synthetic-sha",
         )
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
@@ -1261,14 +1483,20 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
 
 
 def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> None:
-    from scientific_raw.color import compute_camera_to_xyz_d50_matrix, evaluate_camera_rgb_to_xyz_d50
+    from scientific_raw.color import (
+        compute_camera_to_xyz_d50_matrix,
+        evaluate_camera_rgb_to_xyz_d50,
+    )
     from scientific_raw.measurement.plot_data import reference_lab_to_xyz
     from scientific_raw.measurement.reference_color import LabReference, delta_e_for_xyz, xyz_to_lab
     from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
-        win.chart_controls.chart_combo.setCurrentIndex(win.chart_controls.chart_combo.findData("classic"))
+        win.chart_controls.chart_combo.setCurrentIndex(
+            win.chart_controls.chart_combo.findData("classic")
+        )
         win.preview_canvas.set_image(np.zeros((400, 600, 3), dtype=np.uint8))
         win._place_chart()
         sensor = SensorMetadata(
@@ -1277,8 +1505,12 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
             black_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 0.0),
             white_level_per_plane=dict.fromkeys(("R", "G1", "G2", "B"), 1000.0),
         )
-        manifest_path = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
-        _, _, profile, _ = _resolve_profile_inputs(manifest_path, None, sensor=sensor, mode="standard")
+        manifest_path = (
+            Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+        )
+        _, _, profile, _ = _resolve_profile_inputs(
+            manifest_path, None, sensor=sensor, mode="standard"
+        )
         initial = np.asarray(profile.effective_camera_neutral)
         shifted = initial * np.array([0.85, 1.0, 1.15])
         mat_init = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=initial)
@@ -1297,7 +1529,9 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
                 xyz_target = reference_lab_to_xyz(lab, D50_WHITE_XYZ)
                 cam_rgbs[patch.patch_id] = inv_shift @ xyz_target
             else:
-                lab = np.array([50.0 + (idx % 3) * 10.0, 20.0 - (idx % 4) * 10.0, -15.0 + (idx % 5) * 8.0])
+                lab = np.array(
+                    [50.0 + (idx % 3) * 10.0, 20.0 - (idx % 4) * 10.0, -15.0 + (idx % 5) * 8.0]
+                )
                 xyz_target = reference_lab_to_xyz(lab, D50_WHITE_XYZ)
                 cam_rgbs[patch.patch_id] = inv_init @ xyz_target
             ref_labs[patch.patch_id] = lab
@@ -1308,22 +1542,28 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
         for patch in win._chart_patches:
             r, g, b = cam_rgbs[patch.patch_id]
             reg = patch.raw
-            tile = cfa[reg.y0:reg.y1, reg.x0:reg.x1]
+            tile = cfa[reg.y0 : reg.y1, reg.x0 : reg.x1]
             tile[0::2, 0::2], tile[0::2, 1::2] = r * 1000.0, g * 1000.0
             tile[1::2, 0::2], tile[1::2, 1::2] = g * 1000.0, b * 1000.0
             xyz_val = evaluate_camera_rgb_to_xyz_d50(cam_rgbs[patch.patch_id], mat_init)
-            measurements.append((
-                patch.patch_id,
-                {},
-                {
-                    "xyz_d50": xyz_val,
-                    "lab": xyz_to_lab(xyz_val, D50_WHITE_XYZ),
-                    "delta_e": delta_e_for_xyz(xyz_val, ref_labs[patch.patch_id], D50_WHITE_XYZ),
-                },
-            ))
+            measurements.append(
+                (
+                    patch.patch_id,
+                    {},
+                    {
+                        "xyz_d50": xyz_val,
+                        "lab": xyz_to_lab(xyz_val, D50_WHITE_XYZ),
+                        "delta_e": delta_e_for_xyz(
+                            xyz_val, ref_labs[patch.patch_id], D50_WHITE_XYZ
+                        ),
+                    },
+                )
+            )
 
         win.preview_service._cached_frame = SimpleNamespace(
-            buffer=SimpleNamespace(data=cfa, masks=None), sensor=sensor, source_sha256="synthetic-sha"
+            buffer=SimpleNamespace(data=cfa, masks=None),
+            sensor=sensor,
+            source_sha256="synthetic-sha",
         )
         win.preview_service._cached_insp = SimpleNamespace(camera_whitebalance=None)
         win.preview_service._cached_pattern = BAYER_PATTERNS["RGGB"]
@@ -1345,6 +1585,7 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
 
 def test_fine_tuning_toggle_mutation_and_reset() -> None:
     from scientific_raw.measurement.tone_curve import build_tone_candidate
+
     _get_app()
     win = ScientificRawMainWindow()
     try:
@@ -1425,7 +1666,11 @@ def test_histogram_channels_0_255_axis_and_patch_selection_view() -> None:
         assert hist.channel_combo.currentData() == "luminance"
         assert hist.channel_combo.currentText() == "Luminance"
         assert [hist.channel_combo.itemData(i) for i in range(hist.channel_combo.count())] == [
-            "luminance", "rgb", "r", "g", "b"
+            "luminance",
+            "rgb",
+            "r",
+            "g",
+            "b",
         ]
         assert not hist.scope_button.isEnabled()
         assert hist.scope_button.text() == "Full image"
@@ -1445,7 +1690,9 @@ def test_histogram_channels_0_255_axis_and_patch_selection_view() -> None:
         assert hist._curves["b"].isVisible()
         assert not hist._curves["luminance"].isVisible()
 
-        patch_samples = np.array([[0.2, 0.2, 0.2], [0.5, 0.5, 0.5], [0.8, 0.8, 0.8]], dtype=np.float32)
+        patch_samples = np.array(
+            [[0.2, 0.2, 0.2], [0.5, 0.5, 0.5], [0.8, 0.8, 0.8]], dtype=np.float32
+        )
         patch_means = [
             ("001", np.array([0.2, 0.2, 0.2])),
             ("002", np.array([0.5, 0.5, 0.5])),
@@ -1508,7 +1755,9 @@ def test_histogram_widget_linear_and_trc_modes() -> None:
 
         # With XYZ_D50 provided, a saturated green out-of-gamut in sRGB is in-gamut in ProPhoto
         xyz_wide = np.full((8, 8, 3), [0.15, 0.50, 0.05], dtype=np.float32)
-        lin_srgb = xyz_d50_to_working_rgb(xyz_wide, color_space="srgb", apply_trc=False, dtype="float32")
+        lin_srgb = xyz_d50_to_working_rgb(
+            xyz_wide, color_space="srgb", apply_trc=False, dtype="float32"
+        )
         hist.update_from_rgb(lin_srgb, xyz_d50=xyz_wide)
 
         hist.scale_combo.setCurrentIndex(hist.scale_combo.findData("srgb"))

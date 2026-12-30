@@ -20,8 +20,9 @@ from scientific_raw.scratch import ScratchSession
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
 
 
-def write_dng(path: Path, *, size: tuple[int, int] = (384, 512), blur: float = 0.0,
-              noise: float = 0.0) -> Path:
+def write_dng(
+    path: Path, *, size: tuple[int, int] = (384, 512), blur: float = 0.0, noise: float = 0.0
+) -> Path:
     """A 14-bit RGGB DNG of a random texture, optionally blurred and noisy."""
     rng = np.random.default_rng(11)
     scene = 0.3 + 0.25 * (gaussian_filter(rng.random(size), 1.0) - 0.5) * 3
@@ -69,10 +70,12 @@ def dcp(tmp_path: Path) -> Path:
 
 
 def test_capture_stage_reads_a_dng(tmp_path: Path) -> None:
-    sharp = run_detail_analysis(DetailRequest(
-        raw_path=write_dng(tmp_path / "sharp.dng"), noise_source="MANIFEST"))
-    soft = run_detail_analysis(DetailRequest(
-        raw_path=write_dng(tmp_path / "soft.dng", blur=2.0), noise_source="MANIFEST"))
+    sharp = run_detail_analysis(
+        DetailRequest(raw_path=write_dng(tmp_path / "sharp.dng"), noise_source="MANIFEST")
+    )
+    soft = run_detail_analysis(
+        DetailRequest(raw_path=write_dng(tmp_path / "soft.dng", blur=2.0), noise_source="MANIFEST")
+    )
     provenance = sharp.result.provenance
     assert provenance["channel"] == "camera_green"
     assert provenance["demosaicing"] == "reconstruction.malvar2004"
@@ -85,14 +88,20 @@ def test_capture_stage_reads_a_dng(tmp_path: Path) -> None:
 
 
 def _manual_model(sigma: float) -> dict:
-    return {"model_type": "gaussian_constant", "channels": {
-        p: {"variance": sigma**2, "usable_range": [0.0, 1.0]} for p in ("R", "G1", "G2", "B")}}
+    return {
+        "model_type": "gaussian_constant",
+        "channels": {
+            p: {"variance": sigma**2, "usable_range": [0.0, 1.0]} for p in ("R", "G1", "G2", "B")
+        },
+    }
 
 
-@pytest.mark.parametrize("demosaicing,status", [("malvar2004", "modelled"),
-                                                ("menon2007", "approximate")])
-def test_capture_noise_floor_uses_the_noise_model(tmp_path: Path, demosaicing: str,
-                                                  status: str) -> None:
+@pytest.mark.parametrize(
+    "demosaicing,status", [("malvar2004", "modelled"), ("menon2007", "approximate")]
+)
+def test_capture_noise_floor_uses_the_noise_model(
+    tmp_path: Path, demosaicing: str, status: str
+) -> None:
     pytest.importorskip("sensor_noise_core")
     flat = tmp_path / "noise.dng"
     rng = np.random.default_rng(12)
@@ -103,27 +112,33 @@ def test_capture_noise_floor_uses_the_noise_model(tmp_path: Path, demosaicing: s
     with flat.open("r+b") as stream:
         stream.seek(offset)
         stream.write(data.astype("<u2").tobytes())
-    analysis = run_detail_analysis(DetailRequest(
-        raw_path=flat, demosaicing=demosaicing, noise_source="MANUAL",
-        noise_manual_model=_manual_model(0.004)))
+    analysis = run_detail_analysis(
+        DetailRequest(
+            raw_path=flat,
+            demosaicing=demosaicing,
+            noise_source="MANUAL",
+            noise_manual_model=_manual_model(0.004),
+        )
+    )
     assert analysis.result.provenance["noise"]["status"] == status
     assert analysis.result.provenance["noise"]["source"] == "user_supplied"
     states = analysis.result.state
     assert np.mean(states == DetailState.BELOW_NOISE_FLOOR) > 0.9
 
 
-def test_developed_stage_runs_the_pipeline(tmp_path: Path, dcp: Path,
-                                           monkeypatch: pytest.MonkeyPatch) -> None:
+def test_developed_stage_runs_the_pipeline(
+    tmp_path: Path, dcp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from scientific_raw import scratch
 
     (tmp_path / "scratch").mkdir()
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path / "scratch")
     raw = write_dng(tmp_path / "developed.dng")
-    options = {"profile_path": dcp, "color_source": "dcp", "mode": "standard",
-               "wb_mode": "camera"}
+    options = {"profile_path": dcp, "color_source": "dcp", "mode": "standard", "wb_mode": "camera"}
     analysis = run_detail_analysis(
         DetailRequest(raw_path=raw, stage="developed", develop_options=options),
-        scratch=ScratchSession())
+        scratch=ScratchSession(),
+    )
     provenance = analysis.result.provenance
     assert provenance["channel"] == "xyz_d50_y" and provenance["profile_sha256"]
     assert analysis.result.summary()["valid_windows"] > 0
@@ -152,8 +167,16 @@ def test_cli_writes_report_maps_and_picture(tmp_path: Path, capsys: pytest.Captu
 
     raw = write_dng(tmp_path / "cli.dng")
     output = tmp_path / "cli_detail.json"
-    arguments = ["detail", str(raw), "--output", str(output), "--window", "64",
-                 "--noise-source", "MANIFEST"]
+    arguments = [
+        "detail",
+        str(raw),
+        "--output",
+        str(output),
+        "--window",
+        "64",
+        "--noise-source",
+        "MANIFEST",
+    ]
     assert main(arguments) == 0
     document = json.loads(capsys.readouterr().out)
     assert document["analysis"]["window_px"] == 64
@@ -210,8 +233,12 @@ def test_headless_mcp_tools(tmp_path: Path) -> None:
     assert controller.get_detail_analysis()["data"]["status"] == "unavailable"
 
     names = {tool["name"] for tool in build_default_registry(controller).list_tools()}
-    assert {"analyze_detail", "get_detail_analysis", "cancel_detail_analysis",
-            "export_detail_analysis"} <= names
+    assert {
+        "analyze_detail",
+        "get_detail_analysis",
+        "cancel_detail_analysis",
+        "export_detail_analysis",
+    } <= names
 
 
 def test_gui_tab_follows_the_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -237,8 +264,10 @@ def test_gui_tab_follows_the_session(tmp_path: Path, monkeypatch: pytest.MonkeyP
         raw = write_dng(tmp_path / "gui.dng")
         window.state.set_raw_inspection(raw, RawPyDecoder().inspect(raw))
         pump(lambda: window.state.tasks.snapshot()["active"] is None)
-        assert window.preview_tabs.indexOf(window.detail_tab) == window.preview_tabs.indexOf(
-            window.noise_tab) + 1
+        assert (
+            window.preview_tabs.indexOf(window.detail_tab)
+            == window.preview_tabs.indexOf(window.noise_tab) + 1
+        )
         controller.analyze_detail()
         pump(lambda: window.state.detail_status != "running")
         tab = window.detail_tab

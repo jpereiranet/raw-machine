@@ -165,9 +165,7 @@ def normalize_cfa_dng_per_plane(
         delta_v=delta_v,
         phase_offset=phase_offset,
     )
-    denominators, norm_type, common_denom = compute_effective_denominators(
-        white_per_plane, b_max
-    )
+    denominators, norm_type, common_denom = compute_effective_denominators(white_per_plane, b_max)
 
     denom_map = np.empty(arr.shape, dtype=np.float64)
     for plane in CFA_PLANE_ORDER:

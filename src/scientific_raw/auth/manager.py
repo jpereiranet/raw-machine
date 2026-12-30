@@ -94,7 +94,9 @@ def default_http_request(
         if body_text.strip():
             with contextlib.suppress(ValueError):
                 parsed_err = json.loads(body_text)
-        return HttpResponseData(status_code=int(exc.code), body_text=body_text, json_data=parsed_err)
+        return HttpResponseData(
+            status_code=int(exc.code), body_text=body_text, json_data=parsed_err
+        )
 
 
 class KnowledgeAuthManager:
@@ -319,11 +321,15 @@ class KnowledgeAuthManager:
         candidates = [d for d in (server_exp_dt, local_exp_dt) if d is not None]
         effective_exp_dt = min(candidates) if candidates else None
 
-        srv_ch = str(
-            auth_data.get("default_env")
-            or auth_data.get("default_channel")
-            or DEFAULT_KNOWLEDGE_CHANNEL
-        ).strip().lower()
+        srv_ch = (
+            str(
+                auth_data.get("default_env")
+                or auth_data.get("default_channel")
+                or DEFAULT_KNOWLEDGE_CHANNEL
+            )
+            .strip()
+            .lower()
+        )
         chosen_ch: ChannelName
         if channel in ("staging", "production"):
             chosen_ch = channel

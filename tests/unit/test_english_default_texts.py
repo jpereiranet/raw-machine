@@ -17,7 +17,9 @@ SPANISH = re.compile(
     r"perfil|salida|entrada|ruta|curva|ganancia|ajuste|lote|cargad[oa]|cargue|tarea|vista|ruido|"
     r"lente|objetivo|datos|imagen|inactivo|aplicado|cancelad[oa]|guardad[oa]|iniciad[oa]|pendiente|"
     r"modo|muestra|indique|espacio|algoritmo|intensidad|directorio|aplicar|consultar|autenticar|"
-    r"verificar|no se|sin (?:perfil|raw|datos))\b)"
+    r"verificar|ambos|ausentes?|duplicados|exclusivos|extremos|ficheros|finales|finitos|incoherentes?|"
+    r"limpiar|modelo|niveles|nodos|ordenados|permitir|previos|recuento|referencia|muestras|"
+    r"resaltados|sustituir|tonales|no se|sin (?:perfil|raw|datos))\b)"
 )
 
 
@@ -34,7 +36,11 @@ def _literals(path: Path):
             if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
                 skipped.add(id(first.value))
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skipped:
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in skipped
+        ):
             yield node.lineno, node.value
 
 
@@ -45,7 +51,9 @@ def test_no_spanish_literal_in_the_package():
         for line, text in _literals(path)
         if text not in ALLOWED and SPANISH.search(text)
     ]
-    assert not found, "Write these texts in English and translate GUI ones in the .ts:\n" + "\n".join(found)
+    assert not found, (
+        "Write these texts in English and translate GUI ones in the .ts:\n" + "\n".join(found)
+    )
 
 
 @pytest.mark.parametrize(

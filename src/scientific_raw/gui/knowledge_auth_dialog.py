@@ -100,9 +100,7 @@ class KnowledgeAuthDialog(QDialog):
         ttl_row.addWidget(self.ttl_value_spin)
         retention_layout.addLayout(ttl_row)
 
-        self.apply_retention_btn = bind_ui_id(
-            QPushButton(), "auth_dialog.apply_retention_btn"
-        )
+        self.apply_retention_btn = bind_ui_id(QPushButton(), "auth_dialog.apply_retention_btn")
         self.apply_retention_btn.clicked.connect(self._on_apply_retention)
         retention_layout.addWidget(self.apply_retention_btn)
 
@@ -163,9 +161,7 @@ class KnowledgeAuthDialog(QDialog):
                 "and diagnostic rules.",
             )
         )
-        self.creds_group.setTitle(
-            tr_ui(_CTX, "auth_dialog.creds_group", "Server credentials")
-        )
+        self.creds_group.setTitle(tr_ui(_CTX, "auth_dialog.creds_group", "Server credentials"))
         self.server_url_label.setText(
             tr_ui(_CTX, "auth_dialog.server_url_label", "Metron CSK API server:")
         )
@@ -177,9 +173,7 @@ class KnowledgeAuthDialog(QDialog):
         self.password_edit.setPlaceholderText(
             tr_ui(_CTX, "auth_dialog.placeholder_password", "password")
         )
-        self.channel_label.setText(
-            tr_ui(_CTX, "auth_dialog.channel_label", "Preferred channel:")
-        )
+        self.channel_label.setText(tr_ui(_CTX, "auth_dialog.channel_label", "Preferred channel:"))
         with QSignalBlocker(self.channel_combo):
             self.channel_combo.setItemText(
                 0, tr_ui(_CTX, "auth_dialog.channel_combo.opt_auto", "Auto (per user)")
@@ -219,9 +213,7 @@ class KnowledgeAuthDialog(QDialog):
                 "Apply retention policy to current session",
             )
         )
-        self.status_group.setTitle(
-            tr_ui(_CTX, "auth_dialog.status_group", "Session status")
-        )
+        self.status_group.setTitle(tr_ui(_CTX, "auth_dialog.status_group", "Session status"))
         self.health_btn.setText(tr_ui(_CTX, "auth_dialog.health_btn", "Check server"))
         self.login_btn.setText(tr_ui(_CTX, "auth_dialog.login_btn", "Sign in"))
         self.verify_btn.setText(tr_ui(_CTX, "auth_dialog.verify_btn", "Verify token"))

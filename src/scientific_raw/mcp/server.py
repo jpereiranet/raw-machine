@@ -544,9 +544,7 @@ class BridgeHttpClient:
                     ValueError,
                     TypeError,
                 ) as exc:
-                    _logger.warning(
-                        "Could not read the MCP discovery file '%s': %s", disc, exc
-                    )
+                    _logger.warning("Could not read the MCP discovery file '%s': %s", disc, exc)
         return self.config.http_url
 
     def check_health(self) -> dict[str, Any]:

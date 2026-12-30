@@ -8,7 +8,11 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from scientific_raw.calibration.source_pairing import accept_discovered_cal, add_manifest, add_profile
+from scientific_raw.calibration.source_pairing import (
+    accept_discovered_cal,
+    add_manifest,
+    add_profile,
+)
 
 
 def _files(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
@@ -18,14 +22,29 @@ def _files(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     sha = hashlib.sha256(own.read_bytes()).hexdigest()
     complete, needs_file = tmp_path / "complete.cal", tmp_path / "needs_file.cal"
     needs_file.write_text(json.dumps({"profile": {"sha256": sha}}), encoding="utf-8")
-    complete.write_text(json.dumps({"profile": {
-        "sha256": sha, "embedded_dcp_base64": base64.b64encode(own.read_bytes()).decode()}}), encoding="utf-8")
+    complete.write_text(
+        json.dumps(
+            {
+                "profile": {
+                    "sha256": sha,
+                    "embedded_dcp_base64": base64.b64encode(own.read_bytes()).decode(),
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     return complete, needs_file, own, other
 
 
-def _session(manifest: Path | None = None, profile: Path | None = None, source: str = "auto", lens: str = ""):
-    return SimpleNamespace(manifest_path=manifest, profile_path=profile, cal_discovery=None,
-                           params=SimpleNamespace(color_source=source, lens_id=lens))
+def _session(
+    manifest: Path | None = None, profile: Path | None = None, source: str = "auto", lens: str = ""
+):
+    return SimpleNamespace(
+        manifest_path=manifest,
+        profile_path=profile,
+        cal_discovery=None,
+        params=SimpleNamespace(color_source=source, lens_id=lens),
+    )
 
 
 def test_a_complete_cal_and_a_dcp_never_stay_together(tmp_path: Path) -> None:
@@ -42,7 +61,11 @@ def test_a_complete_cal_and_a_dcp_never_stay_together(tmp_path: Path) -> None:
 
     session = _session(profile=other, source="dcp")
     assert add_manifest(session, complete) == "replaced"
-    assert (session.manifest_path, session.profile_path, session.params.color_source) == (complete, None, "auto")
+    assert (session.manifest_path, session.profile_path, session.params.color_source) == (
+        complete,
+        None,
+        "auto",
+    )
 
 
 def test_a_cal_without_its_profile_keeps_only_that_dcp(tmp_path: Path) -> None:

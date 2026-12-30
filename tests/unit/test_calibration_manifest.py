@@ -33,9 +33,13 @@ def test_noise_contract_revision_does_not_change_color_profile() -> None:
     revised = copy.deepcopy(old)
     revised["schema_version"] = "1.1.0"
     revised["noise_statistics"] = {
-        "schema_version": "1.0.0", "status": "unavailable", "application_policy": "diagnostic_only",
-        "issues": ["NOISE_INSUFFICIENT_DATA"], "temporal_noise_isolated": False,
-        "model": None, "model_sha256": None,
+        "schema_version": "1.0.0",
+        "status": "unavailable",
+        "application_policy": "diagnostic_only",
+        "issues": ["NOISE_INSUFFICIENT_DATA"],
+        "temporal_noise_isolated": False,
+        "model": None,
+        "model_sha256": None,
     }
     parsed, _ = load_manifest_json(raw_text=json.dumps(revised))
     assert ManifestProfileAdapter.from_manifest(parsed) == ManifestProfileAdapter.from_manifest(old)
@@ -129,28 +133,41 @@ def test_cal_t03_t04_t12_compatibility_and_dcp_only_policies() -> None:
     assert skipped_ids["green_balance"] == "diagnostic_only"
 
     alias = resolve_calibration(
-        manifest, manifest_sha, profile=profile,
+        manifest,
+        manifest_sha,
+        profile=profile,
         sensor=SensorMetadata(camera_make="NIKON CORPORATION", camera_model="NIKON D90"),
         mode="strict",
     )
     assert alias.binding_status == "conditional"
     assert any(c.reason == "CAMERA_MODEL_REGISTERED_ALIAS_MATCH" for c in alias.checks)
     assert alias.claims["domain_equivalence"] is False
-    no_make = resolve_calibration(manifest, manifest_sha, profile=profile,
-                                  sensor=SensorMetadata(camera_model="NIKON D90"), mode="strict")
+    no_make = resolve_calibration(
+        manifest,
+        manifest_sha,
+        profile=profile,
+        sensor=SensorMetadata(camera_model="NIKON D90"),
+        mode="strict",
+    )
     assert no_make.binding_status == "incompatible"
 
     # General "<camera_make> <camera_model>" == UniqueCameraModel (e.g. NIKON D850)
-    d850_profile = profile.model_copy(update={"unique_camera_model": "NIKON CORPORATION NIKON D850"})
+    d850_profile = profile.model_copy(
+        update={"unique_camera_model": "NIKON CORPORATION NIKON D850"}
+    )
     d850_ok = resolve_calibration(
-        manifest, manifest_sha, profile=d850_profile,
+        manifest,
+        manifest_sha,
+        profile=d850_profile,
         sensor=SensorMetadata(camera_make="NIKON CORPORATION", camera_model="NIKON D850"),
         mode="strict",
     )
     assert d850_ok.binding_status == "conditional"
     assert any(c.reason == "CAMERA_MODEL_MAKE_MODEL_MATCH" for c in d850_ok.checks)
     d850_no_make = resolve_calibration(
-        manifest, manifest_sha, profile=d850_profile,
+        manifest,
+        manifest_sha,
+        profile=d850_profile,
         sensor=SensorMetadata(camera_model="NIKON D850"),
         mode="strict",
     )

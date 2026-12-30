@@ -78,8 +78,8 @@ def _make_synthetic_frame(
     h, w = shape
     cfa = np.full((h, w), 1000, dtype=np.uint16)
     cfa[0::2, 0::2] = 1200  # R
-    cfa[1::2, 1::2] = 900   # B
-    cfa[0, 0] = 4095        # saturated pixel
+    cfa[1::2, 1::2] = 900  # B
+    cfa[0, 0] = 4095  # saturated pixel
     desc = SignalDescriptor(
         domain=Domain.DECODED_CFA_DN,
         layout=Layout.BAYER,
@@ -113,7 +113,9 @@ def _make_synthetic_frame(
 
 
 def test_develop_frame_single_decode_dual_output_and_exif(tmp_path: Path) -> None:
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     manifest, _ = load_manifest_json(fixture)
     source_sha = manifest["source_capture"]["sha256"]
     frame = _make_synthetic_frame(source_sha256=source_sha)
@@ -177,13 +179,19 @@ def test_develop_frame_single_decode_dual_output_and_exif(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize(
     "backend",
-    ["cpu", pytest.param("gpu", marks=pytest.mark.skipif(
-        not gpu_status()["available"], reason="no CUDA GPU"))],
+    [
+        "cpu",
+        pytest.param(
+            "gpu", marks=pytest.mark.skipif(not gpu_status()["available"], reason="no CUDA GPU")
+        ),
+    ],
 )
 def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, backend: str
 ) -> None:
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     manifest_bytes = fixture.read_bytes()
     manifest = json.loads(manifest_bytes.decode("utf-8"))
     source_sha = manifest["source_capture"]["sha256"]
@@ -258,7 +266,9 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
         recipe_path=recipe_path,
         input=BatchInputSpec(directory=input_dir),
         output=BatchOutputSpec(directory=out_dir, format="tiff", color_space="xyz_d50"),
-        policy=BatchPolicySpec(accept_capture_deviations=False, on_mismatch="authorize_same_camera"),
+        policy=BatchPolicySpec(
+            accept_capture_deviations=False, on_mismatch="authorize_same_camera"
+        ),
     )
     audit1 = audit_batch(spec_no_auth)
     assert audit1.total_files == 3
@@ -298,7 +308,9 @@ def test_batch_audit_and_run_end_to_end_with_transfer_and_collisions(
     progress_events: list[str] = []
     manifest_res = run_batch(
         spec,
-        on_progress=lambda snap: progress_events.append(f"{snap.status}:{snap.completed}/{snap.total}"),
+        on_progress=lambda snap: progress_events.append(
+            f"{snap.status}:{snap.completed}/{snap.total}"
+        ),
     )
     assert manifest_res.status == "completed"
     assert manifest_res.counts == {

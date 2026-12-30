@@ -28,12 +28,8 @@ def directional_green_ha(arr: np.ndarray, rb_mask: np.ndarray) -> tuple[np.ndarr
     """Compute Hamilton-Adams 2nd-order directional H and V green estimates at R/B sites."""
     p = np.pad(arr, 2, mode="reflect")
     c = p[2:-2, 2:-2]
-    g_h = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (
-        2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:]
-    )
-    g_v = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (
-        2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2]
-    )
+    g_h = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:])
+    g_v = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2])
     return np.where(rb_mask, g_h, arr), np.where(rb_mask, g_v, arr)
 
 
@@ -75,20 +71,8 @@ def sparse_guided_filter(
         # Step-2 discrete Laplacian operates within the same Bayer phase subgrid.
         pg = np.pad(guide_c, 2, mode="reflect")
         pt = np.pad(target, 2, mode="reflect")
-        lap_i = (
-            4.0 * pg[2:-2, 2:-2]
-            - pg[2:-2, 0:-4]
-            - pg[2:-2, 4:]
-            - pg[0:-4, 2:-2]
-            - pg[4:, 2:-2]
-        )
-        lap_p = (
-            4.0 * pt[2:-2, 2:-2]
-            - pt[2:-2, 0:-4]
-            - pt[2:-2, 4:]
-            - pt[0:-4, 2:-2]
-            - pt[4:, 2:-2]
-        )
+        lap_i = 4.0 * pg[2:-2, 2:-2] - pg[2:-2, 0:-4] - pg[2:-2, 4:] - pg[0:-4, 2:-2] - pg[4:, 2:-2]
+        lap_p = 4.0 * pt[2:-2, 2:-2] - pt[2:-2, 0:-4] - pt[2:-2, 4:] - pt[0:-4, 2:-2] - pt[4:, 2:-2]
         cov_ip = box_sum(m * lap_i * lap_p, radius_y, radius_x) / n_mask
         var_i = box_sum(m * lap_i * lap_i, radius_y, radius_x) / n_mask
     else:

@@ -44,7 +44,11 @@ def _fake_http_factory(calls: list[dict[str, Any]]) -> Any:
             return HttpResponseData(
                 status_code=200,
                 body_text="{}",
-                json_data={"status": "ok", "env": (params or {}).get("env"), "active_release_id": "rel-1"},
+                json_data={
+                    "status": "ok",
+                    "env": (params or {}).get("env"),
+                    "active_release_id": "rel-1",
+                },
             )
         if url.endswith("/v1/auth/login"):
             if (json_body or {}).get("password") != "secret":
@@ -69,7 +73,11 @@ def _fake_http_factory(calls: list[dict[str, Any]]) -> Any:
             return HttpResponseData(
                 status_code=200,
                 body_text="{}",
-                json_data={"subject": "jose", "client_id": "raw_machine_gui", "default_env": "staging"},
+                json_data={
+                    "subject": "jose",
+                    "client_id": "raw_machine_gui",
+                    "default_env": "staging",
+                },
             )
         if url.endswith("/v1/search"):
             return HttpResponseData(
@@ -88,20 +96,40 @@ def _fake_http_factory(calls: list[dict[str, Any]]) -> Any:
                 },
             )
         if "/v1/entities/" in url:
-            return HttpResponseData(status_code=200, body_text="{}", json_data={"entity_id": "OPR-000001"})
+            return HttpResponseData(
+                status_code=200, body_text="{}", json_data={"entity_id": "OPR-000001"}
+            )
         if "/v1/documents/" in url:
-            return HttpResponseData(status_code=200, body_text="{}", json_data={"document_id": "DOC-000001", "body": "# Doc"})
+            return HttpResponseData(
+                status_code=200,
+                body_text="{}",
+                json_data={"document_id": "DOC-000001", "body": "# Doc"},
+            )
         if url.endswith("/v1/ui-help"):
-            return HttpResponseData(status_code=200, body_text="{}", json_data={"panel_id": (params or {}).get("panel_id")})
+            return HttpResponseData(
+                status_code=200,
+                body_text="{}",
+                json_data={"panel_id": (params or {}).get("panel_id")},
+            )
         if url.endswith("/v1/protocols/recommend"):
-            return HttpResponseData(status_code=200, body_text="{}", json_data={"protocols": ["PRT-001"]})
+            return HttpResponseData(
+                status_code=200, body_text="{}", json_data={"protocols": ["PRT-001"]}
+            )
         if url.endswith("/v1/plans/validate"):
-            return HttpResponseData(status_code=200, body_text="{}", json_data={"valid": True, "validated_plan_hash": "abc"})
+            return HttpResponseData(
+                status_code=200,
+                body_text="{}",
+                json_data={"valid": True, "validated_plan_hash": "abc"},
+            )
         if url.endswith("/v1/compliance/audit"):
             return HttpResponseData(status_code=200, body_text="{}", json_data={"compliant": True})
         if url.endswith("/v1/diagnostics/infer"):
-            return HttpResponseData(status_code=200, body_text="{}", json_data={"hypotheses": ["DIA-001"]})
-        return HttpResponseData(status_code=404, body_text="Not found", json_data={"detail": "missing"})
+            return HttpResponseData(
+                status_code=200, body_text="{}", json_data={"hypotheses": ["DIA-001"]}
+            )
+        return HttpResponseData(
+            status_code=404, body_text="Not found", json_data={"detail": "missing"}
+        )
 
     return _http
 
@@ -199,7 +227,9 @@ def test_remote_knowledge_client_and_mcp_tools(tmp_path: Path) -> None:
     )
     assert isinstance(search_unauth, dict)
     assert search_unauth["result"]["isError"] is True
-    assert search_unauth["result"]["structuredContent"]["error_code"] == "KNOWLEDGE_NOT_AUTHENTICATED"
+    assert (
+        search_unauth["result"]["structuredContent"]["error_code"] == "KNOWLEDGE_NOT_AUTHENTICATED"
+    )
 
     # Login and verify all remote tools + audit key sanitization
     mgr.login("jose", "secret", persist_token=False)
@@ -222,9 +252,18 @@ def test_remote_knowledge_client_and_mcp_tools(tmp_path: Path) -> None:
     assert sc["chunk_hits"][0]["document_id"] == "DOC-000001"
 
     assert client.get_entity_graph_context(entity_id="OPR-000001")["entity_id"] == "OPR-000001"
-    assert client.get_document_section_by_anchor(document_id="DOC-000001")["document_id"] == "DOC-000001"
-    assert client.get_ui_control_documentation(panel_id="input_calibration")["panel_id"] == "input_calibration"
+    assert (
+        client.get_document_section_by_anchor(document_id="DOC-000001")["document_id"]
+        == "DOC-000001"
+    )
+    assert (
+        client.get_ui_control_documentation(panel_id="input_calibration")["panel_id"]
+        == "input_calibration"
+    )
     assert client.recommend_protocol(conditions={"raw_linear": True})["protocols"] == ["PRT-001"]
     assert client.validate_plan(plan_json={"steps": []})["valid"] is True
-    assert client.audit_compliance(standard_id="STD-000001", metrics={"de2000_mean": 1.0})["compliant"] is True
+    assert (
+        client.audit_compliance(standard_id="STD-000001", metrics={"de2000_mean": 1.0})["compliant"]
+        is True
+    )
     assert client.infer_diagnostics(symptoms=["banding"])["hypotheses"] == ["DIA-001"]

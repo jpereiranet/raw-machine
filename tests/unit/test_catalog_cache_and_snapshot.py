@@ -29,19 +29,37 @@ from scientific_raw.provenance.develop_recipe import (
 LENS = "11111111-1111-1111-1111-111111111111"
 CAMERA = {
     "contract": client.CONTRACT,
-    "device": {"crop_factor": 1.5,
-               "sensor_modes": [{"id": 2, "mode_key": "w100_h80_cfaRGGB_bps14_spp1"}],
-               "raw_domains": [{"id": 20, "denominator": [15520.0]}]},
-    "noise": {"profiles": [
-        {"id": f"iso{iso}", "sensor_mode_id": 2, "raw_domain_id": 20, "iso": iso, "is_skipped": False,
-         "model_family": "affine_variance", "native_domain": "dng_reference_linear",
-         "sampling_stage": "raw_cfa_pre_wb",
-         "coefficients": [{"channel_name": c, "slope": 1e-5, "intercept": 1e-7, "is_channel_valid": True}
-                          for c in "RGB"]} for iso in (200.0, 400.0)]},
+    "device": {
+        "crop_factor": 1.5,
+        "sensor_modes": [{"id": 2, "mode_key": "w100_h80_cfaRGGB_bps14_spp1"}],
+        "raw_domains": [{"id": 20, "denominator": [15520.0]}],
+    },
+    "noise": {
+        "profiles": [
+            {
+                "id": f"iso{iso}",
+                "sensor_mode_id": 2,
+                "raw_domain_id": 20,
+                "iso": iso,
+                "is_skipped": False,
+                "model_family": "affine_variance",
+                "native_domain": "dng_reference_linear",
+                "sampling_stage": "raw_cfa_pre_wb",
+                "coefficients": [
+                    {"channel_name": c, "slope": 1e-5, "intercept": 1e-7, "is_channel_valid": True}
+                    for c in "RGB"
+                ],
+            }
+            for iso in (200.0, 400.0)
+        ]
+    },
     "lens": {"lenses": [{"id": LENS}, {"id": "22222222-2222-2222-2222-222222222222"}]},
 }
-DETAIL = {"contract": client.LENS_CONTRACT, "lens": {"id": LENS, "manufacturer": "M", "model": "50mm"},
-          "optical_profiles": [{"id": "o1"}]}
+DETAIL = {
+    "contract": client.LENS_CONTRACT,
+    "lens": {"id": LENS, "manufacturer": "M", "model": "50mm"},
+    "optical_profiles": [{"id": "o1"}],
+}
 
 
 @pytest.fixture
@@ -63,8 +81,13 @@ def service(monkeypatch):
 
 
 def _fetch(tmp_path, **options):
-    return client.fetch(client.CAMERA_PATH, client.camera_query("Make", "Model"), client.CONTRACT,
-                        cache_dir=tmp_path, **options)
+    return client.fetch(
+        client.CAMERA_PATH,
+        client.camera_query("Make", "Model"),
+        client.CONTRACT,
+        cache_dir=tmp_path,
+        **options,
+    )
 
 
 def test_second_read_is_cached_refresh_asks_again_and_corruption_is_repaired(tmp_path, service):
@@ -96,7 +119,10 @@ def test_offline_mode_never_connects(tmp_path, service, monkeypatch):
 
 def test_update_refreshes_the_camera_and_only_the_lenses_in_use(tmp_path, service):
     assert client.camera_status("Make", "Model", cache_dir=tmp_path)["cached"] is False
-    assert client.update_camera("Make", "Model", lens_id=LENS, cache_dir=tmp_path)["lenses_updated"] == 1
+    assert (
+        client.update_camera("Make", "Model", lens_id=LENS, cache_dir=tmp_path)["lenses_updated"]
+        == 1
+    )
     assert client.update_camera("Make", "Model", cache_dir=tmp_path)["lenses_updated"] == 1
     status = client.camera_status("Make", "Model", cache_dir=tmp_path)
     assert status["cached"] and status["downloaded_at"]
@@ -112,19 +138,39 @@ def test_snapshot_keeps_every_iso_and_replays_without_cache_or_network(tmp_path,
     service.online = False
     levels = dict.fromkeys(("R", "G1", "G2", "B"), 15311.0)
     frame = SimpleNamespace(
-        sensor=SimpleNamespace(camera_make="Make", camera_model="Model", bit_depth=14,
-                               white_level_per_plane=levels, black_level_per_plane=dict.fromkeys(levels, 0.0)),
+        sensor=SimpleNamespace(
+            camera_make="Make",
+            camera_model="Model",
+            bit_depth=14,
+            white_level_per_plane=levels,
+            black_level_per_plane=dict.fromkeys(levels, 0.0),
+        ),
         capture=SimpleNamespace(iso=400.0),
-        buffer=SimpleNamespace(descriptor=SimpleNamespace(geometry=SimpleNamespace(visible_size=(100, 80)))))
-    profile, status = profile_catalog.lookup_noise_profile(frame, snapshot=snapshot,
-                                                           cache_dir=tmp_path / "empty")
+        buffer=SimpleNamespace(
+            descriptor=SimpleNamespace(geometry=SimpleNamespace(visible_size=(100, 80)))
+        ),
+    )
+    profile, status = profile_catalog.lookup_noise_profile(
+        frame, snapshot=snapshot, cache_dir=tmp_path / "empty"
+    )
     assert (profile["source_id"], status["origin"]) == ("iso400.0", "recipe")
     assert service.urls == []
-    assert build_snapshot("Make", "Model", noise=True, lens_id=LENS, previous=snapshot,
-                          cache_dir=tmp_path / "empty") == snapshot
+    assert (
+        build_snapshot(
+            "Make",
+            "Model",
+            noise=True,
+            lens_id=LENS,
+            previous=snapshot,
+            cache_dir=tmp_path / "empty",
+        )
+        == snapshot
+    )
 
 
-def test_unknown_camera_stays_unknown_and_unreachable_catalogue_is_an_error(tmp_path, service, monkeypatch):
+def test_unknown_camera_stays_unknown_and_unreachable_catalogue_is_an_error(
+    tmp_path, service, monkeypatch
+):
     service.online = False
     with pytest.raises(client.CatalogUnavailable):
         build_snapshot("Make", "Model", noise=True, lens_id=None, cache_dir=tmp_path)
@@ -139,7 +185,9 @@ def test_unknown_camera_stays_unknown_and_unreachable_catalogue_is_an_error(tmp_
 
 
 def test_recipe_carries_the_snapshot_and_protects_it(tmp_path, service):
-    manifest = (Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json").read_bytes()
+    manifest = (
+        Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    ).read_bytes()
     snapshot = build_snapshot("Make", "Model", noise=True, lens_id=LENS, cache_dir=tmp_path)
     path = tmp_path / "with-data.recipe"
     write_recipe(path, create_recipe(manifest, {}, {}, catalog_snapshot=snapshot))

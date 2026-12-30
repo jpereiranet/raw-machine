@@ -47,13 +47,16 @@ def register_default_resources(
     )
 
     registry.register_resource(
-        uri="raw-machine://measurements/noise", name="CFA noise diagnostics",
+        uri="raw-machine://measurements/noise",
+        name="CFA noise diagnostics",
         description="Status, provenance and statistics of the local noise evaluation.",
         reader=controller.get_noise_diagnostics,
     )
     registry.register_resource(
-        uri="raw-machine://measurements/chart-analysis", name="Chart series",
-        description="OECF, WB and color error curves of the session.", reader=controller.get_chart_analysis,
+        uri="raw-machine://measurements/chart-analysis",
+        name="Chart series",
+        description="OECF, WB and color error curves of the session.",
+        reader=controller.get_chart_analysis,
     )
 
     registry.register_resource(

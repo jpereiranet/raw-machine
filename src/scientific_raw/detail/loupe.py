@@ -34,8 +34,9 @@ MAX_SIZE = 2048
 def loupe_request_from_state(state: Any) -> DetailRequest:
     """Snapshot of the development the loupe shows; sharpening controls are not part of it."""
     if state.params.mode != "standard":
-        raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                                 "Sharpening applies only in Fine Tuning mode")
+        raise ScientificRawError(
+            ErrorCode.CORRECTION_NOT_AUTHORIZED, "Sharpening applies only in Fine Tuning mode"
+        )
     request = request_from_state(state, "developed")
     options = dict(request.develop_options or {})
     options["sharpen_options"] = {"amount": 0.0, "authorized": True}
@@ -58,12 +59,14 @@ class LoupeBase:
         """Height and width of the developed image."""
         return self.xyz.shape[0], self.xyz.shape[1]
 
-    def box(self, x: int | None = None, y: int | None = None,
-            size: int = SIZE) -> tuple[int, int, int, int]:
+    def box(
+        self, x: int | None = None, y: int | None = None, size: int = SIZE
+    ) -> tuple[int, int, int, int]:
         """``(left, top, width, height)`` of the crop centred on ``x, y``, inside the image."""
         if not 16 <= size <= MAX_SIZE:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                     f"Loupe size must be between 16 and {MAX_SIZE}")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, f"Loupe size must be between 16 and {MAX_SIZE}"
+            )
         height, width = self.size
         w, h = min(size, width), min(size, height)
         left = (width - w) // 2 if x is None else min(max(x - w // 2, 0), width - w)
@@ -72,20 +75,29 @@ class LoupeBase:
 
     def original(self, box: tuple[int, int, int, int]) -> np.ndarray:
         left, top, width, height = box
-        return np.asarray(self.xyz[top:top + height, left:left + width])
+        return np.asarray(self.xyz[top : top + height, left : left + width])
 
-    def sharpened(self, box: tuple[int, int, int, int], settings: SharpenSettings,
-                  cancelled: Callable[[], None] | None = None
-                  ) -> tuple[np.ndarray, dict[str, Any]]:
+    def sharpened(
+        self,
+        box: tuple[int, int, int, int],
+        settings: SharpenSettings,
+        cancelled: Callable[[], None] | None = None,
+    ) -> tuple[np.ndarray, dict[str, Any]]:
         """The crop as the export writes it, with its sharpening diagnostics."""
         left, top, width, height = box
         y0, x0 = max(top - MARGIN, 0), max(left - MARGIN, 0)
-        area = (slice(y0, min(top + height + MARGIN, self.size[0])),
-                slice(x0, min(left + width + MARGIN, self.size[1])))
+        area = (
+            slice(y0, min(top + height + MARGIN, self.size[0])),
+            slice(x0, min(left + width + MARGIN, self.size[1])),
+        )
         out, diagnostics = sharpen_xyz(
-            np.asarray(self.xyz[area]), settings, noise=self.noise, cancelled=cancelled,
-            protected=None if self.protected is None else np.asarray(self.protected[area]))
-        return out[top - y0:top - y0 + height, left - x0:left - x0 + width], diagnostics
+            np.asarray(self.xyz[area]),
+            settings,
+            noise=self.noise,
+            cancelled=cancelled,
+            protected=None if self.protected is None else np.asarray(self.protected[area]),
+        )
+        return out[top - y0 : top - y0 + height, left - x0 : left - x0 + width], diagnostics
 
     def overview(self, max_side: int = 640) -> np.ndarray:
         """Whole image reduced by sampling, only to choose where to look."""
@@ -108,8 +120,9 @@ def to_display(xyz: np.ndarray) -> np.ndarray:
     return np.rint(np.clip(np.nan_to_num(rgb), 0.0, 1.0) * 255.0).astype(np.uint8)
 
 
-def build_loupe_base(request: DetailRequest, scratch: Any,
-                     cancelled: Callable[[], bool] | None = None) -> LoupeBase:
+def build_loupe_base(
+    request: DetailRequest, scratch: Any, cancelled: Callable[[], bool] | None = None
+) -> LoupeBase:
     """Develop the whole image once. Raises ``InterruptedError`` if cancelled."""
     from scientific_raw.workflows import develop_raw_service
 
@@ -127,8 +140,9 @@ def build_loupe_base(request: DetailRequest, scratch: Any,
             return check()
 
     if request.develop_options is None or scratch is None:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "The loupe needs development settings and a scratch folder")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, "The loupe needs development settings and a scratch folder"
+        )
     fingerprint = request.fingerprint()
     if request.capture_sha256 not in (None, _file_sha256(request.raw_path)):
         raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "RAW file changed since inspection")
@@ -141,22 +155,31 @@ def build_loupe_base(request: DetailRequest, scratch: Any,
     try:
         with scratch.lease() as work:
             out, report, _ = develop_raw_service(
-                request.raw_path, output_path=work / "loupe.tif", scratch_directory=work,
-                demosaicing=request.demosaicing, demosaicing_params=request.demosaicing_params,
-                color_space="xyz_d50", encoding="float32", output_format="tiff",
-                cancellation_token=_Token(), **options)
+                request.raw_path,
+                output_path=work / "loupe.tif",
+                scratch_directory=work,
+                demosaicing=request.demosaicing,
+                demosaicing_params=request.demosaicing_params,
+                color_space="xyz_d50",
+                encoding="float32",
+                output_format="tiff",
+                cancellation_token=_Token(),
+                **options,
+            )
             try:
                 step = next(s for s in report.steps if s.operator_id == "detail.sharpen")
                 noise = NoiseEstimate.from_dict(step.diagnostics["noise_estimate"])
-                xyz = np.memmap(directory / "xyz.dat", dtype=np.float32, mode="w+",
-                                shape=out.data.shape)
+                xyz = np.memmap(
+                    directory / "xyz.dat", dtype=np.float32, mode="w+", shape=out.data.shape
+                )
                 arrays.append(xyz)
                 xyz[:] = out.data
                 protected = _protected_mask(out.masks)
                 stored = None
                 if protected is not None and protected.shape == out.data.shape[:2]:
-                    stored = np.memmap(directory / "protected.dat", dtype=bool, mode="w+",
-                                       shape=protected.shape)
+                    stored = np.memmap(
+                        directory / "protected.dat", dtype=bool, mode="w+", shape=protected.shape
+                    )
                     arrays.append(stored)
                     stored[:] = protected
             finally:
@@ -167,5 +190,4 @@ def build_loupe_base(request: DetailRequest, scratch: Any,
             close_array_memmap(array)
         lease.__exit__(None, None, None)
         raise
-    return LoupeBase(xyz, stored, noise, fingerprint,
-                     tuple(str(w) for w in report.warnings), lease)
+    return LoupeBase(xyz, stored, noise, fingerprint, tuple(str(w) for w in report.warnings), lease)

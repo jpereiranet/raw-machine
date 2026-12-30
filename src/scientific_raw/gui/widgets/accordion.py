@@ -92,9 +92,7 @@ class AccordionSection(QWidget):
     def _on_toggled(self, checked: bool) -> None:
         self._expanded = checked
         self.body_frame.setVisible(checked)
-        self.toggle_btn.setArrowType(
-            Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
-        )
+        self.toggle_btn.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
 
     def set_title(self, title: str) -> None:
         """Update the collapsible section header title."""
@@ -115,14 +113,20 @@ class _WheelGuard(QObject):
         for child in (widget, *widget.findChildren(QWidget)):
             child.installEventFilter(self)
             # WheelFocus would give the control focus before the wheel reaches it.
-            if isinstance(child, _VALUE_WIDGETS) and child.focusPolicy() == Qt.FocusPolicy.WheelFocus:
+            if (
+                isinstance(child, _VALUE_WIDGETS)
+                and child.focusPolicy() == Qt.FocusPolicy.WheelFocus
+            ):
                 child.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         if event.type() == QEvent.Type.ChildPolished and isinstance(event.child(), QWidget):
             self.watch(event.child())  # controls created after their section
-        elif (event.type() == QEvent.Type.Wheel and isinstance(watched, _VALUE_WIDGETS)
-                and not watched.hasFocus()):
+        elif (
+            event.type() == QEvent.Type.Wheel
+            and isinstance(watched, _VALUE_WIDGETS)
+            and not watched.hasFocus()
+        ):
             event.ignore()  # an ignored wheel moves on to the parent, up to the scroll area
             return True
         return False

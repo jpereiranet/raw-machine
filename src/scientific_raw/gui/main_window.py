@@ -10,16 +10,23 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QSignalBlocker, QEvent, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QDragEnterEvent, QDropEvent, QKeySequence
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QCloseEvent,
+    QDragEnterEvent,
+    QDropEvent,
+    QKeySequence,
+)
 from PySide6.QtWidgets import (
-    QApplication,
     QAbstractButton,
+    QApplication,
     QComboBox,
-    QDoubleSpinBox,
-    QDockWidget,
     QDialog,
     QDialogButtonBox,
+    QDockWidget,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QGraphicsView,
@@ -31,9 +38,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QSplitter,
     QSlider,
     QSpinBox,
+    QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -42,12 +49,18 @@ from PySide6.QtWidgets import (
 from scientific_raw.auth import KnowledgeAuthManager, KnowledgeAuthSnapshot
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
-from scientific_raw.detail.render import export_analysis, export_paths
+from scientific_raw.core.output_guard import RAW_EXTENSIONS
 from scientific_raw.detail.loupe import build_loupe_base, loupe_request_from_state
+from scientific_raw.detail.render import export_analysis, export_paths
 from scientific_raw.detail.service import request_from_state, run_detail_analysis
 from scientific_raw.detail.sharpen import SharpenSettings
 from scientific_raw.execution.cancellation import CancellationToken
-from scientific_raw.core.output_guard import RAW_EXTENSIONS
+from scientific_raw.execution.device import (
+    COMPUTE_DEVICES,
+    compute_device,
+    device_report,
+    set_preferred_device,
+)
 from scientific_raw.execution.tasks import (
     CHART_MEASURE,
     CHART_TONE,
@@ -62,28 +75,27 @@ from scientific_raw.gui.agent_highlighter import (
     AgentUiHighlighter,
     register_workbench_elements,
 )
+from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
 from scientific_raw.gui.knowledge_auth_dialog import KnowledgeAuthDialog
 from scientific_raw.gui.preview_service import PreviewResult, PreviewService, render_stored_preview
-from scientific_raw.provenance.develop_recipe import has_cal
-from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
 from scientific_raw.gui.sections import (
     ColorWbSection,
     DemosaicingSection,
     ExportOutputSection,
     InputCalibrationSection,
     NoiseSection,
-    SharpnessSection,
     OpticsSection,
     PrecisionExecSection,
+    SharpnessSection,
     ToneSection,
 )
-from scientific_raw.execution.device import (
-    COMPUTE_DEVICES,
-    compute_device,
-    device_report,
-    set_preferred_device,
+from scientific_raw.gui.state import (
+    GuiSessionState,
+    lca_active,
+    lca_options_from_parameters,
+    lens_options_from_parameters,
+    noise_options_from_parameters,
 )
-from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, noise_options_from_parameters, lens_options_from_parameters
 from scientific_raw.gui.widgets import (
     AccordionContainer,
     AccordionSection,
@@ -108,8 +120,6 @@ from scientific_raw.mcp.qt_bridge import GuiMcpBridge
 from scientific_raw.mcp.schemas import McpServerConfig
 from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
-from scientific_raw.noise.source_status import cal_noise_block, noise_source_status
-from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.measurement.chart_geometry import (
     PatchRegion,
     footprint_needs_transpose,
@@ -133,8 +143,10 @@ from scientific_raw.measurement.regions import Region, measure_cfa
 from scientific_raw.measurement.tonal import ExposureDiagnostic, fit_perceptual_exposure
 from scientific_raw.measurement.tone_chart import estimate_chart_tone
 from scientific_raw.measurement.wb_chart import estimate_chart_wb, predict_wb_delta_e_impact
+from scientific_raw.noise.source_status import cal_noise_block, noise_source_status
+from scientific_raw.optics.source_status import lens_source_status
+from scientific_raw.provenance.develop_recipe import has_cal
 from scientific_raw.workflows.pipeline import _resolve_profile_inputs, _resolve_wb_neutral
-
 
 _CTX = "MainWindow"
 
@@ -159,6 +171,7 @@ class ScientificRawMainWindow(QMainWindow):
 
         self.state = GuiSessionState(self)
         from scientific_raw.gui.task_dialog import TaskDialog
+
         self._task_dialog = TaskDialog(self)
         self._task_progress_timer = QTimer(self)
         self._task_progress_timer.setInterval(100)
@@ -353,29 +366,40 @@ class ScientificRawMainWindow(QMainWindow):
         bind_ui_id(self.file_menu, "menu.file")
         self.menuBar().insertMenu(self.menuBar().actions()[0], self.file_menu)
 
-        self.open_raw_action = self.file_menu.addAction(tr_ui(_CTX, "menu.file.open_raw", "Open RAW…"))
+        self.open_raw_action = self.file_menu.addAction(
+            tr_ui(_CTX, "menu.file.open_raw", "Open RAW…")
+        )
         bind_ui_id(self.open_raw_action, "menu.file.open_raw")
         self.open_raw_action.setShortcut(QKeySequence("Ctrl+O"))
         self.open_raw_action.triggered.connect(lambda: self.input_section.raw_btn.click())
 
-        self.recent_menu = self.file_menu.addMenu(tr_ui(_CTX, "menu.file.recent", "Recent RAW files"))
+        self.recent_menu = self.file_menu.addMenu(
+            tr_ui(_CTX, "menu.file.recent", "Recent RAW files")
+        )
         bind_ui_id(self.recent_menu, "menu.file.recent")
         self.file_menu.aboutToShow.connect(self._fill_recent_menu)
         self._fill_recent_menu()
 
         self.file_menu.addSeparator()
         self.load_recipe_action = self.file_menu.addAction(
-            tr_ui(_CTX, "menu.file.load_recipe", "Load recipe…"))
+            tr_ui(_CTX, "menu.file.load_recipe", "Load recipe…")
+        )
         bind_ui_id(self.load_recipe_action, "menu.file.load_recipe")
         self.load_recipe_action.setShortcut(QKeySequence("Ctrl+Shift+O"))
-        self.load_recipe_action.triggered.connect(lambda: self.chart_controls.load_recipe_button.click())
+        self.load_recipe_action.triggered.connect(
+            lambda: self.chart_controls.load_recipe_button.click()
+        )
         self.save_recipe_action = self.file_menu.addAction(
-            tr_ui(_CTX, "menu.file.save_recipe", "Save recipe…"))
+            tr_ui(_CTX, "menu.file.save_recipe", "Save recipe…")
+        )
         bind_ui_id(self.save_recipe_action, "menu.file.save_recipe")
         self.save_recipe_action.setShortcut(QKeySequence("Ctrl+S"))
-        self.save_recipe_action.triggered.connect(lambda: self.chart_controls.save_recipe_button.click())
+        self.save_recipe_action.triggered.connect(
+            lambda: self.chart_controls.save_recipe_button.click()
+        )
         self.export_action = self.file_menu.addAction(
-            tr_ui(_CTX, "menu.file.export", "Process and Export…"))
+            tr_ui(_CTX, "menu.file.export", "Process and Export…")
+        )
         bind_ui_id(self.export_action, "menu.file.export")
         self.export_action.setShortcut(QKeySequence("Ctrl+E"))
         self.export_action.triggered.connect(lambda: self.export_section.export_btn.click())
@@ -409,7 +433,9 @@ class ScientificRawMainWindow(QMainWindow):
     def _open_recent_raw(self, path: str) -> None:
         if not Path(path).is_file():
             window_settings.remove_recent_raw_file(path)
-            self._warning(tr_ui(_CTX, "recent.missing", "The file no longer exists: {path}").format(path=path))
+            self._warning(
+                tr_ui(_CTX, "recent.missing", "The file no longer exists: {path}").format(path=path)
+            )
             return
         self.input_section.start_raw_path(Path(path))
 
@@ -459,9 +485,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.log_view.setReadOnly(True)
         self.warnings_view = QPlainTextEdit()
         self.warnings_view.setReadOnly(True)
-        self.console_tabs.addTab(
-            self.log_view, tr_ui(_CTX, "console.tab.log", "Execution log")
-        )
+        self.console_tabs.addTab(self.log_view, tr_ui(_CTX, "console.tab.log", "Execution log"))
         self.console_tabs.addTab(
             self.warnings_view,
             tr_ui(_CTX, "console.tab.warnings", "Scientific warnings ({count})").format(count=0),
@@ -482,9 +506,7 @@ class ScientificRawMainWindow(QMainWindow):
         self._active_agent_tools: dict[tuple[str, str], int] = {}
 
         layout.addWidget(self.console_tabs)
-        self.clear_console_button = QPushButton(
-            tr_ui(_CTX, "console.clear", "Clear console")
-        )
+        self.clear_console_button = QPushButton(tr_ui(_CTX, "console.clear", "Clear console"))
         bind_ui_id(self.clear_console_button, "console.clear")
         self.clear_console_button.clicked.connect(self._clear_console)
         layout.addWidget(self.clear_console_button, 0, Qt.AlignmentFlag.AlignRight)
@@ -500,9 +522,7 @@ class ScientificRawMainWindow(QMainWindow):
         bind_ui_id(self.console_toggle_action, "menu.view.console")
         self.view_menu.addAction(self.console_toggle_action)
 
-        self.language_menu = self.view_menu.addMenu(
-            tr_ui(_CTX, "menu.view.language", "Language")
-        )
+        self.language_menu = self.view_menu.addMenu(tr_ui(_CTX, "menu.view.language", "Language"))
         bind_ui_id(self.language_menu, "menu.view.language")
         lang_group = QActionGroup(self)
         lang_group.setExclusive(True)
@@ -548,9 +568,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.mcp_toggle_action.toggled.connect(self._on_toggle_mcp_server)
         mcp_menu.addAction(self.mcp_toggle_action)
 
-        self.follow_agent_action = QAction(
-            tr_ui(_CTX, "menu.agent.follow", "Follow agent"), self
-        )
+        self.follow_agent_action = QAction(tr_ui(_CTX, "menu.agent.follow", "Follow agent"), self)
         bind_ui_id(self.follow_agent_action, "menu.agent.follow")
         self.follow_agent_action.setCheckable(True)
         self.follow_agent_action.setChecked(True)
@@ -561,7 +579,9 @@ class ScientificRawMainWindow(QMainWindow):
             tr_ui(_CTX, "menu.agent.clear_highlights", "Clear agent highlights"), self
         )
         bind_ui_id(self.clear_highlights_action, "menu.agent.clear_highlights")
-        self.clear_highlights_action.triggered.connect(lambda: self.agent_highlighter.clear_highlights())
+        self.clear_highlights_action.triggered.connect(
+            lambda: self.agent_highlighter.clear_highlights()
+        )
         mcp_menu.addAction(self.clear_highlights_action)
 
         self.copy_cfg_action = QAction(
@@ -587,9 +607,7 @@ class ScientificRawMainWindow(QMainWindow):
         mcp_menu.addAction(self.kb_logout_action)
 
         self.kb_status_label = QLabel()
-        self.mcp_status_label = QLabel(
-            tr_ui(_CTX, "status.mcp.inactive", "MCP: Inactive")
-        )
+        self.mcp_status_label = QLabel(tr_ui(_CTX, "status.mcp.inactive", "MCP: Inactive"))
         self._build_batch_status_bar()
         self.statusBar().addPermanentWidget(self.batch_status_widget)
         self.statusBar().addPermanentWidget(self.kb_status_label)
@@ -693,8 +711,14 @@ class ScientificRawMainWindow(QMainWindow):
             # The chosen source is kept: a .cal of another capture cannot serve this one.
             path = self.state.manifest_path
             if noise_source_status(path, self.state.inspection)["MANIFEST"]["available"]:
-                self.noise_tab.show_noise({"status": "measured", "source": "manifest",
-                                           "model": cal_noise_block(path)["model"], "patches": []})
+                self.noise_tab.show_noise(
+                    {
+                        "status": "measured",
+                        "source": "manifest",
+                        "model": cal_noise_block(path)["model"],
+                        "patches": [],
+                    }
+                )
 
     def _log_calibration(self, resolution: CalibrationResolution | None) -> None:
         if resolution is None:
@@ -720,7 +744,8 @@ class ScientificRawMainWindow(QMainWindow):
     def _sync_color_wb_combo(self) -> None:
         with QSignalBlocker(self.color_section.wb_combo):
             self.color_section.wb_combo.setCurrentIndex(
-                self.color_section.wb_combo.findData(self.state.params.wb_mode))
+                self.color_section.wb_combo.findData(self.state.params.wb_mode)
+            )
 
     def _build_sidebar(self) -> None:
         self.input_section = InputCalibrationSection(self.state, self.pool)
@@ -840,11 +865,13 @@ class ScientificRawMainWindow(QMainWindow):
         """Show the detected GPU and the device in use in the menu."""
         report = device_report()
         gpu = self._compute_actions["gpu"]
-        self.compute_menu.setTitle(
-            tr_ui(_CTX, "menu.options.compute", "Compute device"))
+        self.compute_menu.setTitle(tr_ui(_CTX, "menu.options.compute", "Compute device"))
         if report["gpu_available"]:
-            gpu.setText(tr_ui(_CTX, "menu.options.compute.gpu", "GPU: {name} ({memory} GB)").format(
-                name=report["gpu_name"], memory=round(report["gpu_vram_bytes"] / 2**30)))
+            gpu.setText(
+                tr_ui(_CTX, "menu.options.compute.gpu", "GPU: {name} ({memory} GB)").format(
+                    name=report["gpu_name"], memory=round(report["gpu_vram_bytes"] / 2**30)
+                )
+            )
             gpu.setToolTip("")
         else:
             gpu.setText(tr_ui(_CTX, "menu.options.compute.no_gpu", "GPU: none compatible detected"))
@@ -863,13 +890,19 @@ class ScientificRawMainWindow(QMainWindow):
     def _log_compute_device(self) -> None:
         report = device_report()
         if report["in_use"] == "gpu":
-            self._log(tr_ui(_CTX, "compute.log_gpu", "Compute device: GPU, {name}.").format(
-                name=report["gpu_name"]))
+            self._log(
+                tr_ui(_CTX, "compute.log_gpu", "Compute device: GPU, {name}.").format(
+                    name=report["gpu_name"]
+                )
+            )
         elif report["preferred"] == "gpu":
-            self._log(tr_ui(
-                _CTX, "compute.log_no_gpu",
-                "Compute device: CPU, because no compatible GPU was detected ({reason}).",
-            ).format(reason=report["gpu_unavailable_reason"]))
+            self._log(
+                tr_ui(
+                    _CTX,
+                    "compute.log_no_gpu",
+                    "Compute device: CPU, because no compatible GPU was detected ({reason}).",
+                ).format(reason=report["gpu_unavailable_reason"])
+            )
         else:
             self._log(tr_ui(_CTX, "compute.log_cpu", "Compute device: CPU."))
 
@@ -881,9 +914,7 @@ class ScientificRawMainWindow(QMainWindow):
         self.preview_tabs.setTabText(0, tr_ui(_CTX, "tab.preview", "Preview"))
         idx_meas = self.preview_tabs.indexOf(self.measurements_table)
         if idx_meas >= 0:
-            self.preview_tabs.setTabText(
-                idx_meas, tr_ui(_CTX, "tab.measurements", "Measurements")
-            )
+            self.preview_tabs.setTabText(idx_meas, tr_ui(_CTX, "tab.measurements", "Measurements"))
         idx_de = self.preview_tabs.indexOf(self.delta_tab)
         if idx_de >= 0:
             self.preview_tabs.setTabText(idx_de, tr_ui(_CTX, "tab.delta_e", "Delta-E"))
@@ -961,18 +992,14 @@ class ScientificRawMainWindow(QMainWindow):
         self._accordion_sections["color_wb"].set_title(
             tr_ui(_CTX, "section.color_wb.title", "2. White Balance & Color")
         )
-        self._accordion_sections["tone"].set_title(
-            tr_ui(_CTX, "section.tone.title", "3. Tone")
-        )
+        self._accordion_sections["tone"].set_title(tr_ui(_CTX, "section.tone.title", "3. Tone"))
         self._accordion_sections["demosaicing"].set_title(
             tr_ui(_CTX, "section.demosaicing.title", "4. Demosaicing")
         )
         self._accordion_sections["optics"].set_title(
             tr_ui(_CTX, "section.optics.title", "5. Optics")
         )
-        self._accordion_sections["noise"].set_title(
-            tr_ui(_CTX, "section.noise.title", "6. Noise")
-        )
+        self._accordion_sections["noise"].set_title(tr_ui(_CTX, "section.noise.title", "6. Noise"))
         self._accordion_sections["sharpness"].set_title(
             tr_ui(_CTX, "section.sharpness.title", "7. Sharpness")
         )
@@ -1023,8 +1050,10 @@ class ScientificRawMainWindow(QMainWindow):
                 for widget in area.findChildren(widget_type):
                     widget.valueChanged.connect(self._invalidate_hfp)
             for widget in area.findChildren(QAbstractButton):
-                if widget not in (self.chart_controls.hfp_button,
-                                  self.sharpness_section.loupe_button):
+                if widget not in (
+                    self.chart_controls.hfp_button,
+                    self.sharpness_section.loupe_button,
+                ):
                     widget.clicked.connect(self._invalidate_hfp)
         self.chart_controls.visibility_changed.connect(self.preview_canvas.set_chart_visible)
         self.chart_controls.sampling_changed.connect(self._sampling_changed)
@@ -1033,11 +1062,15 @@ class ScientificRawMainWindow(QMainWindow):
         self.chart_controls.auto_requested.connect(self._auto_detect_chart)
         self.chart_controls.measure_requested.connect(self._start_chart_measurement)
         self.chart_controls.orientation_changed.connect(self._chart_orientation_changed)
-        self.color_section.fine_tuning.estimate_requested.connect(lambda: self._start_chart_diagnostic("wb"))
+        self.color_section.fine_tuning.estimate_requested.connect(
+            lambda: self._start_chart_diagnostic("wb")
+        )
         self.color_section.fine_tuning.apply_toggled.connect(self._apply_chart_wb)
         self.color_section.fine_tuning.reset_requested.connect(self._reset_chart_wb)
         self.color_section.fine_tuning.strict_blocked.connect(self._notify_strict_apply_blocked)
-        self.tone_section.fine_tuning.estimate_requested.connect(lambda: self._start_chart_diagnostic("tone"))
+        self.tone_section.fine_tuning.estimate_requested.connect(
+            lambda: self._start_chart_diagnostic("tone")
+        )
         self.tone_section.fine_tuning.apply_toggled.connect(self._apply_chart_tone)
         self.tone_section.fine_tuning.reset_requested.connect(self._reset_chart_tone)
         self.tone_section.fine_tuning.strict_blocked.connect(self._notify_strict_apply_blocked)
@@ -1079,7 +1112,9 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.calibration_updated.connect(self._check_detail_outdated)
 
     def _save_develop_recipe(self) -> None:
-        proposed_path = str(self.state.raw_path.with_suffix(".recipe")) if self.state.raw_path else ""
+        proposed_path = (
+            str(self.state.raw_path.with_suffix(".recipe")) if self.state.raw_path else ""
+        )
         path, _ = QFileDialog.getSaveFileName(
             self,
             tr_ui(_CTX, "recipe.save.title", "Save recipe"),
@@ -1125,7 +1160,10 @@ class ScientificRawMainWindow(QMainWindow):
             lines = []
             capture_title = tr_ui(_CTX, "recipe.audit.capture", "Capture")
             cal_title = tr_ui(_CTX, "recipe.audit.calibration", "Calibration")
-            for title, block in ((capture_title, result["capture"]), (cal_title, result["calibration"])):
+            for title, block in (
+                (capture_title, result["capture"]),
+                (cal_title, result["calibration"]),
+            ):
                 lines.append(f"{title}: {block['status']}")
                 if block.get("reason") == "no_current_manifest":
                     lines.append(
@@ -1233,9 +1271,7 @@ class ScientificRawMainWindow(QMainWindow):
         self._hfp_revision += 1
         if self._hfp_result is not None:
             self._hfp_stale = True
-            self.histogram.hfp_button.setText(
-                tr_ui(_CTX, "hfp.button.stale", "HFP (stale)")
-            )
+            self.histogram.hfp_button.setText(tr_ui(_CTX, "hfp.button.stale", "HFP (stale)"))
             self.hfp_canvas.set_sample_text(
                 tr_ui(
                     _CTX,
@@ -1250,9 +1286,13 @@ class ScientificRawMainWindow(QMainWindow):
             self.histogram.set_hfp_histogram(self._hfp_result.histogram, select=True)
         elif not active:
             self.histogram.hfp_button.setChecked(False)
-        for control in (self.chart_controls.place_button, self.chart_controls.auto_button,
-                        self.chart_controls.orientation_combo,
-                        self.chart_controls.sample_button, self.chart_controls.measure_button):
+        for control in (
+            self.chart_controls.place_button,
+            self.chart_controls.auto_button,
+            self.chart_controls.orientation_combo,
+            self.chart_controls.sample_button,
+            self.chart_controls.measure_button,
+        ):
             control.setEnabled(not active)
 
     def _start_hfp(self) -> None:
@@ -1270,8 +1310,11 @@ class ScientificRawMainWindow(QMainWindow):
         )
         if task_id is None:
             self.state.warning_occurred.emit(
-                self._with_active_task(tr_ui(
-                    _CTX, "task.busy", "Another task is running; please wait until it finishes."))
+                self._with_active_task(
+                    tr_ui(
+                        _CTX, "task.busy", "Another task is running; please wait until it finishes."
+                    )
+                )
             )
             return
         self._show_task(
@@ -1286,8 +1329,11 @@ class ScientificRawMainWindow(QMainWindow):
         self.chart_controls.hfp_button.setEnabled(False)
         revision = self._hfp_revision
         self.hfp_zoom.set_status_text(
-            tr_ui(_CTX, "hfp.status.generating", "Generating High-Fidelity Preview…"))
-        worker = FunctionWorker(render_hfp_with_fallback, request, self.state.scratch, signals_parent=self)
+            tr_ui(_CTX, "hfp.status.generating", "Generating High-Fidelity Preview…")
+        )
+        worker = FunctionWorker(
+            render_hfp_with_fallback, request, self.state.scratch, signals_parent=self
+        )
         self._track_task_worker(worker, task_id)
         worker.signals.finished.connect(lambda result: self._hfp_ready(revision, result))
         worker.signals.error.connect(self._hfp_error)
@@ -1312,7 +1358,9 @@ class ScientificRawMainWindow(QMainWindow):
     def _refresh_task_progress(self) -> None:
         active = self.state.tasks.snapshot()["active"]
         if active is not None:
-            self._task_dialog.label.setText(active.get("phase") or f"{agent_texts.task_name(active['name'])}…")
+            self._task_dialog.label.setText(
+                active.get("phase") or f"{agent_texts.task_name(active['name'])}…"
+            )
             self._task_dialog.show_progress(active.get("progress"))
 
     def _track_task_worker(
@@ -1351,9 +1399,13 @@ class ScientificRawMainWindow(QMainWindow):
         task_id = self.state.tasks.begin(name, origin="mcp")
         if task_id is None:
             from scientific_raw.mcp.exceptions import ScientificRawMcpError
-            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
-                                        code="TASK_BUSY", stage="session",
-                                        details={"active": self.state.tasks.snapshot()["active"]})
+
+            raise ScientificRawMcpError(
+                "A task is in progress; wait for it to finish.",
+                code="TASK_BUSY",
+                stage="session",
+                details={"active": self.state.tasks.snapshot()["active"]},
+            )
         self._show_task(task_id, f"{agent_texts.task_name(name)}…")
         worker = FunctionWorker(fn, signals_parent=self)
         worker.signals.finished.connect(lambda result: self._finish_task(task_id, None, result))
@@ -1381,7 +1433,9 @@ class ScientificRawMainWindow(QMainWindow):
     ) -> None:
         finished = self.state.tasks.finish(task_id, status=status, error=error, result=result)
         snapshot = self.state.tasks.snapshot()
-        if finished or (snapshot["active"] is None and snapshot["last"] and snapshot["last"]["id"] == task_id):
+        if finished or (
+            snapshot["active"] is None and snapshot["last"] and snapshot["last"]["id"] == task_id
+        ):
             self._task_dialog_delay.stop()
             self._task_dialog.hide()
             self._task_progress_timer.stop()
@@ -1407,7 +1461,9 @@ class ScientificRawMainWindow(QMainWindow):
                         "Stale preview\nNew HFP has not been generated.",
                     )
                 )
-            reasons = "; ".join(c["reason"] for c in result["checks"] if c["status"] == "incompatible")
+            reasons = "; ".join(
+                c["reason"] for c in result["checks"] if c["status"] == "incompatible"
+            )
             self.preview_tabs.setCurrentIndex(0)
             self.state.warning_occurred.emit(f"{result['message']} {reasons} {result['action']}")
             return
@@ -1418,7 +1474,9 @@ class ScientificRawMainWindow(QMainWindow):
         self.histogram.hfp_button.setText(
             tr_ui(_CTX, "hfp.button.stale", "HFP (stale)") if self._hfp_stale else "HFP"
         )
-        self.histogram.set_hfp_histogram(result.histogram, select=self.preview_tabs.currentWidget() is self.hfp_tab)
+        self.histogram.set_hfp_histogram(
+            result.histogram, select=self.preview_tabs.currentWidget() is self.hfp_tab
+        )
         self.hfp_canvas.set_image(result.image)
         meta = result.metadata
         self.hfp_zoom.set_status_text(
@@ -1466,7 +1524,11 @@ class ScientificRawMainWindow(QMainWindow):
             return
         frame = self.preview_service._cached_frame
         result = self._latest_preview
-        if frame is None or result is None or self.preview_service._cached_path != self.state.raw_path:
+        if (
+            frame is None
+            or result is None
+            or self.preview_service._cached_path != self.state.raw_path
+        ):
             self.chart_controls.status.setText(
                 tr_ui(
                     _CTX,
@@ -1494,11 +1556,18 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         region = Region(x, y, x + 1, y + 1)
-        patch = PatchRegion("point", region, region.raw_support(), raw_selection=np.ones((2, 2), dtype=bool))
+        patch = PatchRegion(
+            "point", region, region.raw_support(), raw_selection=np.ones((2, 2), dtype=bool)
+        )
         invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
         try:
-            color = preview_patch_color(result.linear_rgb, patch, calibrated_rgb=True,
-                                        color_space="srgb", invalid_mask=invalid)
+            color = preview_patch_color(
+                result.linear_rgb,
+                patch,
+                calibrated_rgb=True,
+                color_space="srgb",
+                invalid_mask=invalid,
+            )
         except ValueError as exc:
             self.chart_controls.status.setText(
                 tr_ui(_CTX, "sample.measure_failed", "Cannot measure sample: {exc}").format(exc=exc)
@@ -1510,9 +1579,13 @@ class ScientificRawMainWindow(QMainWindow):
                 tr_ui(_CTX, "sample.no_cfa_cells", "Sample has no valid CFA cells")
             )
             return
-        self._point_samples.append(f"{len(self._point_samples) + 1:02d}  {lab[0]:.2f}  {lab[1]:.2f}  {lab[2]:.2f}")
+        self._point_samples.append(
+            f"{len(self._point_samples) + 1:02d}  {lab[0]:.2f}  {lab[1]:.2f}  {lab[2]:.2f}"
+        )
         self.preview_canvas.set_sample_text(
-            tr_ui(_CTX, "sample.overlay_header", "Lab D50 · preview\nNo.      L*       a*       b*\n")
+            tr_ui(
+                _CTX, "sample.overlay_header", "Lab D50 · preview\nNo.      L*       a*       b*\n"
+            )
             + "\n".join(self._point_samples)
         )
 
@@ -1560,11 +1633,17 @@ class ScientificRawMainWindow(QMainWindow):
         """Chart positions are read from the RAW, so the preview keeps its geometry while one is placed."""
         options = lens_options_from_parameters(self.state.params)
         self.optics_section.lens_manual.set_geometry_hidden(
-            bool(self._chart_patches or self._chart_geometry_hold))
+            bool(self._chart_patches or self._chart_geometry_hold)
+        )
         if options is None:
             return {}
-        if not options["lens_id"] and "tca" not in options and not lens_source_status(
-                self.state.manifest_path, self.state.inspection)["cal"]["available"]:
+        if (
+            not options["lens_id"]
+            and "tca" not in options
+            and not lens_source_status(self.state.manifest_path, self.state.inspection)["cal"][
+                "available"
+            ]
+        ):
             return {}
         if self._chart_patches or self._chart_geometry_hold:
             components = [c for c in options["components"] if c == "vignetting"]
@@ -1581,8 +1660,12 @@ class ScientificRawMainWindow(QMainWindow):
         self._chart_geometry_hold = True
         self.state.preview_requested.emit()
         self.chart_controls.status.setText(
-            tr_ui(_CTX, "chart.lens_geometry_hold",
-                  "Lens geometry is now hidden in the preview; place or detect the chart again"))
+            tr_ui(
+                _CTX,
+                "chart.lens_geometry_hold",
+                "Lens geometry is now hidden in the preview; place or detect the chart again",
+            )
+        )
         return True
 
     def _place_chart(self) -> None:
@@ -1595,10 +1678,13 @@ class ScientificRawMainWindow(QMainWindow):
             return
         try:
             catalog = self.chart_controls.catalog
-            chart = next(c for c in catalog.charts if c.id == self.chart_controls.chart_combo.currentData())
+            chart = next(
+                c for c in catalog.charts if c.id == self.chart_controls.chart_combo.currentData()
+            )
             self.preview_canvas.place_chart_roi(
                 oriented_aspect_ratio(chart.aspect_ratio, self.chart_controls.orientation()),
-                chart.rotation_allowed)
+                chart.rotation_allowed,
+            )
         except ValueError as exc:
             self.chart_controls.status.setText(str(exc))
 
@@ -1616,7 +1702,8 @@ class ScientificRawMainWindow(QMainWindow):
         self._invalidate_chart_measurement()
         size = roi.size()
         if (previous - orientation) % 180 and footprint_needs_transpose(
-                float(size.x()), float(size.y()), chart.aspect_ratio, orientation):
+            float(size.x()), float(size.y()), chart.aspect_ratio, orientation
+        ):
             self.preview_canvas.transpose_chart_roi()
         else:
             self.preview_canvas.refresh_chart_roi()
@@ -1627,7 +1714,9 @@ class ScientificRawMainWindow(QMainWindow):
         preview = self._latest_preview
         if preview is None or self.preview_canvas._image_shape is None:
             self.chart_controls.status.setText(
-                tr_ui(_CTX, "chart.detect.need_preview", "Load a preview before detecting the chart")
+                tr_ui(
+                    _CTX, "chart.detect.need_preview", "Load a preview before detecting the chart"
+                )
             )
             return
         chart_id = self.chart_controls.chart_combo.currentData()
@@ -1653,8 +1742,11 @@ class ScientificRawMainWindow(QMainWindow):
         )
         if task_id is None:
             self.state.warning_occurred.emit(
-                self._with_active_task(tr_ui(
-                    _CTX, "task.busy", "Another task is running; please wait until it finishes."))
+                self._with_active_task(
+                    tr_ui(
+                        _CTX, "task.busy", "Another task is running; please wait until it finishes."
+                    )
+                )
             )
             return
         self._show_task(task_id, tr_ui(_CTX, "chart.detect.task_progress", "Detecting chart…"))
@@ -1669,17 +1761,30 @@ class ScientificRawMainWindow(QMainWindow):
             chart_id=chart_id,
             signals_parent=self,
         )
+
         def finish_detection(candidates: object) -> None:
-            valid = (isinstance(candidates, list) and len(candidates) == 1 and self._latest_preview is preview
-                     and self.chart_controls.chart_combo.currentData() == chart_id)
+            valid = (
+                isinstance(candidates, list)
+                and len(candidates) == 1
+                and self._latest_preview is preview
+                and self.chart_controls.chart_combo.currentData() == chart_id
+            )
             self._finish_task(
                 task_id,
-                None if valid else tr_ui(_CTX, "chart.detect.no_valid_chart", "Detection without a valid chart"),
+                None
+                if valid
+                else tr_ui(_CTX, "chart.detect.no_valid_chart", "Detection without a valid chart"),
             )
             self._on_auto_detect_finished(preview, chart_id, chart.rotation_allowed, candidates)
-            if (angle is not None and isinstance(candidates, list) and len(candidates) == 1
-                    and self._latest_preview is preview and self.preview_canvas.chart_roi is not None):
+            if (
+                angle is not None
+                and isinstance(candidates, list)
+                and len(candidates) == 1
+                and self._latest_preview is preview
+                and self.preview_canvas.chart_roi is not None
+            ):
                 self.preview_canvas.chart_roi.setAngle(float(angle), finish=True)
+
         worker.signals.finished.connect(finish_detection)
         worker.signals.error.connect(
             lambda message: self._finish_task(
@@ -1699,7 +1804,9 @@ class ScientificRawMainWindow(QMainWindow):
         rotation_allowed: bool,
         candidates: object,
     ) -> None:
-        self.chart_controls.auto_button.setEnabled(self.preview_tabs.currentWidget() is not self.hfp_tab)
+        self.chart_controls.auto_button.setEnabled(
+            self.preview_tabs.currentWidget() is not self.hfp_tab
+        )
         if (
             self._latest_preview is not preview
             or self.chart_controls.chart_combo.currentData() != chart_id
@@ -1753,7 +1860,9 @@ class ScientificRawMainWindow(QMainWindow):
         )
 
     def _on_auto_detect_error(self, error: str) -> None:
-        self.chart_controls.auto_button.setEnabled(self.preview_tabs.currentWidget() is not self.hfp_tab)
+        self.chart_controls.auto_button.setEnabled(
+            self.preview_tabs.currentWidget() is not self.hfp_tab
+        )
         first_line = (
             error.strip().splitlines()[0]
             if error.strip()
@@ -1778,22 +1887,34 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.noise_chart_capture_sha256 = None
         self.state.invalidate_noise_diagnostics()
         self.preview_canvas.set_patch_regions(())
-        if bounds is None or self.chart_controls.catalog is None or self.preview_canvas._image_shape is None:
+        if (
+            bounds is None
+            or self.chart_controls.catalog is None
+            or self.preview_canvas._image_shape is None
+        ):
             return
         ident = self.chart_controls.chart_combo.currentData()
         chart = next((c for c in self.chart_controls.catalog.charts if c.id == ident), None)
         if chart is None:
             return
         try:
-            self._chart_patches = rotated_chart_regions(chart.sample_pattern, bounds, self.preview_canvas._image_shape,
-                                                        orientation=self.chart_controls.orientation())
+            self._chart_patches = rotated_chart_regions(
+                chart.sample_pattern,
+                bounds,
+                self.preview_canvas._image_shape,
+                orientation=self.chart_controls.orientation(),
+            )
         except (ValueError, KeyError, TypeError) as exc:
             self.chart_controls.status.setText(str(exc))
             return
         self.preview_canvas.set_patch_regions(self._chart_patches, chart.neutral_sequence)
-        if (self.state.inspection is not None and self.preview_service._cached_path == self.state.raw_path
-                and self.preview_service._cached_frame is not None
-                and self.preview_service._cached_frame.source_sha256 == self.state.inspection.file_sha256):
+        if (
+            self.state.inspection is not None
+            and self.preview_service._cached_path == self.state.raw_path
+            and self.preview_service._cached_frame is not None
+            and self.preview_service._cached_frame.source_sha256
+            == self.state.inspection.file_sha256
+        ):
             self.state.noise_chart_regions = self._chart_patches
             self.state.noise_chart_capture_sha256 = self.state.inspection.file_sha256
         self.chart_controls.status.setText(
@@ -1804,13 +1925,20 @@ class ScientificRawMainWindow(QMainWindow):
             ).format(count=len(self._chart_patches))
         )
 
-    def _start_chart_measurement(self, *, switch_tab: bool = True, origin: str = "gui") -> str | None:
+    def _start_chart_measurement(
+        self, *, switch_tab: bool = True, origin: str = "gui"
+    ) -> str | None:
         """Measure chart pixels off the Qt thread and apply only current results."""
         frame = self.preview_service._cached_frame
         pattern = self.preview_service._cached_pattern
         result = self._latest_preview
-        if (not self._chart_patches or frame is None or pattern is None or result is None
-                or self.preview_service._cached_path != self.state.raw_path):
+        if (
+            not self._chart_patches
+            or frame is None
+            or pattern is None
+            or result is None
+            or self.preview_service._cached_path != self.state.raw_path
+        ):
             self.chart_controls.status.setText(
                 tr_ui(
                     _CTX,
@@ -1820,12 +1948,17 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         task_id = self.state.tasks.begin(
-            tr_ui(_CTX, "chart.measure.task_name", "Measuring chart"), origin=origin, kind=CHART_MEASURE
+            tr_ui(_CTX, "chart.measure.task_name", "Measuring chart"),
+            origin=origin,
+            kind=CHART_MEASURE,
         )
         if task_id is None:
             self.state.warning_occurred.emit(
-                self._with_active_task(tr_ui(
-                    _CTX, "task.busy", "Another task is running; please wait until it finishes."))
+                self._with_active_task(
+                    tr_ui(
+                        _CTX, "task.busy", "Another task is running; please wait until it finishes."
+                    )
+                )
             )
             return
         self._show_task(
@@ -1839,24 +1972,40 @@ class ScientificRawMainWindow(QMainWindow):
         invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
 
         def measure() -> list:
-            return [(p.patch_id,
-                     measure_cfa(frame.buffer.data, pattern, p.raw, invalid, p.raw_selection),
-                     preview_patch_color(result.linear_rgb, p, calibrated_rgb=result.calibrated_rgb,
-                                         color_space=color_space, invalid_mask=invalid)) for p in patches]
+            return [
+                (
+                    p.patch_id,
+                    measure_cfa(frame.buffer.data, pattern, p.raw, invalid, p.raw_selection),
+                    preview_patch_color(
+                        result.linear_rgb,
+                        p,
+                        calibrated_rgb=result.calibrated_rgb,
+                        color_space=color_space,
+                        invalid_mask=invalid,
+                    ),
+                )
+                for p in patches
+            ]
 
         worker = FunctionWorker(measure, signals_parent=self)
 
         def ready(measurements: list) -> None:
-            if (self._closed or self._latest_preview is not result or self.state.raw_path != raw_path
-                    or self._preview_generation != revision
-                    or tuple(map(id, self._chart_patches)) != tuple(map(id, patches))):
+            if (
+                self._closed
+                or self._latest_preview is not result
+                or self.state.raw_path != raw_path
+                or self._preview_generation != revision
+                or tuple(map(id, self._chart_patches)) != tuple(map(id, patches))
+            ):
                 self._finish_task(
                     task_id,
                     tr_ui(_CTX, "task.discarded", "Result discarded: session changed"),
                 )
                 return
             try:
-                self._measure_chart_cfa(switch_tab=switch_tab, _precomputed=measurements, _defer_noise=True)
+                self._measure_chart_cfa(
+                    switch_tab=switch_tab, _precomputed=measurements, _defer_noise=True
+                )
             except Exception as exc:
                 self._finish_task(task_id, str(exc))
                 self.state.error_occurred.emit(str(exc))
@@ -1877,13 +2026,23 @@ class ScientificRawMainWindow(QMainWindow):
         self._submit_task_worker(worker, task_id)
         return task_id
 
-    def _measure_chart_cfa(self, *, switch_tab: bool = True, _precomputed: list | None = None,
-                           _defer_noise: bool = False) -> None:
+    def _measure_chart_cfa(
+        self,
+        *,
+        switch_tab: bool = True,
+        _precomputed: list | None = None,
+        _defer_noise: bool = False,
+    ) -> None:
         frame = self.preview_service._cached_frame
         pattern = self.preview_service._cached_pattern
         result = self._latest_preview
-        if (not self._chart_patches or frame is None or pattern is None or result is None
-                or self.preview_service._cached_path != self.state.raw_path):
+        if (
+            not self._chart_patches
+            or frame is None
+            or pattern is None
+            or result is None
+            or self.preview_service._cached_path != self.state.raw_path
+        ):
             self.chart_controls.status.setText(
                 tr_ui(
                     _CTX,
@@ -1894,17 +2053,32 @@ class ScientificRawMainWindow(QMainWindow):
             return
         invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
         try:
-            measurements = _precomputed if _precomputed is not None else [(p.patch_id,
-                             measure_cfa(frame.buffer.data, pattern, p.raw, invalid, p.raw_selection),
-                             preview_patch_color(result.linear_rgb, p, calibrated_rgb=result.calibrated_rgb,
-                                                 color_space=self.measurements_table.color_space.currentData(),
-                                                 invalid_mask=invalid)) for p in self._chart_patches]
+            measurements = (
+                _precomputed
+                if _precomputed is not None
+                else [
+                    (
+                        p.patch_id,
+                        measure_cfa(frame.buffer.data, pattern, p.raw, invalid, p.raw_selection),
+                        preview_patch_color(
+                            result.linear_rgb,
+                            p,
+                            calibrated_rgb=result.calibrated_rgb,
+                            color_space=self.measurements_table.color_space.currentData(),
+                            invalid_mask=invalid,
+                        ),
+                    )
+                    for p in self._chart_patches
+                ]
+            )
         except ValueError as exc:
             self.chart_controls.status.setText(
                 tr_ui(_CTX, "chart.measure.failed", "Cannot measure: {detail}").format(detail=exc)
             )
             return
-        comparison_status = tr_ui(_CTX, "chart.measure.no_profile_lab", "No profile: Lab unavailable")
+        comparison_status = tr_ui(
+            _CTX, "chart.measure.no_profile_lab", "No profile: Lab unavailable"
+        )
         reference = None
         if result.calibrated_rgb:
             try:
@@ -1925,21 +2099,42 @@ class ScientificRawMainWindow(QMainWindow):
                     if color.get("xyz_d50") is not None:
                         color["lab"] = xyz_to_lab(color["xyz_d50"], reference.white_xyz)
                         if ident in reference.labs:
-                            color["delta_e"] = delta_e_for_xyz(color["xyz_d50"], reference.labs[ident], reference.white_xyz)
+                            color["delta_e"] = delta_e_for_xyz(
+                                color["xyz_d50"], reference.labs[ident], reference.white_xyz
+                            )
                 comparison_status = reference.description
             except (OSError, ValueError, TypeError, AttributeError) as exc:
                 reference = None
                 for _, _, color in measurements:
                     color.pop("delta_e", None)
                 comparison_status = str(exc)
-        self.measurements_table.show_measurements(measurements, result.calibrated_rgb, comparison_status)
+        self.measurements_table.show_measurements(
+            measurements, result.calibrated_rgb, comparison_status
+        )
         catalog = self.chart_controls.catalog
-        chart = next((c for c in catalog.charts if c.id == self.chart_controls.chart_combo.currentData()), None) if catalog else None
-        neutral_ids = neutral_patch_ids(chart, tuple(p.patch_id for p in self._chart_patches)) if chart else ()
+        chart = (
+            next(
+                (
+                    c
+                    for c in catalog.charts
+                    if c.id == self.chart_controls.chart_combo.currentData()
+                ),
+                None,
+            )
+            if catalog
+            else None
+        )
+        neutral_ids = (
+            neutral_patch_ids(chart, tuple(p.patch_id for p in self._chart_patches))
+            if chart
+            else ()
+        )
         self._noise_neutral_ids = neutral_ids
         if not _defer_noise:
             self._evaluate_noise_chart(baseline_only=True)
-        tone_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        tone_applied = (
+            self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        )
         if self.state.chart_neutral is None and not tone_applied:
             self._wb_baseline_measurements = measurements
         if not tone_applied:
@@ -1973,8 +2168,11 @@ class ScientificRawMainWindow(QMainWindow):
         patch_samples_list = []
         for p in self._chart_patches:
             reg = p.preview
-            vals = result.linear_rgb[reg.y0:reg.y1, reg.x0:reg.x1]
-            if p.raw_selection is not None and p.raw_selection.shape == (vals.shape[0] * 2, vals.shape[1] * 2):
+            vals = result.linear_rgb[reg.y0 : reg.y1, reg.x0 : reg.x1]
+            if p.raw_selection is not None and p.raw_selection.shape == (
+                vals.shape[0] * 2,
+                vals.shape[1] * 2,
+            ):
                 cells = p.raw_selection.reshape(vals.shape[0], 2, vals.shape[1], 2).all(axis=(1, 3))
                 sel = vals[cells]
             else:
@@ -1982,7 +2180,11 @@ class ScientificRawMainWindow(QMainWindow):
             if sel.size:
                 patch_samples_list.append(sel)
         patch_samples = np.concatenate(patch_samples_list, axis=0) if patch_samples_list else None
-        patch_means = [(ident, color["rgb"]) for ident, _, color in measurements if color.get("rgb") is not None]
+        patch_means = [
+            (ident, color["rgb"])
+            for ident, _, color in measurements
+            if color.get("rgb") is not None
+        ]
         self.histogram.set_measured_patches(patch_samples, patch_means)
         self._sync_chart_apply_controls()
         if switch_tab:
@@ -2068,9 +2270,7 @@ class ScientificRawMainWindow(QMainWindow):
                 _CTX, "noise.eval.task_busy", "Another task is running"
             )
             return
-        self._show_task(
-            task_id, tr_ui(_CTX, "noise.eval.task_progress", "Evaluating chart noise…")
-        )
+        self._show_task(task_id, tr_ui(_CTX, "noise.eval.task_progress", "Evaluating chart noise…"))
         options = deepcopy(options)
         by_id = {p.patch_id: p for p in self._chart_patches}
         regions = tuple(deepcopy(by_id[i]) for i in ids if i in by_id)
@@ -2081,13 +2281,27 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.noise_analysis_status = "running"
         self.state.noise_analysis_error = None
         self.state.noise_analysis_context = {
-            "capture_sha256": getattr(frame, "source_sha256", None), "manifest_sha256": (
-                self.state.calibration.manifest_sha256 if self.state.calibration else None),
-            "chart_id": self.chart_controls.chart_combo.currentData(), "neutral_sequence": list(ids),
-            "noise_revision": revision, "baseline_only": baseline_only, "options": deepcopy(options),
-            "regions": [{"patch_id": p.patch_id, "bounds_raw": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
-                         "mask_sha256": hashlib.sha256(np.ascontiguousarray(p.raw_selection).tobytes()).hexdigest()
-                         if p.raw_selection is not None else None} for p in regions],
+            "capture_sha256": getattr(frame, "source_sha256", None),
+            "manifest_sha256": (
+                self.state.calibration.manifest_sha256 if self.state.calibration else None
+            ),
+            "chart_id": self.chart_controls.chart_combo.currentData(),
+            "neutral_sequence": list(ids),
+            "noise_revision": revision,
+            "baseline_only": baseline_only,
+            "options": deepcopy(options),
+            "regions": [
+                {
+                    "patch_id": p.patch_id,
+                    "bounds_raw": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
+                    "mask_sha256": hashlib.sha256(
+                        np.ascontiguousarray(p.raw_selection).tobytes()
+                    ).hexdigest()
+                    if p.raw_selection is not None
+                    else None,
+                }
+                for p in regions
+            ],
         }
         self.noise_tab.clear_noise(
             tr_ui(
@@ -2112,20 +2326,36 @@ class ScientificRawMainWindow(QMainWindow):
                         )
                     ) from exc
                 raise
-            return evaluate_chart_frame(frame, pattern, regions, manifest_path, options, cancelled=token.is_cancelled,
-                **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}))
+            return evaluate_chart_frame(
+                frame,
+                pattern,
+                regions,
+                manifest_path,
+                options,
+                cancelled=token.is_cancelled,
+                **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}),
+            )
 
         worker = FunctionWorker(evaluate, signals_parent=self)
         self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
+
         def finished(result: dict) -> None:
-            if revision != self.state.noise_revision or generation != self._noise_generation or token.is_cancelled():
+            if (
+                revision != self.state.noise_revision
+                or generation != self._noise_generation
+                or token.is_cancelled()
+            ):
                 return
             self.state.noise_analysis = result
             self.state.noise_analysis_status = "completed"
             self.noise_tab.show_noise(result)
 
         def failed(error: str) -> None:
-            if revision != self.state.noise_revision or generation != self._noise_generation or token.is_cancelled():
+            if (
+                revision != self.state.noise_revision
+                or generation != self._noise_generation
+                or token.is_cancelled()
+            ):
                 return
             self.state.noise_analysis_status = "error"
             self.state.noise_analysis_error = error.splitlines()[0]
@@ -2138,8 +2368,12 @@ class ScientificRawMainWindow(QMainWindow):
     def _loupe_settings(self) -> SharpenSettings:
         p = self.state.params
         return SharpenSettings(
-            amount=p.sharpen_amount, method=p.sharpen_method, radius=p.sharpen_radius,
-            noise_threshold=p.sharpen_noise_threshold, halo_limit=p.sharpen_halo_limit)
+            amount=p.sharpen_amount,
+            method=p.sharpen_method,
+            radius=p.sharpen_radius,
+            noise_threshold=p.sharpen_noise_threshold,
+            halo_limit=p.sharpen_halo_limit,
+        )
 
     def _open_loupe(self) -> None:
         """Show the loupe, developing the image if what it holds is missing or outdated."""
@@ -2165,17 +2399,20 @@ class ScientificRawMainWindow(QMainWindow):
             self._loupe_failed(str(exc))
             return
         task_id = self.state.tasks.begin(
-            tr_ui(_CTX, "loupe.task_name", "Preparing the 100% loupe"), origin="gui")
+            tr_ui(_CTX, "loupe.task_name", "Preparing the 100% loupe"), origin="gui"
+        )
         if task_id is None:
-            self._loupe_failed(self._with_active_task(
-                tr_ui(_CTX, "loupe.task_busy", "Another task is running")))
+            self._loupe_failed(
+                self._with_active_task(tr_ui(_CTX, "loupe.task_busy", "Another task is running"))
+            )
             return
         token = self._loupe_token = CancellationToken()
         noise = (request.develop_options or {}).get("noise_options") or {}
         dialog.set_running(bool(noise.get("strength")) and noise.get("backend") == "cpu")
         scratch = self.state.scratch
         worker = FunctionWorker(
-            lambda: build_loupe_base(request, scratch, token.is_cancelled), signals_parent=self)
+            lambda: build_loupe_base(request, scratch, token.is_cancelled), signals_parent=self
+        )
         self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
 
         def finished(base: object) -> None:
@@ -2183,8 +2420,11 @@ class ScientificRawMainWindow(QMainWindow):
                 base.close()
                 return
             dialog.set_base(base)
-            self._log(tr_ui(_CTX, "loupe.log_ready", "Loupe: image developed in {seconds} s.").format(
-                seconds=f"{dialog.elapsed():.1f}"))
+            self._log(
+                tr_ui(_CTX, "loupe.log_ready", "Loupe: image developed in {seconds} s.").format(
+                    seconds=f"{dialog.elapsed():.1f}"
+                )
+            )
             self._check_loupe()
 
         def failed(error: str) -> None:
@@ -2230,15 +2470,18 @@ class ScientificRawMainWindow(QMainWindow):
         """Analyse the chosen stage in the background; the tab keeps the Cancel button."""
         try:
             request = request_from_state(
-                self.state, self.detail_tab.stage(), self.detail_tab.window_size())
+                self.state, self.detail_tab.stage(), self.detail_tab.window_size()
+            )
         except (ScientificRawError, ValueError, OSError) as exc:
             self._detail_failed(str(exc))
             return
         task_id = self.state.tasks.begin(
-            tr_ui(_CTX, "detail.task_name", "Analyzing detail"), origin=origin)
+            tr_ui(_CTX, "detail.task_name", "Analyzing detail"), origin=origin
+        )
         if task_id is None:
-            self._detail_failed(self._with_active_task(
-                tr_ui(_CTX, "detail.task_busy", "Another task is running")))
+            self._detail_failed(
+                self._with_active_task(tr_ui(_CTX, "detail.task_busy", "Another task is running"))
+            )
             return
         token = self._detail_token = CancellationToken()
         self.state.detail_status, self.state.detail_error = "running", None
@@ -2246,7 +2489,8 @@ class ScientificRawMainWindow(QMainWindow):
         scratch = self.state.scratch
         worker = FunctionWorker(
             lambda: run_detail_analysis(request, scratch=scratch, cancelled=token.is_cancelled),
-            signals_parent=self)
+            signals_parent=self,
+        )
         self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
 
         def finished(analysis: object) -> None:
@@ -2315,26 +2559,39 @@ class ScientificRawMainWindow(QMainWindow):
             path += ".json"
         target = Path(path)
         existing = [p.name for p in export_paths(target) if p.exists()]
-        if existing and QMessageBox.question(
-            self,
-            tr_ui(_CTX, "detail.export.title", "Export detail analysis"),
-            tr_ui(_CTX, "detail.export.overwrite", "Replace {files}?").format(
-                files=", ".join(existing)),
-        ) != QMessageBox.StandardButton.Yes:
+        if (
+            existing
+            and QMessageBox.question(
+                self,
+                tr_ui(_CTX, "detail.export.title", "Export detail analysis"),
+                tr_ui(_CTX, "detail.export.overwrite", "Replace {files}?").format(
+                    files=", ".join(existing)
+                ),
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
             return
         try:
             written = export_analysis(
-                analysis.result, target, preview=analysis.preview,
-                preview_scale=analysis.preview_scale, map_name=self.detail_tab.map_name(),
-                limits=self.detail_tab.limits(), opacity=self.detail_tab.opacity(),
-                overwrite=True)
+                analysis.result,
+                target,
+                preview=analysis.preview,
+                preview_scale=analysis.preview_scale,
+                map_name=self.detail_tab.map_name(),
+                limits=self.detail_tab.limits(),
+                opacity=self.detail_tab.opacity(),
+                overwrite=True,
+            )
         except (ScientificRawError, OSError, ValueError) as exc:
             QMessageBox.warning(
-                self, tr_ui(_CTX, "detail.export.failed", "Could not export"), str(exc))
+                self, tr_ui(_CTX, "detail.export.failed", "Could not export"), str(exc)
+            )
             return
         self.state.status_message.emit(
             tr_ui(_CTX, "detail.export.ok", "Detail analysis saved: {path}").format(
-                path=written["json"]))
+                path=written["json"]
+            )
+        )
 
     def _refresh_measurement_color(self) -> None:
         if self.measurements_table.table.rowCount():
@@ -2352,16 +2609,24 @@ class ScientificRawMainWindow(QMainWindow):
                 self.state.chart_neutral = None
                 self.state.chart_wb_evidence = None
                 need_preview = True
-            if self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None:
+            if (
+                self.state.chart_tone_nodes is not None
+                or self.state.chart_exposure_gain is not None
+            ):
                 self.state.chart_tone_nodes = None
                 self.state.chart_exposure_gain = None
                 self.state.chart_tone_evidence = None
                 need_preview = True
 
         wb_applied = self.state.chart_neutral is not None
-        tone_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
-        has_measurement = (self._has_chart_measurements or self._calibration_inputs is not None
-                           or (self.state.recipe_authorization is not None and (wb_applied or tone_applied)))
+        tone_applied = (
+            self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        )
+        has_measurement = (
+            self._has_chart_measurements
+            or self._calibration_inputs is not None
+            or (self.state.recipe_authorization is not None and (wb_applied or tone_applied))
+        )
 
         self.color_section.fine_tuning.sync_state(
             has_measurement=has_measurement,
@@ -2418,7 +2683,11 @@ class ScientificRawMainWindow(QMainWindow):
             self._start_chart_measurement(switch_tab=False)
 
     def _apply_chart_wb(self, checked: bool) -> None:
-        if checked and (self._wb_candidate is None or self._wb_evidence is None or self.state.params.mode != "standard"):
+        if checked and (
+            self._wb_candidate is None
+            or self._wb_evidence is None
+            or self.state.params.mode != "standard"
+        ):
             self._sync_chart_apply_controls()
             self.chart_controls.status.setText(
                 tr_ui(
@@ -2435,7 +2704,9 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.preview_requested.emit()
 
     def _drop_chart_tone(self) -> None:
-        had_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        had_applied = (
+            self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        )
         self._tone_candidate = None
         self._tone_evidence = None
         self._tone_baseline_points = None
@@ -2448,13 +2719,19 @@ class ScientificRawMainWindow(QMainWindow):
             self.state.preview_requested.emit()
 
     def _reset_chart_tone(self) -> None:
-        had_applied = self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        had_applied = (
+            self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None
+        )
         self._drop_chart_tone()
         if not had_applied and self._has_chart_measurements and self._latest_preview is not None:
             self._start_chart_measurement(switch_tab=False)
 
     def _apply_chart_tone(self, checked: bool) -> None:
-        if checked and (self._tone_candidate is None or self._tone_evidence is None or self.state.params.mode != "standard"):
+        if checked and (
+            self._tone_candidate is None
+            or self._tone_evidence is None
+            or self.state.params.mode != "standard"
+        ):
             self._sync_chart_apply_controls()
             self.chart_controls.status.setText(
                 tr_ui(
@@ -2476,7 +2753,10 @@ class ScientificRawMainWindow(QMainWindow):
         else:
             self.state.params.apply_tone_curve = False
             self.state.chart_exposure_gain = None
-            self.state.chart_tone_nodes = (self._tone_candidate.input_y, self._tone_candidate.output_y)
+            self.state.chart_tone_nodes = (
+                self._tone_candidate.input_y,
+                self._tone_candidate.output_y,
+            )
             self.state.chart_tone_evidence = self._tone_evidence
         self.tone_section.sync_from_state()
         self._sync_chart_apply_controls()
@@ -2495,19 +2775,31 @@ class ScientificRawMainWindow(QMainWindow):
         if reference is None or not sequence:
             (self._diagnose_wb if kind == "wb" else self._diagnose_tonal)()
             return
-        if ((kind == "wb" and self.state.chart_neutral is not None)
-                or (kind == "tone" and (self.state.chart_tone_nodes is not None
-                                        or self.state.chart_exposure_gain is not None))):
+        if (kind == "wb" and self.state.chart_neutral is not None) or (
+            kind == "tone"
+            and (
+                self.state.chart_tone_nodes is not None
+                or self.state.chart_exposure_gain is not None
+            )
+        ):
             (self._diagnose_wb if kind == "wb" else self._diagnose_tonal)()
             return
-        task_name = (tr_ui(_CTX, "chart.diag.task_wb", "Calculating white balance") if kind == "wb"
-                     else tr_ui(_CTX, "chart.diag.task_tone", "Calculating tone"))
+        task_name = (
+            tr_ui(_CTX, "chart.diag.task_wb", "Calculating white balance")
+            if kind == "wb"
+            else tr_ui(_CTX, "chart.diag.task_tone", "Calculating tone")
+        )
         task_id = self.state.tasks.begin(
-            task_name, origin=origin, kind=CHART_WB if kind == "wb" else CHART_TONE)
+            task_name, origin=origin, kind=CHART_WB if kind == "wb" else CHART_TONE
+        )
         if task_id is None:
             self.state.warning_occurred.emit(
-                tr_ui(_CTX, "chart.diag.msg_task_busy",
-                      "Another task is in progress; wait for it to finish."))
+                tr_ui(
+                    _CTX,
+                    "chart.diag.msg_task_busy",
+                    "Another task is in progress; wait for it to finish.",
+                )
+            )
             return
         if kind == "wb":
             self._wb_candidate = None
@@ -2530,17 +2822,28 @@ class ScientificRawMainWindow(QMainWindow):
             try:
                 if exposure != 0:
                     raise ValueError("set preview exposure to 0 EV before diagnostics")
-                if frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
+                if (
+                    frame.sensor.black_level_per_plane is None
+                    or frame.sensor.white_level_per_plane is None
+                ):
                     raise ValueError("missing per-plane RAW levels")
                 manifest, manifest_sha, profile, _ = _resolve_profile_inputs(
-                    manifest_path, profile_path, sensor=frame.sensor, mode="standard",
-                    color_source=color_source)
+                    manifest_path,
+                    profile_path,
+                    sensor=frame.sensor,
+                    mode="standard",
+                    color_source=color_source,
+                )
                 if profile is None:
                     raise ValueError("missing camera profile")
                 initial = neutral_override if kind == "tone" else None
                 if initial is None:
-                    initial = _resolve_wb_neutral(wb_mode, manifest=manifest, profile=profile,
-                                                  camera_whitebalance=insp.camera_whitebalance)
+                    initial = _resolve_wb_neutral(
+                        wb_mode,
+                        manifest=manifest,
+                        profile=profile,
+                        camera_whitebalance=insp.camera_whitebalance,
+                    )
                 if initial is None:
                     initial = profile.effective_camera_neutral
                 if initial is None:
@@ -2549,35 +2852,79 @@ class ScientificRawMainWindow(QMainWindow):
                 invalid = masks.invalid if masks is not None else None
                 saturated = masks.saturated if masks is not None else None
                 if kind == "tone":
-                    value = estimate_chart_tone(frame.buffer.data, pattern, patches, sequence, reference, profile,
-                                                initial, frame.sensor.black_level_per_plane,
-                                                frame.sensor.white_level_per_plane, already_linear=True,
-                                                invalid_mask=invalid, saturated_mask=saturated)
+                    value = estimate_chart_tone(
+                        frame.buffer.data,
+                        pattern,
+                        patches,
+                        sequence,
+                        reference,
+                        profile,
+                        initial,
+                        frame.sensor.black_level_per_plane,
+                        frame.sensor.white_level_per_plane,
+                        already_linear=True,
+                        invalid_mask=invalid,
+                        saturated_mask=saturated,
+                    )
                 else:
                     ratios = np.asarray(initial, dtype=np.float64)[[0, 2]] / initial[1]
                     lower, upper = tuple(ratios / 10), tuple(ratios * 10)
                     candidate, used, rejected = estimate_chart_wb(
-                        frame.buffer.data, pattern, patches, sequence, reference, profile, initial,
-                        frame.sensor.black_level_per_plane, frame.sensor.white_level_per_plane,
-                        already_linear=True, lower_ratios=lower, upper_ratios=upper,
-                        invalid_mask=invalid, saturated_mask=saturated)
+                        frame.buffer.data,
+                        pattern,
+                        patches,
+                        sequence,
+                        reference,
+                        profile,
+                        initial,
+                        frame.sensor.black_level_per_plane,
+                        frame.sensor.white_level_per_plane,
+                        already_linear=True,
+                        lower_ratios=lower,
+                        upper_ratios=upper,
+                        invalid_mask=invalid,
+                        saturated_mask=saturated,
+                    )
                     impact = predict_wb_delta_e_impact(
-                        frame.buffer.data, pattern, patches, reference, profile, initial, candidate.neutral,
-                        frame.sensor.black_level_per_plane, frame.sensor.white_level_per_plane,
-                        already_linear=True, invalid_mask=invalid, saturated_mask=saturated)
+                        frame.buffer.data,
+                        pattern,
+                        patches,
+                        reference,
+                        profile,
+                        initial,
+                        candidate.neutral,
+                        frame.sensor.black_level_per_plane,
+                        frame.sensor.white_level_per_plane,
+                        already_linear=True,
+                        invalid_mask=invalid,
+                        saturated_mask=saturated,
+                    )
                     value = (candidate, used, rejected, impact)
                 return (manifest_sha, profile.profile_sha256, value, None)
-            except (ScientificRawError, OSError, ValueError, TypeError, KeyError, np.linalg.LinAlgError) as exc:
+            except (
+                ScientificRawError,
+                OSError,
+                ValueError,
+                TypeError,
+                KeyError,
+                np.linalg.LinAlgError,
+            ) as exc:
                 return (None, None, None, exc)
 
         worker = FunctionWorker(calculate, signals_parent=self)
 
         def ready(computed: tuple) -> None:
-            if (self._closed or self.state.raw_path != raw_path or self._calibration_inputs is not inputs
-                    or self._preview_generation != generation or asdict(self.state.params) != parameters
-                    or self.state.chart_neutral != neutral_override
-                    or self.state.manifest_path != manifest_path or self.state.profile_path != profile_path
-                    or tuple(map(id, self._chart_patches)) != tuple(map(id, patches))):
+            if (
+                self._closed
+                or self.state.raw_path != raw_path
+                or self._calibration_inputs is not inputs
+                or self._preview_generation != generation
+                or asdict(self.state.params) != parameters
+                or self.state.chart_neutral != neutral_override
+                or self.state.manifest_path != manifest_path
+                or self.state.profile_path != profile_path
+                or tuple(map(id, self._chart_patches)) != tuple(map(id, patches))
+            ):
                 self._finish_task(
                     task_id, tr_ui(_CTX, "task.discarded", "Result discarded: session changed")
                 )
@@ -2593,7 +2940,9 @@ class ScientificRawMainWindow(QMainWindow):
                 str(computed[3])
                 if computed[3]
                 else (
-                    tr_ui(_CTX, "diag.no_valid_candidate", "Diagnostics returned no valid candidate")
+                    tr_ui(
+                        _CTX, "diag.no_valid_candidate", "Diagnostics returned no valid candidate"
+                    )
                     if candidate is None
                     else None
                 )
@@ -2625,7 +2974,11 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         if self._calibration_inputs is None:
-            if self._has_chart_measurements and self._latest_preview is None and self.state.raw_path is not None:
+            if (
+                self._has_chart_measurements
+                and self._latest_preview is None
+                and self.state.raw_path is not None
+            ):
                 self.chart_controls.status.setText(
                     tr_ui(
                         _CTX,
@@ -2663,7 +3016,13 @@ class ScientificRawMainWindow(QMainWindow):
         try:
             if self.state.params.exposure_ev != 0:
                 raise ValueError("set preview exposure to 0 EV before computing the curve")
-            if frame is None or insp is None or pattern is None or frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
+            if (
+                frame is None
+                or insp is None
+                or pattern is None
+                or frame.sensor.black_level_per_plane is None
+                or frame.sensor.white_level_per_plane is None
+            ):
                 raise ValueError("missing per-plane RAW levels")
             if _computed is not None and _computed[3] is not None:
                 raise _computed[3]
@@ -2676,7 +3035,9 @@ class ScientificRawMainWindow(QMainWindow):
             )
             if profile is None:
                 raise ValueError("missing camera profile")
-            if _computed is not None and (manifest_sha != _computed[0] or profile.profile_sha256 != _computed[1]):
+            if _computed is not None and (
+                manifest_sha != _computed[0] or profile.profile_sha256 != _computed[1]
+            ):
                 raise ValueError("profile or manifest changed during diagnostics")
             active_neutral = self.state.chart_neutral
             if active_neutral is None:
@@ -2694,19 +3055,23 @@ class ScientificRawMainWindow(QMainWindow):
             masks = frame.buffer.masks
             invalid = masks.invalid if masks is not None else None
             saturated = masks.saturated if masks is not None else None
-            fit, curve, points, used, rejected, curve_error = _computed[2] if _computed is not None else estimate_chart_tone(
-                frame.buffer.data,
-                pattern,
-                self._chart_patches,
-                sequence,
-                reference,
-                profile,
-                active_neutral,
-                frame.sensor.black_level_per_plane,
-                frame.sensor.white_level_per_plane,
-                already_linear=True,
-                invalid_mask=invalid,
-                saturated_mask=saturated,
+            fit, curve, points, used, rejected, curve_error = (
+                _computed[2]
+                if _computed is not None
+                else estimate_chart_tone(
+                    frame.buffer.data,
+                    pattern,
+                    self._chart_patches,
+                    sequence,
+                    reference,
+                    profile,
+                    active_neutral,
+                    frame.sensor.black_level_per_plane,
+                    frame.sensor.white_level_per_plane,
+                    already_linear=True,
+                    invalid_mask=invalid,
+                    saturated_mask=saturated,
+                )
             )
             if tone_model == "scalar_gain":
                 curve = None
@@ -2739,7 +3104,10 @@ class ScientificRawMainWindow(QMainWindow):
             )
             if tone_model == "scalar_gain":
                 evidence = self._chart_evidence(list(used))
-                if _computed is not None and (evidence["manifest_sha256"], evidence["profile_sha256"]) != _computed[:2]:
+                if (
+                    _computed is not None
+                    and (evidence["manifest_sha256"], evidence["profile_sha256"]) != _computed[:2]
+                ):
                     raise ValueError("profile or manifest changed during diagnostics")
                 evidence["model"] = "scalar_gain"
                 evidence["gain_method"] = "perceptual_l_star_cauchy"
@@ -2763,7 +3131,10 @@ class ScientificRawMainWindow(QMainWindow):
                 ).format(gain=f"{fit.gain:.6g}", hint=apply_hint)
             elif curve is not None:
                 evidence = self._chart_evidence(list(used))
-                if _computed is not None and (evidence["manifest_sha256"], evidence["profile_sha256"]) != _computed[:2]:
+                if (
+                    _computed is not None
+                    and (evidence["manifest_sha256"], evidence["profile_sha256"]) != _computed[:2]
+                ):
                     raise ValueError("profile or manifest changed during diagnostics")
                 evidence["model"] = "pchip"
                 evidence["nodes"] = [list(curve.input_y), list(curve.output_y)]
@@ -2801,7 +3172,9 @@ class ScientificRawMainWindow(QMainWindow):
         if fit is None:
             _, points = graph_data(measurements, reference, sequence)
             try:
-                fit = fit_perceptual_exposure([p["measured_y"] for p in points], [p["reference_y"] for p in points])
+                fit = fit_perceptual_exposure(
+                    [p["measured_y"] for p in points], [p["reference_y"] for p in points]
+                )
             except ValueError as exc:
                 detail = fallback_reason or str(exc)
                 self.chart_controls.status.setText(
@@ -2835,7 +3208,11 @@ class ScientificRawMainWindow(QMainWindow):
             gain=fit.gain,
         )
         if de_impact is not None and de_impact.get("worsens_global"):
-            pred_val = de_impact["mean_curve"] if de_impact.get("mean_curve") is not None else de_impact["mean_gain"]
+            pred_val = (
+                de_impact["mean_curve"]
+                if de_impact.get("mean_curve") is not None
+                else de_impact["mean_gain"]
+            )
             message += " " + tr_ui(
                 _CTX,
                 "chart.diag.tone_predicted_worse",
@@ -2854,7 +3231,10 @@ class ScientificRawMainWindow(QMainWindow):
         self.oecf_tab.show_diagnosis(
             tone_data,
             message,
-            applied=(self.state.chart_tone_nodes is not None or self.state.chart_exposure_gain is not None),
+            applied=(
+                self.state.chart_tone_nodes is not None
+                or self.state.chart_exposure_gain is not None
+            ),
         )
         self.preview_tabs.setCurrentWidget(self.oecf_tab)
 
@@ -2869,7 +3249,11 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         if self._calibration_inputs is None:
-            if self._has_chart_measurements and self._latest_preview is None and self.state.raw_path is not None:
+            if (
+                self._has_chart_measurements
+                and self._latest_preview is None
+                and self.state.raw_path is not None
+            ):
                 self.chart_controls.status.setText(
                     tr_ui(
                         _CTX,
@@ -2897,8 +3281,11 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         by_id = {ident: color for ident, _, color in measurements}
-        residuals = [by_id[ident]["lab"][1:] - reference.labs[ident][1:]
-                     for ident in sequence if ident in by_id and ident in reference.labs and by_id[ident].get("lab") is not None]
+        residuals = [
+            by_id[ident]["lab"][1:] - reference.labs[ident][1:]
+            for ident in sequence
+            if ident in by_id and ident in reference.labs and by_id[ident].get("lab") is not None
+        ]
         if len(residuals) < 2:
             self.chart_controls.status.setText(
                 tr_ui(
@@ -2909,6 +3296,7 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         import numpy as np
+
         mean = np.mean(residuals, axis=0)
         summary = (
             tr_ui(
@@ -2928,19 +3316,35 @@ class ScientificRawMainWindow(QMainWindow):
             frame = self.preview_service._cached_frame
             insp = self.preview_service._cached_insp
             pattern = self.preview_service._cached_pattern
-            if frame is None or insp is None or pattern is None or frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
+            if (
+                frame is None
+                or insp is None
+                or pattern is None
+                or frame.sensor.black_level_per_plane is None
+                or frame.sensor.white_level_per_plane is None
+            ):
                 raise ValueError("missing RAW, CFA phase, or per-plane levels")
             if _computed is not None and _computed[3] is not None:
                 raise _computed[3]
-            manifest, manifest_sha, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
-                                                               sensor=frame.sensor, mode="standard",
-                                                               color_source=self.state.engine_color_source())
+            manifest, manifest_sha, profile, _ = _resolve_profile_inputs(
+                self.state.manifest_path,
+                self.state.profile_path,
+                sensor=frame.sensor,
+                mode="standard",
+                color_source=self.state.engine_color_source(),
+            )
             if profile is None:
                 raise ValueError("missing camera profile")
-            if _computed is not None and (manifest_sha != _computed[0] or profile.profile_sha256 != _computed[1]):
+            if _computed is not None and (
+                manifest_sha != _computed[0] or profile.profile_sha256 != _computed[1]
+            ):
                 raise ValueError("profile or manifest changed during diagnostics")
-            initial = _resolve_wb_neutral(self.state.params.wb_mode, manifest=manifest, profile=profile,
-                                          camera_whitebalance=insp.camera_whitebalance)
+            initial = _resolve_wb_neutral(
+                self.state.params.wb_mode,
+                manifest=manifest,
+                profile=profile,
+                camera_whitebalance=insp.camera_whitebalance,
+            )
             if initial is None:
                 initial = profile.effective_camera_neutral
             if initial is None:
@@ -2949,26 +3353,49 @@ class ScientificRawMainWindow(QMainWindow):
             lower, upper = tuple(ratios / 10), tuple(ratios * 10)
             invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
             saturated = frame.buffer.masks.saturated if frame.buffer.masks is not None else None
-            candidate, used, rejected = _computed[2][:3] if _computed is not None else estimate_chart_wb(frame.buffer.data, pattern, self._chart_patches, sequence,
-                reference, profile, initial, frame.sensor.black_level_per_plane, frame.sensor.white_level_per_plane,
-                already_linear=True, lower_ratios=lower, upper_ratios=upper, invalid_mask=invalid,
-                saturated_mask=saturated)
-            wb_de_impact = _computed[2][3] if _computed is not None else predict_wb_delta_e_impact(
-                frame.buffer.data,
-                pattern,
-                self._chart_patches,
-                reference,
-                profile,
-                initial,
-                candidate.neutral,
-                frame.sensor.black_level_per_plane,
-                frame.sensor.white_level_per_plane,
-                already_linear=True,
-                invalid_mask=invalid,
-                saturated_mask=saturated,
+            candidate, used, rejected = (
+                _computed[2][:3]
+                if _computed is not None
+                else estimate_chart_wb(
+                    frame.buffer.data,
+                    pattern,
+                    self._chart_patches,
+                    sequence,
+                    reference,
+                    profile,
+                    initial,
+                    frame.sensor.black_level_per_plane,
+                    frame.sensor.white_level_per_plane,
+                    already_linear=True,
+                    lower_ratios=lower,
+                    upper_ratios=upper,
+                    invalid_mask=invalid,
+                    saturated_mask=saturated,
+                )
+            )
+            wb_de_impact = (
+                _computed[2][3]
+                if _computed is not None
+                else predict_wb_delta_e_impact(
+                    frame.buffer.data,
+                    pattern,
+                    self._chart_patches,
+                    reference,
+                    profile,
+                    initial,
+                    candidate.neutral,
+                    frame.sensor.black_level_per_plane,
+                    frame.sensor.white_level_per_plane,
+                    already_linear=True,
+                    invalid_mask=invalid,
+                    saturated_mask=saturated,
+                )
             )
             evidence = self._chart_evidence(list(used))
-            if _computed is not None and (evidence["manifest_sha256"], evidence["profile_sha256"]) != _computed[:2]:
+            if (
+                _computed is not None
+                and (evidence["manifest_sha256"], evidence["profile_sha256"]) != _computed[:2]
+            ):
                 raise ValueError("profile or manifest changed during diagnostics")
             evidence["neutral"] = list(candidate.neutral)
             evidence["initial_neutral"] = list(initial)
@@ -2985,7 +3412,11 @@ class ScientificRawMainWindow(QMainWindow):
             self._wb_evidence = evidence
             self._sync_chart_apply_controls()
             apply_hint = (
-                tr_ui(_CTX, "diag.wb.hint_calibrated", "enable «Apply WB» to apply in Fine Tuning mode.")
+                tr_ui(
+                    _CTX,
+                    "diag.wb.hint_calibrated",
+                    "enable «Apply WB» to apply in Fine Tuning mode.",
+                )
                 if self.state.params.mode == "standard"
                 else tr_ui(
                     _CTX,
@@ -3039,38 +3470,58 @@ class ScientificRawMainWindow(QMainWindow):
             candidate=candidate,
             delta_e_impact=wb_de_impact,
         )
-        self.wb_tab.show_diagnosis(
-            wb_data, summary, applied=self.state.chart_neutral is not None
-        )
+        self.wb_tab.show_diagnosis(wb_data, summary, applied=self.state.chart_neutral is not None)
         self.preview_tabs.setCurrentWidget(self.wb_tab)
 
     def _chart_evidence(self, patch_ids: list[str]) -> dict:
         frame = self.preview_service._cached_frame
         if frame is None or frame.source_sha256 is None:
             raise ValueError("the capture hash is missing")
-        _, manifest_hash, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
-                                                               sensor=frame.sensor, mode="standard",
-                                                               color_source=self.state.engine_color_source())
+        _, manifest_hash, profile, _ = _resolve_profile_inputs(
+            self.state.manifest_path,
+            self.state.profile_path,
+            sensor=frame.sensor,
+            mode="standard",
+            color_source=self.state.engine_color_source(),
+        )
         if profile is None or profile.profile_sha256 is None:
             raise ValueError("the profile hash is missing")
         wanted = set(patch_ids)
-        return {"capture_sha256": frame.source_sha256, "manifest_sha256": manifest_hash,
-                "profile_sha256": profile.profile_sha256,
-                "reference_sha256": self.chart_controls.cgats_table.sha256 if self.chart_controls.cgats_table else manifest_hash,
-                "catalog_sha256": self.chart_controls.catalog.sha256 if self.chart_controls.catalog else None,
-                "chart_id": self.chart_controls.chart_combo.currentData(),
-                "chart_orientation": self.chart_controls.orientation(),
-                "reference_mapping": "numeric_order_or_classic_coordinate",
-                "reference_illuminant": "D50", "reference_observer": "CIE_1931_2",
-                "reference_white_xyz": self._calibration_inputs[1].white_xyz.tolist() if self._calibration_inputs and self._calibration_inputs[1] else None,
-                "raw_assumption": "linearization_unverified_scalar_black", "sampling_fraction": 0.6,
-                "coordinate_system": "RAW_VISIBLE", "preview_to_raw_scale": 2,
-                "visible_shape": list(frame.buffer.data.shape),
-                "cfa_pattern_visible": [list(row) for row in self.preview_service._cached_pattern],
-                "patches": [{"id": p.patch_id, "sampling_polygon_preview": [list(v) for v in p.sampling_polygon],
-                             "raw_bounds": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
-                             "selection_mask_sha256": hashlib.sha256(p.raw_selection.tobytes()).hexdigest()}
-                            for p in self._chart_patches if p.patch_id in wanted]}
+        return {
+            "capture_sha256": frame.source_sha256,
+            "manifest_sha256": manifest_hash,
+            "profile_sha256": profile.profile_sha256,
+            "reference_sha256": self.chart_controls.cgats_table.sha256
+            if self.chart_controls.cgats_table
+            else manifest_hash,
+            "catalog_sha256": self.chart_controls.catalog.sha256
+            if self.chart_controls.catalog
+            else None,
+            "chart_id": self.chart_controls.chart_combo.currentData(),
+            "chart_orientation": self.chart_controls.orientation(),
+            "reference_mapping": "numeric_order_or_classic_coordinate",
+            "reference_illuminant": "D50",
+            "reference_observer": "CIE_1931_2",
+            "reference_white_xyz": self._calibration_inputs[1].white_xyz.tolist()
+            if self._calibration_inputs and self._calibration_inputs[1]
+            else None,
+            "raw_assumption": "linearization_unverified_scalar_black",
+            "sampling_fraction": 0.6,
+            "coordinate_system": "RAW_VISIBLE",
+            "preview_to_raw_scale": 2,
+            "visible_shape": list(frame.buffer.data.shape),
+            "cfa_pattern_visible": [list(row) for row in self.preview_service._cached_pattern],
+            "patches": [
+                {
+                    "id": p.patch_id,
+                    "sampling_polygon_preview": [list(v) for v in p.sampling_polygon],
+                    "raw_bounds": [p.raw.x0, p.raw.y0, p.raw.x1, p.raw.y1],
+                    "selection_mask_sha256": hashlib.sha256(p.raw_selection.tobytes()).hexdigest(),
+                }
+                for p in self._chart_patches
+                if p.patch_id in wanted
+            ],
+        }
 
     def _schedule_preview(self) -> None:
         self._clear_point_samples()
@@ -3079,7 +3530,9 @@ class ScientificRawMainWindow(QMainWindow):
         self._latest_preview = None
         if self._has_chart_measurements and self._chart_patches and self.state.raw_path is not None:
             self.measurements_table.clear_measurements(
-                tr_ui(_CTX, "preview.remeasure_pending", "Updating preview; re-measurement pending...")
+                tr_ui(
+                    _CTX, "preview.remeasure_pending", "Updating preview; re-measurement pending..."
+                )
             )
         else:
             msg = tr_ui(_CTX, "preview.settings_changed", "Settings changed; please re-measure.")
@@ -3124,7 +3577,11 @@ class ScientificRawMainWindow(QMainWindow):
             manifest_path=self.state.manifest_path,
             profile_path=self.state.profile_path,
             color_source=self.state.engine_color_source(),
-            **({"recipe_authorization": self.state.recipe_authorization} if self.state.recipe_authorization else {}),
+            **(
+                {"recipe_authorization": self.state.recipe_authorization}
+                if self.state.recipe_authorization
+                else {}
+            ),
             wb_mode=p.wb_mode,
             exposure_ev=p.exposure_ev,
             camera_neutral_override=self.state.chart_neutral,
@@ -3154,16 +3611,21 @@ class ScientificRawMainWindow(QMainWindow):
         if generation != self._preview_generation:
             return
         first_line = message.splitlines()[0] if message else ""
-        missing_baseline = first_line.startswith((
-            "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_UNAVAILABLE:",
-            "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED:",
-        ))
+        missing_baseline = first_line.startswith(
+            (
+                "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_UNAVAILABLE:",
+                "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED:",
+            )
+        )
         if baseline_requested and self.state.params.apply_baseline_exposure and missing_baseline:
-            self.state.warning_occurred.emit(tr_ui(
-                _CTX, "preview.baseline_unavailable_disabled",
-                "BaselineExposure is unavailable or ambiguous for this camera. "
-                "It has been turned off; the preview will be regenerated without it."
-            ))
+            self.state.warning_occurred.emit(
+                tr_ui(
+                    _CTX,
+                    "preview.baseline_unavailable_disabled",
+                    "BaselineExposure is unavailable or ambiguous for this camera. "
+                    "It has been turned off; the preview will be regenerated without it.",
+                )
+            )
             if self.color_section.baseline_check.isChecked():
                 self.color_section.baseline_check.setChecked(False)
             else:
@@ -3205,9 +3667,7 @@ class ScientificRawMainWindow(QMainWindow):
             if lca.get("status") == "CORRECTION_APPLIED_LOCAL_EVIDENCE":
                 lca_label += " " + tr_ui(_CTX, "preview.lca.local_evidence", "(local evidence)")
         else:
-            lca_label = tr_ui(
-                _CTX, "preview.lca.not_applied", "LCA not applied ({status})"
-            ).format(
+            lca_label = tr_ui(_CTX, "preview.lca.not_applied", "LCA not applied ({status})").format(
                 status=lca.get(
                     "status", tr_ui(_CTX, "preview.lca.no_diagnostics", "no diagnostics")
                 )
@@ -3335,9 +3795,7 @@ class ScientificRawMainWindow(QMainWindow):
             )
             self.kb_logout_action.setEnabled(True)
         elif snap.status == "expired":
-            self.kb_status_label.setText(
-                tr_ui(_CTX, "status.kb.expired", "KB: Session expired")
-            )
+            self.kb_status_label.setText(tr_ui(_CTX, "status.kb.expired", "KB: Session expired"))
             self.kb_status_label.setToolTip(
                 snap.expired_reason
                 or tr_ui(
@@ -3381,11 +3839,16 @@ class ScientificRawMainWindow(QMainWindow):
         reasons = []
         active = self.state.tasks.snapshot()["active"]
         if active is not None and active["kind"] == EXPORT:
-            reasons.append(tr_ui(_CTX, "close.export_running",
-                                 "An export is running and may be left unfinished."))
+            reasons.append(
+                tr_ui(
+                    _CTX, "close.export_running", "An export is running and may be left unfinished."
+                )
+            )
         batch = self.mcp_bridge.controller.batch_manager.get_status()["active"]
         if batch is not None and batch["status"] not in ("completed", "failed", "cancelled"):
-            reasons.append(tr_ui(_CTX, "close.batch_running", "A batch is running and will be cancelled."))
+            reasons.append(
+                tr_ui(_CTX, "close.batch_running", "A batch is running and will be cancelled.")
+            )
         return reasons
 
     def _confirm_close(self) -> bool:
@@ -3394,9 +3857,12 @@ class ScientificRawMainWindow(QMainWindow):
             return True
         buttons = QMessageBox.StandardButton
         answer = QMessageBox.question(
-            self, tr_ui(_CTX, "close.title", "Work in progress"),
+            self,
+            tr_ui(_CTX, "close.title", "Work in progress"),
             "\n".join([*reasons, tr_ui(_CTX, "close.question", "Close anyway?")]),
-            buttons.Yes | buttons.No, buttons.No)
+            buttons.Yes | buttons.No,
+            buttons.No,
+        )
         return answer == buttons.Yes
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
@@ -3428,7 +3894,13 @@ class ScientificRawMainWindow(QMainWindow):
 
     def _scratch_preferences(self) -> None:
         from pathlib import Path
-        from scientific_raw.scratch import ScratchSession, configured_directory, save_directory, validate_directory
+
+        from scientific_raw.scratch import (
+            ScratchSession,
+            configured_directory,
+            save_directory,
+            validate_directory,
+        )
 
         dialog = QDialog(self)
         dialog.setWindowTitle(tr_ui(_CTX, "prefs.title", "Options"))
@@ -3448,10 +3920,13 @@ class ScientificRawMainWindow(QMainWindow):
         )
         info_label.setWordWrap(True)
         layout.addRow(info_label)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
         layout.addRow(buttons)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
+
         def choose_directory() -> None:
             selected = QFileDialog.getExistingDirectory(
                 dialog,
@@ -3460,6 +3935,7 @@ class ScientificRawMainWindow(QMainWindow):
             )
             if selected:
                 directory_edit.setText(selected)
+
         browse.clicked.connect(choose_directory)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -3597,9 +4073,9 @@ class ScientificRawMainWindow(QMainWindow):
         cur = f" — {snap.current_file}" if snap.current_file and snap.status == "running" else ""
         if snap.status == "running":
             self.batch_status_lbl.setText(
-                tr_ui(_CTX, "batch.status_running_fmt", "Batch: {completed}/{total}{current}").format(
-                    completed=snap.completed, total=snap.total, current=cur
-                )
+                tr_ui(
+                    _CTX, "batch.status_running_fmt", "Batch: {completed}/{total}{current}"
+                ).format(completed=snap.completed, total=snap.total, current=cur)
             )
         else:
             self.batch_status_lbl.setText(

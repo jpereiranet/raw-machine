@@ -234,7 +234,8 @@ def test_captures_sharing_a_name_keep_their_own_outputs(
     assert {e.master_relative_path for e in manifest.entries} == {f"{n}.tif" for n in expected}
     assert {e.report_relative_path for e in manifest.entries} == {f"{n}.json" for n in expected}
     assert {e.proxy_relative_path for e in manifest.entries} == {
-        f"proxies/{n}.jpg" for n in expected}
+        f"proxies/{n}.jpg" for n in expected
+    }
     for entry in manifest.entries:
         assert any(w.startswith("OUTPUT_NAME_SHARED_RENAMED") for w in entry.warnings)
 
@@ -285,7 +286,8 @@ def test_parallel_overwrite_never_shares_a_target(
     assert manifest.counts["succeeded"] == 2
     assert max_overlap == 1
     assert set(active_targets) == {
-        str((out_dir / f"IMG_0001_{ext}.tif").resolve()).lower() for ext in ("dng", "nef")}
+        str((out_dir / f"IMG_0001_{ext}.tif").resolve()).lower() for ext in ("dng", "nef")
+    }
 
 
 def test_renaming_never_takes_the_name_of_another_capture(tmp_path: Path) -> None:

@@ -94,9 +94,7 @@ def inspect_combined_dng_bytes(data: bytes) -> CombinedDngInspection:
         fmt, unit_size = _TIFF_TYPES[field_type]
         total = unit_size * count
         raw_bytes = (
-            data[pos + 8 : pos + 8 + total]
-            if total <= 4
-            else data[val_off : val_off + total]
+            data[pos + 8 : pos + 8 + total] if total <= 4 else data[val_off : val_off + total]
         )
         if len(raw_bytes) < total:
             continue
@@ -104,7 +102,11 @@ def inspect_combined_dng_bytes(data: bytes) -> CombinedDngInspection:
             unpacked = struct.unpack(f"{endian}{fmt * count}", raw_bytes)
             tags[tag_id] = unpacked[0] if count == 1 else list(unpacked)
 
-    photometric = int(tags[TAG_PHOTOMETRIC_INTERPRETATION]) if TAG_PHOTOMETRIC_INTERPRETATION in tags else None
+    photometric = (
+        int(tags[TAG_PHOTOMETRIC_INTERPRETATION])
+        if TAG_PHOTOMETRIC_INTERPRETATION in tags
+        else None
+    )
     spp = int(tags[TAG_SAMPLES_PER_PIXEL]) if TAG_SAMPLES_PER_PIXEL in tags else None
 
     # PhotometricInterpretation 34892 = LinearRaw; 32803 = CFA

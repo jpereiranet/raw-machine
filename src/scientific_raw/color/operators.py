@@ -110,9 +110,15 @@ class DcpTransformOperator:
         return ExecutionPlan(
             operator_id=self.descriptor.operator_id,
             version=self.descriptor.version,
-            resolved_params={"mode": mode, "target_dtype": target_dtype,
-                             "camera_neutral": (list(params["camera_neutral"])
-                                                if params.get("camera_neutral") is not None else None)},
+            resolved_params={
+                "mode": mode,
+                "target_dtype": target_dtype,
+                "camera_neutral": (
+                    list(params["camera_neutral"])
+                    if params.get("camera_neutral") is not None
+                    else None
+                ),
+            },
             input_domain=buffer.descriptor.domain,
             output_domain=self.descriptor.output_domain,
             target_dtype=target_dtype,
@@ -141,8 +147,15 @@ class DcpTransformOperator:
         if use_gpu:
             from scientific_raw.execution import gpu_kernels
 
-            stage = None if table is None else (lambda xp, block: apply_hue_sat_table(
-                block, table, xp=xp, clip_to_reference=mode == "evaluator_reproduction"))
+            stage = (
+                None
+                if table is None
+                else (
+                    lambda xp, block: apply_hue_sat_table(
+                        block, table, xp=xp, clip_to_reference=mode == "evaluator_reproduction"
+                    )
+                )
+            )
             xyz = gpu_kernels.transform_pixels(buffer.data, mat, stage=stage)
         else:
             xyz = evaluate_camera_rgb_to_xyz_d50(buffer.data, mat, dtype=target_dtype)

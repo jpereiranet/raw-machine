@@ -12,35 +12,23 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from scientific_raw.color import (
+    apply_profile_hue_sat_map,
+    apply_working_trc,
+    compute_camera_to_xyz_d50_matrix,
+    evaluate_camera_rgb_to_xyz_d50,
+    resolve_hue_sat_table,
+    without_hue_sat_map,
+    xyz_d50_to_working_matrix,
+    xyz_d50_to_working_rgb,
+)
 from scientific_raw.color.rendering import (
     active_layers,
     apply_rendering_layers,
     camera_baseline_exposure,
 )
-from scientific_raw.core.errors import ErrorCode, ScientificRawError
-from scientific_raw.optics.cal_lens import lens_block_of_file
-from scientific_raw.optics.lca_engine import Geometry as LcaGeometry
-from scientific_raw.optics.lca_manual import (
-    MANUAL_LIMIT_PX,
-    cfa_string,
-    coefficients_from_maps,
-    corner_pixels,
-)
-from scientific_raw.optics.lens_manual import parameter_values
-from scientific_raw.optics.lens_catalog import resolve_lens_plan, resolve_lens_request
-from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
-from scientific_raw.optics.lens_operator import correct_lens
-from scientific_raw.color import (
-    apply_working_trc,
-    apply_profile_hue_sat_map,
-    compute_camera_to_xyz_d50_matrix,
-    resolve_hue_sat_table,
-    without_hue_sat_map,
-    evaluate_camera_rgb_to_xyz_d50,
-    xyz_d50_to_working_matrix,
-    xyz_d50_to_working_rgb,
-)
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, load_cupy
@@ -51,6 +39,18 @@ from scientific_raw.measurement.tone_curve import (
     apply_proportional_tail_curve,
     build_tone_candidate,
 )
+from scientific_raw.optics.cal_lens import lens_block_of_file
+from scientific_raw.optics.lca_engine import Geometry as LcaGeometry
+from scientific_raw.optics.lca_manual import (
+    MANUAL_LIMIT_PX,
+    cfa_string,
+    coefficients_from_maps,
+    corner_pixels,
+)
+from scientific_raw.optics.lens_catalog import resolve_lens_plan, resolve_lens_request
+from scientific_raw.optics.lens_manual import parameter_values
+from scientific_raw.optics.lens_operator import correct_lens
+from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
 from scientific_raw.radiometry import (
     LinearizeTableOperator,
     NormalizePerPlaneOperator,
@@ -111,6 +111,7 @@ def _write_npy(path: Path, array: np.ndarray) -> None:
         return
     target = np.lib.format.open_memmap(path, mode="w+", dtype=array.dtype, shape=array.shape)
     try:
+
         def _copy(y0: int) -> None:
             target[y0 : y0 + _MAPPED_WRITE_ROWS] = array[y0 : y0 + _MAPPED_WRITE_ROWS]
 
@@ -173,46 +174,59 @@ def estimate_lca(raw_path: Path, device: str = "cpu") -> dict[str, Any]:
 
     service = PreviewService()
     frame, _, pattern = service._load_frame(raw_path)
-    _, result = analyze_lca(service.normalized_cfa(frame, pattern, require_levels=True), pattern,
-                            device=device)
+    _, result = analyze_lca(
+        service.normalized_cfa(frame, pattern, require_levels=True), pattern, device=device
+    )
     coefficients = None
     if result.applied:
         red, blue = corner_pixels(result.profile)
-        values = {f"lca_{name}_{term}": round(value, 4)
-                  for name, row in (("red", red), ("blue", blue))
-                  for term, value in zip((1, 3, 5), row, strict=True)}
+        values = {
+            f"lca_{name}_{term}": round(value, 4)
+            for name, row in (("red", red), ("blue", blue))
+            for term, value in zip((1, 3, 5), row, strict=True)
+        }
         if all(abs(value) <= MANUAL_LIMIT_PX for value in values.values()):
             coefficients = values
     return {"status": result.status, "coefficients": coefficients}
 
 
-def copy_lens_terms(raw_path: Path, manifest_path: Path | None, lens_id: str,
-                    snapshot: dict[str, Any] | None = None) -> dict[str, Any]:
+def copy_lens_terms(
+    raw_path: Path, manifest_path: Path | None, lens_id: str, snapshot: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Manual parameters reproducing the measured (``lens_id="cal"``) or a database lens."""
     from optics_core import manual_terms
 
     frame, _, _ = PreviewService()._load_frame(raw_path)
     manifest = {"lens_calibration": lens_block_of_file(manifest_path)} if lens_id == "cal" else None
-    plan, _ = resolve_lens_plan(frame, lens_id=lens_id, components=("distortion", "vignetting"),
-                                snapshot=snapshot, manifest=manifest)
+    plan, _ = resolve_lens_plan(
+        frame,
+        lens_id=lens_id,
+        components=("distortion", "vignetting"),
+        snapshot=snapshot,
+        manifest=manifest,
+    )
     width, height = frame.buffer.descriptor.geometry.visible_size
     terms, notes = manual_terms(plan, width, height)
     return {"parameters": parameter_values(terms), "notes": notes}
 
 
-def copy_lca_terms(raw_path: Path, manifest_path: Path | None, lens_id: str,
-                   snapshot: dict[str, Any] | None = None) -> dict[str, Any]:
+def copy_lca_terms(
+    raw_path: Path, manifest_path: Path | None, lens_id: str, snapshot: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Manual LCA coefficients following the measured (``lens_id="cal"``) or a database lens."""
     from optics_core import build
 
     frame, _, pattern = PreviewService()._load_frame(raw_path)
     manifest = {"lens_calibration": lens_block_of_file(manifest_path)} if lens_id == "cal" else None
-    plan, _ = resolve_lens_plan(frame, lens_id=lens_id, components=("chromatic",),
-                                snapshot=snapshot, manifest=manifest)
+    plan, _ = resolve_lens_plan(
+        frame, lens_id=lens_id, components=("chromatic",), snapshot=snapshot, manifest=manifest
+    )
     width, height = frame.buffer.descriptor.geometry.visible_size
     correction = build(plan, width, height)
     geometry = LcaGeometry(height, width, cfa_string(pattern))
-    return {"coefficients": coefficients_from_maps(correction.tca_red, correction.tca_blue, geometry)}
+    return {
+        "coefficients": coefficients_from_maps(correction.tca_red, correction.tca_blue, geometry)
+    }
 
 
 class PreviewService:
@@ -298,10 +312,16 @@ class PreviewService:
             from scientific_raw.optics.lca_manual import corrected_mosaic
 
             valid = np.isfinite(buf.data)
-            for mask in (buf.masks.invalid, buf.masks.saturated, buf.masks.near_saturated) if buf.masks else ():
+            for mask in (
+                (buf.masks.invalid, buf.masks.saturated, buf.masks.near_saturated)
+                if buf.masks
+                else ()
+            ):
                 if mask is not None:
                     valid &= ~mask
-            data, _, lca_diagnostics = corrected_mosaic(buf.data, pattern, valid, lca_options, device)
+            data, _, lca_diagnostics = corrected_mosaic(
+                buf.data, pattern, valid, lca_options, device
+            )
             buf = ImageBuffer(data, buf.descriptor, buf.masks, buf.applied_operations, buf.warnings)
         elif lca_enabled:
             from scientific_raw.optics.lca_adapter import analyze_lca
@@ -314,13 +334,22 @@ class PreviewService:
         self._cached_camera_rgb = (frame, key, cam_rgb, lca_diagnostics)
         return cam_rgb, lca_diagnostics
 
-    def _lens_rgb(self, frame: RawFrame, cam_rgb: np.ndarray, options: dict,
-                  lca_diagnostics: dict | None, snapshot: dict | None = None,
-                  manifest_path: Path | None = None, draft: bool = False) -> tuple[np.ndarray, dict | None]:
+    def _lens_rgb(
+        self,
+        frame: RawFrame,
+        cam_rgb: np.ndarray,
+        options: dict,
+        lca_diagnostics: dict | None,
+        snapshot: dict | None = None,
+        manifest_path: Path | None = None,
+        draft: bool = False,
+    ) -> tuple[np.ndarray, dict | None]:
         """Camera RGB after the catalogue or CAL lens correction; a failure is reported, not hidden."""
         block = lens_block_of_file(manifest_path)
-        key = json.dumps([options, ((snapshot or {}).get("lens") or {}).get("downloaded_at"), block, draft],
-                         sort_keys=True)
+        key = json.dumps(
+            [options, ((snapshot or {}).get("lens") or {}).get("downloaded_at"), block, draft],
+            sort_keys=True,
+        )
         cached = self._cached_lens_rgb
         if cached is not None and cached[0] is cam_rgb and cached[1] == key:
             return cached[2], cached[3]
@@ -330,8 +359,10 @@ class PreviewService:
                 return cam_rgb, None
             plan, status = resolved
             if "chromatic" in plan["components"] and (lca_diagnostics or {}).get("applied"):
-                raise ScientificRawError(ErrorCode.DUPLICATE_CORRECTION,
-                                         "Lateral chromatic aberration was already corrected")
+                raise ScientificRawError(
+                    ErrorCode.DUPLICATE_CORRECTION,
+                    "Lateral chromatic aberration was already corrected",
+                )
             if draft:  # half resolution and bilinear while a control is being dragged
                 height, width = cam_rgb.shape[:2]
                 corrected, _, _, _ = correct_lens(cam_rgb[::2, ::2], plan, order=1)
@@ -359,7 +390,8 @@ class PreviewService:
         pattern = insp.cfa_pattern_visible
         if pattern is None:
             raise ScientificRawError(
-                ErrorCode.UNSUPPORTED_INPUT, f"Preview needs a Bayer RAW, not {insp.layout.value}")
+                ErrorCode.UNSUPPORTED_INPUT, f"Preview needs a Bayer RAW, not {insp.layout.value}"
+            )
         frame = decoder.decode(raw_path, report=insp)
         self._cached_path = raw_path
         self._cached_frame = frame
@@ -368,9 +400,13 @@ class PreviewService:
         return frame, insp, self._cached_pattern
 
     @staticmethod
-    def normalized_cfa(frame: RawFrame, pattern: tuple, *, dtype: str = "float32", require_levels: bool = False) -> ImageBuffer:
+    def normalized_cfa(
+        frame: RawFrame, pattern: tuple, *, dtype: str = "float32", require_levels: bool = False
+    ) -> ImageBuffer:
         """Prepare the visible CFA with the same radiometric operations as preview."""
-        if require_levels and (frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None):
+        if require_levels and (
+            frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None
+        ):
             raise ValueError(
                 tr_ui(
                     _CTX,
@@ -382,14 +418,34 @@ class PreviewService:
         white = frame.sensor.white_level_per_plane or {k: 65535.0 for k in ("R", "G1", "G2", "B")}
         ctx = ProcessingContext(mode="standard", reference_dtype=dtype)
         buf = LinearizeTableOperator().execute(frame.buffer, {"already_linear": True}, ctx).buffer
-        buf = SubtractBlackOperator().execute(buf, {
-            "visible_pattern": pattern, "black_per_plane": black,
-            "white_per_plane": white, "target_dtype": dtype,
-        }, ctx).buffer
-        return NormalizePerPlaneOperator().execute(buf, {
-            "visible_pattern": pattern, "white_per_plane": white,
-            "b_max_per_plane": {k: float(v) for k, v in black.items()}, "target_dtype": dtype,
-        }, ctx).buffer
+        buf = (
+            SubtractBlackOperator()
+            .execute(
+                buf,
+                {
+                    "visible_pattern": pattern,
+                    "black_per_plane": black,
+                    "white_per_plane": white,
+                    "target_dtype": dtype,
+                },
+                ctx,
+            )
+            .buffer
+        )
+        return (
+            NormalizePerPlaneOperator()
+            .execute(
+                buf,
+                {
+                    "visible_pattern": pattern,
+                    "white_per_plane": white,
+                    "b_max_per_plane": {k: float(v) for k, v in black.items()},
+                    "target_dtype": dtype,
+                },
+                ctx,
+            )
+            .buffer
+        )
 
     def render_fast_preview(
         self,
@@ -421,11 +477,20 @@ class PreviewService:
         use_gpu = backend == "gpu" and chart_tone_nodes is None
         xp = load_cupy() if use_gpu else None
         frame, insp, pattern = self._load_frame(raw_path)
-        cam_rgb, lca_diagnostics = self._camera_rgb(frame, pattern, lca_enabled, lca_options, backend)
+        cam_rgb, lca_diagnostics = self._camera_rgb(
+            frame, pattern, lca_enabled, lca_options, backend
+        )
         lens_diagnostics = None
         if lens_options is not None:
-            cam_rgb, lens_diagnostics = self._lens_rgb(frame, cam_rgb, lens_options, lca_diagnostics,
-                                                        recipe_catalog_snapshot(manifest_path), manifest_path, draft=lens_draft)
+            cam_rgb, lens_diagnostics = self._lens_rgb(
+                frame,
+                cam_rgb,
+                lens_options,
+                lca_diagnostics,
+                recipe_catalog_snapshot(manifest_path),
+                manifest_path,
+                draft=lens_draft,
+            )
         wb_applied = False
         calibrated_rgb = False
         xyz_d50: NDArray[np.float32] | None = None
@@ -449,8 +514,13 @@ class PreviewService:
                             "Authorization requires identified recipe and RAW",
                         )
                     )
-                checked = resolve_authorized_recipe_inputs(manifest_path, frame.source_sha256,
-                                                          recipe_authorization, sensor=frame.sensor, mode="standard")
+                checked = resolve_authorized_recipe_inputs(
+                    manifest_path,
+                    frame.source_sha256,
+                    recipe_authorization,
+                    sensor=frame.sensor,
+                    mode="standard",
+                )
                 if checked[1] != recipe_authorization.manifest_sha256:
                     raise ValueError(
                         tr_ui(_CTX, "preview.err_recipe_cal_changed", "Recipe CAL has changed")
@@ -461,15 +531,25 @@ class PreviewService:
                 look_on, tone_on = active_layers(profile, apply_look_table, apply_tone_curve)
                 if apply_baseline_exposure:
                     camera_ev, _ = camera_baseline_exposure(
-                        raw_path, frame.sensor.camera_make, frame.sensor.camera_model,
-                        recipe_catalog_snapshot(manifest_path))
+                        raw_path,
+                        frame.sensor.camera_make,
+                        frame.sensor.camera_model,
+                        recipe_catalog_snapshot(manifest_path),
+                    )
                     exposure_ev += camera_ev + profile.baseline_exposure_offset_ev
                 if look_on or tone_on:
                     use_gpu, xp = False, None  # these layers have no GPU path
                 if not apply_hue_sat_map:
                     profile = without_hue_sat_map(profile)
-                neutral = camera_neutral_override if camera_neutral_override is not None else _resolve_wb_neutral(
-                    wb_mode, manifest=manifest, profile=profile, camera_whitebalance=insp.camera_whitebalance,
+                neutral = (
+                    camera_neutral_override
+                    if camera_neutral_override is not None
+                    else _resolve_wb_neutral(
+                        wb_mode,
+                        manifest=manifest,
+                        profile=profile,
+                        camera_whitebalance=insp.camera_whitebalance,
+                    )
                 )
                 mat = compute_camera_to_xyz_d50_matrix(
                     profile,
@@ -480,13 +560,16 @@ class PreviewService:
                     if chart_exposure_gain is not None:
                         self._check_chart_gain(float(chart_exposure_gain), exposure_ev)
                     result = self._render_gpu(
-                        xp, cam_rgb, lca_diagnostics,
+                        xp,
+                        cam_rgb,
+                        lca_diagnostics,
                         camera_to_xyz=mat,
                         xyz_to_rgb=xyz_d50_to_working_matrix("srgb"),
                         hue_sat=resolve_hue_sat_table(profile, camera_neutral=neutral),
                         xyz_gain=chart_exposure_gain,
                         ev_scale=2.0**exposure_ev,
-                        wb_applied=True, calibrated_rgb=True,
+                        wb_applied=True,
+                        calibrated_rgb=True,
                     )
                     result.lens_diagnostics = lens_diagnostics
                     return result
@@ -538,22 +621,38 @@ class PreviewService:
         else:
             rgb = cam_rgb
 
-        if (camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None) and not wb_applied:
+        if (
+            camera_neutral_override is not None
+            or chart_tone_nodes is not None
+            or chart_exposure_gain is not None
+        ) and not wb_applied:
             raise ValueError(
-                tr_ui(_CTX, "preview.err_chart_requires_profile", "Chart adjustment requires a camera profile")
+                tr_ui(
+                    _CTX,
+                    "preview.err_chart_requires_profile",
+                    "Chart adjustment requires a camera profile",
+                )
             )
 
         wb_gains = None
-        if (not wb_applied and insp.camera_whitebalance is not None
-                and len(insp.camera_whitebalance) >= 3):
+        if (
+            not wb_applied
+            and insp.camera_whitebalance is not None
+            and len(insp.camera_whitebalance) >= 3
+        ):
             r_g, g_g, b_g = (float(v) for v in insp.camera_whitebalance[:3])
             if r_g > 0.0 and g_g > 0.0 and b_g > 0.0:
                 wb_gains = np.array([r_g / g_g, 1.0, b_g / g_g], dtype=np.float32)
                 wb_applied = True
         if use_gpu:
             result = self._render_gpu(
-                xp, cam_rgb, lca_diagnostics, wb_gains=wb_gains, ev_scale=2.0**exposure_ev,
-                wb_applied=wb_applied, calibrated_rgb=calibrated_rgb,
+                xp,
+                cam_rgb,
+                lca_diagnostics,
+                wb_gains=wb_gains,
+                ev_scale=2.0**exposure_ev,
+                wb_applied=wb_applied,
+                calibrated_rgb=calibrated_rgb,
             )
             result.lens_diagnostics = lens_diagnostics
             return result

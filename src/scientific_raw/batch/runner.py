@@ -54,8 +54,8 @@ from scientific_raw.provenance.develop_recipe import (
 from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
 from scientific_raw.workflows.pipeline import (
     develop_raw_service,
-    require_export_backend,
     inspect_raw_service,
+    require_export_backend,
 )
 
 
@@ -245,9 +245,14 @@ def _noise_options_from_recipe_params(p: dict[str, Any]) -> dict[str, Any] | Non
 def _sharpen_options(p: dict[str, Any]) -> dict[str, Any] | None:
     if p["mode"] != "standard" or p["sharpen_amount"] == 0:
         return None
-    return {"amount": p["sharpen_amount"], "method": p["sharpen_method"],
-            "radius": p["sharpen_radius"], "noise_threshold": p["sharpen_noise_threshold"],
-            "halo_limit": p["sharpen_halo_limit"], "authorized": True}
+    return {
+        "amount": p["sharpen_amount"],
+        "method": p["sharpen_method"],
+        "radius": p["sharpen_radius"],
+        "noise_threshold": p["sharpen_noise_threshold"],
+        "halo_limit": p["sharpen_halo_limit"],
+        "authorized": True,
+    }
 
 
 def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
@@ -268,14 +273,19 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
             f"Recipe parameters are incomplete or invalid: {exc}",
         ) from exc
 
-    if {"visible_pattern", "target_dtype", "memmap_path"} & set(validated_params["demosaicing_params"]):
+    if {"visible_pattern", "target_dtype", "memmap_path"} & set(
+        validated_params["demosaicing_params"]
+    ):
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER,
             "Recipe demosaicing_params contains reserved keys",
         )
 
-    manifest, manifest_sha = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-                              if manifest_bytes is not None else (None, None))
+    manifest, manifest_sha = (
+        load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+        if manifest_bytes is not None
+        else (None, None)
+    )
     binding = recipe_binding(recipe, manifest)
     source_sha = binding.get("sha256")
     if not isinstance(source_sha, str) or not source_sha:
@@ -293,7 +303,9 @@ def load_and_validate_batch_recipe(spec: BatchJobSpec) -> ResolvedBatchRecipe:
     except ValueError as exc:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, str(exc)) from exc
 
-    profile = recipe_profile(manifest, dcp_bytes, validated_params["color_source"], recipe.catalog_snapshot)
+    profile = recipe_profile(
+        manifest, dcp_bytes, validated_params["color_source"], recipe.catalog_snapshot
+    )
     p = validated_params
     for key in ("wb_evidence", "tone_evidence"):
         evidence = recipe.chart_adjustments[key]
@@ -425,11 +437,7 @@ def discover_raw_files(input_spec: BatchInputSpec) -> list[Path]:
         )
     exts = set(input_spec.extensions)
     candidates = root.rglob("*") if input_spec.recursive else root.iterdir()
-    files = [
-        p
-        for p in candidates
-        if p.is_file() and p.suffix.lower() in exts
-    ]
+    files = [p for p in candidates if p.is_file() and p.suffix.lower() in exts]
     files.sort(
         key=lambda p: (
             p.relative_to(root).as_posix().lower(),
@@ -461,8 +469,11 @@ def _classify_item(
             None,
         )
 
-    audit = (audit_capture(resolved.manifest, inspection) if resolved.manifest is not None
-             else audit_camera(resolved.recipe.source_capture, inspection))
+    audit = (
+        audit_capture(resolved.manifest, inspection)
+        if resolved.manifest is not None
+        else audit_camera(resolved.recipe.source_capture, inspection)
+    )
     checks_by_field = {c["field"]: c["status"] for c in audit["checks"]}
     camera_match = (
         checks_by_field.get("camera_make") == "match"
@@ -627,7 +638,9 @@ def audit_batch(spec: BatchJobSpec) -> BatchAuditReport:
         for ev in resolved.chart_evidence.values()
         if isinstance(ev, dict)
     ):
-        warnings.append("Recipe chart evidence used an external CGATS reference not embedded in CAL")
+        warnings.append(
+            "Recipe chart evidence used an external CGATS reference not embedded in CAL"
+        )
 
     renamed_count = len(_renamed_outputs(files, spec))
     if renamed_count:
@@ -708,9 +721,7 @@ def _resolve_target_paths(
     stem = stem or raw_path.stem
     out_dir = spec.output.directory / rel_parent
     proxy_dir = (
-        spec.output.directory / spec.proxy.subfolder / rel_parent
-        if spec.proxy.enabled
-        else None
+        spec.output.directory / spec.proxy.subfolder / rel_parent if spec.proxy.enabled else None
     )
     reserved = reserved_keys if reserved_keys is not None else set()
 
@@ -795,17 +806,34 @@ def _lca_active(p: dict[str, Any]) -> bool:
 def _lca_options(p: dict[str, Any]) -> dict[str, Any] | None:
     if not _lca_active(p) or p.get("lca_method", "auto") != "manual":
         return None
-    return {"mode": "manual", "corner_px": {
-        name: [float(p.get(f"lca_{name}_{term}", 0.0)) for term in (1, 3, 5)] for name in ("red", "blue")}}
+    return {
+        "mode": "manual",
+        "corner_px": {
+            name: [float(p.get(f"lca_{name}_{term}", 0.0)) for term in (1, 3, 5)]
+            for name in ("red", "blue")
+        },
+    }
 
 
 def _lens_options(p: dict[str, Any]) -> dict[str, Any] | None:
-    components = [name for name, key in (("distortion", "lens_distortion"), ("chromatic", "lens_tca"),
-                                         ("vignetting", "lens_vignetting")) if p.get(key, True)]
+    components = [
+        name
+        for name, key in (
+            ("distortion", "lens_distortion"),
+            ("chromatic", "lens_tca"),
+            ("vignetting", "lens_vignetting"),
+        )
+        if p.get(key, True)
+    ]
     if not p.get("lens_enabled") or not p.get("optics_apply", True):
         return None
-    return lens_request(p.get("lens_source", "auto"), p.get("lens_id", ""), components, manual_values(p),
-                        p.get("tca_source", "lens_source"))
+    return lens_request(
+        p.get("lens_source", "auto"),
+        p.get("lens_id", ""),
+        components,
+        manual_values(p),
+        p.get("tca_source", "lens_source"),
+    )
 
 
 def _process_single_item(
@@ -854,7 +882,7 @@ def _process_single_item(
 
     active_key: str | None = None
     cond = path_condition
-    with (cond if cond is not None else path_lock):
+    with cond if cond is not None else path_lock:
         master_path, report_path, proxy_path, should_skip = _resolve_target_paths(
             raw_path,
             spec=spec,
@@ -884,12 +912,19 @@ def _process_single_item(
         recipe_auth = None if item.is_source_capture else _build_authorization(resolved, item)
 
         p = resolved.parameters
-        eff_noise = (None if resolved.noise_options is None
-                     else {**resolved.noise_options, "backend": _batch_device(spec)})
+        eff_noise = (
+            None
+            if resolved.noise_options is None
+            else {**resolved.noise_options, "backend": _batch_device(spec)}
+        )
         item_warnings: list[str] = []
         if output_stem is not None:
             item_warnings.append(f"OUTPUT_NAME_SHARED_RENAMED: {output_stem}")
-        if eff_noise is not None and not item.is_source_capture and p["denoise_source"] == "MANIFEST":
+        if (
+            eff_noise is not None
+            and not item.is_source_capture
+            and p["denoise_source"] == "MANIFEST"
+        ):
             if spec.policy.manifest_noise_policy == "fallback_auto":
                 eff_noise["source"] = "AUTO"
                 item_warnings.append(
@@ -970,20 +1005,22 @@ def _process_single_item(
         )
 
         if item_warnings:
-            report = report.model_copy(
-                update={"warnings": (*report.warnings, *item_warnings)}
-            )
+            report = report.model_copy(update={"warnings": (*report.warnings, *item_warnings)})
 
         # Ensure artifact paths inside the sidecar are strictly relative to the sidecar's folder
         if report.artifacts is not None:
             updated_artifacts = dict(report.artifacts)
             if "master" in updated_artifacts:
                 m_art = dict(updated_artifacts["master"])
-                m_art["relative_path"] = os.path.relpath(master_path, report_path.parent).replace("\\", "/")
+                m_art["relative_path"] = os.path.relpath(master_path, report_path.parent).replace(
+                    "\\", "/"
+                )
                 updated_artifacts["master"] = m_art
             if "proxy" in updated_artifacts and proxy_path is not None:
                 p_art = dict(updated_artifacts["proxy"])
-                p_art["relative_path"] = os.path.relpath(proxy_path, report_path.parent).replace("\\", "/")
+                p_art["relative_path"] = os.path.relpath(proxy_path, report_path.parent).replace(
+                    "\\", "/"
+                )
                 updated_artifacts["proxy"] = p_art
             report = report.model_copy(update={"artifacts": updated_artifacts})
 
@@ -1004,7 +1041,7 @@ def _process_single_item(
         )
     finally:
         if active_key is not None and active_overwrite_keys is not None:
-            with (cond if cond is not None else path_lock):
+            with cond if cond is not None else path_lock:
                 active_overwrite_keys.discard(active_key)
                 if cond is not None:
                     cond.notify_all()

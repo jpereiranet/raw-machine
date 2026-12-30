@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import io
 import json
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from PIL import Image
 import pytest
+from PIL import Image
 from test_detail_service import write_dng
 
 from scientific_raw.decoders.capture_metadata import read_capture_metadata
@@ -42,8 +42,14 @@ def _raw(**other: object) -> SimpleNamespace:
 
 
 def test_offset_and_decimals_give_local_and_utc_times(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tiff(monkeypatch, {"DateTimeOriginal": "2026:05:04 10:11:12",
-                             "OffsetTimeOriginal": "+02:00", "SubsecTimeOriginal": "057"})
+    _fake_tiff(
+        monkeypatch,
+        {
+            "DateTimeOriginal": "2026:05:04 10:11:12",
+            "OffsetTimeOriginal": "+02:00",
+            "SubsecTimeOriginal": "057",
+        },
+    )
     capture, sources, _ = read_capture_metadata(Path("a.nef"), _raw(timestamp=None))
     assert capture.timestamp_local == "2026-05-04T10:11:12.057"
     assert capture.utc_offset == "+02:00"
@@ -79,8 +85,9 @@ def test_non_tiff_container_reads_the_exif_of_the_preview() -> None:
     stream = io.BytesIO()
     Image.new("RGB", (8, 8)).save(stream, "JPEG", exif=exif.tobytes())
     raw = _raw(timestamp=None)
-    raw.extract_thumb = lambda: SimpleNamespace(format=SimpleNamespace(name="JPEG"),
-                                                data=stream.getvalue())
+    raw.extract_thumb = lambda: SimpleNamespace(
+        format=SimpleNamespace(name="JPEG"), data=stream.getvalue()
+    )
     capture, sources, device = read_capture_metadata(Path("missing.raf"), raw)
     assert device == {"camera_make": "FUJIFILM", "camera_model": "GFX100S"}
     assert capture.timestamp_utc == "2026-05-04T08:11:12.450+00:00"
@@ -88,15 +95,21 @@ def test_non_tiff_container_reads_the_exif_of_the_preview() -> None:
 
 
 def test_proxy_exif_keeps_the_camera_clock_offset_and_decimals() -> None:
-    exif = _build_basic_exif({"timestamp_local": "2026-05-04T10:11:12.057", "utc_offset": "+02:00",
-                              "timestamp_utc": "2026-05-04T08:11:12.057+00:00"})
+    exif = _build_basic_exif(
+        {
+            "timestamp_local": "2026-05-04T10:11:12.057",
+            "utc_offset": "+02:00",
+            "timestamp_utc": "2026-05-04T08:11:12.057+00:00",
+        }
+    )
     assert exif is not None
     sub = exif.get_ifd(0x8769)
     assert (sub[36867], sub[36881], sub[37521]) == ("2026:05:04 10:11:12", "+02:00", "057")
 
 
-def test_headless_export_always_writes_the_sidecar(monkeypatch: pytest.MonkeyPatch,
-                                                   tmp_path: Path) -> None:
+def test_headless_export_always_writes_the_sidecar(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setattr(ScientificRawAgentController, "render_preview", lambda self, *a, **k: {})
     raw = write_dng(tmp_path / "shot.dng", size=(64, 96))
     controller = ScientificRawAgentController()
@@ -108,8 +121,14 @@ def test_headless_export_always_writes_the_sidecar(monkeypatch: pytest.MonkeyPat
     sidecar = json.loads((tmp_path / "shot.report.json").read_text(encoding="utf-8"))
     assert sidecar["source_raw"] == {"file_name": "shot.dng", "sha256": sha256_file(raw)}
     assert sidecar["capture"]["camera_model"] == "Detail"
-    assert {"iso", "exposure_time_s", "aperture_f_number", "timestamp_local",
-            "utc_offset", "timestamp_utc"} <= set(sidecar["capture"])
+    assert {
+        "iso",
+        "exposure_time_s",
+        "aperture_f_number",
+        "timestamp_local",
+        "utc_offset",
+        "timestamp_utc",
+    } <= set(sidecar["capture"])
     assert sidecar["artifacts"]["master"]["relative_path"] == "shot.tif"
     assert sidecar["radiometry"] is not None
 

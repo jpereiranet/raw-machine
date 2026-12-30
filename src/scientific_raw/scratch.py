@@ -187,9 +187,7 @@ def _read_configured_directory_with_warning() -> tuple[Path, str | None]:
                     raise ValueError("The 'scratch_directory' path is not a valid string")
                 return Path(raw_dir).expanduser(), None
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, TypeError) as exc:
-            msg = (
-                f"Corrupt or unreadable temporary preferences ({path}: {exc}); using the default directory '{fallback}'."
-            )
+            msg = f"Corrupt or unreadable temporary preferences ({path}: {exc}); using the default directory '{fallback}'."
             return fallback, msg
     return fallback, None
 
@@ -232,9 +230,7 @@ def _resolve_usable_directory(*, emit_warning: bool = True) -> tuple[Path, str |
         validate_directory(base)
         return base, pref_warning
     except (OSError, ValueError) as exc:
-        msg = (
-            f"The configured temporary directory '{base}' is not available ({exc}); using the default directory '{fallback}'."
-        )
+        msg = f"The configured temporary directory '{base}' is not available ({exc}); using the default directory '{fallback}'."
         if emit_warning:
             _emit_scratch_warning(msg)
         fallback.mkdir(parents=True, exist_ok=True)
@@ -489,9 +485,7 @@ def resolve_batch_scratch_directory(
     try:
         path = scratch_session.directory
     except (OSError, ValueError) as exc:
-        msg = (
-            f"Temporary directory not available ({exc}); the batch will use the output directory for temporary files."
-        )
+        msg = f"Temporary directory not available ({exc}); the batch will use the output directory for temporary files."
         _logger.warning("%s", msg)
         warnings.warn(msg, RuntimeWarning, stacklevel=2)
         return None, [msg]

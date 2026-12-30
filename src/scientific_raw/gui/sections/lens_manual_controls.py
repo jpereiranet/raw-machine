@@ -53,7 +53,9 @@ class LensManualControls(QWidget):
             spin.setValue(default)
             slider.setRange(0, _STEPS)
             slider.setValue(self._position(name, default))
-            spin.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)  # just the digits
+            spin.setSizePolicy(
+                QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+            )  # just the digits
             slider.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             self.labels[name], self.spins[name], self.sliders[name] = label, spin, slider
             layout.addWidget(label, row, 0)
@@ -97,30 +99,37 @@ class LensManualControls(QWidget):
 
     def retranslate_ui(self) -> None:
         for name, text in (
-                ("lens_k1", tr_ui(_CTX, "optics.manual.k1", "Distortion k1:")),
-                ("lens_k2", tr_ui(_CTX, "optics.manual.k2", "Distortion k2:")),
-                ("lens_k3", tr_ui(_CTX, "optics.manual.k3", "Distortion k3:")),
-                ("lens_p1", tr_ui(_CTX, "optics.manual.p1", "Tangential p1:")),
-                ("lens_p2", tr_ui(_CTX, "optics.manual.p2", "Tangential p2:")),
-                ("lens_center_x", tr_ui(_CTX, "optics.manual.center_x", "Centre X:")),
-                ("lens_center_y", tr_ui(_CTX, "optics.manual.center_y", "Centre Y:")),
-                ("lens_scale", tr_ui(_CTX, "optics.manual.scale", "Scale:")),
-                ("lens_vig_1", tr_ui(_CTX, "optics.manual.vig_1", "Falloff r²:")),
-                ("lens_vig_2", tr_ui(_CTX, "optics.manual.vig_2", "Falloff r⁴:"))):
+            ("lens_k1", tr_ui(_CTX, "optics.manual.k1", "Distortion k1:")),
+            ("lens_k2", tr_ui(_CTX, "optics.manual.k2", "Distortion k2:")),
+            ("lens_k3", tr_ui(_CTX, "optics.manual.k3", "Distortion k3:")),
+            ("lens_p1", tr_ui(_CTX, "optics.manual.p1", "Tangential p1:")),
+            ("lens_p2", tr_ui(_CTX, "optics.manual.p2", "Tangential p2:")),
+            ("lens_center_x", tr_ui(_CTX, "optics.manual.center_x", "Centre X:")),
+            ("lens_center_y", tr_ui(_CTX, "optics.manual.center_y", "Centre Y:")),
+            ("lens_scale", tr_ui(_CTX, "optics.manual.scale", "Scale:")),
+            ("lens_vig_1", tr_ui(_CTX, "optics.manual.vig_1", "Falloff r²:")),
+            ("lens_vig_2", tr_ui(_CTX, "optics.manual.vig_2", "Falloff r⁴:")),
+        ):
             self.labels[name].setText(text)
         tooltip = tr_ui(
-            _CTX, "optics.manual.tooltip",
+            _CTX,
+            "optics.manual.tooltip",
             "Radii are relative to the half diagonal. k1 below zero corrects barrel distortion; "
-            "falloff below zero brightens the corners.")
+            "falloff below zero brightens the corners.",
+        )
         for widget in (*self.spins.values(), *self.sliders.values()):
             widget.setToolTip(tooltip)
         self.grid.setText(tr_ui(_CTX, "optics.manual_grid", "Show grid"))
         self.reset.setText(tr_ui(_CTX, "optics.manual_reset", "Reset"))
         self.copy_cal.setText(tr_ui(_CTX, "optics.manual_copy_cal", "Load .cal"))
         self.copy_catalog.setText(tr_ui(_CTX, "optics.manual_copy_catalog", "Load profile"))
-        self.chart_notice.setText(tr_ui(
-            _CTX, "optics.manual_chart_notice",
-            "A chart is placed: the preview shows vignetting only. Clear it to see the geometry."))
+        self.chart_notice.setText(
+            tr_ui(
+                _CTX,
+                "optics.manual_chart_notice",
+                "A chart is placed: the preview shows vignetting only. Clear it to see the geometry.",
+            )
+        )
 
     def set_context(self, cal: bool, catalog: bool) -> None:
         """Which profiles can be loaded as a starting point."""
@@ -146,8 +155,11 @@ class LensManualControls(QWidget):
 
     def _update_grid(self) -> None:
         p = self._state.params
-        self.grid_toggled.emit(self.grid.isChecked() and p.lens_source == "manual"
-                               and (p.lens_distortion or p.lens_vignetting))
+        self.grid_toggled.emit(
+            self.grid.isChecked()
+            and p.lens_source == "manual"
+            and (p.lens_distortion or p.lens_vignetting)
+        )
 
     def _slid(self, name: str, position: int) -> None:
         _, low, high, _ = MANUAL_PARAMS[name]
@@ -186,8 +198,14 @@ class LensManualControls(QWidget):
         if path is None or not lens_id:
             return
         manifest = self._state.manifest_path
-        worker = FunctionWorker(copy_lens_terms, path, manifest, lens_id,
-                                recipe_catalog_snapshot(manifest), signals_parent=self)
+        worker = FunctionWorker(
+            copy_lens_terms,
+            path,
+            manifest,
+            lens_id,
+            recipe_catalog_snapshot(manifest),
+            signals_parent=self,
+        )
         worker.signals.finished.connect(lambda found: self._copied(path, found))
         worker.signals.error.connect(self._copy_failed)
         self._worker = worker

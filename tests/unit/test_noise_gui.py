@@ -7,17 +7,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QThreadPool
-from PySide6.QtWidgets import QApplication, QFileDialog, QTableWidget
+from PySide6.QtWidgets import QApplication, QFileDialog
 
+from scientific_raw.core.domains import Domain
+from scientific_raw.gui.sections.export_output import ExportOutputSection
 from scientific_raw.gui.sections.noise import NoiseSection
 from scientific_raw.gui.sections.tone import ToneSection
+from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.gui.widgets.accordion import AccordionContainer, AccordionSection
 from scientific_raw.gui.widgets.analysis_tabs import NoiseTab
-from scientific_raw.gui.state import GuiSessionState, noise_options_from_parameters
 from scientific_raw.mcp.controller import ScientificRawAgentController
 from scientific_raw.mcp.exceptions import McpParameterError
-from scientific_raw.gui.sections.export_output import ExportOutputSection
-from scientific_raw.core.domains import Domain
 from scientific_raw.provenance.recipe import ProcessingReport, StepExecutionRecord
 
 
@@ -64,9 +64,12 @@ def test_tone_and_noise_fit_sidebar_and_keep_manual_values():
             spin.setValue(index / 1000)
         noise.signal_min.setValue(0.1)
         noise.signal_max.setValue(0.8)
-        assert [state.params.denoise_sigma_r, state.params.denoise_sigma_g1,
-                state.params.denoise_sigma_g2, state.params.denoise_sigma_b] == pytest.approx(
-                    [0.001, 0.002, 0.003, 0.004])
+        assert [
+            state.params.denoise_sigma_r,
+            state.params.denoise_sigma_g1,
+            state.params.denoise_sigma_g2,
+            state.params.denoise_sigma_b,
+        ] == pytest.approx([0.001, 0.002, 0.003, 0.004])
         assert state.params.denoise_signal_min == pytest.approx(0.1)
         assert state.params.denoise_signal_max == pytest.approx(0.8)
     finally:
@@ -100,8 +103,9 @@ def test_noise_gui_manual_settings_and_diagnostic_table():
 
 def test_mcp_noise_options_validate_new_ranges():
     controller = ScientificRawAgentController()
-    controller.update_parameters(denoise_source="MANUAL", denoise_radius=4,
-                                 denoise_strength=0.25, denoise_sigma_r=0.02)
+    controller.update_parameters(
+        denoise_source="MANUAL", denoise_radius=4, denoise_strength=0.25, denoise_sigma_r=0.02
+    )
     assert controller.session.params.denoise_radius == 4
     assert controller.session.params.denoise_source == "MANUAL"
     with pytest.raises(McpParameterError):
@@ -114,9 +118,27 @@ def test_noise_tab_displays_neutral_phase_measurements():
     qt_app = app()
     tab = NoiseTab()
     try:
-        tab.show_noise({"status": "usable", "source": "manifest", "patches": [{"patch_id": "G1",
-            "channels": {"R": {"count": 100, "mean_before": .3, "mean_after": .3,
-                "variance_before": .0004, "variance_after": .0001, "delta_snr_db": 6.02}}}]})
+        tab.show_noise(
+            {
+                "status": "usable",
+                "source": "manifest",
+                "patches": [
+                    {
+                        "patch_id": "G1",
+                        "channels": {
+                            "R": {
+                                "count": 100,
+                                "mean_before": 0.3,
+                                "mean_after": 0.3,
+                                "variance_before": 0.0004,
+                                "variance_after": 0.0001,
+                                "delta_snr_db": 6.02,
+                            }
+                        },
+                    }
+                ],
+            }
+        )
         assert tab.table.rowCount() == 1
         assert tab.table.item(0, 0).text() == "G1"
         assert "Local trial" in tab.state_label.text()
@@ -133,16 +155,27 @@ def test_export_diagnostics_do_not_survive_parameter_changes():
     state.params.mode = "standard"
     section = NoiseSection(state)
     export = ExportOutputSection(state, QThreadPool.globalInstance())
-    step = StepExecutionRecord(step_id="noise", operator_id="noise.cfa_nlm", version="1.0.0",
-        input_domain=Domain.NORMALIZED_LINEAR_CFA, output_domain=Domain.NORMALIZED_LINEAR_CFA,
-        shape=(8, 8), dtype="float64", duration_ms=0, resolved_params={}, diagnostics={"status": "bypass"})
-    report = ProcessingReport(recipe_sha256="a"*64, mode="strict", status="success", steps=(step,))
+    step = StepExecutionRecord(
+        step_id="noise",
+        operator_id="noise.cfa_nlm",
+        version="1.0.0",
+        input_domain=Domain.NORMALIZED_LINEAR_CFA,
+        output_domain=Domain.NORMALIZED_LINEAR_CFA,
+        shape=(8, 8),
+        dtype="float64",
+        duration_ms=0,
+        resolved_params={},
+        diagnostics={"status": "bypass"},
+    )
+    report = ProcessingReport(
+        recipe_sha256="a" * 64, mode="strict", status="success", steps=(step,)
+    )
     try:
         export._noise_run_revision = state.noise_revision
-        export._export_capture_sha256 = "a"*64
+        export._export_capture_sha256 = "a" * 64
         export._on_export_done(("result.tif", report))
         assert state.last_export_report["status"] == "success"
-        assert state.last_export_context["capture_sha256"] == "a"*64
+        assert state.last_export_context["capture_sha256"] == "a" * 64
         assert section.evaluate_button.isEnabled()
         state.notify_params_changed(refresh_preview=False)
         assert section.evaluate_button.isEnabled()
@@ -192,11 +225,22 @@ def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tm
     state.params.denoise_source = "MANUAL"
     state.params.denoise_sigma_r = 0.02
     state.noise_chart_regions = ("test-region",)
-    state.noise_chart_capture_sha256 = "a"*64
-    step = StepExecutionRecord(step_id="noise", operator_id="noise.cfa_nlm", version="1.0.0",
-        input_domain=Domain.NORMALIZED_LINEAR_CFA, output_domain=Domain.NORMALIZED_LINEAR_CFA,
-        shape=(8, 8), dtype="float64", duration_ms=0, resolved_params={}, diagnostics={"status": "bypass"})
-    report = ProcessingReport(recipe_sha256="a"*64, mode="strict", status="success", steps=(step,))
+    state.noise_chart_capture_sha256 = "a" * 64
+    step = StepExecutionRecord(
+        step_id="noise",
+        operator_id="noise.cfa_nlm",
+        version="1.0.0",
+        input_domain=Domain.NORMALIZED_LINEAR_CFA,
+        output_domain=Domain.NORMALIZED_LINEAR_CFA,
+        shape=(8, 8),
+        dtype="float64",
+        duration_ms=0,
+        resolved_params={},
+        diagnostics={"status": "bypass"},
+    )
+    report = ProcessingReport(
+        recipe_sha256="a" * 64, mode="strict", status="success", steps=(step,)
+    )
     captured = {}
 
     def fake_develop(*args, **kwargs):
@@ -214,7 +258,7 @@ def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tm
         export._on_export_clicked()
         assert captured["noise_options"]["source"] == "MANUAL"
         assert captured["noise_chart_regions"] == ("test-region",)
-        assert captured["noise_chart_capture_sha256"] == "a"*64
+        assert captured["noise_chart_capture_sha256"] == "a" * 64
         assert captured["noise_cancellation_token"] is not None
         # The sidecar is written even though the old recipe flag above is off.
         assert captured["collect_scientific_metrics"] is True

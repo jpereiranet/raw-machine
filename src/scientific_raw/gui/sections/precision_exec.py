@@ -69,18 +69,23 @@ class PrecisionExecSection(QWidget):
         report = device_report()
         if report["in_use"] == "gpu":
             note += " " + tr_ui(
-                _CTX, "precision.note_device_gpu",
+                _CTX,
+                "precision.note_device_gpu",
                 "Compute device: GPU, {name} (change it in Options > Compute device).",
             ).format(name=report["gpu_name"])
             if self._state.params.target_dtype == "float64":
                 note += " " + tr_ui(
-                    _CTX, "precision.note_float64_stages",
+                    _CTX,
+                    "precision.note_float64_stages",
                     "With float64, demosaicing and color run on the CPU; noise reduction "
-                    "still uses the GPU.")
+                    "still uses the GPU.",
+                )
         else:
             note += " " + tr_ui(
-                _CTX, "precision.note_device_cpu",
-                "Compute device: CPU (change it in Options > Compute device).")
+                _CTX,
+                "precision.note_device_cpu",
+                "Compute device: CPU (change it in Options > Compute device).",
+            )
         self.note_label.setText(note)
 
     def _sync_to_state(self) -> None:

@@ -19,17 +19,31 @@ from sensor_noise_core.types import RawNoiseInput
 
 DEFAULT_USABLE_RANGE = (0.0, 0.9)
 _REQUIRED = {"camera_make", "camera_model", "iso", "dng_denominator_dn", "channels"}
-_OPTIONAL = {"noise_reduction_applied", "mosaic_equivalent_to_dng", "source_id", "readout_mode", "usable_range"}
+_OPTIONAL = {
+    "noise_reduction_applied",
+    "mosaic_equivalent_to_dng",
+    "source_id",
+    "readout_mode",
+    "usable_range",
+}
 
 
 def _positive(value: Any) -> bool:
-    return (not isinstance(value, bool) and isinstance(value, (int, float))
-            and math.isfinite(value) and value > 0)
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        and value > 0
+    )
 
 
 def _nonneg(value: Any) -> bool:
-    return (not isinstance(value, bool) and isinstance(value, (int, float))
-            and math.isfinite(value) and value >= 0)
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        and value >= 0
+    )
 
 
 def _norm(text: Any) -> str | None:
@@ -50,7 +64,12 @@ def _channels_by_phase(channels: Any) -> dict[str, tuple[float, float]] | None:
     out = {}
     for phase, key in mapping.items():
         item = channels[key]
-        if not isinstance(item, dict) or set(item) != {"S", "O"} or not _nonneg(item["S"]) or not _nonneg(item["O"]):
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"S", "O"}
+            or not _nonneg(item["S"])
+            or not _nonneg(item["O"])
+        ):
             return None
         out[phase] = (float(item["S"]), float(item["O"]))
     return out
@@ -68,7 +87,11 @@ def transport_external_profile(profile: Any, raw: RawNoiseInput) -> tuple[dict |
     reasons: list[str] = []
     warnings: list[str] = []
     info: dict = {"reasons": reasons, "warnings": warnings, "provenance": None}
-    if not isinstance(profile, dict) or not _REQUIRED <= set(profile) or set(profile) - _REQUIRED - _OPTIONAL:
+    if (
+        not isinstance(profile, dict)
+        or not _REQUIRED <= set(profile)
+        or set(profile) - _REQUIRED - _OPTIONAL
+    ):
         reasons.append("EXTERNAL_PROFILE_MALFORMED")
         return None, info
     if not _positive(profile["dng_denominator_dn"]) or not _positive(profile["iso"]):
@@ -80,8 +103,10 @@ def transport_external_profile(profile: Any, raw: RawNoiseInput) -> tuple[dict |
         return None, info
 
     acq = raw.acquisition
-    for field, mine, theirs in (("MAKE", acq.camera_make, profile["camera_make"]),
-                                ("MODEL", acq.camera_model, profile["camera_model"])):
+    for field, mine, theirs in (
+        ("MAKE", acq.camera_make, profile["camera_make"]),
+        ("MODEL", acq.camera_model, profile["camera_model"]),
+    ):
         if _norm(mine) is None:
             reasons.append(f"CAMERA_{field}_UNKNOWN")
         elif _norm(mine) != _norm(theirs):
@@ -106,8 +131,12 @@ def transport_external_profile(profile: Any, raw: RawNoiseInput) -> tuple[dict |
     elif equivalent is not True:
         reasons.append("EXTERNAL_MOSAIC_NOT_EQUIVALENT")
     usable = profile.get("usable_range", DEFAULT_USABLE_RANGE)
-    if (not isinstance(usable, (list, tuple)) or len(usable) != 2 or any(not _nonneg(v) for v in usable)
-            or usable[0] >= usable[1]):
+    if (
+        not isinstance(usable, (list, tuple))
+        or len(usable) != 2
+        or any(not _nonneg(v) for v in usable)
+        or usable[0] >= usable[1]
+    ):
         reasons.append("EXTERNAL_PROFILE_MALFORMED")
     if reasons:
         return None, info
@@ -122,12 +151,22 @@ def transport_external_profile(profile: Any, raw: RawNoiseInput) -> tuple[dict |
         if not (math.isfinite(coeff.a) and math.isfinite(coeff.b)):
             reasons.append("EXTERNAL_TRANSPORT_OVERFLOW")
             return None, info
-        channels[phase] = {"a": coeff.a, "b": coeff.b, "usable_range": [float(usable[0]), float(usable[1])]}
+        channels[phase] = {
+            "a": coeff.a,
+            "b": coeff.b,
+            "usable_range": [float(usable[0]), float(usable[1])],
+        }
     if all(c["a"] == 0 and c["b"] == 0 for c in channels.values()):
         reasons.append("ZERO_VARIANCE")
         return None, info
-    info["provenance"] = {"kind": "external_dng_noise_profile", "source_id": profile.get("source_id"),
-                          "camera_make": profile["camera_make"], "camera_model": profile["camera_model"],
-                          "iso": float(profile["iso"]), "dng_denominator_dn": float(profile["dng_denominator_dn"]),
-                          "transport_gain": gains, "measured_on_this_capture": False}
+    info["provenance"] = {
+        "kind": "external_dng_noise_profile",
+        "source_id": profile.get("source_id"),
+        "camera_make": profile["camera_make"],
+        "camera_model": profile["camera_model"],
+        "iso": float(profile["iso"]),
+        "dng_denominator_dn": float(profile["dng_denominator_dn"]),
+        "transport_gain": gains,
+        "measured_on_this_capture": False,
+    }
     return {"model_type": "poisson_gaussian", "channels": channels}, info

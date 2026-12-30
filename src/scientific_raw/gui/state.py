@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 import math
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from PySide6.QtCore import QObject, Signal
 
-from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.execution.device import compute_device
 from scientific_raw.i18n import tr_ui
+from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 
 _CTX_STATE = "GuiState"
 
@@ -118,9 +118,13 @@ def lca_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | N
     """Manual LCA request; ``None`` when the correction is off or automatic."""
     if not lca_active(params) or params.lca_method != "manual":
         return None
-    return {"mode": "manual", "corner_px": {
-        "red": [params.lca_red_1, params.lca_red_3, params.lca_red_5],
-        "blue": [params.lca_blue_1, params.lca_blue_3, params.lca_blue_5]}}
+    return {
+        "mode": "manual",
+        "corner_px": {
+            "red": [params.lca_red_1, params.lca_red_3, params.lca_red_5],
+            "blue": [params.lca_blue_1, params.lca_blue_3, params.lca_blue_5],
+        },
+    }
 
 
 def lens_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
@@ -128,13 +132,20 @@ def lens_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | 
     from scientific_raw.optics.lens_catalog import lens_request
     from scientific_raw.optics.lens_manual import manual_values
 
-    components = [name for name, wanted in (("distortion", params.lens_distortion),
-                                            ("chromatic", params.lens_tca),
-                                            ("vignetting", params.lens_vignetting)) if wanted]
+    components = [
+        name
+        for name, wanted in (
+            ("distortion", params.lens_distortion),
+            ("chromatic", params.lens_tca),
+            ("vignetting", params.lens_vignetting),
+        )
+        if wanted
+    ]
     if not (params.lens_enabled and params.optics_apply):
         return None
-    return lens_request(params.lens_source, params.lens_id, components, manual_values(params),
-                        params.tca_source)
+    return lens_request(
+        params.lens_source, params.lens_id, components, manual_values(params), params.tca_source
+    )
 
 
 def sharpen_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
@@ -145,12 +156,18 @@ def sharpen_options_from_parameters(params: DevelopParameters) -> dict[str, Any]
         return None
     try:
         settings = SharpenSettings(
-            amount=params.sharpen_amount, method=params.sharpen_method,
-            radius=params.sharpen_radius, noise_threshold=params.sharpen_noise_threshold,
-            halo_limit=params.sharpen_halo_limit)
+            amount=params.sharpen_amount,
+            method=params.sharpen_method,
+            radius=params.sharpen_radius,
+            noise_threshold=params.sharpen_noise_threshold,
+            halo_limit=params.sharpen_halo_limit,
+        )
     except ScientificRawError as exc:
-        raise ValueError(tr_ui(_CTX_STATE, "state.err_sharpen_settings",
-                               "Invalid sharpening settings: {error}").format(error=exc.message)) from exc
+        raise ValueError(
+            tr_ui(
+                _CTX_STATE, "state.err_sharpen_settings", "Invalid sharpening settings: {error}"
+            ).format(error=exc.message)
+        ) from exc
     if settings.amount == 0:
         return None
     return {**asdict(settings), "authorized": True}
@@ -160,12 +177,22 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
     """Noise request for calibrated mode; strict mode never denoises."""
     if params.mode != "standard":
         return None
-    if type(params.denoise_radius) is not int or not 0 <= params.denoise_radius <= 18 or params.denoise_radius % 2:
+    if (
+        type(params.denoise_radius) is not int
+        or not 0 <= params.denoise_radius <= 18
+        or params.denoise_radius % 2
+    ):
         raise ValueError(
-            tr_ui(_CTX_STATE, "state.err_cfa_radius", "CFA radius must be a non-negative even integer")
+            tr_ui(
+                _CTX_STATE, "state.err_cfa_radius", "CFA radius must be a non-negative even integer"
+            )
         )
-    if (isinstance(params.denoise_strength, bool) or not isinstance(params.denoise_strength, (int, float))
-            or not math.isfinite(params.denoise_strength) or not 0 <= params.denoise_strength <= 1):
+    if (
+        isinstance(params.denoise_strength, bool)
+        or not isinstance(params.denoise_strength, (int, float))
+        or not math.isfinite(params.denoise_strength)
+        or not 0 <= params.denoise_strength <= 1
+    ):
         raise ValueError(
             tr_ui(_CTX_STATE, "state.err_strength_range", "Strength must be between 0 and 1")
         )
@@ -173,7 +200,11 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
         raise ValueError(
             tr_ui(_CTX_STATE, "state.err_h_range", "Selectivity h must be between 0.1 and 4")
         )
-    if type(params.denoise_patch_size) is not int or not 1 <= params.denoise_patch_size <= 31 or params.denoise_patch_size % 2 != 1:
+    if (
+        type(params.denoise_patch_size) is not int
+        or not 1 <= params.denoise_patch_size <= 31
+        or params.denoise_patch_size % 2 != 1
+    ):
         raise ValueError(
             tr_ui(
                 _CTX_STATE,
@@ -183,17 +214,26 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
         )
     if params.denoise_source not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
         raise ValueError(tr_ui(_CTX_STATE, "state.err_noise_source", "Invalid noise source"))
-    opts: dict[str, Any] = {"enabled": True, "authorized": True,
-                            "source": params.denoise_source, "strength": params.denoise_strength,
-                            "search_radius_raw": params.denoise_radius, "backend": compute_device(),
-                            "h": params.denoise_h, "patch_size_raw": params.denoise_patch_size}
+    opts: dict[str, Any] = {
+        "enabled": True,
+        "authorized": True,
+        "source": params.denoise_source,
+        "strength": params.denoise_strength,
+        "search_radius_raw": params.denoise_radius,
+        "backend": compute_device(),
+        "h": params.denoise_h,
+        "patch_size_raw": params.denoise_patch_size,
+    }
     if params.denoise_catalog or params.denoise_source == "EXTERNAL":
         opts["catalog"] = True
     elif params.denoise_source == "AUTO":
         opts["catalog"] = "downloaded"  # no connection; denoise_catalog also allows one
     if params.denoise_source == "MANUAL":
-        if (not math.isfinite(params.denoise_signal_min) or not math.isfinite(params.denoise_signal_max)
-                or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16):
+        if (
+            not math.isfinite(params.denoise_signal_min)
+            or not math.isfinite(params.denoise_signal_max)
+            or not 0 <= params.denoise_signal_min < params.denoise_signal_max <= 16
+        ):
             raise ValueError(
                 tr_ui(
                     _CTX_STATE,
@@ -201,16 +241,37 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
                     "Manual signal range must be increasing and non-negative",
                 )
             )
-        sigmas = (params.denoise_sigma_r, params.denoise_sigma_g1,
-                  params.denoise_sigma_g2, params.denoise_sigma_b)
-        if any(isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s) or not 0 <= s <= 1 for s in sigmas):
+        sigmas = (
+            params.denoise_sigma_r,
+            params.denoise_sigma_g1,
+            params.denoise_sigma_g2,
+            params.denoise_sigma_b,
+        )
+        if any(
+            isinstance(s, bool)
+            or not isinstance(s, (int, float))
+            or not math.isfinite(s)
+            or not 0 <= s <= 1
+            for s in sigmas
+        ):
             raise ValueError(
-                tr_ui(_CTX_STATE, "state.err_sigma_range", "Each manual sigma must be between 0 and 1")
+                tr_ui(
+                    _CTX_STATE, "state.err_sigma_range", "Each manual sigma must be between 0 and 1"
+                )
             )
-        opts["manual_model"] = {"model_type": "gaussian_constant", "channels": {
-            p: {"variance": float(sigma)**2,
-                "usable_range": [float(params.denoise_signal_min), float(params.denoise_signal_max)]}
-            for p, sigma in zip(("R", "G1", "G2", "B"), sigmas, strict=True)}}
+        opts["manual_model"] = {
+            "model_type": "gaussian_constant",
+            "channels": {
+                p: {
+                    "variance": float(sigma) ** 2,
+                    "usable_range": [
+                        float(params.denoise_signal_min),
+                        float(params.denoise_signal_max),
+                    ],
+                }
+                for p, sigma in zip(("R", "G1", "G2", "B"), sigmas, strict=True)
+            },
+        }
     return opts
 
 
@@ -220,16 +281,23 @@ def engine_color_source(state: Any) -> str:
 
     report = state.inspection
     return session_color_source(
-        state.params.color_source, manifest_path=state.manifest_path, profile_path=state.profile_path,
-        make=getattr(report, "camera_make", None), model=getattr(report, "camera_model", None),
-        mode=state.params.mode)
+        state.params.color_source,
+        manifest_path=state.manifest_path,
+        profile_path=state.profile_path,
+        make=getattr(report, "camera_make", None),
+        model=getattr(report, "camera_model", None),
+        mode=state.params.mode,
+    )
 
 
 def use_camera_wb_without_neutral(state: Any) -> bool:
     """Switch to camera WB when the active color source has no neutral of its own."""
     source = engine_color_source(state)
-    without_cal = source == "dcp" or source == "catalog" or (
-        source == "auto" and state.manifest_path is None and state.profile_path is not None)
+    without_cal = (
+        source == "dcp"
+        or source == "catalog"
+        or (source == "auto" and state.manifest_path is None and state.profile_path is not None)
+    )
     if not without_cal or state.params.wb_mode not in ("evaluator", "measured"):
         return False
     state.params.wb_mode = "camera"
@@ -258,6 +326,7 @@ class GuiSessionState(QObject):
         self.cal_discovery: dict[str, Any] | None = None
         self.calibration_validation_pending = False
         from scientific_raw.execution.tasks import TaskCoordinator
+
         self.tasks = TaskCoordinator()
         self.profile_path: Path | None = None
         self.inspection: RawInspectionReport | None = None
@@ -288,9 +357,10 @@ class GuiSessionState(QObject):
         """Store loaded RAW path and inspection report."""
         self.scratch.rotate()
         previous = self.inspection
-        if previous is not None and (
-                previous.camera_model, previous.capture.lens_model
-        ) != (report.camera_model, report.capture.lens_model):
+        if previous is not None and (previous.camera_model, previous.capture.lens_model) != (
+            report.camera_model,
+            report.capture.lens_model,
+        ):
             # A lens chosen for another camera or lens must be chosen again.
             self.params.lens_id = ""
             for name in ("red", "blue"):  # measured by hand on the previous lens
@@ -323,8 +393,11 @@ class GuiSessionState(QObject):
         return engine_color_source(self)
 
     def has_color_inputs(self) -> bool:
-        return (self.manifest_path is not None or self.profile_path is not None
-                or self.engine_color_source() == "catalog")
+        return (
+            self.manifest_path is not None
+            or self.profile_path is not None
+            or self.engine_color_source() == "catalog"
+        )
 
     def set_calibration(self, resolution: CalibrationResolution | None) -> None:
         """Store validated calibration resolution."""

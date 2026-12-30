@@ -244,9 +244,7 @@ class GuiMcpBridge(QObject):
 
     def _dispatch_mcp_call(self, fn: Callable[[], Any]) -> Any:
         tool = getattr(self._active_tool_tls, "tool_name", None)
-        result = self.dispatcher.run_on_main_thread(
-            fn, timeout=self.config.request_timeout_seconds
-        )
+        result = self.dispatcher.run_on_main_thread(fn, timeout=self.config.request_timeout_seconds)
         if isinstance(tool, str) and tool and not self._is_closing():
             try:
                 self.dispatcher.run_on_main_thread(
@@ -426,8 +424,12 @@ class GuiMcpBridge(QObject):
         w = self.window
         if action == "recipe_load_rolled_back":
             self._sync_widgets_from_params()
-            w.input_section.manifest_edit.setText(w.state.manifest_path.name if w.state.manifest_path else "")
-            w.input_section.dcp_edit.setText(w.state.profile_path.name if w.state.profile_path else "")
+            w.input_section.manifest_edit.setText(
+                w.state.manifest_path.name if w.state.manifest_path else ""
+            )
+            w.input_section.dcp_edit.setText(
+                w.state.profile_path.name if w.state.profile_path else ""
+            )
             w._last_calibration_key = w._calibration_key(w.state.calibration)
             w._sync_chart_apply_controls()
             w.state.preview_requested.emit()
@@ -498,7 +500,8 @@ class GuiMcpBridge(QObject):
             discovery = payload.get("discovery") or {}
             if discovery.get("status") == "error" or discovery.get("validation") == "error":
                 w.state.warning_occurred.emit(
-                    agent_texts.automatic_cal_failed(discovery.get("error")))
+                    agent_texts.automatic_cal_failed(discovery.get("error"))
+                )
             w.input_section._refresh_summary()
         elif action == "calibration_updated":
             res = payload.get("resolution")

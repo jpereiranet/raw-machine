@@ -60,7 +60,9 @@ def _leftover_mmaps(directory: Path) -> list[Path]:
 def test_parallel_same_stem_develop_uses_unique_mmaps_and_cleans_up(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     scratch_dir = tmp_path / "shared_scratch"
     out_a = tmp_path / "out_a" / "IMG_001.tif"
     out_b = tmp_path / "out_b" / "IMG_001.tif"

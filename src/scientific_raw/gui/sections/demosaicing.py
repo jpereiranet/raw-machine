@@ -38,12 +38,18 @@ DEMOSAIC_ALGORITHMS: tuple[tuple[str, str], ...] = (
 
 def _demosaic_labels() -> dict[str, str]:
     return {
-        "malvar2004": tr_ui(_CTX, "demosaicing.algo.opt_malvar2004", "Malvar-He-Cutler (2004) — Linear"),
+        "malvar2004": tr_ui(
+            _CTX, "demosaicing.algo.opt_malvar2004", "Malvar-He-Cutler (2004) — Linear"
+        ),
         "bilinear": tr_ui(_CTX, "demosaicing.algo.opt_bilinear", "Bilinear — Fast linear"),
-        "superpixel": tr_ui(_CTX, "demosaicing.algo.opt_superpixel", "Superpixel 2×2 — Half resolution"),
+        "superpixel": tr_ui(
+            _CTX, "demosaicing.algo.opt_superpixel", "Superpixel 2×2 — Half resolution"
+        ),
         "menon2007": tr_ui(_CTX, "demosaicing.algo.opt_menon2007", "Menon (2007) — DDFAPD"),
         "mlri": tr_ui(_CTX, "demosaicing.algo.opt_mlri", "MLRI — Minimized residual"),
-        "dlmmse2005": tr_ui(_CTX, "demosaicing.algo.opt_dlmmse2005", "DLMMSE (2005) — Directional LMMSE"),
+        "dlmmse2005": tr_ui(
+            _CTX, "demosaicing.algo.opt_dlmmse2005", "DLMMSE (2005) — Directional LMMSE"
+        ),
         "ari": tr_ui(_CTX, "demosaicing.algo.opt_ari", "ARI — Adaptive residual iterative"),
         "dcb": tr_ui(_CTX, "demosaicing.algo.opt_dcb", "DCB — Color Bilinear + refinement"),
         "ahd": tr_ui(_CTX, "demosaicing.algo.opt_ahd", "AHD — Adaptive homogeneity"),

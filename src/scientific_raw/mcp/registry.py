@@ -288,22 +288,49 @@ class McpCapabilityRegistry:
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         tool = self.get_tool(name)
-        exempt = name in {"cancel_noise_chart", "cancel_export_noise", "start_batch_job", "cancel_batch_job"}
-        heavy_read = name in {"inspect_raw", "validate_calibration", "analyze_lca", "list_lens_profiles", "update_camera_data", "audit_capture_conditions", "measure_preview_point"}
+        exempt = name in {
+            "cancel_noise_chart",
+            "cancel_export_noise",
+            "start_batch_job",
+            "cancel_batch_job",
+        }
+        heavy_read = name in {
+            "inspect_raw",
+            "validate_calibration",
+            "analyze_lca",
+            "list_lens_profiles",
+            "update_camera_data",
+            "audit_capture_conditions",
+            "measure_preview_point",
+        }
         active = self.busy_snapshot() if self.busy_snapshot else None
         ui_change = name in {"select_gui_tab", "highlight_ui_elements", "clear_ui_highlights"}
         if active and (not tool.read_only or ui_change or heavy_read) and not exempt:
             from scientific_raw.mcp.exceptions import ScientificRawMcpError
-            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
-                                        code="TASK_BUSY", stage=tool.stage, details={"active": active})
-        if self.headless_tasks is None or (tool.read_only and not heavy_read) or exempt or name == "evaluate_noise_chart":
+
+            raise ScientificRawMcpError(
+                "A task is in progress; wait for it to finish.",
+                code="TASK_BUSY",
+                stage=tool.stage,
+                details={"active": active},
+            )
+        if (
+            self.headless_tasks is None
+            or (tool.read_only and not heavy_read)
+            or exempt
+            or name == "evaluate_noise_chart"
+        ):
             return tool.handler(dict(arguments or {}))
         task_id = self.headless_tasks.begin(name, origin="mcp", kind=_TASK_KINDS.get(name))
         if task_id is None:
             from scientific_raw.mcp.exceptions import ScientificRawMcpError
-            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
-                                        code="TASK_BUSY", stage=tool.stage,
-                                        details={"active": self.headless_tasks.snapshot()["active"]})
+
+            raise ScientificRawMcpError(
+                "A task is in progress; wait for it to finish.",
+                code="TASK_BUSY",
+                stage=tool.stage,
+                details={"active": self.headless_tasks.snapshot()["active"]},
+            )
         try:
             result = tool.handler(dict(arguments or {}))
         except BaseException as exc:

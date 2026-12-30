@@ -4,7 +4,6 @@ import math
 
 import numpy as np
 import pytest
-
 from optics_core import (
     Image,
     LensCorrection,

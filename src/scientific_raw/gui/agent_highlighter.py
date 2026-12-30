@@ -152,7 +152,9 @@ class AgentUiHighlighter(QObject):
         self._sections: dict[str, Any] = {}
         self._follow_agent: bool = True
         self._active_highlights: set[str] = set()
-        self._active_animations: dict[str, tuple[QPropertyAnimation, QGraphicsDropShadowEffect]] = {}
+        self._active_animations: dict[
+            str, tuple[QPropertyAnimation, QGraphicsDropShadowEffect]
+        ] = {}
 
     @property
     def follow_agent(self) -> bool:
@@ -382,170 +384,312 @@ class AgentUiHighlighter(QObject):
 def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) -> None:
     """Register key interactive controls across all Scientific RAW GUI sections."""
 
-    def _reg(obj: Any, attr: str, eid: str, section_key: str, label: str, kind: str = "control") -> None:
+    def _reg(
+        obj: Any, attr: str, eid: str, section_key: str, label: str, kind: str = "control"
+    ) -> None:
         widget = getattr(obj, attr, None)
         highlighter.register_widget(eid, widget, section_key=section_key, label=label, kind=kind)
 
     sec = getattr(window, "input_section", None)
     if sec is not None:
         _reg(
-            sec, "raw_edit", "input.raw_edit", "input",
-            tr_ui(_CTX, "highlighter.input.raw_edit", "RAW path"), "edit",
+            sec,
+            "raw_edit",
+            "input.raw_edit",
+            "input",
+            tr_ui(_CTX, "highlighter.input.raw_edit", "RAW path"),
+            "edit",
         )
         _reg(
-            sec, "raw_btn", "input.raw_btn", "input",
-            tr_ui(_CTX, "highlighter.input.raw_btn", "Load RAW"), "button",
+            sec,
+            "raw_btn",
+            "input.raw_btn",
+            "input",
+            tr_ui(_CTX, "highlighter.input.raw_btn", "Load RAW"),
+            "button",
         )
         _reg(
-            sec, "manifest_edit", "input.manifest_edit", "input",
-            tr_ui(_CTX, "highlighter.input.manifest_edit", "CAL manifest path"), "edit",
+            sec,
+            "manifest_edit",
+            "input.manifest_edit",
+            "input",
+            tr_ui(_CTX, "highlighter.input.manifest_edit", "CAL manifest path"),
+            "edit",
         )
         _reg(
-            sec, "manifest_btn", "input.manifest_btn", "input",
-            tr_ui(_CTX, "highlighter.input.manifest_btn", "Load CAL manifest"), "button",
+            sec,
+            "manifest_btn",
+            "input.manifest_btn",
+            "input",
+            tr_ui(_CTX, "highlighter.input.manifest_btn", "Load CAL manifest"),
+            "button",
         )
         _reg(
-            sec, "dcp_edit", "input.dcp_edit", "input",
-            tr_ui(_CTX, "highlighter.input.dcp_edit", "DCP profile path"), "edit",
+            sec,
+            "dcp_edit",
+            "input.dcp_edit",
+            "input",
+            tr_ui(_CTX, "highlighter.input.dcp_edit", "DCP profile path"),
+            "edit",
         )
         _reg(
-            sec, "dcp_btn", "input.dcp_btn", "input",
-            tr_ui(_CTX, "highlighter.input.dcp_btn", "Load DCP profile"), "button",
+            sec,
+            "dcp_btn",
+            "input.dcp_btn",
+            "input",
+            tr_ui(_CTX, "highlighter.input.dcp_btn", "Load DCP profile"),
+            "button",
         )
         _reg(
-            sec, "mode_combo", "input.mode_combo", "input",
-            tr_ui(_CTX, "highlighter.input.mode_combo", "Execution mode"), "combo",
+            sec,
+            "mode_combo",
+            "input.mode_combo",
+            "input",
+            tr_ui(_CTX, "highlighter.input.mode_combo", "Execution mode"),
+            "combo",
         )
         _reg(
-            sec, "color_source_combo", "input.color_source_combo", "input",
-            tr_ui(_CTX, "highlighter.input.color_source_combo", "Color source"), "combo",
+            sec,
+            "color_source_combo",
+            "input.color_source_combo",
+            "input",
+            tr_ui(_CTX, "highlighter.input.color_source_combo", "Color source"),
+            "combo",
         )
         _reg(
-            sec, "catalog_update", "input.catalog_update", "input",
-            tr_ui(_CTX, "highlighter.input.catalog_update", "Update camera data"), "button",
+            sec,
+            "catalog_update",
+            "input.catalog_update",
+            "input",
+            tr_ui(_CTX, "highlighter.input.catalog_update", "Update camera data"),
+            "button",
         )
         _reg(
-            sec, "catalog_offline", "input.catalog_offline", "input",
-            tr_ui(_CTX, "highlighter.input.catalog_offline", "Offline camera data"), "button",
+            sec,
+            "catalog_offline",
+            "input.catalog_offline",
+            "input",
+            tr_ui(_CTX, "highlighter.input.catalog_offline", "Offline camera data"),
+            "button",
         )
         _reg(
-            sec, "catalog_status", "input.catalog_status", "input",
-            tr_ui(_CTX, "highlighter.input.catalog_status", "Camera data status"), "label",
+            sec,
+            "catalog_status",
+            "input.catalog_status",
+            "input",
+            tr_ui(_CTX, "highlighter.input.catalog_status", "Camera data status"),
+            "label",
         )
         _reg(
-            sec, "info_label", "input.info_label", "input",
-            tr_ui(_CTX, "highlighter.input.info_label", "Calibration summary"), "label",
+            sec,
+            "info_label",
+            "input.info_label",
+            "input",
+            tr_ui(_CTX, "highlighter.input.info_label", "Calibration summary"),
+            "label",
         )
 
     sec = getattr(window, "color_section", None)
     if sec is not None:
         _reg(
-            sec, "wb_combo", "color_wb.wb_combo", "color_wb",
-            tr_ui(_CTX, "highlighter.color_wb.wb_combo", "WB source"), "combo",
+            sec,
+            "wb_combo",
+            "color_wb.wb_combo",
+            "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.wb_combo", "WB source"),
+            "combo",
         )
         _reg(
-            sec, "hsm_check", "color_wb.hsm_check", "color_wb",
-            tr_ui(_CTX, "highlighter.color_wb.hsm_check", "Apply HueSatMap"), "checkbox",
+            sec,
+            "hsm_check",
+            "color_wb.hsm_check",
+            "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.hsm_check", "Apply HueSatMap"),
+            "checkbox",
         )
         _reg(
-            sec, "look_check", "color_wb.look_check", "color_wb",
-            tr_ui(_CTX, "highlighter.color_wb.look_check", "Apply LookTable"), "checkbox",
+            sec,
+            "look_check",
+            "color_wb.look_check",
+            "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.look_check", "Apply LookTable"),
+            "checkbox",
         )
         _reg(
-            sec, "baseline_check", "color_wb.baseline_check", "color_wb",
-            tr_ui(_CTX, "highlighter.color_wb.baseline_check", "Apply BaselineExposure"), "checkbox",
+            sec,
+            "baseline_check",
+            "color_wb.baseline_check",
+            "color_wb",
+            tr_ui(_CTX, "highlighter.color_wb.baseline_check", "Apply BaselineExposure"),
+            "checkbox",
         )
         ft = getattr(sec, "fine_tuning", None)
         if ft is not None:
             _reg(
-                ft, "action_button", "color_wb.fine_tuning_btn", "color_wb",
-                tr_ui(_CTX, "highlighter.color_wb.fine_tuning_btn", "Estimate/Apply WB"), "button",
+                ft,
+                "action_button",
+                "color_wb.fine_tuning_btn",
+                "color_wb",
+                tr_ui(_CTX, "highlighter.color_wb.fine_tuning_btn", "Estimate/Apply WB"),
+                "button",
             )
             _reg(
-                ft, "reset_button", "color_wb.reset_btn", "color_wb",
-                tr_ui(_CTX, "highlighter.color_wb.reset_btn", "Reset WB"), "button",
+                ft,
+                "reset_button",
+                "color_wb.reset_btn",
+                "color_wb",
+                tr_ui(_CTX, "highlighter.color_wb.reset_btn", "Reset WB"),
+                "button",
             )
 
     sec = getattr(window, "tone_section", None)
     if sec is not None:
         _reg(
-            sec, "ev_spin", "tone.ev_spin", "tone",
-            tr_ui(_CTX, "highlighter.tone.ev_spin", "Exposure (EV)"), "spin",
+            sec,
+            "ev_spin",
+            "tone.ev_spin",
+            "tone",
+            tr_ui(_CTX, "highlighter.tone.ev_spin", "Exposure (EV)"),
+            "spin",
         )
         _reg(
-            sec, "tone_source_combo", "tone.tone_source_combo", "tone",
-            tr_ui(_CTX, "highlighter.tone.tone_source_combo", "Tone source"), "combo",
+            sec,
+            "tone_source_combo",
+            "tone.tone_source_combo",
+            "tone",
+            tr_ui(_CTX, "highlighter.tone.tone_source_combo", "Tone source"),
+            "combo",
         )
         ft = getattr(sec, "fine_tuning", None)
         if ft is not None:
             _reg(
-                ft, "action_button", "tone.fine_tuning_btn", "tone",
-                tr_ui(_CTX, "highlighter.tone.fine_tuning_btn", "Estimate/Apply Tone"), "button",
+                ft,
+                "action_button",
+                "tone.fine_tuning_btn",
+                "tone",
+                tr_ui(_CTX, "highlighter.tone.fine_tuning_btn", "Estimate/Apply Tone"),
+                "button",
             )
             _reg(
-                ft, "reset_button", "tone.reset_btn", "tone",
-                tr_ui(_CTX, "highlighter.tone.reset_btn", "Reset Tone"), "button",
+                ft,
+                "reset_button",
+                "tone.reset_btn",
+                "tone",
+                tr_ui(_CTX, "highlighter.tone.reset_btn", "Reset Tone"),
+                "button",
             )
 
     sec = getattr(window, "demosaic_section", None)
     if sec is not None:
         _reg(
-            sec, "algo_combo", "demosaicing.algo_combo", "demosaicing",
-            tr_ui(_CTX, "highlighter.demosaicing.algo_combo", "Demosaicing algorithm"), "combo",
+            sec,
+            "algo_combo",
+            "demosaicing.algo_combo",
+            "demosaicing",
+            tr_ui(_CTX, "highlighter.demosaicing.algo_combo", "Demosaicing algorithm"),
+            "combo",
         )
 
     sec = getattr(window, "optics_section", None)
     if sec is not None:
         _reg(
-            sec, "lca_mode", "optics.lca_mode", "optics",
-            tr_ui(_CTX, "highlighter.optics.lca_mode", "Chromatic aberration"), "combo",
+            sec,
+            "lca_mode",
+            "optics.lca_mode",
+            "optics",
+            tr_ui(_CTX, "highlighter.optics.lca_mode", "Chromatic aberration"),
+            "combo",
         )
         _reg(
-            sec, "lca_estimate", "optics.lca_estimate", "optics",
-            tr_ui(_CTX, "highlighter.optics.lca_estimate", "Estimate LCA"), "button",
+            sec,
+            "lca_estimate",
+            "optics.lca_estimate",
+            "optics",
+            tr_ui(_CTX, "highlighter.optics.lca_estimate", "Estimate LCA"),
+            "button",
         )
         _reg(
-            sec.lens_manual, "copy_cal", "optics.manual_copy_cal", "optics",
-            tr_ui(_CTX, "highlighter.optics.manual_copy_cal", "Copy lens from the .cal"), "button",
+            sec.lens_manual,
+            "copy_cal",
+            "optics.manual_copy_cal",
+            "optics",
+            tr_ui(_CTX, "highlighter.optics.manual_copy_cal", "Copy lens from the .cal"),
+            "button",
         )
         _reg(
-            sec, "distortion_source", "optics.distortion_source", "optics",
-            tr_ui(_CTX, "highlighter.optics.distortion_source", "Distortion source"), "combo",
+            sec,
+            "distortion_source",
+            "optics.distortion_source",
+            "optics",
+            tr_ui(_CTX, "highlighter.optics.distortion_source", "Distortion source"),
+            "combo",
         )
 
     sec = getattr(window, "noise_section", None)
     if sec is not None:
         _reg(
-            sec, "denoise_radius", "noise.denoise_radius", "noise",
-            tr_ui(_CTX, "highlighter.noise.denoise_radius", "Noise radius"), "spin",
+            sec,
+            "denoise_radius",
+            "noise.denoise_radius",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.denoise_radius", "Noise radius"),
+            "spin",
         )
         _reg(
-            sec, "denoise_strength", "noise.denoise_strength", "noise",
-            tr_ui(_CTX, "highlighter.noise.denoise_strength", "Noise strength"), "spin",
+            sec,
+            "denoise_strength",
+            "noise.denoise_strength",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.denoise_strength", "Noise strength"),
+            "spin",
         )
         _reg(
-            sec, "source", "noise.source", "noise",
-            tr_ui(_CTX, "highlighter.noise.source", "Noise source"), "combo",
+            sec,
+            "source",
+            "noise.source",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.source", "Noise source"),
+            "combo",
         )
         _reg(
-            sec, "selectivity", "noise.selectivity", "noise",
-            tr_ui(_CTX, "highlighter.noise.selectivity", "Noise selectivity"), "spin",
+            sec,
+            "selectivity",
+            "noise.selectivity",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.selectivity", "Noise selectivity"),
+            "spin",
         )
         _reg(
-            sec, "patch_size", "noise.patch_size", "noise",
-            tr_ui(_CTX, "highlighter.noise.patch_size", "Noise patch size"), "spin",
+            sec,
+            "patch_size",
+            "noise.patch_size",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.patch_size", "Noise patch size"),
+            "spin",
         )
         _reg(
-            sec, "signal_min", "noise.signal_min", "noise",
-            tr_ui(_CTX, "highlighter.noise.signal_min", "Minimum signal"), "spin",
+            sec,
+            "signal_min",
+            "noise.signal_min",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.signal_min", "Minimum signal"),
+            "spin",
         )
         _reg(
-            sec, "signal_max", "noise.signal_max", "noise",
-            tr_ui(_CTX, "highlighter.noise.signal_max", "Maximum signal"), "spin",
+            sec,
+            "signal_max",
+            "noise.signal_max",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.signal_max", "Maximum signal"),
+            "spin",
         )
         _reg(
-            sec, "evaluate_button", "noise.evaluate_button", "noise",
-            tr_ui(_CTX, "highlighter.noise.evaluate_button", "Evaluate noise"), "button",
+            sec,
+            "evaluate_button",
+            "noise.evaluate_button",
+            "noise",
+            tr_ui(_CTX, "highlighter.noise.evaluate_button", "Evaluate noise"),
+            "button",
         )
         sigma_labels = {
             "R": tr_ui(_CTX, "highlighter.noise.sigma_r", "Sigma R"),
@@ -566,122 +710,230 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
     sec = getattr(window, "precision_section", None)
     if sec is not None:
         _reg(
-            sec, "precision_combo", "precision.precision_combo", "precision",
-            tr_ui(_CTX, "highlighter.precision.precision_combo", "Numeric precision"), "combo",
+            sec,
+            "precision_combo",
+            "precision.precision_combo",
+            "precision",
+            tr_ui(_CTX, "highlighter.precision.precision_combo", "Numeric precision"),
+            "combo",
         )
 
     sec = getattr(window, "export_section", None)
     if sec is not None:
         _reg(
-            sec, "format_combo", "export.format_combo", "export",
-            tr_ui(_CTX, "highlighter.export.format_combo", "Output format"), "combo",
+            sec,
+            "format_combo",
+            "export.format_combo",
+            "export",
+            tr_ui(_CTX, "highlighter.export.format_combo", "Output format"),
+            "combo",
         )
         _reg(
-            sec, "cs_combo", "export.cs_combo", "export",
-            tr_ui(_CTX, "highlighter.export.cs_combo", "Color space"), "combo",
+            sec,
+            "cs_combo",
+            "export.cs_combo",
+            "export",
+            tr_ui(_CTX, "highlighter.export.cs_combo", "Color space"),
+            "combo",
         )
         _reg(
-            sec, "encoding_combo", "export.encoding_combo", "export",
-            tr_ui(_CTX, "highlighter.export.encoding_combo", "Bit depth"), "combo",
+            sec,
+            "encoding_combo",
+            "export.encoding_combo",
+            "export",
+            tr_ui(_CTX, "highlighter.export.encoding_combo", "Bit depth"),
+            "combo",
         )
         _reg(
-            sec, "quality_spin", "export.quality_spin", "export",
-            tr_ui(_CTX, "highlighter.export.quality_spin", "JPEG quality"), "spin",
+            sec,
+            "quality_spin",
+            "export.quality_spin",
+            "export",
+            tr_ui(_CTX, "highlighter.export.quality_spin", "JPEG quality"),
+            "spin",
         )
         _reg(
-            sec, "export_btn", "export.export_btn", "export",
-            tr_ui(_CTX, "highlighter.export.export_btn", "Develop and export"), "button",
+            sec,
+            "export_btn",
+            "export.export_btn",
+            "export",
+            tr_ui(_CTX, "highlighter.export.export_btn", "Develop and export"),
+            "button",
         )
         _reg(
-            sec, "batch_btn", "export.batch_btn", "export",
-            tr_ui(_CTX, "highlighter.export.batch_btn", "Batch process"), "button",
+            sec,
+            "batch_btn",
+            "export.batch_btn",
+            "export",
+            tr_ui(_CTX, "highlighter.export.batch_btn", "Batch process"),
+            "button",
         )
 
     sec = getattr(window, "sharpness_section", None)
     if sec is not None:
         _reg(
-            sec, "amount", "sharpen.amount", "sharpness",
-            tr_ui(_CTX, "highlighter.sharpen.amount", "Sharpening amount"), "spin",
+            sec,
+            "amount",
+            "sharpen.amount",
+            "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.amount", "Sharpening amount"),
+            "spin",
         )
         _reg(
-            sec, "radius", "sharpen.radius", "sharpness",
-            tr_ui(_CTX, "highlighter.sharpen.radius", "Sharpening radius"), "spin",
+            sec,
+            "radius",
+            "sharpen.radius",
+            "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.radius", "Sharpening radius"),
+            "spin",
         )
         _reg(
-            sec, "noise_threshold", "sharpen.noise_threshold", "sharpness",
-            tr_ui(_CTX, "highlighter.sharpen.noise_threshold", "Sharpening noise threshold"), "spin",
+            sec,
+            "noise_threshold",
+            "sharpen.noise_threshold",
+            "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.noise_threshold", "Sharpening noise threshold"),
+            "spin",
         )
         _reg(
-            sec, "halo_limit", "sharpen.halo_limit", "sharpness",
-            tr_ui(_CTX, "highlighter.sharpen.halo_limit", "Sharpening halo limit"), "spin",
+            sec,
+            "halo_limit",
+            "sharpen.halo_limit",
+            "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.halo_limit", "Sharpening halo limit"),
+            "spin",
         )
         _reg(
-            sec, "loupe_button", "sharpen.loupe_button", "sharpness",
-            tr_ui(_CTX, "highlighter.sharpen.loupe_button", "Sharpness loupe"), "button",
+            sec,
+            "loupe_button",
+            "sharpen.loupe_button",
+            "sharpness",
+            tr_ui(_CTX, "highlighter.sharpen.loupe_button", "Sharpness loupe"),
+            "button",
         )
 
     tab = getattr(window, "detail_tab", None)
     if tab is not None:
         _reg(
-            tab, "stage_combo", "detail.stage_combo", "detail",
-            tr_ui(_CTX, "highlighter.detail.stage_combo", "Detail analysis stage"), "combo",
+            tab,
+            "stage_combo",
+            "detail.stage_combo",
+            "detail",
+            tr_ui(_CTX, "highlighter.detail.stage_combo", "Detail analysis stage"),
+            "combo",
         )
         _reg(
-            tab, "window_combo", "detail.window_combo", "detail",
-            tr_ui(_CTX, "highlighter.detail.window_combo", "Detail window size"), "combo",
+            tab,
+            "window_combo",
+            "detail.window_combo",
+            "detail",
+            tr_ui(_CTX, "highlighter.detail.window_combo", "Detail window size"),
+            "combo",
         )
         _reg(
-            tab, "map_combo", "detail.map_combo", "detail",
-            tr_ui(_CTX, "highlighter.detail.map_combo", "Detail map"), "combo",
+            tab,
+            "map_combo",
+            "detail.map_combo",
+            "detail",
+            tr_ui(_CTX, "highlighter.detail.map_combo", "Detail map"),
+            "combo",
         )
         _reg(
-            tab, "analyze_btn", "detail.analyze_btn", "detail",
-            tr_ui(_CTX, "highlighter.detail.analyze_btn", "Analyze detail"), "button",
+            tab,
+            "analyze_btn",
+            "detail.analyze_btn",
+            "detail",
+            tr_ui(_CTX, "highlighter.detail.analyze_btn", "Analyze detail"),
+            "button",
         )
         _reg(
-            tab, "cancel_btn", "detail.cancel_btn", "detail",
-            tr_ui(_CTX, "highlighter.detail.cancel_btn", "Cancel detail analysis"), "button",
+            tab,
+            "cancel_btn",
+            "detail.cancel_btn",
+            "detail",
+            tr_ui(_CTX, "highlighter.detail.cancel_btn", "Cancel detail analysis"),
+            "button",
         )
         _reg(
-            tab, "export_btn", "detail.export_btn", "detail",
-            tr_ui(_CTX, "highlighter.detail.export_btn", "Export detail analysis"), "button",
+            tab,
+            "export_btn",
+            "detail.export_btn",
+            "detail",
+            tr_ui(_CTX, "highlighter.detail.export_btn", "Export detail analysis"),
+            "button",
         )
 
     cc = getattr(window, "chart_controls", None)
     if cc is not None:
         _reg(
-            cc, "hfp_button", "chart.hfp_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.hfp_button", "High-Fidelity Preview"), "button",
+            cc,
+            "hfp_button",
+            "chart.hfp_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.hfp_button", "High-Fidelity Preview"),
+            "button",
         )
         _reg(
-            cc, "chart_combo", "chart.chart_combo", "chart",
-            tr_ui(_CTX, "highlighter.chart.chart_combo", "Chart selector"), "combo",
+            cc,
+            "chart_combo",
+            "chart.chart_combo",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.chart_combo", "Chart selector"),
+            "combo",
         )
         _reg(
-            cc, "place_button", "chart.place_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.place_button", "Place chart"), "button",
+            cc,
+            "place_button",
+            "chart.place_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.place_button", "Place chart"),
+            "button",
         )
         _reg(
-            cc, "orientation_combo", "chart.orientation_combo", "chart",
-            tr_ui(_CTX, "highlighter.chart.orientation_combo", "Chart orientation"), "combo",
+            cc,
+            "orientation_combo",
+            "chart.orientation_combo",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.orientation_combo", "Chart orientation"),
+            "combo",
         )
         _reg(
-            cc, "auto_button", "chart.auto_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.auto_button", "Auto-detect"), "button",
+            cc,
+            "auto_button",
+            "chart.auto_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.auto_button", "Auto-detect"),
+            "button",
         )
         _reg(
-            cc, "measure_button", "chart.measure_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.measure_button", "Measure CFA"), "button",
+            cc,
+            "measure_button",
+            "chart.measure_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.measure_button", "Measure CFA"),
+            "button",
         )
         _reg(
-            cc, "cgats_button", "chart.cgats_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.cgats_button", "Select CGATS"), "button",
+            cc,
+            "cgats_button",
+            "chart.cgats_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.cgats_button", "Select CGATS"),
+            "button",
         )
         _reg(
-            cc, "reset_button", "chart.reset_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.reset_button", "Use CAL"), "button",
+            cc,
+            "reset_button",
+            "chart.reset_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.reset_button", "Use CAL"),
+            "button",
         )
         _reg(
-            cc, "visibility_button", "chart.visibility_button", "chart",
-            tr_ui(_CTX, "highlighter.chart.visibility_button", "Show or hide chart"), "button",
+            cc,
+            "visibility_button",
+            "chart.visibility_button",
+            "chart",
+            tr_ui(_CTX, "highlighter.chart.visibility_button", "Show or hide chart"),
+            "button",
         )

@@ -12,13 +12,16 @@ from scientific_raw.mcp.exceptions import ScientificRawMcpError
 from scientific_raw.mcp.server import build_default_registry
 
 
-@pytest.mark.parametrize(("kind", "reader"), [
-    (PREVIEW, "get_preview_data"),
-    (CHART_MEASURE, "get_chart_measurements"),
-    (CHART_MEASURE, "get_chart_analysis"),
-    (CHART_WB, "get_chart_analysis"),
-    (CHART_TONE, "get_chart_analysis"),
-])
+@pytest.mark.parametrize(
+    ("kind", "reader"),
+    [
+        (PREVIEW, "get_preview_data"),
+        (CHART_MEASURE, "get_chart_measurements"),
+        (CHART_MEASURE, "get_chart_analysis"),
+        (CHART_WB, "get_chart_analysis"),
+        (CHART_TONE, "get_chart_analysis"),
+    ],
+)
 def test_reader_reports_busy_for_a_translated_task(kind: str, reader: str) -> None:
     controller = ScientificRawAgentController()
     registry = build_default_registry(controller)

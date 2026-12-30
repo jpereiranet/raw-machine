@@ -1,4 +1,5 @@
 """Dedicated two-column Noise, LCA, Delta-E, OECF, and WB tabs with metric cards."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -180,9 +181,7 @@ class NoiseTab(_TwoColumnAnalysisTab):
 
     def _apply_static_texts(self) -> None:
         self.plot.setTitle(tr_ui(_CTX, "analysis.noise.plot_title", "Noise: variance vs signal"))
-        self.plot.setLabel(
-            "bottom", tr_ui(_CTX, "analysis.noise.axis.x", "Normalized CFA signal")
-        )
+        self.plot.setLabel("bottom", tr_ui(_CTX, "analysis.noise.axis.x", "Normalized CFA signal"))
         self.plot.setLabel("left", tr_ui(_CTX, "analysis.noise.axis.y", "Spatial variance"))
         self.table.setHorizontalHeaderLabels(
             [
@@ -235,9 +234,7 @@ class NoiseTab(_TwoColumnAnalysisTab):
         self._last_clear_message = None
         self.plot.clear()
         self.legend.clear()
-        self.plot.setLabel(
-            "bottom", tr_ui(_CTX, "analysis.noise.axis.x", "Normalized CFA signal")
-        )
+        self.plot.setLabel("bottom", tr_ui(_CTX, "analysis.noise.axis.x", "Normalized CFA signal"))
         self.plot.setLabel("left", tr_ui(_CTX, "analysis.noise.axis.y", "Spatial variance"))
         colors = {"R": "r", "G1": "g", "G2": "c", "B": "b"}
         deltas: list[float] = []
@@ -329,9 +326,7 @@ class NoiseTab(_TwoColumnAnalysisTab):
         )
         if source_text.startswith("external"):
             source_text = tr_ui(_CTX, "analysis.noise.source.database", "Camera database profile")
-        self.cards[3].set_metric(
-            tr_ui(_CTX, "analysis.noise.card.source", "Source"), source_text
-        )
+        self.cards[3].set_metric(tr_ui(_CTX, "analysis.noise.card.source", "Source"), source_text)
         note = tr_ui(
             _CTX,
             "analysis.noise.detail.measured",
@@ -525,13 +520,16 @@ class DeltaETab(_TwoColumnAnalysisTab):
             parent,
         )
         bind_ui_id(self, "analysis.delta_e.tab")
-        self._last_args: tuple[
-            list[tuple[str, dict[str, Any], dict[str, Any]]],
-            LabReference | None,
-            str,
-            list[tuple[str, dict[str, Any], dict[str, Any]]] | None,
-            bool,
-        ] | None = None
+        self._last_args: (
+            tuple[
+                list[tuple[str, dict[str, Any], dict[str, Any]]],
+                LabReference | None,
+                str,
+                list[tuple[str, dict[str, Any], dict[str, Any]]] | None,
+                bool,
+            ]
+            | None
+        ) = None
         self._last_clear_message: str | None = None
         self._apply_static_texts()
         self.clear_plot()
@@ -563,9 +561,7 @@ class DeltaETab(_TwoColumnAnalysisTab):
         self.legend.clear()
         self.plot.getAxis("bottom").setTicks(None)
         self.plot.setYRange(0.0, 5.0, padding=0.0)
-        self.state_label.setText(
-            tr_ui(_CTX, "analysis.delta_e.state.empty", "ΔE00 — unmeasured")
-        )
+        self.state_label.setText(tr_ui(_CTX, "analysis.delta_e.state.empty", "ΔE00 — unmeasured"))
         self.state_label.setStyleSheet("font-weight: 600;")
         titles = (
             tr_ui(_CTX, "analysis.delta_e.card.mean", "Mean ΔE00"),
@@ -676,9 +672,7 @@ class DeltaETab(_TwoColumnAnalysisTab):
             max_b, max_a = max(before_vals), max(after_vals)
             min_b, min_a = min(before_vals), min(after_vals)
             mean_color = "#f87171" if mean_a > mean_b + 1e-4 else "#34d399"
-            self.cards[0].set_metric(
-                mean_title, f"{mean_b:.2f} → {mean_a:.2f}", color=mean_color
-            )
+            self.cards[0].set_metric(mean_title, f"{mean_b:.2f} → {mean_a:.2f}", color=mean_color)
             self.cards[1].set_metric(max_title, f"{max_b:.2f} → {max_a:.2f}")
             self.cards[2].set_metric(min_title, f"{min_b:.2f} → {min_a:.2f}")
             self.cards[3].set_metric(patches_title, f"{len(bars)} / {len(measurements)}")
@@ -739,14 +733,17 @@ class OecfTab(_TwoColumnAnalysisTab):
         bind_ui_id(self, "analysis.oecf.tab")
         self.plot.showGrid(x=True, y=True, alpha=0.2)
         self._last_diagnosis: tuple[dict[str, Any], str] | None = None
-        self._last_measurement: tuple[
-            list[tuple[str, dict[str, Any], dict[str, Any]]],
-            LabReference | None,
-            tuple[str, ...],
-            str,
-            list[dict[str, Any]] | None,
-            bool,
-        ] | None = None
+        self._last_measurement: (
+            tuple[
+                list[tuple[str, dict[str, Any], dict[str, Any]]],
+                LabReference | None,
+                tuple[str, ...],
+                str,
+                list[dict[str, Any]] | None,
+                bool,
+            ]
+            | None
+        ) = None
         self._last_diag_applied: bool = False
         self._last_clear_message: str | None = None
         self._apply_static_texts()
@@ -754,9 +751,7 @@ class OecfTab(_TwoColumnAnalysisTab):
 
     def _apply_static_texts(self) -> None:
         self.plot.setTitle(tr_ui(_CTX, "analysis.oecf.plot_title", "Tone response (OECF)"))
-        self.plot.setLabel(
-            "bottom", tr_ui(_CTX, "analysis.oecf.axis.x", "Reference relative Y")
-        )
+        self.plot.setLabel("bottom", tr_ui(_CTX, "analysis.oecf.axis.x", "Reference relative Y"))
         self.plot.setLabel(
             "left", tr_ui(_CTX, "analysis.oecf.axis.y", "Measured Y / reference white")
         )
@@ -922,7 +917,9 @@ class OecfTab(_TwoColumnAnalysisTab):
                     f"{diag_data['max_nonlinear']:.4g}",
                 )
                 self._set_impact_card(diag_data.get("delta_e_impact"))
-                self.detail_label.setText(f"{agent_texts.recommendation(diag_data)}\n\n{detail_msg}")
+                self.detail_label.setText(
+                    f"{agent_texts.recommendation(diag_data)}\n\n{detail_msg}"
+                )
             else:
                 self.cards[0].set_metric(
                     tr_ui(_CTX, "analysis.oecf.card.neutral_levels", "Neutral levels"),
@@ -1157,14 +1154,17 @@ class WbTab(_TwoColumnAnalysisTab):
         )
         bind_ui_id(self, "analysis.wb.tab")
         self._last_diagnosis: tuple[dict[str, Any], str] | None = None
-        self._last_measurement: tuple[
-            list[tuple[str, dict[str, Any], dict[str, Any]]],
-            LabReference | None,
-            tuple[str, ...],
-            str,
-            list[tuple[str, dict[str, Any], dict[str, Any]]] | None,
-            bool,
-        ] | None = None
+        self._last_measurement: (
+            tuple[
+                list[tuple[str, dict[str, Any], dict[str, Any]]],
+                LabReference | None,
+                tuple[str, ...],
+                str,
+                list[tuple[str, dict[str, Any], dict[str, Any]]] | None,
+                bool,
+            ]
+            | None
+        ) = None
         self._last_diag_applied: bool = False
         self._last_clear_message: str | None = None
         self._apply_static_texts()
@@ -1174,9 +1174,7 @@ class WbTab(_TwoColumnAnalysisTab):
         self.plot.setTitle(
             tr_ui(_CTX, "analysis.wb.plot_title", "Neutral chromatic deviation (WB)")
         )
-        self.plot.setLabel(
-            "bottom", tr_ui(_CTX, "analysis.wb.axis.x", "Reference relative Y")
-        )
+        self.plot.setLabel("bottom", tr_ui(_CTX, "analysis.wb.axis.x", "Reference relative Y"))
         self.plot.setLabel(
             "left", tr_ui(_CTX, "analysis.wb.axis.y", "Lab deviation (measured − reference)")
         )
@@ -1229,9 +1227,7 @@ class WbTab(_TwoColumnAnalysisTab):
         self.plot.clear()
         self.legend.clear()
         self.plot.setYRange(-4.0, 4.0, padding=0.0)
-        self.state_label.setText(
-            tr_ui(_CTX, "analysis.wb.state.empty", "WB status: unmeasured")
-        )
+        self.state_label.setText(tr_ui(_CTX, "analysis.wb.state.empty", "WB status: unmeasured"))
         self.state_label.setStyleSheet("font-weight: 600;")
         titles = (
             tr_ui(_CTX, "analysis.wb.card.mean_da", "Mean Δa*"),
@@ -1370,7 +1366,9 @@ class WbTab(_TwoColumnAnalysisTab):
                         tr_ui(_CTX, "analysis.wb.card.neutral_patches", "Neutral patches"),
                         f"{x.size} / {len(neutral_sequence)}",
                     )
-                self.detail_label.setText(f"{agent_texts.recommendation(diag_data)}\n\n{detail_msg}")
+                self.detail_label.setText(
+                    f"{agent_texts.recommendation(diag_data)}\n\n{detail_msg}"
+                )
             else:
                 self.cards[3].set_metric(
                     tr_ui(_CTX, "analysis.wb.card.neutral_patches", "Neutral patches"),
@@ -1439,9 +1437,7 @@ class WbTab(_TwoColumnAnalysisTab):
 
     def _set_impact_card(self, impact: dict[str, Any] | None) -> None:
         if impact is None:
-            self.cards[3].set_metric(
-                tr_ui(_CTX, "analysis.wb.card.global_de", "Global ΔE00"), "—"
-            )
+            self.cards[3].set_metric(tr_ui(_CTX, "analysis.wb.card.global_de", "Global ΔE00"), "—")
             return
         worsens = bool(impact.get("worsens_global"))
         color = "#f87171" if worsens else "#34d399"

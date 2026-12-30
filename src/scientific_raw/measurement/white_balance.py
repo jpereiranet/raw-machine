@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -41,8 +41,17 @@ def fit_neutral(
     ref = np.asarray(reference_ab, dtype=np.float64)
     w = np.asarray(weights, dtype=np.float64)
     neutral = np.asarray(initial_neutral, dtype=np.float64)
-    lower, upper = np.asarray(lower_ratios, dtype=np.float64), np.asarray(upper_ratios, dtype=np.float64)
-    if rgb.ndim != 2 or rgb.shape[1] != 3 or rgb.shape[0] < 2 or ref.shape != (rgb.shape[0], 2) or w.shape != (rgb.shape[0],):
+    lower, upper = (
+        np.asarray(lower_ratios, dtype=np.float64),
+        np.asarray(upper_ratios, dtype=np.float64),
+    )
+    if (
+        rgb.ndim != 2
+        or rgb.shape[1] != 3
+        or rgb.shape[0] < 2
+        or ref.shape != (rgb.shape[0], 2)
+        or w.shape != (rgb.shape[0],)
+    ):
         raise ValueError("Expected at least two matched RGB and ab patches")
     if neutral.shape != (3,) or lower.shape != (2,) or upper.shape != (2,):
         raise ValueError("Invalid neutral or ratio bounds")
@@ -86,12 +95,19 @@ def fit_neutral(
     )
 
 
-def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights: ArrayLike,
-                        initial_neutral: ArrayLike, profile: object, white_xyz: ArrayLike, *,
-                        lower_ratios: tuple[float, float],
-                        upper_ratios: tuple[float, float],
-                        loss: str = "soft_l1",
-                        f_scale: float = 1.0) -> NeutralDiagnostic:
+def fit_profile_neutral(
+    camera_rgb: ArrayLike,
+    reference_ab: ArrayLike,
+    weights: ArrayLike,
+    initial_neutral: ArrayLike,
+    profile: object,
+    white_xyz: ArrayLike,
+    *,
+    lower_ratios: tuple[float, float],
+    upper_ratios: tuple[float, float],
+    loss: str = "soft_l1",
+    f_scale: float = 1.0,
+) -> NeutralDiagnostic:
     """Use the shared DCP evaluator to fit a diagnostic neutral in Lab.
 
     Inputs must already be radiometrically normalized, unbalanced camera RGB
@@ -109,11 +125,21 @@ def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights:
         raise ValueError("Invalid reference white")
 
     def evaluate(rgb: NDArray[np.float64], neutral: NDArray[np.float64]) -> NDArray[np.float64]:
-        matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral, mode="colorimetric")
+        matrix = compute_camera_to_xyz_d50_matrix(
+            profile, camera_neutral=neutral, mode="colorimetric"
+        )
         xyz = evaluate_camera_rgb_to_xyz_d50(rgb, matrix, dtype="float64")
         xyz = apply_profile_hue_sat_map(xyz, profile, camera_neutral=neutral)
         return np.stack([xyz_to_lab(value, white) for value in xyz])
 
-    return fit_neutral(camera_rgb, reference_ab, weights, initial_neutral, evaluate,
-                       lower_ratios=lower_ratios, upper_ratios=upper_ratios,
-                       loss=loss, f_scale=f_scale)
+    return fit_neutral(
+        camera_rgb,
+        reference_ab,
+        weights,
+        initial_neutral,
+        evaluate,
+        lower_ratios=lower_ratios,
+        upper_ratios=upper_ratios,
+        loss=loss,
+        f_scale=f_scale,
+    )

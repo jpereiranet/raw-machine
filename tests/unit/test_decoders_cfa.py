@@ -34,10 +34,7 @@ def test_detect_layout_never_mislabels_xtrans_mono_or_rgb() -> None:
         )
         == Layout.XTRANS
     )
-    assert (
-        detect_layout(num_colors=1, color_desc=b"G", raw_pattern=None)
-        == Layout.MONOCHROME
-    )
+    assert detect_layout(num_colors=1, color_desc=b"G", raw_pattern=None) == Layout.MONOCHROME
     assert (
         detect_layout(
             num_colors=3,

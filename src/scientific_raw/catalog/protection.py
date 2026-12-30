@@ -30,7 +30,8 @@ def _call(function_name: str, payload: bytes) -> bytes:
     result = _Blob()
     # CRYPTPROTECT_UI_FORBIDDEN = 1: never prompt.
     if not getattr(crypt32, function_name)(
-            ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)):
+        ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)
+    ):
         raise OSError(ctypes.get_last_error(), f"{function_name} failed")
     try:
         return ctypes.string_at(result.data, result.size)

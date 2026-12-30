@@ -32,7 +32,10 @@ def analyze_lca(
     comparable and that the geometry has not been cropped or rotated.
     Invalid and saturated samples are excluded from interpolation and analysis.
     """
-    if buffer.descriptor.domain != Domain.NORMALIZED_LINEAR_CFA or buffer.descriptor.layout != Layout.BAYER:
+    if (
+        buffer.descriptor.domain != Domain.NORMALIZED_LINEAR_CFA
+        or buffer.descriptor.layout != Layout.BAYER
+    ):
         raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "LCA requires normalized Bayer CFA")
     geometry = buffer.descriptor.geometry
     if (
@@ -56,7 +59,12 @@ def analyze_lca(
     if device == "gpu":
         load_cupy()  # also prepares the CUDA runtime before the engine imports CuPy
     result = process(
-        frame, mode=mode, roi=roi, config=config, interpolation=interpolation, profile=profile,
+        frame,
+        mode=mode,
+        roi=roi,
+        config=config,
+        interpolation=interpolation,
+        profile=profile,
         backend="cuda" if device == "gpu" else "cpu",
     )
     output = result.correction.mosaic

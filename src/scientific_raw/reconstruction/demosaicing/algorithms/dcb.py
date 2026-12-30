@@ -134,10 +134,7 @@ def demosaic_dcb(
         w_e = _safe_inv_weight(np.abs(ge_ref) + np.abs(pb[1:-1, 2:] - pb[1:-1, 1:-1]))
 
         corr = (
-            w_n * pg[:-2, 1:-1]
-            + w_s * pg[2:, 1:-1]
-            + w_w * pg[1:-1, :-2]
-            + w_e * pg[1:-1, 2:]
+            w_n * pg[:-2, 1:-1] + w_s * pg[2:, 1:-1] + w_w * pg[1:-1, :-2] + w_e * pg[1:-1, 2:]
         ) / (w_n + w_s + w_w + w_e)
         g_ch = np.where(rb_mask, 0.5 * (g_ch + corr), arr)
         g_ch[mask_g] = arr[mask_g]

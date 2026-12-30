@@ -26,7 +26,8 @@ def raw(tmp_path: Path) -> Path:
 
 def test_distinct_outputs_are_accepted(raw: Path, tmp_path: Path) -> None:
     ensure_outputs_preserve_sources(
-        (tmp_path / "out.tif", None, tmp_path / "out.report.json"), (raw, None))
+        (tmp_path / "out.tif", None, tmp_path / "out.report.json"), (raw, None)
+    )
 
 
 @pytest.mark.parametrize("name", ["capture.dng", "other.NEF", "new.raf"])
@@ -62,8 +63,11 @@ def test_pipeline_refuses_to_overwrite_the_raw(raw: Path, tmp_path: Path) -> Non
         develop_raw_service(raw, output_path=raw)
     assert info.value.code == ErrorCode.INVALID_PARAMETER
     with pytest.raises(ScientificRawError):
-        develop_raw_service(raw, output_path=tmp_path / "ok.tif",
-                            proxy_options={"enabled": True, "output_path": str(raw)})
+        develop_raw_service(
+            raw,
+            output_path=tmp_path / "ok.tif",
+            proxy_options={"enabled": True, "output_path": str(raw)},
+        )
     assert raw.read_bytes() == _ORIGINAL
 
 

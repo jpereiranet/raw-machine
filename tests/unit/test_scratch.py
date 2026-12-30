@@ -334,6 +334,7 @@ def test_large_preview_arrays_are_written_exactly_or_released(
         np.zeros((2, 2, 3), np.uint8), linear.copy(), 0, 0, False
     )
     if fail:
+
         def _no_space(*args: object, **kwargs: object) -> None:
             raise OSError("disk full")
 

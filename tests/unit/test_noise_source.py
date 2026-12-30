@@ -20,10 +20,14 @@ from scientific_raw.noise.source_status import noise_source_status
 def _report(sha: str = "a" * 64):
     levels = ("R", "G1", "G2", "B")
     return SimpleNamespace(
-        file_sha256=sha, camera_make="Make", camera_model="Model",
-        capture=SimpleNamespace(iso=200.0), geometry=SimpleNamespace(visible_size=(100, 80)),
+        file_sha256=sha,
+        camera_make="Make",
+        camera_model="Model",
+        capture=SimpleNamespace(iso=200.0),
+        geometry=SimpleNamespace(visible_size=(100, 80)),
         black_level_per_plane=dict.fromkeys(levels, 0.0),
-        white_level_per_plane=dict.fromkeys(levels, 15311.0))
+        white_level_per_plane=dict.fromkeys(levels, 15311.0),
+    )
 
 
 def _no_network(*_args, **_kwargs):
@@ -63,14 +67,22 @@ def test_sources_without_cal_or_data(tmp_path, monkeypatch):
 @pytest.mark.parametrize("own_capture", [True, False])
 def test_the_cal_is_offered_only_for_its_own_capture(tmp_path: Path, monkeypatch, own_capture):
     monkeypatch.setenv("SCIENTIFIC_RAW_PROFILES_CACHE", str(tmp_path))
-    block = {"status": "spatial_usable", "model": {
-        "measurement": {"source_capture_sha256": "a" * 64},
-        "validation": {"warnings": ["NOISE_B_NOT_IDENTIFIED:R"]}}}
+    block = {
+        "status": "spatial_usable",
+        "model": {
+            "measurement": {"source_capture_sha256": "a" * 64},
+            "validation": {"warnings": ["NOISE_B_NOT_IDENTIFIED:R"]},
+        },
+    }
     path = tmp_path / "x.cal"
     path.write_text(json.dumps({"noise_statistics": block}), encoding="utf-8")
-    monkeypatch.setattr("scientific_raw.noise.source_status.load_manifest_json",
-                        lambda _path: (json.loads(path.read_text(encoding="utf-8")), ""))
-    monkeypatch.setattr("scientific_raw.noise.source_status.validate_noise_block", lambda _block: None)
+    monkeypatch.setattr(
+        "scientific_raw.noise.source_status.load_manifest_json",
+        lambda _path: (json.loads(path.read_text(encoding="utf-8")), ""),
+    )
+    monkeypatch.setattr(
+        "scientific_raw.noise.source_status.validate_noise_block", lambda _block: None
+    )
     status = noise_source_status(path, _report("a" * 64 if own_capture else "b" * 64))["MANIFEST"]
     assert status["available"] is own_capture
     assert status["reason"] == (None if own_capture else "CAPTURE_SHA256_MISMATCH")
@@ -91,8 +103,10 @@ def test_the_panel_keeps_the_choice_and_disables_what_cannot_be_used(tmp_path, m
     app = QApplication.instance() or QApplication([])
     section = NoiseSection(GuiSessionState())
     try:
-        enabled = {section.source.itemData(i): section.source.model().item(i).isEnabled()
-                   for i in range(section.source.count())}
+        enabled = {
+            section.source.itemData(i): section.source.model().item(i).isEnabled()
+            for i in range(section.source.count())
+        }
         assert enabled == {"AUTO": True, "MANIFEST": False, "EXTERNAL": False, "MANUAL": True}
         assert section.source.currentData() == "AUTO"
     finally:

@@ -26,11 +26,13 @@ def test_status_without_profile_and_without_curve():
 
 
 @pytest.mark.parametrize(
-    ("curve", "reason"), [((0.0, 0.0, 1.0, 1.0), None), (None, "CURVE_NOT_DELIVERED")])
+    ("curve", "reason"), [((0.0, 0.0, 1.0, 1.0), None), (None, "CURVE_NOT_DELIVERED")]
+)
 def test_status_of_a_profile_with_a_curve(monkeypatch, curve, reason):
     profile = SimpleNamespace(has_non_identity_tone_curve=True, tone_curve=curve)
     monkeypatch.setattr(
-        pipeline, "_resolve_profile_inputs", lambda *_, **__: (None, None, profile, None))
+        pipeline, "_resolve_profile_inputs", lambda *_, **__: (None, None, profile, None)
+    )
     assert _profile_status() == {"available": reason is None, "reason": reason}
     tss._profile_reason.cache_clear()
 
@@ -83,6 +85,7 @@ def test_gui_selector_drives_the_state_and_excludes_the_chart():
 def test_chart_tone_buttons_reserve_height_after_font_and_source_changes():
     widgets = pytest.importorskip("PySide6.QtWidgets")
     from PySide6.QtGui import QFont
+
     from scientific_raw.gui.main_window import ScientificRawMainWindow
 
     app = widgets.QApplication.instance() or widgets.QApplication([])

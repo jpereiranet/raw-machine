@@ -218,7 +218,11 @@ class HistogramWidget(QWidget):
             self.scope_button.setChecked(False)
             self.scope_button.blockSignals(False)
             checked = False
-        elif checked and not self._patch_means and (self._patch_samples is None or not self._patch_samples.size):
+        elif (
+            checked
+            and not self._patch_means
+            and (self._patch_samples is None or not self._patch_samples.size)
+        ):
             self.scope_button.blockSignals(True)
             self.scope_button.setChecked(False)
             self.scope_button.blockSignals(False)
@@ -235,8 +239,11 @@ class HistogramWidget(QWidget):
         if histogram is None:
             self.hfp_button.setChecked(False)
         self.hfp_button.setEnabled(histogram is not None)
-        self.scope_button.setEnabled(histogram is not None or bool(self._patch_means) or
-                                     (self._patch_samples is not None and self._patch_samples.size > 0))
+        self.scope_button.setEnabled(
+            histogram is not None
+            or bool(self._patch_means)
+            or (self._patch_samples is not None and self._patch_samples.size > 0)
+        )
         if select and histogram is not None:
             if self.hfp_button.isChecked():
                 self._on_hfp_toggled(True)
@@ -253,7 +260,9 @@ class HistogramWidget(QWidget):
             self.scope_button.setChecked(False)
             self.scope_button.setText(tr_ui(_CTX, "histogram.scope_full_image", "Full image"))
             self.scope_button.blockSignals(False)
-            self.scale_combo.setCurrentIndex(self.scale_combo.findData(self._hfp_histogram["space"]))
+            self.scale_combo.setCurrentIndex(
+                self.scale_combo.findData(self._hfp_histogram["space"])
+            )
             self.scale_combo.setEnabled(False)
         else:
             self.scale_combo.setEnabled(True)
@@ -330,7 +339,11 @@ class HistogramWidget(QWidget):
         *,
         use_selection: bool,
     ) -> tuple[NDArray[np.float32], float, float]:
-        if not use_selection and scale_mode in ("srgb", "adobe_rgb", "prophoto") and self._last_xyz_d50 is not None:
+        if (
+            not use_selection
+            and scale_mode in ("srgb", "adobe_rgb", "prophoto")
+            and self._last_xyz_d50 is not None
+        ):
             xyz = self._last_xyz_d50
             step_y = max(1, xyz.shape[0] // 512)
             step_x = max(1, xyz.shape[1] // 512)
@@ -362,14 +375,19 @@ class HistogramWidget(QWidget):
         self._clear_patch_lines()
         if self.hfp_button.isChecked() and self._hfp_histogram is not None:
             hist = self._hfp_histogram
-            self.range_label.setText(f"<0: {hist['below_zero_fraction'] * 100:.2f}%  |  >1: {hist['above_one_fraction'] * 100:.2f}%")
+            self.range_label.setText(
+                f"<0: {hist['below_zero_fraction'] * 100:.2f}%  |  >1: {hist['above_one_fraction'] * 100:.2f}%"
+            )
             mode = self.channel_combo.currentData() or "luminance"
             visible = {"r", "g", "b"} if mode == "rgb" else {mode}
             centers = (np.arange(256) + 0.5) * (255.0 / 256)
             for key, curve in self._curves.items():
                 counts = np.asarray(hist["counts"][key], dtype=np.float64)
                 peak = float(counts.max())
-                curve.setData(centers if key in visible else [], counts / peak if key in visible and peak else [])
+                curve.setData(
+                    centers if key in visible else [],
+                    counts / peak if key in visible and peak else [],
+                )
                 curve.setVisible(key in visible)
             return
         scale_mode = str(self.scale_combo.currentData() or "srgb")
@@ -389,9 +407,7 @@ class HistogramWidget(QWidget):
         pixels, below_zero, above_one = self._prepare_pixels(
             source, scale_mode, use_selection=use_selection
         )
-        self.range_label.setText(
-            f"<0: {below_zero * 100:.2f}%  |  >1: {above_one * 100:.2f}%"
-        )
+        self.range_label.setText(f"<0: {below_zero * 100:.2f}%  |  >1: {above_one * 100:.2f}%")
 
         edges = np.linspace(0.0, 255.0, _HIST_BINS + 1)
         centers = 0.5 * (edges[:-1] + edges[1:])

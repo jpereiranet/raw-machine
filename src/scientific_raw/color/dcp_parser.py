@@ -21,16 +21,16 @@ from scientific_raw.provenance.hashing import sha256_hex
 
 # TIFF field type sizes in bytes
 _TIFF_TYPES: dict[int, tuple[str, int]] = {
-    1: ("B", 1),   # BYTE
-    2: ("s", 1),   # ASCII
-    3: ("H", 2),   # SHORT
-    4: ("I", 4),   # LONG
+    1: ("B", 1),  # BYTE
+    2: ("s", 1),  # ASCII
+    3: ("H", 2),  # SHORT
+    4: ("I", 4),  # LONG
     5: ("II", 8),  # RATIONAL
-    6: ("b", 1),   # SBYTE
-    7: ("B", 1),   # UNDEFINED
-    8: ("h", 2),   # SSHORT
-    9: ("i", 4),   # SLONG
-    10: ("ii", 8), # SRATIONAL
+    6: ("b", 1),  # SBYTE
+    7: ("B", 1),  # UNDEFINED
+    8: ("h", 2),  # SSHORT
+    9: ("i", 4),  # SLONG
+    10: ("ii", 8),  # SRATIONAL
     11: ("f", 4),  # FLOAT
     12: ("d", 8),  # DOUBLE
 }
@@ -223,25 +223,32 @@ class BinaryDcpAdapter:
         has_hsm = TAG_PROFILE_HUE_SAT_MAP_DIMS in tags or TAG_PROFILE_HUE_SAT_MAP_DATA_1 in tags
         hsm_payload = TAG_PROFILE_HUE_SAT_MAP_DATA_1 in tags
         if hsm_payload and all(
-                is_identity_hue_sat_map(tags[tag])
-                for tag in (TAG_PROFILE_HUE_SAT_MAP_DATA_1, TAG_PROFILE_HUE_SAT_MAP_DATA_2) if tag in tags):
+            is_identity_hue_sat_map(tags[tag])
+            for tag in (TAG_PROFILE_HUE_SAT_MAP_DATA_1, TAG_PROFILE_HUE_SAT_MAP_DATA_2)
+            if tag in tags
+        ):
             has_hsm = hsm_payload = False
         tables = [
-            make_table(tags.get(TAG_PROFILE_HUE_SAT_MAP_DIMS), tags[tag],
-                       tags.get(TAG_PROFILE_HUE_SAT_MAP_ENCODING, 0))
-            if hsm_payload and tag in tags else None
+            make_table(
+                tags.get(TAG_PROFILE_HUE_SAT_MAP_DIMS),
+                tags[tag],
+                tags.get(TAG_PROFILE_HUE_SAT_MAP_ENCODING, 0),
+            )
+            if hsm_payload and tag in tags
+            else None
             for tag in (TAG_PROFILE_HUE_SAT_MAP_DATA_1, TAG_PROFILE_HUE_SAT_MAP_DATA_2)
         ]
         has_lt = TAG_PROFILE_LOOK_TABLE_DIMS in tags or TAG_PROFILE_LOOK_TABLE_DATA in tags
 
         look_table = None
         if TAG_PROFILE_LOOK_TABLE_DIMS in tags and TAG_PROFILE_LOOK_TABLE_DATA in tags:
-            look_table = make_table(tags[TAG_PROFILE_LOOK_TABLE_DIMS], tags[TAG_PROFILE_LOOK_TABLE_DATA],
-                                    tags.get(TAG_PROFILE_LOOK_TABLE_ENCODING, 0))
+            look_table = make_table(
+                tags[TAG_PROFILE_LOOK_TABLE_DIMS],
+                tags[TAG_PROFILE_LOOK_TABLE_DATA],
+                tags.get(TAG_PROFILE_LOOK_TABLE_ENCODING, 0),
+            )
 
-        src_mode = (
-            "embedded_binary" if payload_source == "embedded_binary" else "external_binary"
-        )
+        src_mode = "embedded_binary" if payload_source == "embedded_binary" else "external_binary"
         return ProfileDefinition(
             profile_name=tags.get(TAG_PROFILE_NAME),
             unique_camera_model=tags.get(TAG_UNIQUE_CAMERA_MODEL),
@@ -264,9 +271,7 @@ class BinaryDcpAdapter:
             has_non_identity_tone_curve=has_non_identity_tc,
             baseline_exposure_offset_ev=float(tags.get(TAG_BASELINE_EXPOSURE_OFFSET, 0.0)),
             default_black_render=(
-                int(tags[TAG_DEFAULT_BLACK_RENDER])
-                if TAG_DEFAULT_BLACK_RENDER in tags
-                else None
+                int(tags[TAG_DEFAULT_BLACK_RENDER]) if TAG_DEFAULT_BLACK_RENDER in tags else None
             ),
             profile_sha256=insp.sha256,
             payload_source=src_mode,

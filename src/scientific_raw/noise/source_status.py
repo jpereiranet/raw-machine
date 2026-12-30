@@ -5,10 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from sensor_noise_core import validate_noise_block
+
 from scientific_raw.calibration.manifest import load_manifest_json
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.noise import profile_catalog
-from sensor_noise_core import validate_noise_block
 
 _B_NOT_IDENTIFIED = "NOISE_B_NOT_IDENTIFIED:"
 
@@ -44,23 +45,29 @@ def _cal_status(path: Path | None, report: Any) -> dict[str, Any]:
     # The full domain check needs the normalized mosaic and is made when the noise is resolved.
     if report is not None and model["measurement"]["source_capture_sha256"] != report.file_sha256:
         return no("CAPTURE_SHA256_MISMATCH")
-    return {"available": True, "reason": None,
-            "b_not_identified": any(str(w).startswith(_B_NOT_IDENTIFIED)
-                                    for w in model["validation"]["warnings"])}
+    return {
+        "available": True,
+        "reason": None,
+        "b_not_identified": any(
+            str(w).startswith(_B_NOT_IDENTIFIED) for w in model["validation"]["warnings"]
+        ),
+    }
 
 
 def _database_status(report: Any, snapshot: dict[str, Any] | None) -> dict[str, Any]:
     if report is None or not report.camera_make or not report.camera_model:
         return {"available": False, "reason": "CAPTURE_IDENTITY_OR_LEVELS_UNKNOWN"}
     profile, status = profile_catalog.catalog_noise_profile(
-        profile_catalog.frame_of_report(report), "downloaded", snapshot=snapshot)
+        profile_catalog.frame_of_report(report), "downloaded", snapshot=snapshot
+    )
     if status is None:
         return {"available": False, "reason": "CATALOG_NOT_DOWNLOADED"}
     return {"available": profile is not None, "reason": status.get("reason")}
 
 
-def noise_source_status(manifest_path: Path | None, report: Any,
-                        snapshot: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+def noise_source_status(
+    manifest_path: Path | None, report: Any, snapshot: dict[str, Any] | None = None
+) -> dict[str, dict[str, Any]]:
     """``{source: {"available", "reason"}}`` for the values of ``denoise_source``."""
     return {
         "AUTO": {"available": True, "reason": None},

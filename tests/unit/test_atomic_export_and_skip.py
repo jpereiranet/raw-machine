@@ -122,7 +122,9 @@ def test_atomic_write_text_preserves_existing_on_failure(
 def test_batch_skip_regenerates_incomplete_outputs_and_skips_complete(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     manifest_bytes = fixture.read_bytes()
     source_sha = json.loads(manifest_bytes.decode("utf-8"))["source_capture"]["sha256"]
 
@@ -221,7 +223,13 @@ def test_batch_skip_regenerates_incomplete_outputs_and_skips_complete(
     recipe = create_recipe(
         manifest_bytes,
         params,
-        {"neutral": None, "tone_nodes": None, "exposure_gain": None, "wb_evidence": None, "tone_evidence": None},
+        {
+            "neutral": None,
+            "tone_nodes": None,
+            "exposure_gain": None,
+            "wb_evidence": None,
+            "tone_evidence": None,
+        },
     )
     write_recipe(recipe_path, recipe)
 

@@ -19,10 +19,12 @@ SCHEMA_VERSION = "1.0.0"
 ENERGY_MAPS = ("fine_band_energy", *BAND_NAMES)
 MAPS = (*ENERGY_MAPS, "hfer", "centroid", "state")
 # Fixed scales; energies are shown in dB relative to a signal of 1.0.
-FIXED_RANGES = {**{name: (-70.0, -20.0) for name in ENERGY_MAPS},
-                "hfer": (0.0, 100.0), "centroid": (0.0, 0.5)}
-MAP_UNITS = {**{name: "dB" for name in ENERGY_MAPS}, "hfer": "%", "centroid": "cyc/px",
-             "state": ""}
+FIXED_RANGES = {
+    **{name: (-70.0, -20.0) for name in ENERGY_MAPS},
+    "hfer": (0.0, 100.0),
+    "centroid": (0.0, 0.5),
+}
+MAP_UNITS = {**{name: "dB" for name in ENERGY_MAPS}, "hfer": "%", "centroid": "cyc/px", "state": ""}
 STATE_COLORS = {
     DetailState.VALID: (38, 166, 91),
     DetailState.LOW_CONFIDENCE: (232, 190, 44),
@@ -31,10 +33,21 @@ STATE_COLORS = {
     DetailState.CLIPPED: (214, 69, 65),
     DetailState.INVALID_DATA: (170, 60, 170),
 }
-_VIRIDIS = np.array([
-    [68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142],
-    [31, 158, 137], [53, 183, 121], [110, 206, 88], [181, 222, 43], [253, 231, 37],
-], dtype=np.float64)
+_VIRIDIS = np.array(
+    [
+        [68, 1, 84],
+        [72, 40, 120],
+        [62, 74, 137],
+        [49, 104, 142],
+        [38, 130, 142],
+        [31, 158, 137],
+        [53, 183, 121],
+        [110, 206, 88],
+        [181, 222, 43],
+        [253, 231, 37],
+    ],
+    dtype=np.float64,
+)
 _CELL = 8  # overlay pixels per window step, enough to draw the hatching
 
 
@@ -56,8 +69,11 @@ def map_values(result: DetailResult, name: str) -> np.ndarray:
         return result.hfer.astype(np.float64)
     if name == "centroid":
         return result.centroid.astype(np.float64)
-    source = (result.fine_band_energy if name == "fine_band_energy"
-              else result.band_energy[..., BAND_NAMES.index(name)])
+    source = (
+        result.fine_band_energy
+        if name == "fine_band_energy"
+        else result.band_energy[..., BAND_NAMES.index(name)]
+    )
     values = source.astype(np.float64)
     with np.errstate(invalid="ignore", divide="ignore"):
         return 10.0 * np.log10(np.where(values > 0, values, np.nan))
@@ -72,8 +88,12 @@ class MapImage:
     relative: bool  # scale taken from this image: not comparable between images
 
 
-def render_map(result: DetailResult, name: str = "fine_band_energy", *,
-               limits: tuple[float, float] | None = None) -> MapImage:
+def render_map(
+    result: DetailResult,
+    name: str = "fine_band_energy",
+    *,
+    limits: tuple[float, float] | None = None,
+) -> MapImage:
     """Color one map; windows that are not ``VALID`` are hatched, never interpolated."""
     values = map_values(result, name)
     relative = False
@@ -85,13 +105,17 @@ def render_map(result: DetailResult, name: str = "fine_band_energy", *,
             colors[result.state == state] = color
         shown = np.ones(values.shape, dtype=bool)
     else:
-        shown = np.isfinite(values) & ((result.state == DetailState.VALID)
-                                       | (result.state == DetailState.LOW_CONFIDENCE))
+        shown = np.isfinite(values) & (
+            (result.state == DetailState.VALID) | (result.state == DetailState.LOW_CONFIDENCE)
+        )
         if limits is None:
             relative = True
             picked = values[shown]
-            limits = ((float(np.percentile(picked, 1)), float(np.percentile(picked, 99)))
-                      if picked.size else FIXED_RANGES[name])
+            limits = (
+                (float(np.percentile(picked, 1)), float(np.percentile(picked, 99)))
+                if picked.size
+                else FIXED_RANGES[name]
+            )
         low, high = float(limits[0]), float(limits[1])
         if not high > low:
             high = low + 1.0
@@ -101,7 +125,7 @@ def render_map(result: DetailResult, name: str = "fine_band_energy", *,
     rgba[..., :3] = colors
     rgba[..., 3] = np.where(shown, 255, 0)
     rgba = np.repeat(np.repeat(rgba, _CELL, axis=0), _CELL, axis=1)
-    y, x = np.mgrid[0:rgba.shape[0], 0:rgba.shape[1]]
+    y, x = np.mgrid[0 : rgba.shape[0], 0 : rgba.shape[1]]
     stripes = (x + y) % _CELL < 2
     expand = np.ones((_CELL, _CELL), dtype=bool)
     hidden = np.kron(~shown, expand)
@@ -120,8 +144,9 @@ def overlay_rect(result: DetailResult) -> tuple[float, float, float, float]:
     return offset, offset, float(columns * stride), float(rows * stride)
 
 
-def composite(gray_u8: np.ndarray, scale: int, result: DetailResult, image: MapImage,
-              opacity: float = 0.65) -> np.ndarray:
+def composite(
+    gray_u8: np.ndarray, scale: int, result: DetailResult, image: MapImage, opacity: float = 0.65
+) -> np.ndarray:
     """RGB uint8 of the display image with the map over it; ``scale`` is its reduction factor."""
     base = np.repeat(gray_u8[..., None], 3, axis=2).astype(np.float32)
     x, y, width, height = overlay_rect(result)
@@ -130,7 +155,7 @@ def composite(gray_u8: np.ndarray, scale: int, result: DetailResult, image: MapI
     layer = np.asarray(Image.fromarray(image.rgba, "RGBA").resize(size, Image.Resampling.NEAREST))
     layer = layer[: base.shape[0] - top, : base.shape[1] - left]
     alpha = layer[..., 3:4].astype(np.float32) / 255.0 * float(np.clip(opacity, 0.0, 1.0))
-    area = base[top: top + layer.shape[0], left: left + layer.shape[1]]
+    area = base[top : top + layer.shape[0], left : left + layer.shape[1]]
     area += alpha * (layer[..., :3].astype(np.float32) - area)
     return np.rint(base).astype(np.uint8)
 
@@ -148,7 +173,9 @@ def report(result: DetailResult) -> dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "document_type": "scientific_raw.detail_analysis",
         "analysis": {
-            "window_px": config.window, "stride_px": config.stride, "window_function": "hann",
+            "window_px": config.window,
+            "stride_px": config.stride,
+            "window_function": "hann",
             "image_size_px": [result.image_shape[1], result.image_shape[0]],
             "grid_rows_columns": list(result.grid_shape),
             "bands_cyc_per_px": {name: [low, high] for name, low, high in BANDS},
@@ -173,22 +200,33 @@ def export_paths(target: Path) -> tuple[Path, Path, Path]:
     return base.with_suffix(".json"), base.with_suffix(".npz"), base.with_suffix(".png")
 
 
-def export_analysis(result: DetailResult, target: Path, *, preview: np.ndarray | None = None,
-                    preview_scale: int = 1, map_name: str = "fine_band_energy",
-                    limits: tuple[float, float] | None = None, opacity: float = 0.65,
-                    overwrite: bool = False) -> dict[str, str]:
+def export_analysis(
+    result: DetailResult,
+    target: Path,
+    *,
+    preview: np.ndarray | None = None,
+    preview_scale: int = 1,
+    map_name: str = "fine_band_energy",
+    limits: tuple[float, float] | None = None,
+    opacity: float = 0.65,
+    overwrite: bool = False,
+) -> dict[str, str]:
     """Write the JSON report, the numeric maps (NPZ) and the picture of one map (PNG)."""
     json_path, npz_path, png_path = export_paths(target)
     paths = [json_path, npz_path] + ([png_path] if preview is not None else [])
     existing = [p.name for p in paths if p.exists()]
     if existing and not overwrite:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 f"Files already exist: {', '.join(existing)}")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, f"Files already exist: {', '.join(existing)}"
+        )
     document = report(result)
     arrays: dict[str, np.ndarray] = {
-        "band_energy": result.band_energy, "fine_band_energy": result.fine_band_energy,
-        "hfer_percent": result.hfer, "spectral_centroid": result.centroid,
-        "state": result.state, "radial_power": result.radial,
+        "band_energy": result.band_energy,
+        "fine_band_energy": result.fine_band_energy,
+        "hfer_percent": result.hfer,
+        "spectral_centroid": result.centroid,
+        "state": result.state,
+        "radial_power": result.radial,
         "radial_frequency": result.radial_frequency,
     }
     if result.noise_energy is not None:
@@ -199,8 +237,14 @@ def export_analysis(result: DetailResult, target: Path, *, preview: np.ndarray |
         picture = render_map(result, map_name, limits=limits)
         png_path.write_bytes(png_bytes(composite(preview, preview_scale, result, picture, opacity)))
         written["png"] = str(png_path)
-        document["picture"] = {"map": map_name, "low": picture.low, "high": picture.high,
-                               "unit": picture.unit, "relative_scale": picture.relative}
-    atomic_write_text(json_path, json.dumps(document, indent=2, ensure_ascii=False,
-                                            allow_nan=False) + "\n")
+        document["picture"] = {
+            "map": map_name,
+            "low": picture.low,
+            "high": picture.high,
+            "unit": picture.unit,
+            "relative_scale": picture.relative,
+        }
+    atomic_write_text(
+        json_path, json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    )
     return {"json": str(json_path), **written}

@@ -33,7 +33,9 @@ _TAG_BASELINE_EXPOSURE = 50730
 _ROWS = 256
 
 
-def require_rendering_layers(profile: ProfileDefinition, look_table: bool, tone_curve: bool) -> None:
+def require_rendering_layers(
+    profile: ProfileDefinition, look_table: bool, tone_curve: bool
+) -> None:
     """Refuse a requested layer whose data the profile source does not deliver."""
     missing = []
     if look_table and profile.has_look_table and profile.look_table is None:
@@ -47,7 +49,9 @@ def require_rendering_layers(profile: ProfileDefinition, look_table: bool, tone_
         )
 
 
-def active_layers(profile: ProfileDefinition | None, look_table: bool, tone_curve: bool) -> tuple[bool, bool]:
+def active_layers(
+    profile: ProfileDefinition | None, look_table: bool, tone_curve: bool
+) -> tuple[bool, bool]:
     """Which of the requested layers the profile actually has."""
     if profile is None:
         return False, False
@@ -59,22 +63,30 @@ def spline_curve(points: tuple[float, ...], x: np.ndarray) -> np.ndarray:
     """Natural cubic spline through the DNG (input, output) pairs."""
     xs = np.asarray(points[0::2], dtype=np.float64)
     ys = np.asarray(points[1::2], dtype=np.float64)
-    if len(points) % 2 or len(xs) < 2 or not np.all(np.isfinite(points)) or np.any(np.diff(xs) <= 0):
+    if (
+        len(points) % 2
+        or len(xs) < 2
+        or not np.all(np.isfinite(points))
+        or np.any(np.diff(xs) <= 0)
+    ):
         raise ScientificRawError(ErrorCode.INCOMPLETE_PROFILE_PAYLOAD, "Invalid profile tone curve")
     n = len(xs)
     h = np.diff(xs)
     system = np.eye(n)
     rhs = np.zeros(n)
     for i in range(1, n - 1):
-        system[i, i - 1:i + 2] = h[i - 1], 2.0 * (h[i - 1] + h[i]), h[i]
+        system[i, i - 1 : i + 2] = h[i - 1], 2.0 * (h[i - 1] + h[i]), h[i]
         rhs[i] = 6.0 * ((ys[i + 1] - ys[i]) / h[i] - (ys[i] - ys[i - 1]) / h[i - 1])
     second = np.linalg.solve(system, rhs)
     index = np.clip(np.searchsorted(xs, x, side="right") - 1, 0, n - 2)
     step = h[index]
     a = (xs[index + 1] - x) / step
     b = 1.0 - a
-    return (a * ys[index] + b * ys[index + 1]
-            + ((a**3 - a) * second[index] + (b**3 - b) * second[index + 1]) * step**2 / 6.0)
+    return (
+        a * ys[index]
+        + b * ys[index + 1]
+        + ((a**3 - a) * second[index] + (b**3 - b) * second[index + 1]) * step**2 / 6.0
+    )
 
 
 def apply_profile_tone_curve(xyz: np.ndarray, points: tuple[float, ...]) -> np.ndarray:
@@ -94,22 +106,25 @@ def apply_profile_tone_curve(xyz: np.ndarray, points: tuple[float, ...]) -> np.n
 
     new_low, new_high = curve(low), curve(high)
     spread = high - low
-    scale = np.where(spread > 1e-12, (new_high - new_low) / np.where(spread > 1e-12, spread, 1.0), 0.0)
+    scale = np.where(
+        spread > 1e-12, (new_high - new_low) / np.where(spread > 1e-12, spread, 1.0), 0.0
+    )
     out = new_low[..., None] + (rgb - low[..., None]) * scale[..., None]
     return (out @ PROPHOTO_TO_XYZ_D50.T).astype(xyz.dtype)
 
 
-def apply_rendering_layers(xyz: np.ndarray, profile: ProfileDefinition, look_table: bool,
-                           tone_curve: bool) -> np.ndarray:
+def apply_rendering_layers(
+    xyz: np.ndarray, profile: ProfileDefinition, look_table: bool, tone_curve: bool
+) -> np.ndarray:
     """LookTable and then tone curve on XYZ D50 pixels of shape (rows, columns, 3)."""
     out = np.empty_like(xyz)
     for start in range(0, xyz.shape[0], _ROWS):
-        block = xyz[start:start + _ROWS]
+        block = xyz[start : start + _ROWS]
         if look_table:
             block = apply_hue_sat_table(block, profile.look_table)
         if tone_curve:
             block = apply_profile_tone_curve(block, profile.tone_curve)
-        out[start:start + _ROWS] = block
+        out[start : start + _ROWS] = block
     return out
 
 
@@ -130,8 +145,9 @@ def _dng_baseline_exposure(raw_path: Path) -> float | None:
     return float(number) if np.isfinite(number) else None
 
 
-def camera_baseline_exposure(raw_path: Path | None, make: str | None, model: str | None,
-                             snapshot: dict[str, Any] | None) -> tuple[float, str]:
+def camera_baseline_exposure(
+    raw_path: Path | None, make: str | None, model: str | None, snapshot: dict[str, Any] | None
+) -> tuple[float, str]:
     """BaselineExposure of the capture: the DNG's own tag, else the database value of the camera."""
     from scientific_raw.catalog.snapshot import catalog_baseline_exposure
 
@@ -140,8 +156,10 @@ def camera_baseline_exposure(raw_path: Path | None, make: str | None, model: str
         if value is not None:
             return value, "dng"
     if not make or not model:
-        raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                 "BaselineExposure requires a RAW that identifies the camera")
+        raise ScientificRawError(
+            ErrorCode.MISSING_CALIBRATION_CONTEXT,
+            "BaselineExposure requires a RAW that identifies the camera",
+        )
     section, origin = catalog_baseline_exposure(make, model, snapshot=snapshot)
     return float(section["baseline_exposure"]), origin
 
@@ -170,39 +188,66 @@ class ProfileLookOperator:
     def describe(self) -> OperatorDescriptor:
         return self.descriptor
 
-    def validate(self, buffer: ImageBuffer, params: dict[str, Any], context: Any) -> ValidationReport:
+    def validate(
+        self, buffer: ImageBuffer, params: dict[str, Any], context: Any
+    ) -> ValidationReport:
         report = validate_operator_contract(self.descriptor, buffer, params, context)
         if not report.valid:
             return report
         if not params.get("authorized") or context.mode != "standard":
-            return ValidationReport(valid=False, errors=(ScientificRawError(
-                ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                "LookTable and tone curve require standard (Fine Tuning) mode"),))
+            return ValidationReport(
+                valid=False,
+                errors=(
+                    ScientificRawError(
+                        ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                        "LookTable and tone curve require standard (Fine Tuning) mode",
+                    ),
+                ),
+            )
         if not isinstance(params.get("profile"), ProfileDefinition):
-            return ValidationReport(valid=False, errors=(ScientificRawError(
-                ErrorCode.MISSING_CALIBRATION_CONTEXT, "The resolved profile is missing"),))
+            return ValidationReport(
+                valid=False,
+                errors=(
+                    ScientificRawError(
+                        ErrorCode.MISSING_CALIBRATION_CONTEXT, "The resolved profile is missing"
+                    ),
+                ),
+            )
         return report
 
     def plan(self, buffer: ImageBuffer, params: dict[str, Any], context: Any) -> ExecutionPlan:
         self.validate(buffer, params, context).raise_if_invalid()
         return ExecutionPlan(
-            operator_id=self.descriptor.operator_id, version=self.descriptor.version,
-            resolved_params={"look_table": bool(params.get("look_table")),
-                             "tone_curve": bool(params.get("tone_curve"))},
-            input_domain=buffer.descriptor.domain, output_domain=self.descriptor.output_domain,
-            target_dtype=buffer.descriptor.dtype, estimated_memory_bytes=int(buffer.data.nbytes))
+            operator_id=self.descriptor.operator_id,
+            version=self.descriptor.version,
+            resolved_params={
+                "look_table": bool(params.get("look_table")),
+                "tone_curve": bool(params.get("tone_curve")),
+            },
+            input_domain=buffer.descriptor.domain,
+            output_domain=self.descriptor.output_domain,
+            target_dtype=buffer.descriptor.dtype,
+            estimated_memory_bytes=int(buffer.data.nbytes),
+        )
 
     def execute(self, buffer: ImageBuffer, params: dict[str, Any], context: Any) -> OperatorResult:
         plan = self.plan(buffer, params, context)
         out = apply_rendering_layers(buffer.data, params["profile"], **plan.resolved_params)
         masks = buffer.masks
         result = ImageBuffer(
-            data=out, descriptor=buffer.descriptor,
-            masks=MaskSet(saturated=masks.saturated if masks else None,
-                          invalid=masks.invalid if masks else None,
-                          near_saturated=masks.near_saturated if masks else None,
-                          negative=negative_mask(out)),
+            data=out,
+            descriptor=buffer.descriptor,
+            masks=MaskSet(
+                saturated=masks.saturated if masks else None,
+                invalid=masks.invalid if masks else None,
+                near_saturated=masks.near_saturated if masks else None,
+                negative=negative_mask(out),
+            ),
             applied_operations=(*buffer.applied_operations, "color.profile_look@1.0.0"),
-            warnings=buffer.warnings)
-        return OperatorResult(buffer=result, diagnostics=plan.resolved_params,
-                              applied_correction_id=self.descriptor.correction_id)
+            warnings=buffer.warnings,
+        )
+        return OperatorResult(
+            buffer=result,
+            diagnostics=plan.resolved_params,
+            applied_correction_id=self.descriptor.correction_id,
+        )

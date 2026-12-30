@@ -22,8 +22,10 @@ class SignalDescriptor:
     geometry: Geometry
     dtype: str
 
+
 class Operator(Protocol):
     descriptor: OperatorDescriptor
+
     def validate(self, inputs, params, context) -> ValidationReport: ...
     def plan(self, inputs, params, context) -> ExecutionPlan: ...
     def execute(self, inputs, params, context) -> OperatorResult: ...

@@ -31,7 +31,9 @@ def downloaded(tmp_path, monkeypatch):
 
 def _resolve(**options):
     options.setdefault("sensor", SENSOR)
-    return _resolve_profile_inputs(options.pop("manifest", None), options.pop("dcp", None), **options)
+    return _resolve_profile_inputs(
+        options.pop("manifest", None), options.pop("dcp", None), **options
+    )
 
 
 def test_database_color_without_files_needs_a_choice_in_strict_mode(downloaded):
@@ -56,7 +58,9 @@ def test_each_source_can_be_chosen_while_the_cal_stays_loaded(downloaded, tmp_pa
     assert ignored_checks[0].reason.startswith("EXTERNAL_DCP_IGNORED_NOT_CAL_COMPANION:")
 
     # When external DCP matches the CAL's own embedded DCP, no ignored warning is emitted.
-    embedded_b64 = json.loads(MANIFEST.read_text(encoding="utf-8"))["profile"]["embedded_dcp_base64"]
+    embedded_b64 = json.loads(MANIFEST.read_text(encoding="utf-8"))["profile"][
+        "embedded_dcp_base64"
+    ]
     import base64
 
     own_dcp = tmp_path / "own.dcp"
@@ -72,17 +76,33 @@ def test_each_source_can_be_chosen_while_the_cal_stays_loaded(downloaded, tmp_pa
         with pytest.raises(ScientificRawError):
             _resolve(color_source=source)
     with pytest.raises(ScientificRawError, match="CATALOG_COLOR_NOT_DOWNLOADED"):
-        _resolve(sensor=SensorMetadata(camera_make="Make", camera_model="Other"), color_source="catalog")
+        _resolve(
+            sensor=SensorMetadata(camera_make="Make", camera_model="Other"), color_source="catalog"
+        )
 
 
 @pytest.mark.parametrize("source", ["dcp", "catalog"])
 def test_recipe_replays_its_color_source_without_cache(downloaded, tmp_path, monkeypatch, source):
     manifest_bytes = MANIFEST.read_bytes()
-    snapshot = ({"camera": {"manufacturer": "Make", "model": "Model"},
-                 "color": {"contract": client.CONTRACT, "downloaded_at": "2026-12-24", "profile": _row()}}
-                if source == "catalog" else None)
-    recipe = create_recipe(manifest_bytes, {"color_source": source}, {}, catalog_snapshot=snapshot,
-                           dcp_bytes=_dcp() if source == "dcp" else None)
+    snapshot = (
+        {
+            "camera": {"manufacturer": "Make", "model": "Model"},
+            "color": {
+                "contract": client.CONTRACT,
+                "downloaded_at": "2026-12-24",
+                "profile": _row(),
+            },
+        }
+        if source == "catalog"
+        else None
+    )
+    recipe = create_recipe(
+        manifest_bytes,
+        {"color_source": source},
+        {},
+        catalog_snapshot=snapshot,
+        dcp_bytes=_dcp() if source == "dcp" else None,
+    )
     path = tmp_path / "x.recipe"
     write_recipe(path, recipe)
     assert read_recipe(path)[0].parameters["color_source"] == source
@@ -155,6 +175,4 @@ def test_cal_source_propagates_ignored_external_dcp_warning_to_develop_report(tm
         demosaicing="bilinear",
     )
     assert resolution.profile_source == "manifest"
-    assert any(
-        w.startswith("EXTERNAL_DCP_IGNORED_NOT_CAL_COMPANION:") for w in report.warnings
-    )
+    assert any(w.startswith("EXTERNAL_DCP_IGNORED_NOT_CAL_COMPANION:") for w in report.warnings)

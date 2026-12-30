@@ -20,9 +20,7 @@ from scientific_raw.core.metadata import Geometry, SignalDescriptor
 from scientific_raw.execution.parallel import BLOCK_ROWS, negative_mask
 from scientific_raw.export.tiff import export_scientific_tiff
 
-_DATA = (
-    np.random.default_rng(8).random((3 * BLOCK_ROWS + 7, 53, 3)).astype(np.float32) * 1.3 - 0.15
-)
+_DATA = np.random.default_rng(8).random((3 * BLOCK_ROWS + 7, 53, 3)).astype(np.float32) * 1.3 - 0.15
 
 
 @pytest.mark.parametrize("dtype", ["float32", "float64"])

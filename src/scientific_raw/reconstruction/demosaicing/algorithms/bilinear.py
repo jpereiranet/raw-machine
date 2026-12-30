@@ -27,9 +27,7 @@ _K_G = np.array(
 )
 
 
-def _normalized_interp(
-    values: np.ndarray, mask: np.ndarray, kernel: np.ndarray
-) -> np.ndarray:
+def _normalized_interp(values: np.ndarray, mask: np.ndarray, kernel: np.ndarray) -> np.ndarray:
     """Interpolate using zero-padded normalized convolution (exact on constant fields)."""
     m_float = mask.astype(np.float64)
     num = convolve(values * m_float, kernel, mode="constant", cval=0.0)

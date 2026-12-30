@@ -48,9 +48,7 @@ class OperatorRegistry:
                 )
             return self._operators[key]
 
-        matches = [
-            op for (op_id, _), op in self._operators.items() if op_id == operator_id
-        ]
+        matches = [op for (op_id, _), op in self._operators.items() if op_id == operator_id]
         if not matches:
             raise ScientificRawError(
                 ErrorCode.OPERATOR_NOT_FOUND,
@@ -68,9 +66,7 @@ class OperatorRegistry:
 
     def list_descriptors(self) -> tuple[OperatorDescriptor, ...]:
         """Return all registered operator descriptors sorted by (id, version)."""
-        return tuple(
-            self._operators[k].describe() for k in sorted(self._operators.keys())
-        )
+        return tuple(self._operators[k].describe() for k in sorted(self._operators.keys()))
 
 
 class IdentityAuditOperator:

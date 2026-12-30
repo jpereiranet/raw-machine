@@ -58,8 +58,12 @@ def _frame(profile: Mapping, image: Image, reference: Mapping) -> Frame:
     source = _convention(profile)
     if source == "manual":
         half = math.hypot(image.width, image.height) / 2
-        return Frame(half, half, image.width / 2 + float(reference["cx"]) * half,
-                     image.height / 2 + float(reference["cy"]) * half)
+        return Frame(
+            half,
+            half,
+            image.width / 2 + float(reference["cx"]) * half,
+            image.height / 2 + float(reference["cy"]) * half,
+        )
     if source == "lensfun":
         # Lensfun units are the real focal length, measured on the sensor.
         diagonal_mm = FULL_FRAME_DIAGONAL_MM / image.crop_factor
@@ -90,8 +94,9 @@ def distortion(profile: Mapping, image: Image, entry: Mapping) -> RadialMap | Fi
     model, t = entry["native_model"], _terms(entry)
     key = (_convention(profile), model)
     if key == ("manual", "manual"):
-        return RadialMap(frame, e=1.0 / t["scale"], k2=t["k1"], k4=t["k2"], k6=t["k3"],
-                         p1=t["p1"], p2=t["p2"])
+        return RadialMap(
+            frame, e=1.0 / t["scale"], k2=t["k1"], k4=t["k2"], k6=t["k3"], p1=t["p1"], p2=t["p2"]
+        )
     if key == ("adobe_lcp", "acm"):
         return RadialMap(
             frame,

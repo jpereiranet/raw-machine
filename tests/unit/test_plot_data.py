@@ -10,17 +10,22 @@ from scientific_raw.measurement.plot_data import (
     wb_calibration_plot_data,
 )
 from scientific_raw.measurement.reference_color import LabReference
-from scientific_raw.measurement.tone_curve import build_tone_candidate
 from scientific_raw.measurement.tonal import ExposureDiagnostic
+from scientific_raw.measurement.tone_curve import build_tone_candidate
 from scientific_raw.measurement.white_balance import NeutralDiagnostic
 
 
 def test_reference_colours_and_neutral_response_use_matching_ids():
-    reference = LabReference({"001": np.array([100., 0, 0]),
-                              "002": np.array([50., 50., 40.])}, D50_WHITE_XYZ, "synthetic")
-    readings = [("001", {}, {"delta_e": 2.0, "xyz_d50": D50_WHITE_XYZ.copy()}),
-                ("002", {}, {"delta_e": 3.0, "xyz_d50": D50_WHITE_XYZ * .3}),
-                ("unmatched", {}, {"delta_e": None})]
+    reference = LabReference(
+        {"001": np.array([100.0, 0, 0]), "002": np.array([50.0, 50.0, 40.0])},
+        D50_WHITE_XYZ,
+        "synthetic",
+    )
+    readings = [
+        ("001", {}, {"delta_e": 2.0, "xyz_d50": D50_WHITE_XYZ.copy()}),
+        ("002", {}, {"delta_e": 3.0, "xyz_d50": D50_WHITE_XYZ * 0.3}),
+        ("unmatched", {}, {"delta_e": None}),
+    ]
     bars, points = graph_data(readings, reference, ("001", "002", "missing"))
     assert [b["id"] for b in bars] == ["001", "002"]
     assert all(250 <= c <= 255 for c in bars[0]["color"])
@@ -33,8 +38,10 @@ def test_reference_colours_and_neutral_response_use_matching_ids():
 
 def test_missing_reference_or_sequence_never_invents_points():
     assert graph_data([], None, ("001",)) == ([], [])
-    reference = LabReference({"001": np.array([50., 0, 0])}, D50_WHITE_XYZ, "synthetic")
-    bars, points = graph_data([("001", {}, {"delta_e": 1., "xyz_d50": D50_WHITE_XYZ})], reference, ())
+    reference = LabReference({"001": np.array([50.0, 0, 0])}, D50_WHITE_XYZ, "synthetic")
+    bars, points = graph_data(
+        [("001", {}, {"delta_e": 1.0, "xyz_d50": D50_WHITE_XYZ})], reference, ()
+    )
     assert len(bars) == 1 and not points
 
 
@@ -142,7 +149,9 @@ def test_predict_tone_delta_e_impact_flags_global_regression_as_not_recommended(
         (ident, {}, {"xyz_d50": reference_lab_to_xyz(lab, D50_WHITE_XYZ) * 0.92})
         for ident, lab in labs.items()
     ]
-    uniform_impact = predict_tone_delta_e_impact(uniform_meas, reference, curve=curve, gain=1.0 / 0.92)
+    uniform_impact = predict_tone_delta_e_impact(
+        uniform_meas, reference, curve=curve, gain=1.0 / 0.92
+    )
     assert uniform_impact is not None
     assert uniform_impact["mean_curve"] < uniform_impact["mean_before"]
     assert uniform_impact["worsens_global"] is False

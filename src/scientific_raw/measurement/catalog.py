@@ -63,7 +63,12 @@ def load_catalog(path: Path) -> Catalog:
         if not {a.lower() for a in analyses}.intersection({"delta_e", "oecf"}):
             continue
         ident, label, revision = card.get("id"), card.get("label"), card.get("revision")
-        if not isinstance(ident, str) or not ident or not isinstance(label, str) or not isinstance(revision, int):
+        if (
+            not isinstance(ident, str)
+            or not ident
+            or not isinstance(label, str)
+            or not isinstance(revision, int)
+        ):
             raise ValueError("Invalid chart identity")
         if ident in seen:
             raise ValueError("Duplicate chart ID")
@@ -75,14 +80,32 @@ def load_catalog(path: Path) -> Catalog:
         if not isinstance(roi, dict) or not isinstance(roi.get("restrictions", {}), dict):
             raise ValueError("Invalid ROI constraints")
         ratio = roi.get("aspect_ratio")
-        if ratio is not None and (isinstance(ratio, bool) or not isinstance(ratio, (float, int)) or not 0 < ratio < 1000):
+        if ratio is not None and (
+            isinstance(ratio, bool) or not isinstance(ratio, (float, int)) or not 0 < ratio < 1000
+        ):
             raise ValueError("Invalid chart aspect ratio")
         rotation = roi.get("rotation_allowed", False)
         fixed = roi.get("restrictions", {}).get("fixed_aspect_ratio", False)
         if type(rotation) is not bool or type(fixed) is not bool or (fixed and ratio is None):
             raise ValueError("Invalid ROI constraints")
         neutral = card.get("neutral_sequence", [])
-        if not isinstance(neutral, list) or not all(isinstance(p, str) and p for p in neutral) or len(set(neutral)) != len(neutral):
+        if (
+            not isinstance(neutral, list)
+            or not all(isinstance(p, str) and p for p in neutral)
+            or len(set(neutral)) != len(neutral)
+        ):
             raise ValueError("Invalid neutral sequence")
-        charts.append(Chart(ident, label, revision, tuple(analyses), pattern, ratio, rotation, fixed, tuple(neutral)))
+        charts.append(
+            Chart(
+                ident,
+                label,
+                revision,
+                tuple(analyses),
+                pattern,
+                ratio,
+                rotation,
+                fixed,
+                tuple(neutral),
+            )
+        )
     return Catalog(document["version"], hashlib.sha256(data).hexdigest(), tuple(charts))

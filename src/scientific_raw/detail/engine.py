@@ -54,12 +54,14 @@ class DetailConfig:
 
     def __post_init__(self) -> None:
         if self.window not in WINDOW_SIZES:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                     f"Detail window must be one of {WINDOW_SIZES}")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, f"Detail window must be one of {WINDOW_SIZES}"
+            )
         stride = self.window // 2 if self.stride is None else self.stride
         if type(stride) is not int or stride <= 0 or stride % 2:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                     "Detail stride must be a positive even integer")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, "Detail stride must be a positive even integer"
+            )
         object.__setattr__(self, "stride", stride)
 
 
@@ -110,19 +112,26 @@ class DetailResult:
     def window_info(self, row: int, column: int) -> dict[str, Any]:
         rows, columns = self.grid_shape
         if not (0 <= row < rows and 0 <= column < columns):
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Window outside the analysis grid")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, "Window outside the analysis grid"
+            )
         x, y = self.window_origin(row, column)
         observed = self.band_energy[row, column]
         noise = None if self.noise_energy is None else self.noise_energy[row, column]
         return {
-            "row": row, "column": column, "x": x, "y": y, "size": self.config.window,
+            "row": row,
+            "column": column,
+            "x": x,
+            "y": y,
+            "size": self.config.window,
             "state": DetailState(int(self.state[row, column])).name,
             "fine_band_energy": _number(self.fine_band_energy[row, column]),
             "hfer_percent": _number(self.hfer[row, column]),
             "spectral_centroid_cyc_per_px": _number(self.centroid[row, column]),
             "band_energy": {n: _number(observed[i]) for i, n in enumerate(BAND_NAMES)},
-            "band_noise_energy": None if noise is None else
-                {n: _number(noise[i]) for i, n in enumerate(BAND_NAMES)},
+            "band_noise_energy": None
+            if noise is None
+            else {n: _number(noise[i]) for i, n in enumerate(BAND_NAMES)},
             "radial_frequency_cyc_per_px": [float(v) for v in self.radial_frequency],
             "radial_power": [_number(v) for v in self.radial[row, column]],
         }
@@ -201,8 +210,8 @@ def _positions(length: int, window: int, stride: int) -> np.ndarray:
 
 
 def _row_tiles(array: np.ndarray, y: int, xs: np.ndarray, size: int) -> np.ndarray:
-    band = array[y:y + size]
-    return np.stack([band[:, x:x + size] for x in xs])
+    band = array[y : y + size]
+    return np.stack([band[:, x : x + size] for x in xs])
 
 
 def grid_shape(shape: tuple[int, int], config: DetailConfig) -> tuple[int, int]:
@@ -210,8 +219,9 @@ def grid_shape(shape: tuple[int, int], config: DetailConfig) -> tuple[int, int]:
     rows = len(_positions(shape[0], config.window, stride))
     columns = len(_positions(shape[1], config.window, stride))
     if not rows or not columns:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "Image is smaller than the analysis window")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, "Image is smaller than the analysis window"
+        )
     return rows, columns
 
 
@@ -236,16 +246,19 @@ def analyze_channel(
         raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "Detail analysis needs a 2D channel")
     for name, mask in (("clipped", clipped), ("invalid", invalid)):
         if mask is not None and mask.shape != data.shape:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                     f"The {name} mask does not match the image")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, f"The {name} mask does not match the image"
+            )
     rows, columns = grid_shape(data.shape, config)
     size, stride = config.window, int(config.stride or 0)
     if (noise_variance is None) != (noise_transfer is None):
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "Noise variance and noise transfer go together")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, "Noise variance and noise transfer go together"
+        )
     if noise_variance is not None and noise_variance.shape != (rows, columns, 3):
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "Noise variance does not match the analysis grid")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, "Noise variance does not match the analysis grid"
+        )
 
     spectrum = _Spectrum(size)
     band_energy = np.full((rows, columns, len(BANDS)), np.nan, dtype=np.float32)
@@ -280,7 +293,8 @@ def analyze_channel(
         row_state = np.full(columns, DetailState.VALID, dtype=np.uint8)
         if noise_energy is not None and noise_transfer is not None:
             threshold = noise_energy[row].sum(axis=1) * (
-                1.0 + config.noise_sigmas * noise_transfer.relative_spread)
+                1.0 + config.noise_sigmas * noise_transfer.relative_spread
+            )
             row_state[total <= threshold * config.low_confidence_ratio] = DetailState.LOW_CONFIDENCE
             row_state[total <= threshold] = DetailState.BELOW_NOISE_FLOOR
         row_state[total <= config.structure_floor] = DetailState.INSUFFICIENT_STRUCTURE
@@ -291,8 +305,9 @@ def analyze_channel(
         measured = (row_state != DetailState.CLIPPED) & (row_state != DetailState.INVALID_DATA)
         band_energy[row, measured] = energies[measured]
         radial[row, measured] = (power @ spectrum.radial)[measured]
-        ratio = measured & ((row_state == DetailState.VALID)
-                            | (row_state == DetailState.LOW_CONFIDENCE))
+        ratio = measured & (
+            (row_state == DetailState.VALID) | (row_state == DetailState.LOW_CONFIDENCE)
+        )
         centroid[row, ratio] = moment[ratio] / total[ratio]
 
     fine = band_energy[..., 0] + band_energy[..., 1]
@@ -307,10 +322,18 @@ def analyze_channel(
     elif noise_transfer is not None and not noise_transfer.exact:
         warnings.append("NOISE_APPROXIMATE: the demosaicing is not linear")
     return DetailResult(
-        config=config, image_shape=(int(data.shape[0]), int(data.shape[1])),
-        band_energy=band_energy, fine_band_energy=fine, hfer=hfer, centroid=centroid,
-        state=state, radial=radial, radial_frequency=spectrum.radial_frequency,
-        noise_energy=noise_energy, warnings=warnings)
+        config=config,
+        image_shape=(int(data.shape[0]), int(data.shape[1])),
+        band_energy=band_energy,
+        fine_band_energy=fine,
+        hfer=hfer,
+        centroid=centroid,
+        state=state,
+        radial=radial,
+        radial_frequency=spectrum.radial_frequency,
+        noise_energy=noise_energy,
+        warnings=warnings,
+    )
 
 
 def measure_noise_transfer(
@@ -367,10 +390,15 @@ def cfa_noise_variance(
             integral = np.zeros((plane.shape[0] + 1, plane.shape[1] + 1))
             integral[1:, 1:] = np.nan_to_num(plane).cumsum(axis=0).cumsum(axis=1)
             y0, x0 = np.arange(rows) * step, np.arange(columns) * step
-            mean = (integral[np.ix_(y0 + half, x0 + half)] - integral[np.ix_(y0, x0 + half)]
-                    - integral[np.ix_(y0 + half, x0)] + integral[np.ix_(y0, x0)]) / half**2
-            variance = (float(channel.get("a", 0.0)) * np.maximum(mean, 0.0)
-                        + float(channel.get("b", channel.get("variance", 0.0))))
+            mean = (
+                integral[np.ix_(y0 + half, x0 + half)]
+                - integral[np.ix_(y0, x0 + half)]
+                - integral[np.ix_(y0 + half, x0)]
+                + integral[np.ix_(y0, x0)]
+            ) / half**2
+            variance = float(channel.get("a", 0.0)) * np.maximum(mean, 0.0) + float(
+                channel.get("b", channel.get("variance", 0.0))
+            )
             index = "RGB".index(name[0])
             out[..., index] += variance
             greens += index == 1

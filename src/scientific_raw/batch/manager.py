@@ -173,7 +173,11 @@ class BatchJobManager:
             active_snap = self._snapshots.get(self._active_id) if self._active_id else None
             last_id = self._order[-1] if self._order else None
             last_snap = self._snapshots.get(last_id) if last_id else None
-            req_snap = self._snapshots.get(batch_id) if batch_id is not None else (active_snap or last_snap)
+            req_snap = (
+                self._snapshots.get(batch_id)
+                if batch_id is not None
+                else (active_snap or last_snap)
+            )
             req_id = req_snap.batch_id if req_snap is not None else batch_id
             req_manifest = self._manifests.get(req_id) if req_id else None
             return {

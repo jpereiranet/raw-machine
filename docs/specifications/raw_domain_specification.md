@@ -87,10 +87,14 @@ Fuente: `calibration_json_technical_reference.md`, §§2–3, que documenta `cha
 ```python
 import hashlib, json
 
+
 def canonical_hash(obj):
-    return hashlib.sha256(json.dumps(obj, sort_keys=True,
-        separators=(",", ":"), ensure_ascii=False,
-        allow_nan=False).encode("utf-8")).hexdigest()
+    return hashlib.sha256(
+        json.dumps(
+            obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+    ).hexdigest()
+
 
 convention = {
     "source_kind": source_kind,  # RAW o TIFF

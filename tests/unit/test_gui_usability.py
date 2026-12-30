@@ -109,12 +109,16 @@ def test_closing_during_an_export_asks_first(window, monkeypatch: pytest.MonkeyP
     assert "export is running" in answers[0]
     window.state.tasks.finish(task)
 
-    monkeypatch.setattr(window.mcp_bridge.controller.batch_manager, "get_status",
-                        lambda: {"active": {"status": "running"}})
+    monkeypatch.setattr(
+        window.mcp_bridge.controller.batch_manager,
+        "get_status",
+        lambda: {"active": {"status": "running"}},
+    )
     assert not window.close()
     assert "batch is running" in answers[1]
-    monkeypatch.setattr(window.mcp_bridge.controller.batch_manager, "get_status",
-                        lambda: {"active": None})
+    monkeypatch.setattr(
+        window.mcp_bridge.controller.batch_manager, "get_status", lambda: {"active": None}
+    )
     assert window.close()
     assert len(answers) == 2
     assert window_settings.load(window_settings.GEOMETRY_KEY) is not None
@@ -138,9 +142,15 @@ def test_recent_files_are_listed_newest_first_and_forgotten_when_gone(
 
 
 def test_menu_shortcuts_are_unique(window) -> None:
-    actions = (window.open_raw_action, window.load_recipe_action, window.save_recipe_action,
-               window.export_action, window.quit_action, window.batch_action,
-               window.preferences_action)
+    actions = (
+        window.open_raw_action,
+        window.load_recipe_action,
+        window.save_recipe_action,
+        window.export_action,
+        window.quit_action,
+        window.batch_action,
+        window.preferences_action,
+    )
     keys = [a.shortcut().toString() for a in actions]
     assert all(keys) and len(set(keys)) == len(keys)
     assert window.menuBar().actions()[0].menu() is window.file_menu
@@ -154,8 +164,12 @@ def test_dropping_a_raw_file_loads_it(
     monkeypatch.setattr(window.input_section, "start_raw_path", loaded.append)
     data = QMimeData()
     data.setUrls([QUrl.fromLocalFile(str(tmp_path / name))])
-    arguments = (Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
-                 Qt.KeyboardModifier.NoModifier)
+    arguments = (
+        Qt.DropAction.CopyAction,
+        data,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
     enter = QDragEnterEvent(QPoint(5, 5), *arguments)
     enter.setAccepted(False)
     window.dragEnterEvent(enter)

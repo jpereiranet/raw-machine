@@ -12,6 +12,13 @@ from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import CoordinateSystem, Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import Geometry, ProcessingContext
+from scientific_raw.execution import gpu_kernels
+from scientific_raw.execution.cancellation import (
+    active_cancellation_token,
+    current_cancellation_token,
+)
+from scientific_raw.execution.gpu_kernels import GPU_DEMOSAICING
+from scientific_raw.execution.memory_budget import current_memory_budget
 from scientific_raw.reconstruction.demosaicing.algorithms.ahd import (
     DEFAULT_AUXILIARY_RGB_TO_XYZ,
     DEFAULT_AUXILIARY_WHITE_XYZ,
@@ -27,13 +34,6 @@ from scientific_raw.reconstruction.demosaicing.algorithms.mlri import demosaic_m
 from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
 from scientific_raw.reconstruction.demosaicing.algorithms.vng4 import demosaic_vng4
 from scientific_raw.reconstruction.demosaicing.patterns import resolve_bayer_pattern
-from scientific_raw.execution import gpu_kernels
-from scientific_raw.execution.cancellation import (
-    active_cancellation_token,
-    current_cancellation_token,
-)
-from scientific_raw.execution.memory_budget import current_memory_budget
-from scientific_raw.execution.gpu_kernels import GPU_DEMOSAICING
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
     OperatorDescriptor,
@@ -417,9 +417,7 @@ class MlriDemosaicOperator(_BaseBayerDemosaicOperator):
     ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
         radius = int(params.get("radius", 2))
         reg = float(params.get("regularization", 1e-10))
-        rgb = demosaic_mlri(
-            arr, pattern, radius=radius, regularization=reg, dtype=target_dtype
-        )
+        rgb = demosaic_mlri(arr, pattern, radius=radius, regularization=reg, dtype=target_dtype)
         return (
             rgb,
             _propagate_fullres_masks(buffer.masks, rgb),
@@ -456,9 +454,7 @@ class Dlmmse2005DemosaicOperator(_BaseBayerDemosaicOperator):
     ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
         sigma = float(params.get("sigma", 2.0))
         noise_var = (
-            float(params["noise_variance"])
-            if params.get("noise_variance") is not None
-            else None
+            float(params["noise_variance"]) if params.get("noise_variance") is not None else None
         )
         rgb = demosaic_dlmmse2005(
             arr, pattern, sigma=sigma, noise_variance=noise_var, dtype=target_dtype

@@ -9,7 +9,16 @@ from pathlib import Path
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 
 COMMON_RAW_EXTENSIONS: tuple[str, ...] = (
-    ".dng", ".nef", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw",
+    ".dng",
+    ".nef",
+    ".cr2",
+    ".cr3",
+    ".arw",
+    ".raf",
+    ".orf",
+    ".rw2",
+    ".pef",
+    ".srw",
 )
 RAW_EXTENSIONS = frozenset((*COMMON_RAW_EXTENSIONS, ".3fr", ".fff", ".iiq"))
 

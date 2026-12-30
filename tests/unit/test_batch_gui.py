@@ -81,7 +81,9 @@ def test_batch_entry_points_enabled_without_raw_and_live_retranslate() -> None:
 
 def test_batch_config_dialog_recipe_discovery_proxy_auto_and_spec(tmp_path: Path) -> None:
     app = _get_app()
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     manifest_bytes = fixture.read_bytes()
 
     raw_dir = tmp_path / "session"
@@ -102,7 +104,13 @@ def test_batch_config_dialog_recipe_discovery_proxy_auto_and_spec(tmp_path: Path
         dlg0.close()
 
     # 2 recipes -> both populated, same-stem preselected, proxy auto-checked for TIFF + XYZ D50
-    adj = {"neutral": None, "tone_nodes": None, "exposure_gain": None, "wb_evidence": None, "tone_evidence": None}
+    adj = {
+        "neutral": None,
+        "tone_nodes": None,
+        "exposure_gain": None,
+        "wb_evidence": None,
+        "tone_evidence": None,
+    }
     r1 = create_recipe(manifest_bytes, _default_recipe_parameters(), adj)
     r2 = create_recipe(
         manifest_bytes,

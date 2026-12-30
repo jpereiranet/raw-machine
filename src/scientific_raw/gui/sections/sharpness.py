@@ -48,8 +48,12 @@ class SharpnessSection(QWidget):
         self.radius = bind_ui_id(QDoubleSpinBox(), "sharpen.radius")
         self.noise_threshold = bind_ui_id(QDoubleSpinBox(), "sharpen.noise_threshold")
         self.halo_limit = bind_ui_id(QDoubleSpinBox(), "sharpen.halo_limit")
-        self._fields = {"amount": self.amount, "radius": self.radius,
-                        "noise_threshold": self.noise_threshold, "halo_limit": self.halo_limit}
+        self._fields = {
+            "amount": self.amount,
+            "radius": self.radius,
+            "noise_threshold": self.noise_threshold,
+            "halo_limit": self.halo_limit,
+        }
         self.amount_lbl = QLabel()
         self.radius_lbl = QLabel()
         self.noise_threshold_lbl = QLabel()
@@ -62,7 +66,9 @@ class SharpnessSection(QWidget):
             low, high = LIMITS[name]
             spin.setRange(low, high)
             spin.setSingleStep(steps[name])
-            spin.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)  # just the digits
+            spin.setSizePolicy(
+                QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+            )  # just the digits
             slider = QSlider(Qt.Orientation.Horizontal)
             slider.setRange(round(low * _PER_UNIT), round(high * _PER_UNIT))
             slider.setSingleStep(round(steps[name] * _PER_UNIT))
@@ -86,7 +92,8 @@ class SharpnessSection(QWidget):
         for name, spin in self._fields.items():
             spin.valueChanged.connect(self._sync_to_state)
             self.sliders[name].valueChanged.connect(
-                lambda position, spin=spin: spin.setValue(position / _PER_UNIT))
+                lambda position, spin=spin: spin.setValue(position / _PER_UNIT)
+            )
         state.params_changed.connect(self.sync_mode)
         self.sync_mode()
 
@@ -122,30 +129,44 @@ class SharpnessSection(QWidget):
 
     def retranslate_ui(self) -> None:
         self.mode_hint.setText(
-            tr_ui(_CTX, "sharpen.mode_hint", "Sharpening applies only in Fine Tuning mode."))
+            tr_ui(_CTX, "sharpen.mode_hint", "Sharpening applies only in Fine Tuning mode.")
+        )
         self.amount_lbl.setText(tr_ui(_CTX, "sharpen.amount_lbl", "Amount:"))
         self.radius_lbl.setText(tr_ui(_CTX, "sharpen.radius_lbl", "Radius (px):"))
         self.noise_threshold_lbl.setText(
-            tr_ui(_CTX, "sharpen.noise_threshold_lbl", "Noise threshold (σ):"))
+            tr_ui(_CTX, "sharpen.noise_threshold_lbl", "Noise threshold (σ):")
+        )
         self.halo_limit_lbl.setText(tr_ui(_CTX, "sharpen.halo_limit_lbl", "Halo limit:"))
         amount_tip = tr_ui(
-            _CTX, "sharpen.amount.tooltip",
-            "Strength of the enhancement. 0 leaves the image untouched.")
+            _CTX,
+            "sharpen.amount.tooltip",
+            "Strength of the enhancement. 0 leaves the image untouched.",
+        )
         radius_tip = tr_ui(
-            _CTX, "sharpen.radius.tooltip",
-            "Size of the detail to reinforce: finer below 1, coarser above.")
+            _CTX,
+            "sharpen.radius.tooltip",
+            "Size of the detail to reinforce: finer below 1, coarser above.",
+        )
         noise_tip = tr_ui(
-            _CTX, "sharpen.noise_threshold.tooltip",
-            "Detail below this many times the noise is left as it is.")
+            _CTX,
+            "sharpen.noise_threshold.tooltip",
+            "Detail below this many times the noise is left as it is.",
+        )
         halo_tip = tr_ui(
-            _CTX, "sharpen.halo_limit.tooltip",
-            "How much overshoot beside edges is held back. 1 allows none.")
+            _CTX,
+            "sharpen.halo_limit.tooltip",
+            "How much overshoot beside edges is held back. 1 allows none.",
+        )
         tips = (amount_tip, radius_tip, noise_tip, halo_tip)
         for name, tip in zip(self._fields, tips, strict=True):
             self._fields[name].setToolTip(tip)
             self.sliders[name].setToolTip(tip)
         self.loupe_button.setText(tr_ui(_CTX, "sharpen.loupe_button", "Loupe 100%"))
-        self.note_label.setText(tr_ui(
-            _CTX, "sharpen.note",
-            "The fast preview does not show sharpening. See it in the loupe, in HFP or in the "
-            "exported file."))
+        self.note_label.setText(
+            tr_ui(
+                _CTX,
+                "sharpen.note",
+                "The fast preview does not show sharpening. See it in the loupe, in HFP or in the "
+                "exported file.",
+            )
+        )

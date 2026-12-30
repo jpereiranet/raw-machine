@@ -28,9 +28,7 @@ def build_capability_manifest(*, include_ui_catalog: bool = True) -> dict[str, A
     """Build the full Scientific RAW capability manifest dict."""
     ctrl = ScientificRawAgentController()
     registry = build_default_registry(ctrl)
-    ui_catalog = (
-        build_ui_catalog(tool_targets=TOOL_TO_UI_TARGET) if include_ui_catalog else None
-    )
+    ui_catalog = build_ui_catalog(tool_targets=TOOL_TO_UI_TARGET) if include_ui_catalog else None
     return registry.export_capability_manifest(
         app_id="scientific_raw",
         app_version=_resolve_app_version(),

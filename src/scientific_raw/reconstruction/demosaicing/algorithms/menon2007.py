@@ -42,12 +42,8 @@ def demosaic_menon2007(
     # Step 1: Directional H and V green estimates (2nd-order Laplacian correction)
     p = _pad_reflect(arr, 2)
     c = p[2:-2, 2:-2]
-    g_h = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (
-        2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:]
-    )
-    g_v = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (
-        2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2]
-    )
+    g_h = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:])
+    g_v = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2])
 
     g_h_full = np.where(rb_mask, g_h, arr)
     g_v_full = np.where(rb_mask, g_v, arr)
@@ -58,12 +54,8 @@ def demosaic_menon2007(
 
     pc_h = _pad_reflect(c_h, 2)
     pc_v = _pad_reflect(c_v, 2)
-    grad_h = np.abs(pc_h[2:-2, 2:-2] - pc_h[2:-2, 0:-4]) + np.abs(
-        pc_h[2:-2, 2:-2] - pc_h[2:-2, 4:]
-    )
-    grad_v = np.abs(pc_v[2:-2, 2:-2] - pc_v[0:-4, 2:-2]) + np.abs(
-        pc_v[2:-2, 2:-2] - pc_v[4:, 2:-2]
-    )
+    grad_h = np.abs(pc_h[2:-2, 2:-2] - pc_h[2:-2, 0:-4]) + np.abs(pc_h[2:-2, 2:-2] - pc_h[2:-2, 4:])
+    grad_v = np.abs(pc_v[2:-2, 2:-2] - pc_v[0:-4, 2:-2]) + np.abs(pc_v[2:-2, 2:-2] - pc_v[4:, 2:-2])
 
     k_local = np.ones((5, 5), dtype=np.float64)
     delta_h = convolve(grad_h, k_local, mode="mirror")

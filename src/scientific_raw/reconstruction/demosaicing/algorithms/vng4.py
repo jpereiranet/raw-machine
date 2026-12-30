@@ -31,14 +31,14 @@ def _sector_offsets(dy: int, dx: int) -> tuple[tuple[int, int], ...]:
 
 
 _DIRECTIONS: tuple[tuple[int, int], ...] = (
-    (-1, 0),   # N
-    (1, 0),    # S
-    (0, 1),    # E
-    (0, -1),   # W
-    (-1, 1),   # NE
+    (-1, 0),  # N
+    (1, 0),  # S
+    (0, 1),  # E
+    (0, -1),  # W
+    (-1, 1),  # NE
     (-1, -1),  # NW
-    (1, 1),    # SE
-    (1, -1),   # SW
+    (1, 1),  # SE
+    (1, -1),  # SW
 )
 
 
@@ -80,10 +80,7 @@ def demosaic_vng4(
                 + np.abs(at(dy - py, dx - px) - at(-dy - py, -dx - px))
             )
         else:
-            d3 = 0.5 * (
-                np.abs(at(dy, 0) - at(0, dx))
-                + np.abs(at(2 * dy, dx) - at(dy, 2 * dx))
-            )
+            d3 = 0.5 * (np.abs(at(dy, 0) - at(0, dx)) + np.abs(at(2 * dy, dx) - at(dy, 2 * dx)))
         grads.append(d1 + d2 + d3)
 
     grad_stack = np.stack(grads, axis=0)  # (8, H, W)

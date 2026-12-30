@@ -18,7 +18,9 @@ class ExposureDiagnostic:
     application_policy: str = "diagnostic_only"
 
 
-def fit_exposure(measured_y: ArrayLike, reference_y: ArrayLike, weights: ArrayLike) -> ExposureDiagnostic:
+def fit_exposure(
+    measured_y: ArrayLike, reference_y: ArrayLike, weights: ArrayLike
+) -> ExposureDiagnostic:
     """Fit a positive scalar, using explicit weights and no implicit clipping.
 
     The caller must establish matched patches, compatible relative XYZ domains,
@@ -27,7 +29,12 @@ def fit_exposure(measured_y: ArrayLike, reference_y: ArrayLike, weights: ArrayLi
     measured = np.asarray(measured_y, dtype=np.float64)
     reference = np.asarray(reference_y, dtype=np.float64)
     w = np.asarray(weights, dtype=np.float64)
-    if measured.ndim != 1 or measured.shape != reference.shape or measured.shape != w.shape or measured.size < 2:
+    if (
+        measured.ndim != 1
+        or measured.shape != reference.shape
+        or measured.shape != w.shape
+        or measured.size < 2
+    ):
         raise ValueError("At least two matched measurements and weights are required")
     if not (np.isfinite(measured).all() and np.isfinite(reference).all() and np.isfinite(w).all()):
         raise ValueError("Inputs must be finite")
@@ -84,9 +91,7 @@ def fit_perceptual_exposure(
     ):
         raise ValueError("Mismatched or empty exposure vectors")
     if not (
-        np.all(np.isfinite(measured))
-        and np.all(np.isfinite(reference))
-        and np.all(np.isfinite(w))
+        np.all(np.isfinite(measured)) and np.all(np.isfinite(reference)) and np.all(np.isfinite(w))
     ):
         raise ValueError("Non-finite exposure inputs")
     if np.any(w < 0) or float(w.sum()) <= 0:

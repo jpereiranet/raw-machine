@@ -101,63 +101,91 @@ def request_from_state(state: Any, stage: str = "capture", window: int = 128) ->
     p = state.params
     manual = None
     if p.denoise_source == "MANUAL":
-        manual = {"model_type": "gaussian_constant", "channels": {
-            phase: {"variance": float(sigma) ** 2,
-                    "usable_range": [float(p.denoise_signal_min), float(p.denoise_signal_max)]}
-            for phase, sigma in zip(("R", "G1", "G2", "B"),
-                                    (p.denoise_sigma_r, p.denoise_sigma_g1,
-                                     p.denoise_sigma_g2, p.denoise_sigma_b), strict=True)}}
+        manual = {
+            "model_type": "gaussian_constant",
+            "channels": {
+                phase: {
+                    "variance": float(sigma) ** 2,
+                    "usable_range": [float(p.denoise_signal_min), float(p.denoise_signal_max)],
+                }
+                for phase, sigma in zip(
+                    ("R", "G1", "G2", "B"),
+                    (p.denoise_sigma_r, p.denoise_sigma_g1, p.denoise_sigma_g2, p.denoise_sigma_b),
+                    strict=True,
+                )
+            },
+        }
     develop = None
     if stage == "developed":
         color_source = engine_color_source(state)
         if state.manifest_path is None and state.profile_path is None and color_source != "catalog":
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                     "The developed stage needs a calibration profile")
+            raise ScientificRawError(
+                ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                "The developed stage needs a calibration profile",
+            )
         evidence = {"wb": state.chart_wb_evidence, "tone": state.chart_tone_evidence}
-        develop = json.loads(json.dumps({
-            "demosaicing_params": p.demosaicing_params,
-            "lca_options": lca_options_from_parameters(p),
-            "lens_options": lens_options_from_parameters(p),
-            "noise_options": noise_options_from_parameters(p),
-            "sharpen_options": sharpen_options_from_parameters(p),
-        }))
-        develop.update({
-            "manifest_path": state.manifest_path, "profile_path": state.profile_path,
-            "color_source": color_source, "lca_enabled": lca_active(p), "mode": p.mode,
-            "wb_mode": p.wb_mode, "apply_hue_sat_map": p.apply_hue_sat_map,
-            "apply_look_table": p.apply_look_table, "apply_tone_curve": p.apply_tone_curve,
-            "apply_baseline_exposure": p.apply_baseline_exposure, "exposure_ev": p.exposure_ev,
-            "camera_neutral_override": state.chart_neutral,
-            "chart_tone_nodes": state.chart_tone_nodes,
-            "chart_exposure_gain": state.chart_exposure_gain,
-            "chart_evidence": evidence if any(evidence.values()) else None,
-            "noise_chart_regions": getattr(state, "noise_chart_regions", ()) or None,
-            "noise_chart_capture_sha256": getattr(state, "noise_chart_capture_sha256", None),
-            "target_dtype": p.target_dtype,
-            "backend": compute_device(),
-        })
+        develop = json.loads(
+            json.dumps(
+                {
+                    "demosaicing_params": p.demosaicing_params,
+                    "lca_options": lca_options_from_parameters(p),
+                    "lens_options": lens_options_from_parameters(p),
+                    "noise_options": noise_options_from_parameters(p),
+                    "sharpen_options": sharpen_options_from_parameters(p),
+                }
+            )
+        )
+        develop.update(
+            {
+                "manifest_path": state.manifest_path,
+                "profile_path": state.profile_path,
+                "color_source": color_source,
+                "lca_enabled": lca_active(p),
+                "mode": p.mode,
+                "wb_mode": p.wb_mode,
+                "apply_hue_sat_map": p.apply_hue_sat_map,
+                "apply_look_table": p.apply_look_table,
+                "apply_tone_curve": p.apply_tone_curve,
+                "apply_baseline_exposure": p.apply_baseline_exposure,
+                "exposure_ev": p.exposure_ev,
+                "camera_neutral_override": state.chart_neutral,
+                "chart_tone_nodes": state.chart_tone_nodes,
+                "chart_exposure_gain": state.chart_exposure_gain,
+                "chart_evidence": evidence if any(evidence.values()) else None,
+                "noise_chart_regions": getattr(state, "noise_chart_regions", ()) or None,
+                "noise_chart_capture_sha256": getattr(state, "noise_chart_capture_sha256", None),
+                "target_dtype": p.target_dtype,
+                "backend": compute_device(),
+            }
+        )
         authorization = getattr(state, "recipe_authorization", None)
         if authorization is not None:
             develop["recipe_authorization"] = authorization
     return DetailRequest(
-        raw_path=state.raw_path, stage=stage, window=window, demosaicing=p.demosaicing,
+        raw_path=state.raw_path,
+        stage=stage,
+        window=window,
+        demosaicing=p.demosaicing,
         demosaicing_params=dict(p.demosaicing_params),
         capture_sha256=state.inspection.file_sha256 if state.inspection else None,
-        manifest_path=state.manifest_path, noise_source=p.denoise_source,
+        manifest_path=state.manifest_path,
+        noise_source=p.denoise_source,
         noise_manual_model=manual,
         noise_catalog=True if p.denoise_catalog else "downloaded",
         develop_options=develop,
     )
 
 
-def run_detail_analysis(request: DetailRequest, *, scratch: Any = None,
-                        cancelled: Callable[[], bool] | None = None) -> DetailAnalysis:
+def run_detail_analysis(
+    request: DetailRequest, *, scratch: Any = None, cancelled: Callable[[], bool] | None = None
+) -> DetailAnalysis:
     """Analyse one stage of one capture. Raises ``InterruptedError`` if cancelled."""
     if request.stage not in STAGES:
         raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Stage must be one of {STAGES}")
     if request.demosaicing == "superpixel":
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "Detail analysis needs a full-resolution demosaicing")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, "Detail analysis needs a full-resolution demosaicing"
+        )
     config = DetailConfig(window=request.window)
     fingerprint = request.fingerprint()
     check = cancelled or (lambda: False)
@@ -171,8 +199,13 @@ def run_detail_analysis(request: DetailRequest, *, scratch: Any = None,
     image, result = run(request, config, scratch, check, stop_if_cancelled)
     stop_if_cancelled()
     preview, scale = _display_image(image)
-    return DetailAnalysis(result=result, preview=preview, preview_scale=scale,
-                          fingerprint=fingerprint, stage=request.stage)
+    return DetailAnalysis(
+        result=result,
+        preview=preview,
+        preview_scale=scale,
+        fingerprint=fingerprint,
+        stage=request.stage,
+    )
 
 
 def _display_image(image: np.ndarray) -> tuple[np.ndarray, int]:
@@ -192,9 +225,13 @@ def _file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _capture(request: DetailRequest, config: DetailConfig, scratch: Any,
-             check: Callable[[], bool], stop: Callable[[], None]
-             ) -> tuple[np.ndarray, DetailResult]:
+def _capture(
+    request: DetailRequest,
+    config: DetailConfig,
+    scratch: Any,
+    check: Callable[[], bool],
+    stop: Callable[[], None],
+) -> tuple[np.ndarray, DetailResult]:
     from scientific_raw.decoders import RawPyDecoder
     from scientific_raw.reconstruction.demosaicing import reconstruct, resolve_bayer_pattern
 
@@ -207,19 +244,27 @@ def _capture(request: DetailRequest, config: DetailConfig, scratch: Any,
     frame = decoder.decode(request.raw_path, report=inspection, verify_hash=False)
     pattern = resolve_bayer_pattern(inspection.cfa_pattern_visible)
     if frame.sensor.black_level_per_plane is None or frame.sensor.white_level_per_plane is None:
-        raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                 "The capture does not declare black and white levels")
+        raise ScientificRawError(
+            ErrorCode.MISSING_CALIBRATION_CONTEXT,
+            "The capture does not declare black and white levels",
+        )
     stop()
     cfa = normalized_cfa(frame, pattern)
     stop()
 
     algorithm = f"reconstruction.{request.demosaicing.removeprefix('reconstruction.')}"
-    parameters = {"visible_pattern": pattern, "target_dtype": "float32",
-                  **request.demosaicing_params}
+    parameters = {
+        "visible_pattern": pattern,
+        "target_dtype": "float32",
+        **request.demosaicing_params,
+    }
 
     def green(buffer_in: ImageBuffer) -> np.ndarray:
-        return np.ascontiguousarray(reconstruct(
-            buffer_in, algorithm_id=algorithm, parameters=parameters).buffer.data[..., 1])
+        return np.ascontiguousarray(
+            reconstruct(buffer_in, algorithm_id=algorithm, parameters=parameters).buffer.data[
+                ..., 1
+            ]
+        )
 
     image = green(cfa)
     stop()
@@ -235,31 +280,49 @@ def _capture(request: DetailRequest, config: DetailConfig, scratch: Any,
 
         def of_cfa(synthetic: np.ndarray) -> np.ndarray:
             height, width = synthetic.shape
-            geometry = Geometry(visible_size=(width, height),
-                                visible_origin=cfa.descriptor.geometry.visible_origin)
-            return green(ImageBuffer(synthetic, cfa.descriptor.model_copy(
-                update={"geometry": geometry, "dtype": "float32"})))
+            geometry = Geometry(
+                visible_size=(width, height), visible_origin=cfa.descriptor.geometry.visible_origin
+            )
+            return green(
+                ImageBuffer(
+                    synthetic,
+                    cfa.descriptor.model_copy(update={"geometry": geometry, "dtype": "float32"}),
+                )
+            )
 
         name = algorithm.removeprefix("reconstruction.")
         typical = float(np.sqrt(np.median(variance)))
-        transfer = measure_noise_transfer(of_cfa, pattern, config,
-                                          linear=name in _LINEAR_DEMOSAICING, sigma=typical)
+        transfer = measure_noise_transfer(
+            of_cfa, pattern, config, linear=name in _LINEAR_DEMOSAICING, sigma=typical
+        )
         noise["status"] = "modelled" if transfer.exact else "approximate"
     stop()
-    result = analyze_channel(image, config, clipped=clipped, noise_variance=variance,
-                             noise_transfer=transfer, cancelled=check)
+    result = analyze_channel(
+        image,
+        config,
+        clipped=clipped,
+        noise_variance=variance,
+        noise_transfer=transfer,
+        cancelled=check,
+    )
     result.provenance = {
-        "stage": "capture", "channel": "camera_green", "sampling": "native",
-        "demosaicing": algorithm, "demosaicing_params": request.demosaicing_params,
+        "stage": "capture",
+        "channel": "camera_green",
+        "sampling": "native",
+        "demosaicing": algorithm,
+        "demosaicing_params": request.demosaicing_params,
         "capture_sha256": inspection.file_sha256,
         "camera": f"{frame.sensor.camera_make or '?'} {frame.sensor.camera_model or '?'}",
-        "iso": frame.capture.iso, "clip_level": CLIP_LEVEL, "noise": noise,
+        "iso": frame.capture.iso,
+        "clip_level": CLIP_LEVEL,
+        "noise": noise,
     }
     return image, result
 
 
-def _noise_model(request: DetailRequest, frame: Any, cfa: ImageBuffer, pattern: tuple
-                 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+def _noise_model(
+    request: DetailRequest, frame: Any, cfa: ImageBuffer, pattern: tuple
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Per-phase noise parameters for this capture, and where they came from."""
     from scientific_raw.calibration.manifest import load_manifest_json
     from scientific_raw.provenance.develop_recipe import (
@@ -279,19 +342,31 @@ def _noise_model(request: DetailRequest, frame: Any, cfa: ImageBuffer, pattern: 
     except (ScientificRawError, OSError, ValueError, KeyError, TypeError) as exc:
         return None, {"status": "unknown", "source": None, "reason": str(exc)}
     return resolve_capture_noise(
-        frame, cfa, pattern, manifest=manifest, source=request.noise_source,
-        manual_model=request.noise_manual_model, catalog=request.noise_catalog,
-        snapshot=snapshot)
+        frame,
+        cfa,
+        pattern,
+        manifest=manifest,
+        source=request.noise_source,
+        manual_model=request.noise_manual_model,
+        catalog=request.noise_catalog,
+        snapshot=snapshot,
+    )
 
 
-def _developed(request: DetailRequest, config: DetailConfig, scratch: Any,
-               check: Callable[[], bool], stop: Callable[[], None]
-               ) -> tuple[np.ndarray, DetailResult]:
+def _developed(
+    request: DetailRequest,
+    config: DetailConfig,
+    scratch: Any,
+    check: Callable[[], bool],
+    stop: Callable[[], None],
+) -> tuple[np.ndarray, DetailResult]:
     from scientific_raw.workflows import develop_raw_service
 
     if request.develop_options is None or scratch is None:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 "The developed stage needs development settings and a scratch folder")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            "The developed stage needs development settings and a scratch folder",
+        )
     if request.capture_sha256 not in (None, _file_sha256(request.raw_path)):
         raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "RAW file changed since inspection")
 
@@ -306,14 +381,23 @@ def _developed(request: DetailRequest, config: DetailConfig, scratch: Any,
     options.pop("demosaicing_params", None)
     with scratch.lease() as work:
         out, report, _ = develop_raw_service(
-            request.raw_path, output_path=work / "detail.tif", scratch_directory=work,
-            demosaicing=request.demosaicing, demosaicing_params=request.demosaicing_params,
-            color_space="xyz_d50", encoding="float32", output_format="tiff",
-            cancellation_token=_Token(), **options)
+            request.raw_path,
+            output_path=work / "detail.tif",
+            scratch_directory=work,
+            demosaicing=request.demosaicing,
+            demosaicing_params=request.demosaicing_params,
+            color_space="xyz_d50",
+            encoding="float32",
+            output_format="tiff",
+            cancellation_token=_Token(),
+            **options,
+        )
         try:
             if report.profile_sha256 is None:
-                raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                         "The developed stage needs a calibration profile")
+                raise ScientificRawError(
+                    ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                    "The developed stage needs a calibration profile",
+                )
             image = np.array(out.data[..., 1], dtype=np.float32)
             masks = out.masks
             clipped = invalid = None
@@ -333,14 +417,20 @@ def _developed(request: DetailRequest, config: DetailConfig, scratch: Any,
         result.warnings.append("CLIPPING_MASK_UNAVAILABLE: clipped areas are not rejected")
     result.warnings.extend(str(w) for w in report.warnings)
     result.provenance = {
-        "stage": "developed", "channel": "xyz_d50_y", "sampling": "native",
-        "demosaicing": request.demosaicing, "demosaicing_params": request.demosaicing_params,
+        "stage": "developed",
+        "channel": "xyz_d50_y",
+        "sampling": "native",
+        "demosaicing": request.demosaicing,
+        "demosaicing_params": request.demosaicing_params,
         "capture_sha256": request.capture_sha256,
         "recipe_sha256": getattr(report, "recipe_sha256", None),
         "manifest_sha256": getattr(report, "manifest_sha256", None),
         "profile_sha256": report.profile_sha256,
         "mode": options.get("mode"),
-        "noise": {"status": "unknown", "source": None,
-                  "reason": "NOT_PROPAGATED_THROUGH_DEVELOPMENT"},
+        "noise": {
+            "status": "unknown",
+            "source": None,
+            "reason": "NOT_PROPAGATED_THROUGH_DEVELOPMENT",
+        },
     }
     return image, result

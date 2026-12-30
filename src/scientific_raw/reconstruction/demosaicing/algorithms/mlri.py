@@ -17,12 +17,8 @@ def _directional_rb_guide_ha(arr: np.ndarray, mask_g: np.ndarray) -> tuple[np.nd
     """Compute directional H and V R/B guide at G sites (Hamilton-Adams 2nd-order)."""
     p = np.pad(arr, 2, mode="reflect")
     c = p[2:-2, 2:-2]
-    rb_h = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (
-        2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:]
-    )
-    rb_v = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (
-        2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2]
-    )
+    rb_h = 0.5 * (p[2:-2, 1:-3] + p[2:-2, 3:-1]) + 0.25 * (2.0 * c - p[2:-2, 0:-4] - p[2:-2, 4:])
+    rb_v = 0.5 * (p[1:-3, 2:-2] + p[3:-1, 2:-2]) + 0.25 * (2.0 * c - p[0:-4, 2:-2] - p[4:, 2:-2])
     return np.where(mask_g, rb_h, arr), np.where(mask_g, rb_v, arr)
 
 

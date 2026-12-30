@@ -105,9 +105,7 @@ def export_scientific_tiff(
     clipped_high = float(clipped_high_cnt / total) if total else 0.0
 
     use_bigtiff = (
-        bool(bigtiff)
-        if bigtiff is not None
-        else (out_arr.nbytes >= _BIGTIFF_THRESHOLD_BYTES)
+        bool(bigtiff) if bigtiff is not None else (out_arr.nbytes >= _BIGTIFF_THRESHOLD_BYTES)
     )
     metadata = {
         "scientific_raw": True,

@@ -1,4 +1,5 @@
 """Deterministic chart patch geometry in superpixel preview coordinates."""
+
 from __future__ import annotations
 
 import math
@@ -47,8 +48,9 @@ def oriented_aspect_ratio(aspect_ratio: float | None, orientation: int = 0) -> f
     return 1.0 / aspect_ratio
 
 
-def footprint_needs_transpose(width: float, height: float, aspect_ratio: float | None,
-                              orientation: int) -> bool:
+def footprint_needs_transpose(
+    width: float, height: float, aspect_ratio: float | None, orientation: int
+) -> bool:
     """True when swapping width and height fits the oriented chart better."""
     expected = oriented_aspect_ratio(aspect_ratio, orientation)
     if expected is None or width <= 0 or height <= 0:
@@ -69,8 +71,9 @@ def transpose_corners(corners: tuple) -> np.ndarray:
     return np.array([start, start + new_u, start + new_v])
 
 
-def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, float],
-                             image_shape: tuple[int, int]) -> tuple[PatchRegion, ...]:
+def rectangular_grid_regions(
+    pattern: dict, bounds: tuple[float, float, float, float], image_shape: tuple[int, int]
+) -> tuple[PatchRegion, ...]:
     """Rasterize whole superpixel cells inside each axis-aligned sampling rectangle.
 
     Cell coordinates have integer boundaries. Rounding inward avoids partial CFA
@@ -80,7 +83,13 @@ def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, f
     if pattern.get("kind") != "rectangular_grid":
         raise ValueError("This pattern needs a geometry not implemented yet")
     columns, rows, inset = pattern.get("columns"), pattern.get("rows"), pattern.get("inset")
-    if type(columns) is not int or type(rows) is not int or columns < 1 or rows < 1 or columns * rows > 10000:
+    if (
+        type(columns) is not int
+        or type(rows) is not int
+        or columns < 1
+        or rows < 1
+        or columns * rows > 10000
+    ):
         raise ValueError("Invalid grid dimensions")
     if not isinstance(inset, (float, int)) or not 0 <= inset < 0.5:
         raise ValueError("Invalid patch margin")
@@ -101,7 +110,9 @@ def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, f
             if left >= right or top >= bottom:
                 raise ValueError("The ROI is too small for all the patches")
             region = Region(left, top, right, bottom)
-            result.append(PatchRegion(f"{row * columns + col + 1:03d}", region, region.raw_support()))
+            result.append(
+                PatchRegion(f"{row * columns + col + 1:03d}", region, region.raw_support())
+            )
     return tuple(result)
 
 
@@ -117,33 +128,67 @@ def _samples(pattern: dict) -> list[tuple[str, float, float, float, float]]:
         for sample in pattern.get("samples", []):
             if sample.get("shape") != "rect":
                 raise ValueError("Only rectangular samples are supported")
-            out.append((sample["id"], sample["center_x"], sample["center_y"], sample["width"], sample["height"]))
+            out.append(
+                (
+                    sample["id"],
+                    sample["center_x"],
+                    sample["center_y"],
+                    sample["width"],
+                    sample["height"],
+                )
+            )
         return out
     if kind not in {"rectangular_grid", "affine_grid"}:
         raise ValueError("Chart pattern not implemented")
     cols, rows = pattern.get("columns"), pattern.get("rows")
-    if type(cols) is not int or type(rows) is not int or cols <= 0 or rows <= 0 or cols * rows > 10000:
+    if (
+        type(cols) is not int
+        or type(rows) is not int
+        or cols <= 0
+        or rows <= 0
+        or cols * rows > 10000
+    ):
         raise ValueError("Invalid grid")
     if kind == "rectangular_grid":
         inset = pattern.get("inset", 0)
-        if not isinstance(inset, (float, int)) or not 0 <= inset < .5:
+        if not isinstance(inset, (float, int)) or not 0 <= inset < 0.5:
             raise ValueError("Invalid margin")
-        xs, ys = [(i+.5)/cols for i in range(cols)], [(i+.5)/rows for i in range(rows)]
-        w, h = (1-2*inset)/cols, (1-2*inset)/rows
+        xs, ys = [(i + 0.5) / cols for i in range(cols)], [(i + 0.5) / rows for i in range(rows)]
+        w, h = (1 - 2 * inset) / cols, (1 - 2 * inset) / rows
     else:
         xs, ys = pattern.get("x_centers"), pattern.get("y_centers")
         w, h = pattern.get("width"), pattern.get("height")
-        if not isinstance(xs, list) or not isinstance(ys, list) or len(xs) != cols or len(ys) != rows:
+        if (
+            not isinstance(xs, list)
+            or not isinstance(ys, list)
+            or len(xs) != cols
+            or len(ys) != rows
+        ):
             raise ValueError("Invalid grid centres")
     omitted = {tuple(p) for p in pattern.get("omitted", [])}
     prefix = pattern.get("id_prefix")
-    return [(f"{prefix}-{r*cols+c+1:03d}" if prefix else f"{r*cols+c+1:03d}", xs[c], ys[r], w, h)
-            for r in range(rows) for c in range(cols) if (r, c) not in omitted]
+    return [
+        (
+            f"{prefix}-{r * cols + c + 1:03d}" if prefix else f"{r * cols + c + 1:03d}",
+            xs[c],
+            ys[r],
+            w,
+            h,
+        )
+        for r in range(rows)
+        for c in range(cols)
+        if (r, c) not in omitted
+    ]
 
 
-def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int, int], *,
-                          sampling_fraction: float = 0.60,
-                          orientation: int = 0) -> tuple[PatchRegion, ...]:
+def rotated_chart_regions(
+    pattern: dict,
+    corners: tuple,
+    image_shape: tuple[int, int],
+    *,
+    sampling_fraction: float = 0.60,
+    orientation: int = 0,
+) -> tuple[PatchRegion, ...]:
     """Project rectangular patches into preview and select complete CFA cells.
 
     Corners describe the origin, horizontal and vertical ends of the ROI.
@@ -163,20 +208,31 @@ def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int,
         raise ValueError("Degenerate ROI")
     height, width = image_shape
     chart_corners = np.array([origin, points[1], points[2], points[1] + points[2] - origin])
-    if np.any(chart_corners < 0) or np.any(chart_corners[:, 0] > width) or np.any(chart_corners[:, 1] > height):
+    if (
+        np.any(chart_corners < 0)
+        or np.any(chart_corners[:, 0] > width)
+        or np.any(chart_corners[:, 1] > height)
+    ):
         raise ValueError("The chart must be completely inside the preview")
     samples = _samples(pattern)
     if not samples or len(samples) > 10000 or len({s[0] for s in samples}) != len(samples):
-        raise ValueError("Muestras ausentes o IDs duplicados")
+        raise ValueError("Missing samples or duplicate IDs")
     inverse = np.linalg.inv(matrix)
-    margin = .5 * np.abs(inverse).sum(axis=1)
+    margin = 0.5 * np.abs(inverse).sum(axis=1)
     patches = []
     total_cells = 0
     for ident, cx, cy, pw, ph in samples:
         v = np.asarray([cx, cy, pw, ph], dtype=np.float64)
-        if not isinstance(ident, str) or not ident or not np.isfinite(v).all() or pw <= 0 or ph <= 0:
+        if (
+            not isinstance(ident, str)
+            or not ident
+            or not np.isfinite(v).all()
+            or pw <= 0
+            or ph <= 0
+        ):
             raise ValueError("Invalid sample")
-        lo = np.array([cx-pw/2, cy-ph/2]); hi = np.array([cx+pw/2, cy+ph/2])
+        lo = np.array([cx - pw / 2, cy - ph / 2])
+        hi = np.array([cx + pw / 2, cy + ph / 2])
         if (np.asarray([cx, cy]) < 0).any() or (np.asarray([cx, cy]) > 1).any():
             raise ValueError("Sample centre outside the chart")
         lo = np.maximum(lo, 0.0)
@@ -185,23 +241,37 @@ def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int,
         center = (lo + hi) / 2
         sample_lo = center + (lo - center) * sampling_fraction
         sample_hi = center + (hi - center) * sampling_fraction
-        sample_poly = np.array([sample_lo, [sample_hi[0], sample_lo[1]], sample_hi,
-                                [sample_lo[0], sample_hi[1]]]) @ matrix.T + origin
+        sample_poly = (
+            np.array(
+                [sample_lo, [sample_hi[0], sample_lo[1]], sample_hi, [sample_lo[0], sample_hi[1]]]
+            )
+            @ matrix.T
+            + origin
+        )
         x0, y0 = np.floor(sample_poly.min(axis=0)).astype(int)
         x1, y1 = np.ceil(sample_poly.max(axis=0)).astype(int)
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(width, x1), min(height, y1)
         if x1 <= x0 or y1 <= y0:
             raise ValueError("Patch without area")
-        total_cells += int((x1-x0) * (y1-y0))
+        total_cells += int((x1 - x0) * (y1 - y0))
         if total_cells > 24_000_000:
             raise ValueError("The ROI exceeds the sampling memory budget")
         yy, xx = np.mgrid[y0:y1, x0:x1]
-        uv = np.stack((xx + .5 - origin[0], yy + .5 - origin[1]), axis=-1) @ inverse.T
-        selected = ((uv >= sample_lo + margin - 1e-12) & (uv <= sample_hi - margin + 1e-12)).all(axis=-1)
+        uv = np.stack((xx + 0.5 - origin[0], yy + 0.5 - origin[1]), axis=-1) @ inverse.T
+        selected = ((uv >= sample_lo + margin - 1e-12) & (uv <= sample_hi - margin + 1e-12)).all(
+            axis=-1
+        )
         if not selected.any():
             raise ValueError("The ROI is too small for all the patches")
         region = Region(int(x0), int(y0), int(x1), int(y1))
-        patches.append(PatchRegion(ident, region, region.raw_support(), tuple(map(tuple, poly)),
-                                   np.repeat(np.repeat(selected, 2, axis=0), 2, axis=1),
-                                   tuple(map(tuple, sample_poly))))
+        patches.append(
+            PatchRegion(
+                ident,
+                region,
+                region.raw_support(),
+                tuple(map(tuple, poly)),
+                np.repeat(np.repeat(selected, 2, axis=0), 2, axis=1),
+                tuple(map(tuple, sample_poly)),
+            )
+        )
     return tuple(patches)

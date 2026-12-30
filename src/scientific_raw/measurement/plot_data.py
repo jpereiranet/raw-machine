@@ -1,4 +1,5 @@
 """Build chart data from explicitly associated provisional measurements."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -7,8 +8,8 @@ import numpy as np
 
 from scientific_raw.color import xyz_d50_to_working_rgb
 from scientific_raw.measurement.reference_color import LabReference, delta_e_for_xyz
-from scientific_raw.measurement.tone_curve import ToneCurve, apply_proportional_tail_curve
 from scientific_raw.measurement.tonal import ExposureDiagnostic
+from scientific_raw.measurement.tone_curve import ToneCurve, apply_proportional_tail_curve
 from scientific_raw.measurement.white_balance import NeutralDiagnostic
 
 
@@ -18,11 +19,14 @@ def reference_lab_to_xyz(lab: np.ndarray, white: np.ndarray) -> np.ndarray:
     fy = (lab[0] + 16) / 116
     f = np.array([fy + lab[1] / 500, fy, fy - lab[2] / 200])
     delta = 6 / 29
-    return white * np.where(f > delta, f**3, 3 * delta**2 * (f - 4/29))
+    return white * np.where(f > delta, f**3, 3 * delta**2 * (f - 4 / 29))
 
 
-def graph_data(measurements: list[tuple[str, dict, dict]], reference: LabReference | None,
-               neutral_sequence: tuple[str, ...]) -> tuple[list[dict], list[dict]]:
+def graph_data(
+    measurements: list[tuple[str, dict, dict]],
+    reference: LabReference | None,
+    neutral_sequence: tuple[str, ...],
+) -> tuple[list[dict], list[dict]]:
     """Return ΔE00 bars and neutral OECF points, without fabricating missing data."""
     if reference is None:
         return [], []
@@ -38,15 +42,23 @@ def graph_data(measurements: list[tuple[str, dict, dict]], reference: LabReferen
         rgb = xyz_d50_to_working_rgb(xyz, color_space="srgb", dtype="float64")
         # Clipping and encoding are for bar appearance only, never for measurement.
         rgb = np.clip(rgb, 0, 1)
-        encoded = np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb**(1/2.4) - 0.055)
-        bars.append({"id": ident, "delta_e": float(error), "color": tuple(np.rint(encoded * 255).astype(int))})
+        encoded = np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055)
+        bars.append(
+            {
+                "id": ident,
+                "delta_e": float(error),
+                "color": tuple(np.rint(encoded * 255).astype(int)),
+            }
+        )
     points = []
     for ident in neutral_sequence:
         lab = reference.labs.get(ident)
         measured = by_id.get(ident, {}).get("xyz_d50")
         if lab is None or measured is None:
             continue
-        reference_y = float(reference_lab_to_xyz(lab, reference.white_xyz)[1] / reference.white_xyz[1])
+        reference_y = float(
+            reference_lab_to_xyz(lab, reference.white_xyz)[1] / reference.white_xyz[1]
+        )
         measured_y = float(np.asarray(measured)[1] / reference.white_xyz[1])
         if np.isfinite(reference_y) and np.isfinite(measured_y) and reference_y >= 0:
             points.append({"id": ident, "reference_y": reference_y, "measured_y": measured_y})
@@ -72,8 +84,13 @@ def wb_calibration_plot_data(
         ref_lab = reference.labs.get(ident)
         if color is None or ref_lab is None or color.get("lab") is None:
             continue
-        ref_y = float(reference_lab_to_xyz(ref_lab, reference.white_xyz)[1] / reference.white_xyz[1])
-        delta = np.asarray(color["lab"], dtype=np.float64)[1:] - np.asarray(ref_lab, dtype=np.float64)[1:]
+        ref_y = float(
+            reference_lab_to_xyz(ref_lab, reference.white_xyz)[1] / reference.white_xyz[1]
+        )
+        delta = (
+            np.asarray(color["lab"], dtype=np.float64)[1:]
+            - np.asarray(ref_lab, dtype=np.float64)[1:]
+        )
         if np.isfinite(ref_y) and np.isfinite(delta).all():
             rows.append((ref_y, ident, float(delta[0]), float(delta[1])))
     rows.sort(key=lambda r: r[0])
@@ -92,7 +109,9 @@ def wb_calibration_plot_data(
             ref_lab = reference.labs.get(ident)
             if ref_lab is None:
                 continue
-            ref_y = float(reference_lab_to_xyz(ref_lab, reference.white_xyz)[1] / reference.white_xyz[1])
+            ref_y = float(
+                reference_lab_to_xyz(ref_lab, reference.white_xyz)[1] / reference.white_xyz[1]
+            )
             if np.isfinite(ref_y) and np.isfinite(res_ab).all():
                 pred_rows.append((ref_y, ident, float(res_ab[0]), float(res_ab[1])))
         pred_rows.sort(key=lambda r: r[0])
@@ -119,13 +138,9 @@ def wb_calibration_plot_data(
     if delta_e_impact is not None and delta_e_impact.get("worsens_global"):
         severity = "not_recommended"
         if delta_e_impact.get("worsens_mean"):
-            recommendation = (
-                f"Not recommended: the WB adjustment worsens the global mean ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_after']:.2f} over {delta_e_impact['count']} patches)."
-            )
+            recommendation = f"Not recommended: the WB adjustment worsens the global mean ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_after']:.2f} over {delta_e_impact['count']} patches)."
         else:
-            recommendation = (
-                f"Not recommended: minimal mean improvement against a rise of the maximum ΔE00 (max. {delta_e_impact['max_before']:.2f} → {delta_e_impact['max_after']:.2f} over {delta_e_impact['count']} patches)."
-            )
+            recommendation = f"Not recommended: minimal mean improvement against a rise of the maximum ΔE00 (max. {delta_e_impact['max_before']:.2f} → {delta_e_impact['max_after']:.2f} over {delta_e_impact['count']} patches)."
     elif rms_before < 0.5:
         severity = "negligible"
         recommendation = (
@@ -134,14 +149,10 @@ def wb_calibration_plot_data(
         )
     elif rms_before < 1.5:
         severity = "mild"
-        recommendation = (
-            "Slight deviation (0.5 ≤ RMS ΔC*ab < 1.5): optional fine correction."
-        )
+        recommendation = "Slight deviation (0.5 ≤ RMS ΔC*ab < 1.5): optional fine correction."
     else:
         severity = "significant"
-        recommendation = (
-            "Noticeable deviation (RMS ΔC*ab ≥ 1.5): WB calibration recommended."
-        )
+        recommendation = "Noticeable deviation (RMS ΔC*ab ≥ 1.5): WB calibration recommended."
 
     return {
         "x": x,
@@ -246,13 +257,9 @@ def tone_calibration_plot_data(
     if delta_e_impact is not None and delta_e_impact.get("worsens_global"):
         severity = "not_recommended"
         if delta_e_impact.get("mean_curve") is not None:
-            recommendation = (
-                f"Not recommended: the curve worsens the global ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_curve']:.2f} over {delta_e_impact['count']} patches)."
-            )
+            recommendation = f"Not recommended: the curve worsens the global ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_curve']:.2f} over {delta_e_impact['count']} patches)."
         else:
-            recommendation = (
-                f"Not recommended: the scalar gain worsens the global ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_gain']:.2f} over {delta_e_impact['count']} patches)."
-            )
+            recommendation = f"Not recommended: the scalar gain worsens the global ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_gain']:.2f} over {delta_e_impact['count']} patches)."
     elif fit.rmse_before < 0.01:
         severity = "negligible"
         recommendation = (
@@ -261,14 +268,10 @@ def tone_calibration_plot_data(
         )
     elif fit.rmse_after < 0.01 and max_nonlinear < 0.015:
         severity = "exposure_only"
-        recommendation = (
-            f"Deviation explained by exposure ({ev_shift:+.2f} EV): a scalar gain is enough; no non-linear curve needed."
-        )
+        recommendation = f"Deviation explained by exposure ({ev_shift:+.2f} EV): a scalar gain is enough; no non-linear curve needed."
     else:
         severity = "nonlinear"
-        recommendation = (
-            f"Noticeable tone difference after exposure (RMSE={fit.rmse_after:.4g}): PCHIP curve available as an experimental adjustment."
-        )
+        recommendation = f"Noticeable tone difference after exposure (RMSE={fit.rmse_after:.4g}): PCHIP curve available as an experimental adjustment."
 
     return {
         "measured_y": measured_y,

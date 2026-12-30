@@ -27,8 +27,9 @@ _override: str | None = None
 def _validated(device: str) -> str:
     value = str(device).strip().lower()
     if value not in COMPUTE_DEVICES:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                 f"Compute device must be one of {COMPUTE_DEVICES}")
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER, f"Compute device must be one of {COMPUTE_DEVICES}"
+        )
     return value
 
 

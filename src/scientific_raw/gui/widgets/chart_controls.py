@@ -1,9 +1,10 @@
 """Chart and reference selection for the measurement workflow."""
+
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from importlib.resources import files
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
@@ -58,7 +59,9 @@ class ChartControls(QWidget):
         left.setSpacing(2)
         self.chart_combo = bind_ui_id(QComboBox(), "chart.chart_combo")
         # Long card labels must not push the Place button out of the column.
-        self.chart_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.chart_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.chart_combo.setMinimumContentsLength(14)
         self.orientation_combo = bind_ui_id(QComboBox(), "chart.orientation_combo")
         for degrees in CHART_ORIENTATIONS:
@@ -127,7 +130,9 @@ class ChartControls(QWidget):
         self.cgats_button.clicked.connect(self._select_cgats)
         self.reset_button.clicked.connect(self._use_manifest)
         state.calibration_updated.connect(self._sync_manifest)
-        self._load_catalog(Path(str(files("scientific_raw.measurement").joinpath("card_catalog.json"))))
+        self._load_catalog(
+            Path(str(files("scientific_raw.measurement").joinpath("card_catalog.json")))
+        )
 
     def orientation(self) -> int:
         """Clockwise rotation of the chart inside its ROI, in degrees."""
@@ -184,9 +189,7 @@ class ChartControls(QWidget):
         except (OSError, ValueError, UnicodeError) as exc:
             self._has_custom_status = True
             self.status.setText(
-                tr_ui(_CTX, "chart.err_catalog_load", "Cannot load catalog: {exc}").format(
-                    exc=exc
-                )
+                tr_ui(_CTX, "chart.err_catalog_load", "Cannot load catalog: {exc}").format(exc=exc)
             )
             return
         self.catalog = catalog
@@ -210,9 +213,7 @@ class ChartControls(QWidget):
                     return
                 doc, _ = load_manifest_json(path)
             elif path.stat().st_size > 16_000_000:
-                raise ValueError(
-                    tr_ui(_CTX, "chart.err_manifest_too_large", "manifest too large")
-                )
+                raise ValueError(tr_ui(_CTX, "chart.err_manifest_too_large", "manifest too large"))
             else:
                 doc = json.loads(path.read_text(encoding="utf-8-sig"))
             chart_id = doc.get("reference_target", {}).get("catalog_card_id")
@@ -232,9 +233,9 @@ class ChartControls(QWidget):
         except (OSError, ValueError, AttributeError) as exc:
             self._has_custom_status = True
             self.status.setText(
-                tr_ui(_CTX, "chart.err_manifest_chart_read", "Cannot read manifest chart: {exc}").format(
-                    exc=exc
-                )
+                tr_ui(
+                    _CTX, "chart.err_manifest_chart_read", "Cannot read manifest chart: {exc}"
+                ).format(exc=exc)
             )
 
     def _select_cgats(self) -> None:
@@ -287,4 +288,6 @@ class ChartControls(QWidget):
     def _update_reference_style(self) -> None:
         active = "background-color: #1d4ed8; color: white;"
         self.cgats_button.setStyleSheet(active if self.cgats_path is not None else "")
-        self.reset_button.setStyleSheet(active if self.cgats_path is None and self.state.manifest_path is not None else "")
+        self.reset_button.setStyleSheet(
+            active if self.cgats_path is None and self.state.manifest_path is not None else ""
+        )

@@ -25,15 +25,15 @@ def check_photometric_stability(
 ) -> PhotometricStabilityReport:
     """Measure global same-channel intensity stability across frames without modifying data."""
     if not frames:
-        return PhotometricStabilityReport(
-            stable=True, max_relative_drift=0.0, frame_mean_ratios=()
-        )
+        return PhotometricStabilityReport(stable=True, max_relative_drift=0.0, frame_mean_ratios=())
 
     h, w = frames[0].shape
     masks = bayer_plane_masks((h, w), visible_pattern)
     g_mask = masks["G1"] | masks["G2"]
 
-    ref_mask = g_mask if valid_masks is None or valid_masks[0] is None else (g_mask & valid_masks[0])
+    ref_mask = (
+        g_mask if valid_masks is None or valid_masks[0] is None else (g_mask & valid_masks[0])
+    )
     ref_mean = float(np.mean(np.asarray(frames[0], dtype=np.float64)[ref_mask]))
     if abs(ref_mean) <= 1e-12:
         ref_mean = 1e-12

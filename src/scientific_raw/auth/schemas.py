@@ -216,9 +216,7 @@ class KnowledgeSession:
             issued_at_utc=str(data.get("issued_at_utc", "")),
             server_expires_in=server_exp_in,
             server_expires_at_utc=(
-                str(data["server_expires_at_utc"])
-                if data.get("server_expires_at_utc")
-                else None
+                str(data["server_expires_at_utc"]) if data.get("server_expires_at_utc") else None
             ),
             persist_token=bool(data.get("persist_token", True)),
             local_ttl_hours=local_ttl,

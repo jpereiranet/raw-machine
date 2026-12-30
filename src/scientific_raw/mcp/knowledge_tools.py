@@ -169,11 +169,7 @@ _AUDIT_KEYS = frozenset({"provenance", "review", "release_id"})
 def _sanitize_knowledge_payload(value: Any) -> Any:
     """Strip internal audit/provenance fields while keeping graph navigation keys for the agent."""
     if isinstance(value, dict):
-        return {
-            k: _sanitize_knowledge_payload(v)
-            for k, v in value.items()
-            if k not in _AUDIT_KEYS
-        }
+        return {k: _sanitize_knowledge_payload(v) for k, v in value.items() if k not in _AUDIT_KEYS}
     if isinstance(value, list):
         return [_sanitize_knowledge_payload(item) for item in value]
     return value

@@ -62,9 +62,13 @@ pythonpath = ["src"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests", "tools"]
+# Frozen reference implementations: kept as received, never part of the product.
+extend-exclude = ["research"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B"]
+# `ruff format` sets the code width; what exceeds it are strings and comments it cannot split.
+ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"

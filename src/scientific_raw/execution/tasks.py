@@ -30,9 +30,18 @@ class TaskCoordinator:
             if self._active is not None:
                 return None
             ident = uuid4().hex
-            self._active = {"id": ident, "name": name, "kind": kind, "origin": origin, "status": "running",
-                            "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
-                            "phase": None, "progress": None, "error": None}
+            self._active = {
+                "id": ident,
+                "name": name,
+                "kind": kind,
+                "origin": origin,
+                "status": "running",
+                "started_at": datetime.now(UTC).isoformat(),
+                "finished_at": None,
+                "phase": None,
+                "progress": None,
+                "error": None,
+            }
             return ident
 
     def active_name(self) -> str | None:
@@ -40,19 +49,31 @@ class TaskCoordinator:
         with self._lock:
             return None if self._active is None else str(self._active["name"])
 
-    def update(self, ident: str, *, phase: str | None = None, completed: int | None = None,
-               total: int | None = None, unit: str | None = None) -> bool:
+    def update(
+        self,
+        ident: str,
+        *,
+        phase: str | None = None,
+        completed: int | None = None,
+        total: int | None = None,
+        unit: str | None = None,
+    ) -> bool:
         """Publish measured work counts; unknown totals remain indeterminate."""
         if completed is not None and (isinstance(completed, bool) or completed < 0):
             raise ValueError("The completed progress must be non-negative")
-        if total is not None and (isinstance(total, bool) or total < 0 or completed is None or completed > total):
+        if total is not None and (
+            isinstance(total, bool) or total < 0 or completed is None or completed > total
+        ):
             raise ValueError("The total must be valid and not lower than the progress")
         with self._lock:
             if self._active is None or self._active["id"] != ident:
                 return False
             self._active["phase"] = phase
-            self._active["progress"] = ({"completed": completed, "total": total, "unit": unit}
-                                        if completed is not None else None)
+            self._active["progress"] = (
+                {"completed": completed, "total": total, "unit": unit}
+                if completed is not None
+                else None
+            )
             return True
 
     def finish(
@@ -73,8 +94,13 @@ class TaskCoordinator:
             resolved_status: TaskFinalStatus = (
                 status if status is not None else ("failed" if error else "completed")
             )
-            self._last = {**self._active, "status": resolved_status,
-                          "finished_at": datetime.now(UTC).isoformat(), "error": error, "result": result}
+            self._last = {
+                **self._active,
+                "status": resolved_status,
+                "finished_at": datetime.now(UTC).isoformat(),
+                "error": error,
+                "result": result,
+            }
             self._history.append(self._last)
             self._history = self._history[-32:]
             self._active = None
@@ -82,10 +108,17 @@ class TaskCoordinator:
 
     def snapshot(self, task_id: str | None = None) -> dict[str, Any]:
         with self._lock:
-            result = {"active": dict(self._active) if self._active else None,
-                      "last": dict(self._last) if self._last else None}
+            result = {
+                "active": dict(self._active) if self._active else None,
+                "last": dict(self._last) if self._last else None,
+            }
             if task_id is not None:
-                entry = self._active if self._active and self._active["id"] == task_id else next(
-                    (item for item in reversed(self._history) if item["id"] == task_id), None)
+                entry = (
+                    self._active
+                    if self._active and self._active["id"] == task_id
+                    else next(
+                        (item for item in reversed(self._history) if item["id"] == task_id), None
+                    )
+                )
                 result["requested"] = dict(entry) if entry else None
             return result

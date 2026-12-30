@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Signal
-
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QComboBox,
@@ -80,9 +79,14 @@ class NoiseSection(QWidget):
         self.patch_size_lbl = QLabel()
         layout.addRow(self.source_lbl, self.source)
         layout.addRow(self.source_status)
-        layout.addRow(self._pairs(
-            (self.radius_lbl, self.denoise_radius), (self.strength_lbl, self.denoise_strength),
-            (self.selectivity_lbl, self.selectivity), (self.patch_size_lbl, self.patch_size)))
+        layout.addRow(
+            self._pairs(
+                (self.radius_lbl, self.denoise_radius),
+                (self.strength_lbl, self.denoise_strength),
+                (self.selectivity_lbl, self.selectivity),
+                (self.patch_size_lbl, self.patch_size),
+            )
+        )
         self.sigmas_hdr = QLabel("Sigmas")
         layout.addRow(self.sigmas_hdr)
         self.sigmas: dict[str, QDoubleSpinBox] = {}
@@ -93,7 +97,9 @@ class NoiseSection(QWidget):
             spin.setSingleStep(0.001)
             spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
             self.sigmas[phase] = spin
-        layout.addRow(self._pairs(*((QLabel(f"{phase}:"), spin) for phase, spin in self.sigmas.items())))
+        layout.addRow(
+            self._pairs(*((QLabel(f"{phase}:"), spin) for phase, spin in self.sigmas.items()))
+        )
         self.signal_min = bind_ui_id(QDoubleSpinBox(), "noise.signal_min")
         self.signal_max = bind_ui_id(QDoubleSpinBox(), "noise.signal_max")
         for spin in (self.signal_min, self.signal_max):
@@ -104,8 +110,11 @@ class NoiseSection(QWidget):
         layout.addRow(self.signal_hdr)
         self.signal_min_lbl = QLabel()
         self.signal_max_lbl = QLabel()
-        layout.addRow(self._pairs(
-            (self.signal_min_lbl, self.signal_min), (self.signal_max_lbl, self.signal_max)))
+        layout.addRow(
+            self._pairs(
+                (self.signal_min_lbl, self.signal_min), (self.signal_max_lbl, self.signal_max)
+            )
+        )
         self.evaluate_button = bind_ui_id(QPushButton(), "noise.evaluate_button")
         layout.addRow(self.evaluate_button)
         self.evaluate_button.clicked.connect(self.evaluate_requested.emit)
@@ -150,8 +159,14 @@ class NoiseSection(QWidget):
         calibrated = self._state.params.mode == "standard"
         manual = calibrated and self._state.params.denoise_source == "MANUAL"
         self.mode_hint.setVisible(not calibrated)
-        for widget in (self.source, self.denoise_radius, self.denoise_strength,
-                       self.selectivity, self.patch_size, self.evaluate_button):
+        for widget in (
+            self.source,
+            self.denoise_radius,
+            self.denoise_strength,
+            self.selectivity,
+            self.patch_size,
+            self.evaluate_button,
+        ):
             widget.setEnabled(calibrated)
         for widget in (*self.sigmas.values(), self.signal_min, self.signal_max):
             widget.setEnabled(manual)
@@ -159,25 +174,37 @@ class NoiseSection(QWidget):
     def sync_sources(self) -> None:
         """Offer only the sources that can serve the loaded capture, and say why not."""
         manifest_path = self._state.manifest_path
-        status = noise_source_status(manifest_path, self._state.inspection,
-                                     recipe_catalog_snapshot(manifest_path))
+        status = noise_source_status(
+            manifest_path, self._state.inspection, recipe_catalog_snapshot(manifest_path)
+        )
         selected = self._state.params.denoise_source
         for index in range(self.source.count()):
             source = self.source.itemData(index)
-            self.source.model().item(index).setEnabled(status[source]["available"] or source == selected)
+            self.source.model().item(index).setEnabled(
+                status[source]["available"] or source == selected
+            )
         cal, database = status["MANIFEST"], status["EXTERNAL"]
         lines = []
         if not cal["available"] and cal["reason"] != "NO_CAL":
-            lines.append(tr_ui(_CTX, "noise.source_status.cal", ".cal not usable: {reason}").format(
-                reason=self._reason(cal["reason"])))
+            lines.append(
+                tr_ui(_CTX, "noise.source_status.cal", ".cal not usable: {reason}").format(
+                    reason=self._reason(cal["reason"])
+                )
+            )
         if not database["available"] and self._state.inspection is not None:
-            lines.append(tr_ui(
-                _CTX, "noise.source_status.database", "Camera database not usable: {reason}").format(
-                    reason=self._reason(database["reason"])))
+            lines.append(
+                tr_ui(
+                    _CTX, "noise.source_status.database", "Camera database not usable: {reason}"
+                ).format(reason=self._reason(database["reason"]))
+            )
         if selected == "MANIFEST" and cal["b_not_identified"]:
-            lines.append(tr_ui(
-                _CTX, "noise.source_status.b_hint",
-                "The .cal does not identify the intercept b; Automatic takes it from the camera database."))
+            lines.append(
+                tr_ui(
+                    _CTX,
+                    "noise.source_status.b_hint",
+                    "The .cal does not identify the intercept b; Automatic takes it from the camera database.",
+                )
+            )
         self.source_status.setText("\n".join(lines))
         self.source_status.setVisible(bool(lines))
 
@@ -185,16 +212,22 @@ class NoiseSection(QWidget):
     def _reason(code: str) -> str:
         texts = {
             "NO_NOISE_BLOCK": tr_ui(_CTX, "noise.reason.no_block", "it has no noise data"),
-            "INVALID_NOISE_CONTRACT": tr_ui(_CTX, "noise.reason.invalid", "its noise data is not valid"),
+            "INVALID_NOISE_CONTRACT": tr_ui(
+                _CTX, "noise.reason.invalid", "its noise data is not valid"
+            ),
             "NO_NOISE_MODEL": tr_ui(_CTX, "noise.reason.no_model", "it has no noise model"),
             "CAPTURE_SHA256_MISMATCH": tr_ui(
-                _CTX, "noise.reason.other_capture", "it was measured on another capture"),
+                _CTX, "noise.reason.other_capture", "it was measured on another capture"
+            ),
             "CATALOG_NOT_DOWNLOADED": tr_ui(
-                _CTX, "noise.reason.not_downloaded", "camera data not downloaded"),
+                _CTX, "noise.reason.not_downloaded", "camera data not downloaded"
+            ),
             "CATALOG_NO_PROFILE_AT_ISO": tr_ui(
-                _CTX, "noise.reason.no_iso", "no profile at this ISO"),
+                _CTX, "noise.reason.no_iso", "no profile at this ISO"
+            ),
             "CATALOG_NO_SENSOR_MODE": tr_ui(
-                _CTX, "noise.reason.no_mode", "no profile for this sensor mode"),
+                _CTX, "noise.reason.no_mode", "no profile for this sensor mode"
+            ),
         }
         return texts.get(code, code)
 
@@ -209,19 +242,21 @@ class NoiseSection(QWidget):
                 0,
                 tr_ui(_CTX, "noise.source.opt_auto", "Automatic"),
             )
-            self.source.setItemText(
-                1, tr_ui(_CTX, "noise.source.opt_manifest", ".cal")
-            )
+            self.source.setItemText(1, tr_ui(_CTX, "noise.source.opt_manifest", ".cal"))
             self.source.setItemText(
                 2, tr_ui(_CTX, "noise.source.opt_external", "Camera profile database")
             )
             self.source.setItemText(
                 3, tr_ui(_CTX, "noise.source.opt_manual", "Manual: sigma per phase")
             )
-        self.source.setToolTip(tr_ui(
-            _CTX, "noise.source.tooltip",
-            "Automatic uses a .cal measured on this capture and completes or replaces it with the camera "
-            "data already downloaded; without either, no noise is removed."))
+        self.source.setToolTip(
+            tr_ui(
+                _CTX,
+                "noise.source.tooltip",
+                "Automatic uses a .cal measured on this capture and completes or replaces it with the camera "
+                "data already downloaded; without either, no noise is removed.",
+            )
+        )
         self.source_lbl.setText(tr_ui(_CTX, "noise.source_lbl", "Source:"))
         self.radius_lbl.setText(tr_ui(_CTX, "noise.radius_lbl", "Radius:"))
         self.denoise_radius.setToolTip(

@@ -153,9 +153,9 @@ def _build_1d_taps(
                 w[zero_mask] = 1.0
                 if np.any(nonzero_mask):
                     dnz = d[nonzero_mask]
-                    w[nonzero_mask] = (
-                        a * np.sin(math.pi * dnz) * np.sin(math.pi * dnz / a)
-                    ) / ((math.pi ** 2) * (dnz ** 2))
+                    w[nonzero_mask] = (a * np.sin(math.pi * dnz) * np.sin(math.pi * dnz / a)) / (
+                        (math.pi**2) * (dnz**2)
+                    )
                 keep = w != 0.0
                 if not np.any(keep):
                     c = min(in_len - 1, max(0, int(round(center))))

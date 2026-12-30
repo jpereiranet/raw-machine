@@ -25,8 +25,12 @@ _ROWS = 512
 
 def gpu_diagnostics() -> dict[str, Any]:
     status = gpu_status()
-    return {"backend": "gpu", "device": status["device"], "cupy": status["cupy"],
-            "compute_dtype": "float32"}
+    return {
+        "backend": "gpu",
+        "device": status["device"],
+        "cupy": status["cupy"],
+        "compute_dtype": "float32",
+    }
 
 
 @contextmanager
@@ -44,13 +48,18 @@ def _device() -> Iterator[Any]:
 
 
 def _sites(pattern: tuple) -> dict[str, tuple[slice, slice]]:
-    return {pattern[r][c]: (slice(r, None, 2), slice(c, None, 2))
-            for r in range(2) for c in range(2)}
+    return {
+        pattern[r][c]: (slice(r, None, 2), slice(c, None, 2)) for r in range(2) for c in range(2)
+    }
 
 
 def _malvar_block(xp: Any, ndimage: Any, cfa: Any, pattern: tuple) -> Any:
-    kernels = (malvar2004._K_G_AT_RB, malvar2004._K_RB_AT_G_SAME_ROW,
-               malvar2004._K_RB_AT_G_SAME_COL, malvar2004._K_RB_AT_OPPOSITE)
+    kernels = (
+        malvar2004._K_G_AT_RB,
+        malvar2004._K_RB_AT_G_SAME_ROW,
+        malvar2004._K_RB_AT_G_SAME_COL,
+        malvar2004._K_RB_AT_OPPOSITE,
+    )
     g_at_rb, rb_h, rb_v, rb_opp = (
         ndimage.convolve(cfa, xp.asarray(k, dtype=xp.float32), mode="mirror") for k in kernels
     )
@@ -79,7 +88,9 @@ def _bilinear_block(xp: Any, ndimage: Any, cfa: Any, pattern: tuple) -> Any:
     site = _sites(pattern)
     out = xp.empty((*cfa.shape, 3), dtype=xp.float32)
     for channel, names, kernel in (
-        (0, ("R",), bilinear._K_RB), (1, ("G1", "G2"), bilinear._K_G), (2, ("B",), bilinear._K_RB)
+        (0, ("R",), bilinear._K_RB),
+        (1, ("G1", "G2"), bilinear._K_G),
+        (2, ("B",), bilinear._K_RB),
     ):
         mask = xp.zeros(cfa.shape, dtype=xp.float32)
         for name in names:
@@ -98,8 +109,15 @@ _BLOCKS: dict[str, Callable[..., Any]] = {
 }
 
 
-def _demosaic(xp: Any, ndimage: Any, host: Callable[[Any], np.ndarray], operator_id: str,
-              cfa: np.ndarray, pattern: tuple, tile: tuple[int, int] = _TILE) -> np.ndarray:
+def _demosaic(
+    xp: Any,
+    ndimage: Any,
+    host: Callable[[Any], np.ndarray],
+    operator_id: str,
+    cfa: np.ndarray,
+    pattern: tuple,
+    tile: tuple[int, int] = _TILE,
+) -> np.ndarray:
     out = np.empty((*cfa.shape, 3), dtype=np.float32)
     for t in compute_bayer_tiles(*cfa.shape, tile_size=tile, halo=_HALO):
         block = xp.asarray(cfa[t.halo_y0 : t.halo_y1, t.halo_x0 : t.halo_x1], dtype=xp.float32)
@@ -117,9 +135,15 @@ def demosaic(operator_id: str, cfa: np.ndarray, pattern: tuple) -> np.ndarray:
         return _demosaic(cp, ndimage, cp.asnumpy, operator_id, cfa, pattern)
 
 
-def _pixelwise(xp: Any, host: Callable[[Any], np.ndarray], rgb: np.ndarray,
-               matrix: np.ndarray, trc: str | None, rows: int = _ROWS,
-               stage: Callable[[Any, Any], Any] | None = None) -> np.ndarray:
+def _pixelwise(
+    xp: Any,
+    host: Callable[[Any], np.ndarray],
+    rgb: np.ndarray,
+    matrix: np.ndarray,
+    trc: str | None,
+    rows: int = _ROWS,
+    stage: Callable[[Any, Any], Any] | None = None,
+) -> np.ndarray:
     m = np.asarray(matrix, dtype=np.float32)
     out = np.empty(rgb.shape, dtype=np.float32)
     for y0 in range(0, rgb.shape[0], rows):
@@ -140,8 +164,9 @@ def _curve(xp: Any, rgb: Any, color_space: str) -> Any:
     """Same curves as color.transforms.apply_working_trc."""
     v = xp.clip(rgb, 0.0, None)
     if color_space == "srgb":
-        return xp.where(v <= 0.0031308, 12.92 * v,
-                        1.055 * xp.power(xp.maximum(v, 0.0031308), 1.0 / 2.4) - 0.055)
+        return xp.where(
+            v <= 0.0031308, 12.92 * v, 1.055 * xp.power(xp.maximum(v, 0.0031308), 1.0 / 2.4) - 0.055
+        )
     if color_space == "adobe_rgb":
         return xp.power(v, 256.0 / 563.0)
     if color_space == "prophoto":
@@ -150,8 +175,13 @@ def _curve(xp: Any, rgb: Any, color_space: str) -> Any:
     raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Unsupported TRC {color_space!r}")
 
 
-def transform_pixels(rgb: np.ndarray, matrix: np.ndarray, *, trc: str | None = None,
-                     stage: Callable[[Any, Any], Any] | None = None) -> np.ndarray:
+def transform_pixels(
+    rgb: np.ndarray,
+    matrix: np.ndarray,
+    *,
+    trc: str | None = None,
+    stage: Callable[[Any, Any], Any] | None = None,
+) -> np.ndarray:
     """3x3 matrix per pixel, optionally followed by a per-block stage and an output curve."""
     with _device() as cp:
         return _pixelwise(cp, cp.asnumpy, rgb, matrix, trc, stage=stage)

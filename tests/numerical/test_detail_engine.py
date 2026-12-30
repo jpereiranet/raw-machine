@@ -24,15 +24,17 @@ from scientific_raw.reconstruction.demosaicing import demosaic_bilinear
 RGGB = (("R", "G1"), ("G2", "B"))
 
 
-def _sinusoid(frequency: float, angle: float, *, size: int = 384, amplitude: float = 0.05,
-              phase: float = 0.3) -> np.ndarray:
+def _sinusoid(
+    frequency: float, angle: float, *, size: int = 384, amplitude: float = 0.05, phase: float = 0.3
+) -> np.ndarray:
     y, x = np.mgrid[0:size, 0:size]
     along = x * np.cos(angle) + y * np.sin(angle)
     return 0.4 + amplitude * np.sin(2 * np.pi * frequency * along + phase)
 
 
-@pytest.mark.parametrize("band,frequency", [("very_fine", 0.33), ("fine", 0.18),
-                                            ("medium", 0.09), ("coarse", 0.035)])
+@pytest.mark.parametrize(
+    "band,frequency", [("very_fine", 0.33), ("fine", 0.18), ("medium", 0.09), ("coarse", 0.035)]
+)
 @pytest.mark.parametrize("angle", [0.0, 0.5, np.pi / 2])
 def test_sinusoid_energy_lands_in_its_band(band: str, frequency: float, angle: float) -> None:
     result = analyze_channel(_sinusoid(frequency, angle))
@@ -88,8 +90,10 @@ def test_clipped_and_non_finite_windows_are_rejected() -> None:
 def test_increasing_blur_lowers_fine_energy() -> None:
     rng = np.random.default_rng(3)
     sharp = gaussian_filter(rng.random((512, 512)), 0.5)
-    energies = [float(np.median(analyze_channel(gaussian_filter(sharp, s)).fine_band_energy))
-                for s in (0.0, 0.5, 1.0, 2.0, 3.0)]
+    energies = [
+        float(np.median(analyze_channel(gaussian_filter(sharp, s)).fine_band_energy))
+        for s in (0.0, 0.5, 1.0, 2.0, 3.0)
+    ]
     assert all(a > b for a, b in zip(energies, energies[1:], strict=False))
 
 
@@ -111,17 +115,19 @@ def test_noise_floor_follows_the_demosaicing(window: int) -> None:
     flat = noisy(np.full((768, 768), 0.25))
     variance = cfa_noise_variance(flat, RGGB, channels, config)
     assert variance.mean() == pytest.approx(a * 0.25 + b, rel=0.01)
-    result = analyze_channel(_green(flat), config, noise_variance=variance,
-                             noise_transfer=transfer)
+    result = analyze_channel(_green(flat), config, noise_variance=variance, noise_transfer=transfer)
     assert np.mean(result.state == DetailState.BELOW_NOISE_FLOOR) > 0.97
     observed = result.band_energy.sum(axis=2)
     assert observed.mean() == pytest.approx(result.noise_energy.sum(axis=2).mean(), rel=0.05)
 
     y, x = np.mgrid[0:768, 0:768]
     textured = noisy(0.25 + 0.05 * np.sin(2 * np.pi * 0.15 * x))
-    result = analyze_channel(_green(textured), config,
-                             noise_variance=cfa_noise_variance(textured, RGGB, channels, config),
-                             noise_transfer=transfer)
+    result = analyze_channel(
+        _green(textured),
+        config,
+        noise_variance=cfa_noise_variance(textured, RGGB, channels, config),
+        noise_transfer=transfer,
+    )
     assert np.mean(result.state == DetailState.VALID) > 0.99
 
 

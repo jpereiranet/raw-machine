@@ -38,3 +38,6 @@ venv/
 *.tiff
 datasets/
 benchmarks/outputs/
+
+# Built distributions are never versioned
+*.whl

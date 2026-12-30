@@ -27,8 +27,12 @@ def _reference(cam: np.ndarray, gain: float, ev: float):
 def _check(xp) -> None:
     cam = _camera_rgb()
     out = render_display(
-        xp, xp.asarray(cam), camera_to_xyz=CAMERA_TO_XYZ,
-        xyz_to_rgb=xyz_d50_to_working_matrix("srgb"), xyz_gain=1.1, ev_scale=1.25,
+        xp,
+        xp.asarray(cam),
+        camera_to_xyz=CAMERA_TO_XYZ,
+        xyz_to_rgb=xyz_d50_to_working_matrix("srgb"),
+        xyz_gain=1.1,
+        ev_scale=1.25,
     )
     rgb, xyz, display = _reference(cam, 1.1, 1.25)
     np.testing.assert_allclose(out["linear_rgb"], rgb, atol=ATOL, rtol=RTOL)

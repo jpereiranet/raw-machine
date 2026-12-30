@@ -13,11 +13,19 @@ MAX_AUTO_WORKERS = 4
 def available_ram_bytes() -> int | None:
     """Physical RAM currently free, or None when the platform does not report it."""
     if os.name == "nt":
+
         class _MemoryStatus(ctypes.Structure):
             _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
                 (name, ctypes.c_uint64)
-                for name in ("total", "available", "total_page", "available_page",
-                             "total_virtual", "available_virtual", "extended")
+                for name in (
+                    "total",
+                    "available",
+                    "total_page",
+                    "available_page",
+                    "total_virtual",
+                    "available_virtual",
+                    "extended",
+                )
             ]
 
         status = _MemoryStatus()

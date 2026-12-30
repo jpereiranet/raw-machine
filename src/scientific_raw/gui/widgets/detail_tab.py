@@ -79,8 +79,15 @@ class DetailTab(QWidget):
         self.analyze_btn = bind_ui_id(QPushButton(), "detail.analyze_btn")
         self.cancel_btn = bind_ui_id(QPushButton(), "detail.cancel_btn")
         self.export_btn = bind_ui_id(QPushButton(), "detail.export_btn")
-        for widget in (self.stage_lbl, self.stage_combo, self.window_lbl, self.window_combo,
-                       self.analyze_btn, self.cancel_btn, self.export_btn):
+        for widget in (
+            self.stage_lbl,
+            self.stage_combo,
+            self.window_lbl,
+            self.window_combo,
+            self.analyze_btn,
+            self.cancel_btn,
+            self.export_btn,
+        ):
             run_row.addWidget(widget)
         run_row.addStretch(1)
         root.addLayout(run_row)
@@ -103,8 +110,15 @@ class DetailTab(QWidget):
         self.opacity_slider.setRange(0, 100)
         self.opacity_slider.setValue(65)
         self.opacity_slider.setFixedWidth(120)
-        for widget in (self.map_lbl, self.map_combo, self.scale_combo, self.low_spin,
-                       self.high_spin, self.opacity_lbl, self.opacity_slider):
+        for widget in (
+            self.map_lbl,
+            self.map_combo,
+            self.scale_combo,
+            self.low_spin,
+            self.high_spin,
+            self.opacity_lbl,
+            self.opacity_slider,
+        ):
             map_row.addWidget(widget)
         map_row.addStretch(1)
         root.addLayout(map_row)
@@ -136,8 +150,11 @@ class DetailTab(QWidget):
         self.colorbar.setFixedHeight(12)
         self.colorbar.setScaledContents(True)
         gradient = viridis(np.linspace(0, 1, 256)[None, :]).copy()
-        self.colorbar.setPixmap(QPixmap.fromImage(QImage(
-            gradient.data, 256, 1, 768, QImage.Format.Format_RGB888).copy()))
+        self.colorbar.setPixmap(
+            QPixmap.fromImage(
+                QImage(gradient.data, 256, 1, 768, QImage.Format.Format_RGB888).copy()
+            )
+        )
         self.high_label = QLabel()
         legend_row.addWidget(self.low_label)
         legend_row.addWidget(self.colorbar, 1)
@@ -214,7 +231,8 @@ class DetailTab(QWidget):
         self.low_spin.valueChanged.connect(self._on_limits_changed)
         self.high_spin.valueChanged.connect(self._on_limits_changed)
         self.opacity_slider.valueChanged.connect(
-            lambda value: self.overlay.setOpacity(value / 100.0))
+            lambda value: self.overlay.setOpacity(value / 100.0)
+        )
         self.zoom.zoom_percent_selected.connect(self.canvas.set_zoom_percent)
         self.zoom.fit_requested.connect(self.canvas.fit_to_view)
         self.canvas.zoom_percent_changed.connect(self.zoom.sync_zoom_percent)
@@ -243,10 +261,14 @@ class DetailTab(QWidget):
     def opacity(self) -> float:
         return self.opacity_slider.value() / 100.0
 
-    def select(self, *, stage: str | None = None, window: int | None = None,
-               map_name: str | None = None) -> None:
-        for combo, value in ((self.stage_combo, stage), (self.window_combo, window),
-                             (self.map_combo, map_name)):
+    def select(
+        self, *, stage: str | None = None, window: int | None = None, map_name: str | None = None
+    ) -> None:
+        for combo, value in (
+            (self.stage_combo, stage),
+            (self.window_combo, window),
+            (self.map_combo, map_name),
+        ):
             if value is not None:
                 index = combo.findData(value)
                 if index >= 0:
@@ -275,7 +297,8 @@ class DetailTab(QWidget):
         }
         self.state_label.setText(f"{texts[status]} {message}".strip())
         self.state_label.setStyleSheet(
-            _WARNING_STYLE if status in ("stale", "error") else _NORMAL_STYLE)
+            _WARNING_STYLE if status in ("stale", "error") else _NORMAL_STYLE
+        )
 
     def status(self) -> str:
         return self._status
@@ -333,11 +356,14 @@ class DetailTab(QWidget):
         return {
             DetailState.VALID: tr_ui(_CTX, "detail.validity.opt_valid", "Valid"),
             DetailState.LOW_CONFIDENCE: tr_ui(
-                _CTX, "detail.validity.opt_low_confidence", "Low confidence"),
+                _CTX, "detail.validity.opt_low_confidence", "Low confidence"
+            ),
             DetailState.INSUFFICIENT_STRUCTURE: tr_ui(
-                _CTX, "detail.validity.opt_no_structure", "No structure"),
+                _CTX, "detail.validity.opt_no_structure", "No structure"
+            ),
             DetailState.BELOW_NOISE_FLOOR: tr_ui(
-                _CTX, "detail.validity.opt_noise", "Below noise floor"),
+                _CTX, "detail.validity.opt_noise", "Below noise floor"
+            ),
             DetailState.CLIPPED: tr_ui(_CTX, "detail.validity.opt_clipped", "Clipped"),
             DetailState.INVALID_DATA: tr_ui(_CTX, "detail.validity.opt_invalid", "Invalid data"),
         }[state]
@@ -368,8 +394,8 @@ class DetailTab(QWidget):
             return
         scale_text = (
             tr_ui(_CTX, "detail.legend.fixed", "Fixed scale, comparable between images.")
-            if fixed else
-            tr_ui(
+            if fixed
+            else tr_ui(
                 _CTX,
                 "detail.legend.relative",
                 "Relative contrast of this image: not comparable between images.",
@@ -399,19 +425,25 @@ class DetailTab(QWidget):
 
         keys = " &nbsp; ".join(
             f"<span style='color: rgb{color};'>■</span> {self._state_name(state)}{share(state)}"
-            for state, color in STATE_COLORS.items())
-        lines = [keys, tr_ui(
-            _CTX,
-            "detail.legend.reliability",
-            "Where the other maps can be trusted, not how much detail there is. "
-            "Percentages are of analysis windows; the statistics use only the valid ones.",
-        )]
-        if result is not None and result.noise_energy is None:
-            lines.append(tr_ui(
+            for state, color in STATE_COLORS.items()
+        )
+        lines = [
+            keys,
+            tr_ui(
                 _CTX,
-                "detail.legend.no_noise",
-                "Noise floor unknown: noise cannot be told apart from detail here.",
-            ))
+                "detail.legend.reliability",
+                "Where the other maps can be trusted, not how much detail there is. "
+                "Percentages are of analysis windows; the statistics use only the valid ones.",
+            ),
+        ]
+        if result is not None and result.noise_energy is None:
+            lines.append(
+                tr_ui(
+                    _CTX,
+                    "detail.legend.no_noise",
+                    "Noise floor unknown: noise cannot be told apart from detail here.",
+                )
+            )
         return "<br>".join(lines)
 
     def _fill_figures(self) -> None:
@@ -429,16 +461,19 @@ class DetailTab(QWidget):
         hfer = summary["hfer_percent"]["median"] if summary else None
         coverage = "—"
         if summary:
-            coverage = (f"{summary['valid_coverage_percent']:.0f} % "
-                        f"({summary['valid_windows']}/{summary['windows']})")
+            coverage = (
+                f"{summary['valid_coverage_percent']:.0f} % "
+                f"({summary['valid_windows']}/{summary['windows']})"
+            )
         self.cards[0].set_metric(
             tr_ui(_CTX, "detail.card.fine", "Fine detail (median, dB)"),
-            "—" if fine is None else f"{db(fine['median'])}  [{spread(fine)}]")
+            "—" if fine is None else f"{db(fine['median'])}  [{spread(fine)}]",
+        )
         self.cards[1].set_metric(
             tr_ui(_CTX, "detail.card.hfer", "HFER (median)"),
-            "—" if hfer is None else f"{hfer:.1f} %")
-        self.cards[2].set_metric(
-            tr_ui(_CTX, "detail.card.coverage", "Valid windows"), coverage)
+            "—" if hfer is None else f"{hfer:.1f} %",
+        )
+        self.cards[2].set_metric(tr_ui(_CTX, "detail.card.coverage", "Valid windows"), coverage)
         noise = "—"
         if self.analysis:
             info = self.analysis.result.provenance.get("noise", {})
@@ -450,9 +485,12 @@ class DetailTab(QWidget):
             if info.get("source"):
                 noise = f"{noise} ({info['source']})"
         self.cards[3].set_metric(
-            tr_ui(_CTX, "detail.card.noise", "Noise floor"), noise,
-            color="#fbbf24" if self.analysis and self.analysis.result.noise_energy is None
-            else "#f3f4f6")
+            tr_ui(_CTX, "detail.card.noise", "Noise floor"),
+            noise,
+            color="#fbbf24"
+            if self.analysis and self.analysis.result.noise_energy is None
+            else "#f3f4f6",
+        )
 
         names = {
             "very_fine": tr_ui(_CTX, "detail.band.opt_very_fine", "Very fine"),
@@ -462,13 +500,20 @@ class DetailTab(QWidget):
         }
         for row, (band, low, high) in enumerate(BANDS):
             stats = summary["bands"][band] if summary else None
-            values = (names[band], f"{low:g}–{high:g}", f"{1 / high:.0f}–{1 / low:.0f}",
-                      db(stats["median"]) if stats else "—", spread(stats))
+            values = (
+                names[band],
+                f"{low:g}–{high:g}",
+                f"{1 / high:.0f}–{1 / low:.0f}",
+                db(stats["median"]) if stats else "—",
+                spread(stats),
+            )
             for column, value in enumerate(values):
                 self.band_table.setItem(row, column, QTableWidgetItem(value))
         self.band_table.setFixedHeight(
             self.band_table.horizontalHeader().sizeHint().height()
-            + self.band_table.verticalHeader().length() + 2 * self.band_table.frameWidth())
+            + self.band_table.verticalHeader().length()
+            + 2 * self.band_table.frameWidth()
+        )
 
     def _on_mouse_moved(self, position: Any) -> None:
         if self.analysis is None:
@@ -485,15 +530,17 @@ class DetailTab(QWidget):
             self.window_marker.setData([], [])
             self.spectrum_curve.setData([], [])
             self.window_label.setText(
-                tr_ui(_CTX, "detail.window.empty", "Point at the map to inspect one window."))
+                tr_ui(_CTX, "detail.window.empty", "Point at the map to inspect one window.")
+            )
             return
         result = self.analysis.result
         info = result.window_info(*cell)
         scale = self.analysis.preview_scale
         x0, y0 = info["x"] / scale, info["y"] / scale
         side = info["size"] / scale
-        self.window_marker.setData([x0, x0 + side, x0 + side, x0, x0],
-                                   [y0, y0, y0 + side, y0 + side, y0])
+        self.window_marker.setData(
+            [x0, x0 + side, x0 + side, x0, x0], [y0, y0, y0 + side, y0 + side, y0]
+        )
 
         def number(value: float | None, pattern: str) -> str:
             return "—" if value is None else pattern.format(value)
@@ -506,12 +553,15 @@ class DetailTab(QWidget):
                 "Window x={x} y={y} ({size} px): {state}\n"
                 "Fine detail {fine} dB · HFER {hfer} % · centroid {centroid} cyc/px",
             ).format(
-                x=info["x"], y=info["y"], size=info["size"],
+                x=info["x"],
+                y=info["y"],
+                size=info["size"],
                 state=self._state_name(DetailState[info["state"]]),
                 fine=number(None if not energy else 10 * np.log10(energy), "{:.1f}"),
                 hfer=number(info["hfer_percent"], "{:.1f}"),
                 centroid=number(info["spectral_centroid_cyc_per_px"], "{:.3f}"),
-            ))
+            )
+        )
         power = result.radial[cell].astype(np.float64)
         keep = np.isfinite(power) & (power > 0)
         self.spectrum_curve.setData(result.radial_frequency[keep], 10 * np.log10(power[keep]))
@@ -526,15 +576,19 @@ class DetailTab(QWidget):
     def retranslate_ui(self) -> None:
         self.stage_lbl.setText(tr_ui(_CTX, "detail.stage_label", "Stage"))
         self.stage_combo.setItemText(
-            0, tr_ui(_CTX, "detail.stage.opt_capture", "Capture (demosaic only)"))
+            0, tr_ui(_CTX, "detail.stage.opt_capture", "Capture (demosaic only)")
+        )
         self.stage_combo.setItemText(
-            1, tr_ui(_CTX, "detail.stage.opt_developed", "Developed (current settings)"))
-        self.stage_combo.setToolTip(tr_ui(
-            _CTX,
-            "detail.stage_combo.tooltip",
-            "Capture: camera green without denoising, optics or profile. Developed: linear "
-            "luminance after every current setting. Their values are not comparable.",
-        ))
+            1, tr_ui(_CTX, "detail.stage.opt_developed", "Developed (current settings)")
+        )
+        self.stage_combo.setToolTip(
+            tr_ui(
+                _CTX,
+                "detail.stage_combo.tooltip",
+                "Capture: camera green without denoising, optics or profile. Developed: linear "
+                "luminance after every current setting. Their values are not comparable.",
+            )
+        )
         self.window_lbl.setText(tr_ui(_CTX, "detail.window_label", "Window"))
         self.analyze_btn.setText(tr_ui(_CTX, "detail.analyze_btn", "Analyze"))
         self.cancel_btn.setText(tr_ui(_CTX, "detail.cancel_btn", "Cancel"))
@@ -542,7 +596,8 @@ class DetailTab(QWidget):
         self.map_lbl.setText(tr_ui(_CTX, "detail.map_label", "Map"))
         labels = {
             "fine_band_energy": tr_ui(
-                _CTX, "detail.map.opt_fine_detail", "Fine detail (very fine + fine)"),
+                _CTX, "detail.map.opt_fine_detail", "Fine detail (very fine + fine)"
+            ),
             "very_fine": tr_ui(_CTX, "detail.map.opt_very_fine", "Very fine band (2–4 px)"),
             "fine": tr_ui(_CTX, "detail.map.opt_fine", "Fine band (4–8 px)"),
             "medium": tr_ui(_CTX, "detail.map.opt_medium", "Medium band (8–16 px)"),
@@ -553,30 +608,32 @@ class DetailTab(QWidget):
         }
         for index in range(self.map_combo.count()):
             self.map_combo.setItemText(index, labels[self.map_combo.itemData(index)])
-        self.scale_combo.setItemText(
-            0, tr_ui(_CTX, "detail.scale.opt_auto", "Automatic scale"))
+        self.scale_combo.setItemText(0, tr_ui(_CTX, "detail.scale.opt_auto", "Automatic scale"))
         self.scale_combo.setItemText(1, tr_ui(_CTX, "detail.scale.opt_fixed", "Fixed scale"))
         self.opacity_lbl.setText(tr_ui(_CTX, "detail.opacity_label", "Overlay"))
-        self.figure_tabs.setTabText(
-            0, tr_ui(_CTX, "detail.figures.tab_chart", "Frequency chart"))
-        self.figure_tabs.setTabText(
-            1, tr_ui(_CTX, "detail.figures.tab_table", "Statistics table"))
-        self.band_table.setHorizontalHeaderLabels([
-            tr_ui(_CTX, "detail.table.col_band", "Band"),
-            tr_ui(_CTX, "detail.table.col_frequency", "cyc/px"),
-            tr_ui(_CTX, "detail.table.col_period", "Period px"),
-            tr_ui(_CTX, "detail.table.col_median", "Median dB"),
-            tr_ui(_CTX, "detail.table.col_range", "P25 … P75"),
-        ])
+        self.figure_tabs.setTabText(0, tr_ui(_CTX, "detail.figures.tab_chart", "Frequency chart"))
+        self.figure_tabs.setTabText(1, tr_ui(_CTX, "detail.figures.tab_table", "Statistics table"))
+        self.band_table.setHorizontalHeaderLabels(
+            [
+                tr_ui(_CTX, "detail.table.col_band", "Band"),
+                tr_ui(_CTX, "detail.table.col_frequency", "cyc/px"),
+                tr_ui(_CTX, "detail.table.col_period", "Period px"),
+                tr_ui(_CTX, "detail.table.col_median", "Median dB"),
+                tr_ui(_CTX, "detail.table.col_range", "P25 … P75"),
+            ]
+        )
         self.spectrum.setLabel(
-            "bottom", tr_ui(_CTX, "detail.spectrum.axis_x", "Radial frequency (cyc/px)"))
+            "bottom", tr_ui(_CTX, "detail.spectrum.axis_x", "Radial frequency (cyc/px)")
+        )
         self.spectrum.setLabel("left", tr_ui(_CTX, "detail.spectrum.axis_y", "Power (dB)"))
-        self.note_label.setText(tr_ui(
-            _CTX,
-            "detail.note",
-            "Detail energy depends on scene texture, noise and demosaicing. A low value does "
-            "not prove defocus, and no map says that any area is in focus.",
-        ))
+        self.note_label.setText(
+            tr_ui(
+                _CTX,
+                "detail.note",
+                "Detail energy depends on scene texture, noise and demosaicing. A low value does "
+                "not prove defocus, and no map says that any area is in focus.",
+            )
+        )
         self._redraw_overlay()
         self._fill_figures()
         self._show_window(self._hover)

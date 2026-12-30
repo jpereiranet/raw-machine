@@ -11,10 +11,10 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from scientific_raw import scratch
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp
 from scientific_raw.gui.main_window import ScientificRawMainWindow
 from scientific_raw.mcp.controller import ScientificRawAgentController
-from scientific_raw.core.errors import ErrorCode, ScientificRawError
 
 
 def _fake_develop(raw: Path, **kwargs: object) -> tuple[object, object, None]:
@@ -31,14 +31,19 @@ def _prepare(state: object, tmp_path: Path) -> None:
     state.params.color_space = "srgb"
 
 
-def test_hfp_incompatible_binding_falls_back_with_diagnostics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hfp_incompatible_binding_falls_back_with_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import scientific_raw.gui.hfp_service as service
 
     checks = [{"id": "camera_model", "status": "incompatible", "reason": "CAMERA_MODEL_MISMATCH"}]
 
     def fail(*args: object, **kwargs: object) -> object:
-        raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                 "Calibration binding is incompatible in strict mode", details={"checks": checks})
+        raise ScientificRawError(
+            ErrorCode.PROFILE_SEMANTIC_MISMATCH,
+            "Calibration binding is incompatible in strict mode",
+            details={"checks": checks},
+        )
 
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
     monkeypatch.setattr(service, "develop_raw_service", fail)
@@ -50,7 +55,7 @@ def test_hfp_incompatible_binding_falls_back_with_diagnostics(tmp_path: Path, mo
     assert data["diagnostic"]["fallback"] == "preview_existente"
     assert controller.get_high_fidelity_preview()["data"]["diagnostic"] == data["diagnostic"]
 
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])
     window = ScientificRawMainWindow()
     try:
         window._hfp_running = True
@@ -62,7 +67,9 @@ def test_hfp_incompatible_binding_falls_back_with_diagnostics(tmp_path: Path, mo
         window.close()
 
 
-def test_hfp_fallback_does_not_hide_other_profile_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hfp_fallback_does_not_hide_other_profile_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import scientific_raw.gui.hfp_service as service
 
     def fail(*args: object, **kwargs: object) -> object:
@@ -73,7 +80,9 @@ def test_hfp_fallback_does_not_hide_other_profile_errors(tmp_path: Path, monkeyp
     controller = ScientificRawAgentController()
     _prepare(controller.session, tmp_path)
     with pytest.raises(ScientificRawError, match="DCP differs"):
-        service.render_hfp_with_fallback(capture_hfp_request(controller.session), controller.session.scratch)
+        service.render_hfp_with_fallback(
+            capture_hfp_request(controller.session), controller.session.scratch
+        )
 
 
 def test_hfp_service_and_headless_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -109,8 +118,11 @@ def test_hfp_histogram_uses_encoded_export_space_before_display_conversion(
 
     pixels = np.array([[[0.25, 0.5, 1.2], [-0.1, 0.5, 0.75]]], dtype=np.float32)
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
-    monkeypatch.setattr(service, "develop_raw_service", lambda *a, **k: (
-        SimpleNamespace(data=pixels), SimpleNamespace(warnings=()), None))
+    monkeypatch.setattr(
+        service,
+        "develop_raw_service",
+        lambda *a, **k: (SimpleNamespace(data=pixels), SimpleNamespace(warnings=()), None),
+    )
     controller = ScientificRawAgentController()
     _prepare(controller.session, tmp_path)
     controller.session.params.color_space = "adobe_rgb"
@@ -161,13 +173,20 @@ def test_hfp_tab_is_independent_and_becomes_stale(
         assert window.histogram.hfp_button.isChecked()
         assert window.histogram.scale_combo.currentData() == "srgb"
         assert not window.histogram.scale_combo.isEnabled()
-        view = window.mcp_bridge.registry.call_tool("set_preview_view", {"histogram_scope": "full", "histogram_scale": "linear"})
+        view = window.mcp_bridge.registry.call_tool(
+            "set_preview_view", {"histogram_scope": "full", "histogram_scale": "linear"}
+        )
         assert view["data"]["histogram_scope"] == "full"
         assert window.histogram.scale_combo.isEnabled()
         view = window.mcp_bridge.registry.call_tool("set_preview_view", {"histogram_scope": "hfp"})
         assert view["data"]["histogram_scope"] == "hfp"
         assert view["data"]["histogram_scale"] == "srgb"
-        assert window.mcp_bridge.registry.call_tool("get_preview_data", {})["data"]["histogram"]["scope"] == "hfp"
+        assert (
+            window.mcp_bridge.registry.call_tool("get_preview_data", {})["data"]["histogram"][
+                "scope"
+            ]
+            == "hfp"
+        )
         assert window.hfp_canvas.plot_widget.getViewBox().getMenu(None) is None
         assert window.preview_canvas.plot_widget.getViewBox().getMenu(None) is not None
         assert window.preview_tabs.indexOf(window.hfp_tab) == 1

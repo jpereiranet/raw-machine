@@ -38,9 +38,7 @@ def estimate_subpixel_shift(
     cross_power = f_tgt * np.conj(f_ref)
     mag = np.abs(cross_power)
     mag_thresh = max(1e-3 * float(np.max(mag)), 1e-12)
-    cross_norm = np.divide(
-        cross_power, mag, out=np.zeros_like(cross_power), where=mag > mag_thresh
-    )
+    cross_norm = np.divide(cross_power, mag, out=np.zeros_like(cross_power), where=mag > mag_thresh)
     corr = np.real(np.fft.ifft2(cross_norm))
 
     peak_y, peak_x = np.unravel_index(np.argmax(corr), corr.shape)

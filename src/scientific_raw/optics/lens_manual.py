@@ -23,8 +23,14 @@ MANUAL_PARAMS = {
 
 def manual_values(source: Any) -> dict[str, float]:
     """The optics_core terms of session parameters given as an object or a mapping."""
-    get = source.get if isinstance(source, dict) else lambda name, default: getattr(source, name, default)
-    return {term: float(get(name, default)) for name, (term, _, _, default) in MANUAL_PARAMS.items()}
+    get = (
+        source.get
+        if isinstance(source, dict)
+        else lambda name, default: getattr(source, name, default)
+    )
+    return {
+        term: float(get(name, default)) for name, (term, _, _, default) in MANUAL_PARAMS.items()
+    }
 
 
 def parameter_values(terms: dict[str, float]) -> dict[str, float]:

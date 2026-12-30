@@ -57,8 +57,12 @@ def _default_recipe_parameters() -> dict[str, Any]:
     }
 
 
-def _setup_synthetic_batch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Path, Path, Path]:
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+def _setup_synthetic_batch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[Path, Path, Path]:
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     manifest_bytes = fixture.read_bytes()
     manifest = json.loads(manifest_bytes.decode("utf-8"))
     source_sha = manifest["source_capture"]["sha256"]
@@ -137,7 +141,13 @@ def _setup_synthetic_batch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> t
     recipe = create_recipe(
         manifest_bytes,
         _default_recipe_parameters(),
-        {"neutral": None, "tone_nodes": None, "exposure_gain": None, "wb_evidence": None, "tone_evidence": None},
+        {
+            "neutral": None,
+            "tone_nodes": None,
+            "exposure_gain": None,
+            "wb_evidence": None,
+            "tone_evidence": None,
+        },
     )
     write_recipe(recipe_path, recipe)
     return recipe_path, in_dir, tmp_path / "out"
@@ -155,7 +165,10 @@ def test_cli_batch_spec_audit_and_flag_execution(
                 "input": {"directory": str(in_dir)},
                 "output": {"directory": str(out_dir), "format": "tiff", "color_space": "xyz_d50"},
                 "proxy": {"enabled": True, "resolution_mode": "match_1to1"},
-                "policy": {"accept_capture_deviations": True, "on_mismatch": "authorize_same_camera"},
+                "policy": {
+                    "accept_capture_deviations": True,
+                    "on_mismatch": "authorize_same_camera",
+                },
             }
         ),
         encoding="utf-8",
@@ -227,7 +240,9 @@ def test_mcp_batch_tools_and_independence_from_task_coordinator(
 
     list_resp = proto.handle_payload({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     tool_names = {t["name"] for t in list_resp["result"]["tools"]}
-    assert {"audit_batch_job", "start_batch_job", "get_batch_status", "cancel_batch_job"}.issubset(tool_names)
+    assert {"audit_batch_job", "start_batch_job", "get_batch_status", "cancel_batch_job"}.issubset(
+        tool_names
+    )
     ctrl.session.tasks.finish(tid)
 
 
@@ -305,8 +320,12 @@ def test_batch_scratch_directory_propagates_and_warns_on_fallback_in_mcp_and_gui
             gui_scratch_dirs.append(kwargs.get("scratch_directory"))
             return orig_gui_start(spec, **kwargs)
 
-        monkeypatch.setattr("scientific_raw.gui.batch_dialog.BatchConfigDialog", _AcceptedBatchDialog)
-        monkeypatch.setattr(win.mcp_bridge.controller.batch_manager, "start_job", _recording_gui_start)
+        monkeypatch.setattr(
+            "scientific_raw.gui.batch_dialog.BatchConfigDialog", _AcceptedBatchDialog
+        )
+        monkeypatch.setattr(
+            win.mcp_bridge.controller.batch_manager, "start_job", _recording_gui_start
+        )
         with pytest.warns(RuntimeWarning, match="output directory"):
             win._open_batch_dialog()
         assert gui_scratch_dirs == [None]

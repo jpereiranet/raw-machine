@@ -322,7 +322,9 @@ class BatchConfigDialog(QDialog):
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(tr_ui(_CTX, "batch.dialog.window_title", "Batch Processing"))
-        self.recipe_group.setTitle(tr_ui(_CTX, "batch.recipe_group", "1. Processing Recipe (.recipe)"))
+        self.recipe_group.setTitle(
+            tr_ui(_CTX, "batch.recipe_group", "1. Processing Recipe (.recipe)")
+        )
         self.recipe_lbl.setText(tr_ui(_CTX, "batch.recipe_lbl", "Recipe:"))
         self.recipe_browse_btn.setText(tr_ui(_CTX, "batch.recipe_browse_btn", "Browse..."))
         self.recipe_none_warn.setText(
@@ -340,48 +342,94 @@ class BatchConfigDialog(QDialog):
         self.output_browse_btn.setText(tr_ui(_CTX, "batch.output_browse_btn", "Browse..."))
         self.collision_lbl.setText(tr_ui(_CTX, "batch.collision_lbl", "If output exists:"))
         with QSignalBlocker(self.collision_combo):
-            self.collision_combo.setItemText(0, tr_ui(_CTX, "batch.collision_combo.opt_skip", "Skip existing"))
-            self.collision_combo.setItemText(1, tr_ui(_CTX, "batch.collision_combo.opt_overwrite", "Overwrite"))
-            self.collision_combo.setItemText(2, tr_ui(_CTX, "batch.collision_combo.opt_suffix", "Add suffix (_1, _2...)"))
+            self.collision_combo.setItemText(
+                0, tr_ui(_CTX, "batch.collision_combo.opt_skip", "Skip existing")
+            )
+            self.collision_combo.setItemText(
+                1, tr_ui(_CTX, "batch.collision_combo.opt_overwrite", "Overwrite")
+            )
+            self.collision_combo.setItemText(
+                2, tr_ui(_CTX, "batch.collision_combo.opt_suffix", "Add suffix (_1, _2...)")
+            )
 
-        self.output_group.setTitle(tr_ui(_CTX, "batch.output_group", "3. Master Output & Resampling"))
+        self.output_group.setTitle(
+            tr_ui(_CTX, "batch.output_group", "3. Master Output & Resampling")
+        )
         self.format_lbl.setText(tr_ui(_CTX, "batch.format_lbl", "Format:"))
         self.cs_lbl.setText(tr_ui(_CTX, "batch.cs_lbl", "Color space:"))
         with QSignalBlocker(self.cs_combo):
-            self.cs_combo.setItemText(0, tr_ui(_CTX, "batch.cs_combo.opt_xyz_d50", "XYZ D50 (scientific)"))
-            self.cs_combo.setItemText(2, tr_ui(_CTX, "batch.cs_combo.opt_srgb_linear", "sRGB Linear"))
-            self.cs_combo.setItemText(4, tr_ui(_CTX, "batch.cs_combo.opt_adobe_linear", "Adobe RGB Linear"))
-            self.cs_combo.setItemText(6, tr_ui(_CTX, "batch.cs_combo.opt_prophoto_linear", "ProPhoto RGB Linear"))
+            self.cs_combo.setItemText(
+                0, tr_ui(_CTX, "batch.cs_combo.opt_xyz_d50", "XYZ D50 (scientific)")
+            )
+            self.cs_combo.setItemText(
+                2, tr_ui(_CTX, "batch.cs_combo.opt_srgb_linear", "sRGB Linear")
+            )
+            self.cs_combo.setItemText(
+                4, tr_ui(_CTX, "batch.cs_combo.opt_adobe_linear", "Adobe RGB Linear")
+            )
+            self.cs_combo.setItemText(
+                6, tr_ui(_CTX, "batch.cs_combo.opt_prophoto_linear", "ProPhoto RGB Linear")
+            )
         self.encoding_lbl.setText(tr_ui(_CTX, "batch.encoding_lbl", "Bit depth:"))
         with QSignalBlocker(self.encoding_combo):
-            self.encoding_combo.setItemText(0, tr_ui(_CTX, "batch.encoding_combo.opt_float32", "32-bit float (float32)"))
-            self.encoding_combo.setItemText(1, tr_ui(_CTX, "batch.encoding_combo.opt_uint16", "16-bit integer (uint16)"))
+            self.encoding_combo.setItemText(
+                0, tr_ui(_CTX, "batch.encoding_combo.opt_float32", "32-bit float (float32)")
+            )
+            self.encoding_combo.setItemText(
+                1, tr_ui(_CTX, "batch.encoding_combo.opt_uint16", "16-bit integer (uint16)")
+            )
         self.quality_lbl.setText(tr_ui(_CTX, "batch.quality_lbl", "JPEG quality:"))
         self.resample_chk.setText(tr_ui(_CTX, "batch.resample_chk", "Enable linear downsampling"))
         self.resample_mode_lbl.setText(tr_ui(_CTX, "batch.resample_mode_lbl", "Downsample mode:"))
         with QSignalBlocker(self.resample_mode_combo):
-            self.resample_mode_combo.setItemText(0, tr_ui(_CTX, "batch.resample_mode_combo.opt_factor", "Scale factor (0..1]"))
-            self.resample_mode_combo.setItemText(1, tr_ui(_CTX, "batch.resample_mode_combo.opt_max_edge", "Max long edge (px)"))
+            self.resample_mode_combo.setItemText(
+                0, tr_ui(_CTX, "batch.resample_mode_combo.opt_factor", "Scale factor (0..1]")
+            )
+            self.resample_mode_combo.setItemText(
+                1, tr_ui(_CTX, "batch.resample_mode_combo.opt_max_edge", "Max long edge (px)")
+            )
         self.resample_val_lbl.setText(tr_ui(_CTX, "batch.resample_val_lbl", "Target size:"))
-        self.resample_method_lbl.setText(tr_ui(_CTX, "batch.resample_method_lbl", "Resample filter:"))
+        self.resample_method_lbl.setText(
+            tr_ui(_CTX, "batch.resample_method_lbl", "Resample filter:")
+        )
         with QSignalBlocker(self.resample_method_combo):
-            self.resample_method_combo.setItemText(0, tr_ui(_CTX, "batch.resample_method_combo.opt_area", "Area (box average)"))
-            self.resample_method_combo.setItemText(1, tr_ui(_CTX, "batch.resample_method_combo.opt_lanczos3", "Lanczos-3"))
-            self.resample_method_combo.setItemText(2, tr_ui(_CTX, "batch.resample_method_combo.opt_bilinear", "Bilinear"))
+            self.resample_method_combo.setItemText(
+                0, tr_ui(_CTX, "batch.resample_method_combo.opt_area", "Area (box average)")
+            )
+            self.resample_method_combo.setItemText(
+                1, tr_ui(_CTX, "batch.resample_method_combo.opt_lanczos3", "Lanczos-3")
+            )
+            self.resample_method_combo.setItemText(
+                2, tr_ui(_CTX, "batch.resample_method_combo.opt_bilinear", "Bilinear")
+            )
 
         self.proxy_group.setTitle(tr_ui(_CTX, "batch.proxy_group", "4. Parallel sRGB JPEG Proxy"))
         self.proxy_chk.setText(tr_ui(_CTX, "batch.proxy_chk", "Generate JPEG proxies"))
         self.proxy_mode_lbl.setText(tr_ui(_CTX, "batch.proxy_mode_lbl", "Proxy resolution:"))
         with QSignalBlocker(self.proxy_mode_combo):
-            self.proxy_mode_combo.setItemText(0, tr_ui(_CTX, "batch.proxy_mode_combo.opt_1to1", "1:1 (same pixel size as master)"))
-            self.proxy_mode_combo.setItemText(1, tr_ui(_CTX, "batch.proxy_mode_combo.opt_max_edge", "Downsampled (max edge px)"))
-            self.proxy_mode_combo.setItemText(2, tr_ui(_CTX, "batch.proxy_mode_combo.opt_factor", "Downsampled (scale factor)"))
+            self.proxy_mode_combo.setItemText(
+                0, tr_ui(_CTX, "batch.proxy_mode_combo.opt_1to1", "1:1 (same pixel size as master)")
+            )
+            self.proxy_mode_combo.setItemText(
+                1, tr_ui(_CTX, "batch.proxy_mode_combo.opt_max_edge", "Downsampled (max edge px)")
+            )
+            self.proxy_mode_combo.setItemText(
+                2, tr_ui(_CTX, "batch.proxy_mode_combo.opt_factor", "Downsampled (scale factor)")
+            )
         self.proxy_size_lbl.setText(tr_ui(_CTX, "batch.proxy_size_lbl", "Proxy target:"))
-        self.proxy_quality_lbl.setText(tr_ui(_CTX, "batch.proxy_quality_lbl", "Proxy JPEG quality:"))
-        self.proxy_subfolder_lbl.setText(tr_ui(_CTX, "batch.proxy_subfolder_lbl", "Proxy subfolder:"))
-        self.proxy_exif_chk.setText(tr_ui(_CTX, "batch.proxy_exif_chk", "Embed basic EXIF metadata in proxy JPEG"))
+        self.proxy_quality_lbl.setText(
+            tr_ui(_CTX, "batch.proxy_quality_lbl", "Proxy JPEG quality:")
+        )
+        self.proxy_subfolder_lbl.setText(
+            tr_ui(_CTX, "batch.proxy_subfolder_lbl", "Proxy subfolder:")
+        )
+        self.proxy_exif_chk.setText(
+            tr_ui(_CTX, "batch.proxy_exif_chk", "Embed basic EXIF metadata in proxy JPEG")
+        )
 
-        self.policy_group.setTitle(tr_ui(_CTX, "batch.policy_group", "5. Transfer Authorization & Noise Policy"))
+        self.policy_group.setTitle(
+            tr_ui(_CTX, "batch.policy_group", "5. Transfer Authorization & Noise Policy")
+        )
         self.accept_deviations_chk.setText(
             tr_ui(
                 _CTX,
@@ -391,10 +439,21 @@ class BatchConfigDialog(QDialog):
         )
         self.mismatch_lbl.setText(tr_ui(_CTX, "batch.mismatch_lbl", "On capture mismatch:"))
         with QSignalBlocker(self.mismatch_combo):
-            self.mismatch_combo.setItemText(0, tr_ui(_CTX, "batch.mismatch_combo.opt_same_cam", "Authorize same camera, skip others"))
-            self.mismatch_combo.setItemText(1, tr_ui(_CTX, "batch.mismatch_combo.opt_skip", "Skip mismatched captures"))
-            self.mismatch_combo.setItemText(2, tr_ui(_CTX, "batch.mismatch_combo.opt_abort", "Abort batch on mismatch"))
-        self.noise_policy_lbl.setText(tr_ui(_CTX, "batch.noise_policy_lbl", "If recipe uses MANIFEST noise:"))
+            self.mismatch_combo.setItemText(
+                0,
+                tr_ui(
+                    _CTX, "batch.mismatch_combo.opt_same_cam", "Authorize same camera, skip others"
+                ),
+            )
+            self.mismatch_combo.setItemText(
+                1, tr_ui(_CTX, "batch.mismatch_combo.opt_skip", "Skip mismatched captures")
+            )
+            self.mismatch_combo.setItemText(
+                2, tr_ui(_CTX, "batch.mismatch_combo.opt_abort", "Abort batch on mismatch")
+            )
+        self.noise_policy_lbl.setText(
+            tr_ui(_CTX, "batch.noise_policy_lbl", "If recipe uses MANIFEST noise:")
+        )
         self.workers_lbl.setText(tr_ui(_CTX, "batch.workers_lbl", "Parallel files:"))
         self.workers_spin.setSpecialValueText(tr_ui(_CTX, "batch.workers_spin.opt_auto", "Auto"))
         self.workers_spin.setToolTip(
@@ -406,12 +465,22 @@ class BatchConfigDialog(QDialog):
             )
         )
         with QSignalBlocker(self.noise_policy_combo):
-            self.noise_policy_combo.setItemText(0, tr_ui(_CTX, "batch.noise_policy_combo.opt_reject", "Reject other captures"))
-            self.noise_policy_combo.setItemText(1, tr_ui(_CTX, "batch.noise_policy_combo.opt_auto", "Fallback to AUTO noise"))
-            self.noise_policy_combo.setItemText(2, tr_ui(_CTX, "batch.noise_policy_combo.opt_disable", "Disable denoising"))
+            self.noise_policy_combo.setItemText(
+                0, tr_ui(_CTX, "batch.noise_policy_combo.opt_reject", "Reject other captures")
+            )
+            self.noise_policy_combo.setItemText(
+                1, tr_ui(_CTX, "batch.noise_policy_combo.opt_auto", "Fallback to AUTO noise")
+            )
+            self.noise_policy_combo.setItemText(
+                2, tr_ui(_CTX, "batch.noise_policy_combo.opt_disable", "Disable denoising")
+            )
 
         self.audit_view.setPlaceholderText(
-            tr_ui(_CTX, "batch.audit_placeholder", "Click 'Audit Batch' to check camera compatibility and policies before starting.")
+            tr_ui(
+                _CTX,
+                "batch.audit_placeholder",
+                "Click 'Audit Batch' to check camera compatibility and policies before starting.",
+            )
         )
         self.audit_btn.setText(tr_ui(_CTX, "batch.audit_btn", "Audit Batch"))
         self.export_spec_btn.setText(tr_ui(_CTX, "batch.export_spec_btn", "Export Job JSON..."))
@@ -426,8 +495,12 @@ class BatchConfigDialog(QDialog):
         self.output_browse_btn.clicked.connect(self._browse_output_dir)
         self.input_dir_edit.textChanged.connect(self._refresh_raw_count)
         self.recursive_chk.toggled.connect(self._refresh_raw_count)
-        self.format_combo.currentIndexChanged.connect(lambda: self._sync_output_controls(auto_proxy=True))
-        self.cs_combo.currentIndexChanged.connect(lambda: self._sync_output_controls(auto_proxy=True))
+        self.format_combo.currentIndexChanged.connect(
+            lambda: self._sync_output_controls(auto_proxy=True)
+        )
+        self.cs_combo.currentIndexChanged.connect(
+            lambda: self._sync_output_controls(auto_proxy=True)
+        )
         self.resample_chk.toggled.connect(self._sync_resample_controls)
         self.resample_mode_combo.currentIndexChanged.connect(self._sync_resample_controls)
         self.proxy_chk.clicked.connect(self._on_proxy_user_clicked)
@@ -492,8 +565,11 @@ class BatchConfigDialog(QDialog):
         path = Path(str(data))
         try:
             recipe, manifest_bytes, _ = read_recipe(path)
-            manifest, _ = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
-                           if manifest_bytes is not None else (None, None))
+            manifest, _ = (
+                load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
+                if manifest_bytes is not None
+                else (None, None)
+            )
         except Exception as exc:
             self.recipe_summary_lbl.setText(
                 tr_ui(_CTX, "batch.recipe_invalid", "Invalid recipe: {error}").format(error=exc)
@@ -505,8 +581,11 @@ class BatchConfigDialog(QDialog):
         device = recipe_binding(recipe, manifest)
         cam = f"{device.get('manufacturer') or '?'} {device.get('model') or '?'}".strip()
         denoise_src = p.get("denoise_source", "AUTO")
-        denoise_on = (p.get("mode") == "standard" and p.get("denoise_strength", 0) > 0
-                      and p.get("denoise_enabled", True))
+        denoise_on = (
+            p.get("mode") == "standard"
+            and p.get("denoise_strength", 0) > 0
+            and p.get("denoise_enabled", True)
+        )
         self.recipe_summary_lbl.setText(
             tr_ui(
                 _CTX,
@@ -518,8 +597,11 @@ class BatchConfigDialog(QDialog):
                 mode=p.get("mode", "strict"),
                 demosaic=p.get("demosaicing", "malvar2004"),
                 denoise=f"{denoise_src}" if denoise_on else "off",
-                sharpen=(f"{p['sharpen_amount']:.2f}"
-                         if p.get("mode") == "standard" and p.get("sharpen_amount") else "off"),
+                sharpen=(
+                    f"{p['sharpen_amount']:.2f}"
+                    if p.get("mode") == "standard" and p.get("sharpen_amount")
+                    else "off"
+                ),
                 fmt=p.get("output_format", "tiff"),
                 cs=p.get("color_space", "xyz_d50"),
             )
@@ -588,9 +670,7 @@ class BatchConfigDialog(QDialog):
     def _refresh_raw_count(self) -> None:
         in_text = self.input_dir_edit.text().strip()
         if not in_text or not Path(in_text).is_dir():
-            self.raw_count_lbl.setText(
-                tr_ui(_CTX, "batch.raw_count_none", "Detected RAWs: 0")
-            )
+            self.raw_count_lbl.setText(tr_ui(_CTX, "batch.raw_count_none", "Detected RAWs: 0"))
             return
         files = discover_raw_files(
             BatchInputSpec(
@@ -653,8 +733,9 @@ class BatchConfigDialog(QDialog):
             return chosen
         try:
             files = discover_raw_files(
-                BatchInputSpec(directory=directory, recursive=recursive,
-                               extensions=DEFAULT_RAW_EXTENSIONS)
+                BatchInputSpec(
+                    directory=directory, recursive=recursive, extensions=DEFAULT_RAW_EXTENSIONS
+                )
             )
             if len(files) <= 1:
                 return 1
@@ -674,12 +755,12 @@ class BatchConfigDialog(QDialog):
         out_dir = self.output_dir_edit.text().strip()
         if not in_dir:
             raise ValueError(
-                tr_ui(_CTX, "batch.err_missing_input", "Select an input folder containing RAW files.")
+                tr_ui(
+                    _CTX, "batch.err_missing_input", "Select an input folder containing RAW files."
+                )
             )
         if not out_dir:
-            raise ValueError(
-                tr_ui(_CTX, "batch.err_missing_output", "Select an output folder.")
-            )
+            raise ValueError(tr_ui(_CTX, "batch.err_missing_output", "Select an output folder."))
 
         fmt = str(self.format_combo.currentData() or "tiff")
         cs = str(self.cs_combo.currentData() or "xyz_d50")
@@ -716,8 +797,12 @@ class BatchConfigDialog(QDialog):
                 enabled=self.proxy_chk.isEnabled() and self.proxy_chk.isChecked(),
                 subfolder=self.proxy_subfolder_edit.text().strip() or "proxies",
                 resolution_mode=proxy_mode,  # type: ignore[arg-type]
-                max_edge=int(self.proxy_max_edge_spin.value()) if proxy_mode == "max_edge" else None,
-                scale_factor=float(self.proxy_factor_spin.value()) if proxy_mode == "factor" else None,
+                max_edge=int(self.proxy_max_edge_spin.value())
+                if proxy_mode == "max_edge"
+                else None,
+                scale_factor=float(self.proxy_factor_spin.value())
+                if proxy_mode == "factor"
+                else None,
                 jpeg_quality=int(self.proxy_quality_spin.value()),
                 embed_basic_exif=self.proxy_exif_chk.isChecked(),
             ),
@@ -865,11 +950,17 @@ class BatchProgressDialog(QDialog):
         self._last_snapshot = snap
         total = max(1, snap.total)
         self.progress_bar.setRange(0, total if snap.total > 0 else 1)
-        self.progress_bar.setValue(min(snap.completed, total) if snap.total > 0 else (1 if snap.status == "completed" else 0))
+        self.progress_bar.setValue(
+            min(snap.completed, total)
+            if snap.total > 0
+            else (1 if snap.status == "completed" else 0)
+        )
 
         cur = f" — {snap.current_file}" if snap.current_file else ""
         self.status_lbl.setText(
-            tr_ui(_CTX, "batch_progress.status_fmt", "Status: {status} ({completed}/{total}){current}").format(
+            tr_ui(
+                _CTX, "batch_progress.status_fmt", "Status: {status} ({completed}/{total}){current}"
+            ).format(
                 status=snap.status,
                 completed=snap.completed,
                 total=snap.total,

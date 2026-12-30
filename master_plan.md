@@ -360,20 +360,16 @@ Todos los operadores deberán implementar una interfaz común.
 
 ```python
 class ProcessingOperator:
-
     operator_id: str
     version: str
     input_domain: str
     output_domain: str
 
-    def validate(self, image, context):
-        ...
+    def validate(self, image, context): ...
 
-    def execute(self, image, context):
-        ...
+    def execute(self, image, context): ...
 
-    def describe(self):
-        ...
+    def describe(self): ...
 ```
 
 Esta estructura es conceptual. El diseño definitivo podrá utilizar protocolos, clases abstractas o composición según resulte más adecuado.

@@ -19,8 +19,9 @@ def _centers(patches):
     return {p.patch_id: tuple(np.round(np.mean(p.polygon, axis=0), 6)) for p in patches}
 
 
-@pytest.mark.parametrize("orientation, image_corner", [
-    (0, (10, 10)), (90, (100, 10)), (180, (100, 70)), (270, (10, 70))])
+@pytest.mark.parametrize(
+    "orientation, image_corner", [(0, (10, 10)), (90, (100, 10)), (180, (100, 70)), (270, (10, 70))]
+)
 def test_first_patch_follows_clockwise_rotation(orientation, image_corner):
     patches = rotated_chart_regions(GRID, CORNERS, (100, 120), orientation=orientation)
     first = np.array(_centers(patches)["001"])
@@ -85,8 +86,12 @@ def test_gui_selector_reassigns_patches_and_turns_footprint_only_when_needed():
 def test_headless_mcp_places_and_rotates():
     controller = ScientificRawAgentController()
     controller._headless_preview = SimpleNamespace(
-        display_rgb_u8=np.zeros((400, 600, 3), np.uint8), below_zero_fraction=0.0,
-        above_one_fraction=0.0, wb_applied=False, calibrated_rgb=False)
+        display_rgb_u8=np.zeros((400, 600, 3), np.uint8),
+        below_zero_fraction=0.0,
+        above_one_fraction=0.0,
+        wb_applied=False,
+        calibrated_rgb=False,
+    )
     placed = controller.select_chart_and_place_roi(chart_id="classic")["data"]
     assert placed["patch_count"] == 24 and placed["orientation"] == 0
     upright = _centers(controller._headless_patches)

@@ -62,8 +62,11 @@ def _match_camera_model(
         unique_clean = unique_camera_model.strip()
         if make_clean and model_clean and f"{make_clean} {model_clean}" == unique_clean:
             return "CAMERA_MODEL_MAKE_MODEL_MATCH"
-        if (make_clean and model_clean
-                and _vendor_model_name(make_clean, model_clean) == unique_clean.casefold()):
+        if (
+            make_clean
+            and model_clean
+            and _vendor_model_name(make_clean, model_clean) == unique_clean.casefold()
+        ):
             return "CAMERA_MODEL_VENDOR_NAME_MATCH"
     return None
 

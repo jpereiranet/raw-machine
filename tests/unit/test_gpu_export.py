@@ -33,9 +33,7 @@ _CPU = {
 @pytest.mark.parametrize("operator_id", gpu_kernels.GPU_DEMOSAICING)
 def test_block_demosaic_matches_cpu_reference(operator_id: str, pattern: tuple) -> None:
     cfa = np.random.default_rng(2).random((70, 94)).astype(np.float32) * 1.2 - 0.05
-    got = gpu_kernels._demosaic(
-        np, ndimage, np.asarray, operator_id, cfa, pattern, tile=(32, 48)
-    )
+    got = gpu_kernels._demosaic(np, ndimage, np.asarray, operator_id, cfa, pattern, tile=(32, 48))
     expected = _CPU[operator_id](cfa, pattern, dtype="float32")
     np.testing.assert_allclose(got, expected, rtol=2e-6, atol=2e-6)
 

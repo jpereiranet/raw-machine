@@ -63,20 +63,34 @@ def test_mcp_lca_tools_expose_diagnostics_and_independent_analysis(monkeypatch) 
     controller.session.raw_path = Path("synthetic.raw")
     data = np.full((64, 64), 0.3, dtype=np.float64)
     desc = SignalDescriptor(
-        domain=Domain.NORMALIZED_LINEAR_CFA, layout=Layout.BAYER,
-        channels=("R", "G1", "G2", "B"), unit="dimensionless", encoding="linear",
+        domain=Domain.NORMALIZED_LINEAR_CFA,
+        layout=Layout.BAYER,
+        channels=("R", "G1", "G2", "B"),
+        unit="dimensionless",
+        encoding="linear",
         white_balance_state=WhiteBalanceState.UNBALANCED,
-        geometry=Geometry(visible_size=(64, 64)), dtype="float64",
+        geometry=Geometry(visible_size=(64, 64)),
+        dtype="float64",
     )
-    monkeypatch.setattr(PreviewService, "_load_frame", lambda self, path: (object(), None, BAYER_PATTERNS["RGGB"]))
-    monkeypatch.setattr(PreviewService, "normalized_cfa", staticmethod(lambda frame, pattern, **kw: ImageBuffer(data, desc)))
+    monkeypatch.setattr(
+        PreviewService, "_load_frame", lambda self, path: (object(), None, BAYER_PATTERNS["RGGB"])
+    )
+    monkeypatch.setattr(
+        PreviewService,
+        "normalized_cfa",
+        staticmethod(lambda frame, pattern, **kw: ImageBuffer(data, desc)),
+    )
     registry = build_default_registry(controller)
     assert registry.get_tool("analyze_lca").read_only
     result = registry.call_tool("analyze_lca", {"mode": "auto", "dtype": "float64"})
     assert result["data"]["diagnostics"]["status"] == "INSUFFICIENT_FEATURES"
     assert result["data"]["session_modified"] is False
-    controller._headless_preview = SimpleNamespace(lca_diagnostics={"status": "IDENTITY", "statistics": {}})
-    assert registry.call_tool("get_lca_diagnostics", {})["data"]["diagnostics"]["status"] == "IDENTITY"
+    controller._headless_preview = SimpleNamespace(
+        lca_diagnostics={"status": "IDENTITY", "statistics": {}}
+    )
+    assert (
+        registry.call_tool("get_lca_diagnostics", {})["data"]["diagnostics"]["status"] == "IDENTITY"
+    )
 
 
 _T = TypeVar("_T")
@@ -97,34 +111,44 @@ def test_mcp_protocol_and_stdio_standalone(tmp_path: Path) -> None:
     cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "bridge.json"))
     stdio = StdioMcpServer(mode=McpExecutionMode.STANDALONE, config=cfg)
 
-    in_lines = "\n".join(
-        [
-            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}),
-            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
-            json.dumps({"jsonrpc": "2.0", "id": 3, "method": "resources/list"}),
-            json.dumps({"jsonrpc": "2.0", "id": 4, "method": "prompts/list"}),
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 5,
-                    "method": "tools/call",
-                    "params": {"name": "list_operators", "arguments": {}},
-                }
-            ),
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 6,
-                    "method": "tools/call",
-                    "params": {
-                        "name": "update_parameters",
-                        "arguments": {"output_format": "jpeg", "color_space": "xyz_d50"},
-                    },
-                }
-            ),
-        ]
-    ) + "\n"
+    in_lines = (
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {"protocolVersion": "2025-03-26"},
+                    }
+                ),
+                json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+                json.dumps({"jsonrpc": "2.0", "id": 3, "method": "resources/list"}),
+                json.dumps({"jsonrpc": "2.0", "id": 4, "method": "prompts/list"}),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 5,
+                        "method": "tools/call",
+                        "params": {"name": "list_operators", "arguments": {}},
+                    }
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 6,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "update_parameters",
+                            "arguments": {"output_format": "jpeg", "color_space": "xyz_d50"},
+                        },
+                    }
+                ),
+            ]
+        )
+        + "\n"
+    )
     out_buf = StringIO()
     rc = stdio.serve_streams(StringIO(in_lines), out_buf)
     assert rc == 0
@@ -150,7 +174,9 @@ def test_mcp_protocol_and_stdio_standalone(tmp_path: Path) -> None:
 
 
 def test_http_server_and_manifest_validation_headless(tmp_path: Path) -> None:
-    manifest = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    manifest = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "mcp_bridge.json"))
     ctrl = ScientificRawAgentController()
     reg = build_default_registry(ctrl)
@@ -176,7 +202,10 @@ def test_http_server_and_manifest_validation_headless(tmp_path: Path) -> None:
         )
         assert res is not None
         assert res["result"]["isError"] is False
-        assert res["result"]["structuredContent"]["data"]["calibration"]["profile_source"] == "manifest"
+        assert (
+            res["result"]["structuredContent"]["data"]["calibration"]["profile_source"]
+            == "manifest"
+        )
     finally:
         srv.stop()
     assert not (tmp_path / "mcp_bridge.json").exists()
@@ -186,6 +215,7 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from scientific_raw import scratch
+
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
     app = _get_app()
     cfg = McpServerConfig(port=0, discovery_path=str(tmp_path / "gui_bridge.json"))
@@ -275,10 +305,9 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
                 }
             ),
         )
-        assert (
-            hl is not None
-            and hl["result"]["structuredContent"]["data"]["highlighted"] == ["export.export_btn"]
-        )
+        assert hl is not None and hl["result"]["structuredContent"]["data"]["highlighted"] == [
+            "export.export_btn"
+        ]
         assert win.export_section.export_btn.property("agentHighlight") == "review"
 
         clr = _run_while_pumping_qt(
@@ -494,7 +523,9 @@ def test_knowledge_auth_dialog_ui(tmp_path: Path) -> None:
             )
         return HttpResponseData(status_code=200, body_text="{}", json_data={"status": "ok"})
 
-    mgr = KnowledgeAuthManager(store_path=tmp_path / "dlg_auth.json", auto_load=False, http_request_fn=_http)
+    mgr = KnowledgeAuthManager(
+        store_path=tmp_path / "dlg_auth.json", auto_load=False, http_request_fn=_http
+    )
     dlg = KnowledgeAuthDialog(mgr)
     try:
         assert "Not signed in." in dlg.status_label.text()
@@ -519,7 +550,10 @@ def test_cli_mcp_config_prints_valid_json(capsys: pytest.CaptureFixture[str]) ->
     assert rc == 0
     captured = capsys.readouterr()
     parsed = json.loads(captured.out)
-    assert parsed["streamable_http"]["mcpServers"]["scientific-raw"]["url"] == "http://127.0.0.1:8766/mcp"
+    assert (
+        parsed["streamable_http"]["mcpServers"]["scientific-raw"]["url"]
+        == "http://127.0.0.1:8766/mcp"
+    )
     assert "--port" in parsed["stdio_bridge"]["mcpServers"]["scientific-raw"]["args"]
 
 

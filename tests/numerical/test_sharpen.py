@@ -28,10 +28,16 @@ def _xyz(y: np.ndarray) -> np.ndarray:
     return y[..., None] * D50
 
 
-def _edge(size: int = 256, low: float = 0.15, high: float = 0.6, blur: float = 1.2,
-          noise: float = 0.0, seed: int = 0) -> np.ndarray:
+def _edge(
+    size: int = 256,
+    low: float = 0.15,
+    high: float = 0.6,
+    blur: float = 1.2,
+    noise: float = 0.0,
+    seed: int = 0,
+) -> np.ndarray:
     y = np.full((size, size), low)
-    y[:, size // 2:] = high
+    y[:, size // 2 :] = high
     y = gaussian_filter(y, blur)
     if noise:
         y = y + np.random.default_rng(seed).normal(0, noise, y.shape)
@@ -57,8 +63,10 @@ def test_edge_gets_steeper_with_bounded_overshoot() -> None:
     slope = np.abs(np.diff(y[row])).max()
     assert np.abs(np.diff(result[row])).max() > 1.15 * slope
     step = perceptual(np.array(0.6)) - perceptual(np.array(0.15))
-    overshoot = max(perceptual(result).max() - perceptual(y).max(),
-                    perceptual(y).min() - perceptual(result).min())
+    overshoot = max(
+        perceptual(result).max() - perceptual(y).max(),
+        perceptual(y).min() - perceptual(result).min(),
+    )
     assert overshoot <= 0.02 * step  # default halo limit
     free, _ = sharpen_xyz(_xyz(y), SharpenSettings(amount=1.0, halo_limit=0.0))
     limited, _ = sharpen_xyz(_xyz(y), SharpenSettings(amount=1.0, halo_limit=1.0))
@@ -93,6 +101,7 @@ def test_texture_everywhere_needs_the_camera_noise_model() -> None:
     base = gaussian_filter(rng.random((512, 512)), 1.0)
     y = 0.05 + (base - base.min()) / np.ptp(base) * 0.8
     image = _xyz(y)
+
     def gain(out: np.ndarray) -> float:
         return float(np.std(np.diff(out[..., 1], axis=1)) / np.std(np.diff(y, axis=1)))
 
@@ -134,20 +143,32 @@ def test_crop_with_the_image_noise_matches_the_whole_image() -> None:
     whole, _ = sharpen_xyz(image, STRONG)
     for y0, x0 in ((0, 0), (490, 300), (1200 - 256, 900 - 256)):
         top, left = max(0, y0 - MARGIN), max(0, x0 - MARGIN)
-        crop, _ = sharpen_xyz(image[top:y0 + 256 + MARGIN, left:x0 + 256 + MARGIN], STRONG,
-                              noise=noise)
-        np.testing.assert_allclose(crop[y0 - top:y0 - top + 256, x0 - left:x0 - left + 256],
-                                   whole[y0:y0 + 256, x0:x0 + 256], rtol=1e-5)
+        crop, _ = sharpen_xyz(
+            image[top : y0 + 256 + MARGIN, left : x0 + 256 + MARGIN], STRONG, noise=noise
+        )
+        np.testing.assert_allclose(
+            crop[y0 - top : y0 - top + 256, x0 - left : x0 - left + 256],
+            whole[y0 : y0 + 256, x0 : x0 + 256],
+            rtol=1e-5,
+        )
 
 
 def test_amount_and_radius_are_monotonic_and_validated() -> None:
     y = _edge(blur=2.0)
-    steepness = [np.abs(np.diff(sharpen_xyz(_xyz(y), SharpenSettings(amount=a))[0][128, :, 1])).max()
-                 for a in (0.25, 0.5, 1.0)]
+    steepness = [
+        np.abs(np.diff(sharpen_xyz(_xyz(y), SharpenSettings(amount=a))[0][128, :, 1])).max()
+        for a in (0.25, 0.5, 1.0)
+    ]
     assert steepness[0] < steepness[1] < steepness[2]
     assert SharpenSettings(radius=0.5).band_weights() == (1.0, 0.0)
     assert SharpenSettings(radius=2.0).band_weights() == (0.5, 1.0)
-    for bad in ({"amount": 1.5}, {"radius": 0.1}, {"noise_threshold": -1.0},
-                {"halo_limit": float("nan")}, {"method": "deconvolution"}, {"amount": True}):
+    for bad in (
+        {"amount": 1.5},
+        {"radius": 0.1},
+        {"noise_threshold": -1.0},
+        {"halo_limit": float("nan")},
+        {"method": "deconvolution"},
+        {"amount": True},
+    ):
         with pytest.raises(ScientificRawError):
             SharpenSettings(**bad)

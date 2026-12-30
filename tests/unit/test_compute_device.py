@@ -61,21 +61,41 @@ def test_noise_reduction_follows_the_device_and_recipes_do_not_carry_it(monkeypa
 @pytest.fixture
 def capture(tmp_path: Path, dcp: Path) -> dict:  # noqa: F811
     raw = write_dng(tmp_path / "noisy.dng", size=(384, 512), noise=0.01)
-    model = {"model_type": "gaussian_constant", "channels": {
-        phase: {"variance": 0.01**2, "usable_range": [0.0, 1.0]}
-        for phase in ("R", "G1", "G2", "B")}}
-    return {"raw_path": raw, "profile_path": dcp, "color_source": "dcp", "mode": "standard",
-            "wb_mode": "camera", "color_space": "xyz_d50", "encoding": "float32",
-            "noise_options": {"enabled": True, "authorized": True, "strength": 0.5,
-                              "source": "MANUAL", "manual_model": model}}
+    model = {
+        "model_type": "gaussian_constant",
+        "channels": {
+            phase: {"variance": 0.01**2, "usable_range": [0.0, 1.0]}
+            for phase in ("R", "G1", "G2", "B")
+        },
+    }
+    return {
+        "raw_path": raw,
+        "profile_path": dcp,
+        "color_source": "dcp",
+        "mode": "standard",
+        "wb_mode": "camera",
+        "color_space": "xyz_d50",
+        "encoding": "float32",
+        "noise_options": {
+            "enabled": True,
+            "authorized": True,
+            "strength": 0.5,
+            "source": "MANUAL",
+            "manual_model": model,
+        },
+    }
 
 
 def _develop(capture: dict, tmp_path: Path, backend: str, dtype: str = "float64"):
     options = dict(capture)
     options["noise_options"] = {**options["noise_options"], "backend": backend}
     out, report, _ = develop_raw_service(
-        options.pop("raw_path"), output_path=tmp_path / f"{backend}-{dtype}.tif",
-        target_dtype=dtype, backend=backend, **options)
+        options.pop("raw_path"),
+        output_path=tmp_path / f"{backend}-{dtype}.tif",
+        target_dtype=dtype,
+        backend=backend,
+        **options,
+    )
     steps = {step.operator_id: step.diagnostics for step in report.steps}
     return np.array(out.data), steps
 

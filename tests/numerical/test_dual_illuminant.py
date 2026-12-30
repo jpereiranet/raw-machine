@@ -97,7 +97,5 @@ def test_unknown_calibration_illuminant_is_rejected() -> None:
 )
 def test_incomplete_forward_matrix_pair_is_rejected(changes: dict) -> None:
     with pytest.raises(ScientificRawError) as exc_info:
-        compute_camera_to_xyz_d50_matrix(
-            _profile(**changes), camera_neutral=(0.45, 1.0, 0.8)
-        )
+        compute_camera_to_xyz_d50_matrix(_profile(**changes), camera_neutral=(0.45, 1.0, 0.8))
     assert exc_info.value.code == ErrorCode.INCOMPLETE_PROFILE_PAYLOAD

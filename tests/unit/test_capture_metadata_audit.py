@@ -3,13 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from scientific_raw.calibration import load_manifest_json
 from scientific_raw.calibration.capture_audit import audit_capture
 from scientific_raw.core.domains import Layout
+from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.core.metadata import Geometry
 from scientific_raw.decoders.capture_metadata import read_capture_metadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
-from scientific_raw.calibration import load_manifest_json
-from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.workflows.pipeline import validate_calibration_service
 
 
@@ -20,11 +20,21 @@ def test_capture_exif_fallback_and_libraw_precedence(monkeypatch, tmp_path):
 
     class Tiff:
         def __init__(self, path):
-            self.pages = [SimpleNamespace(tags={
-                "Make": Tag("Example"), "Model": Tag("Model"),
-                "ExifTag": Tag({"PhotographicSensitivity": 400,
-                                "ExposureTime": (1, 125), "FNumber": (8, 1)}),
-            })]
+            self.pages = [
+                SimpleNamespace(
+                    tags={
+                        "Make": Tag("Example"),
+                        "Model": Tag("Model"),
+                        "ExifTag": Tag(
+                            {
+                                "PhotographicSensitivity": 400,
+                                "ExposureTime": (1, 125),
+                                "FNumber": (8, 1),
+                            }
+                        ),
+                    }
+                )
+            ]
 
         def __enter__(self):
             return self
@@ -43,14 +53,24 @@ def test_capture_exif_fallback_and_libraw_precedence(monkeypatch, tmp_path):
 
 def test_audit_distinguishes_mismatch_and_unknown():
     capture, sources, device = read_capture_metadata(Path("missing.nef"), SimpleNamespace())
-    report = RawInspectionReport(file_name="sample", file_sha256="0" * 64,
-        rawpy_version="test", libraw_version="test", raw_type="test", layout=Layout.BAYER,
-        color_desc="RGBG", num_colors=3, geometry=Geometry(visible_size=(2, 2)),
+    report = RawInspectionReport(
+        file_name="sample",
+        file_sha256="0" * 64,
+        rawpy_version="test",
+        libraw_version="test",
+        raw_type="test",
+        layout=Layout.BAYER,
+        color_desc="RGBG",
+        num_colors=3,
+        geometry=Geometry(visible_size=(2, 2)),
         capture=capture.model_copy(update={"iso": 400.0, "exposure_time_s": 0.008}),
-        capture_metadata_sources=sources, **device)
-    manifest = {"device": {"manufacturer": "Example", "model": "Model"},
-                "acquisition": {"iso": 200, "exposure_time_s": 0.00800000038,
-                                "aperture_f_number": 8}}
+        capture_metadata_sources=sources,
+        **device,
+    )
+    manifest = {
+        "device": {"manufacturer": "Example", "model": "Model"},
+        "acquisition": {"iso": 200, "exposure_time_s": 0.00800000038, "aperture_f_number": 8},
+    }
     result = audit_capture(manifest, report)
     checks = {item["field"]: item["status"] for item in result["checks"]}
     assert checks["iso"] == "mismatch"
@@ -64,19 +84,31 @@ def test_audit_distinguishes_mismatch_and_unknown():
 def test_validate_calibration_reports_capture_identity_and_metadata(monkeypatch):
     from PySide6.QtCore import QThreadPool
     from PySide6.QtWidgets import QApplication
+
     from scientific_raw.gui.sections.input_calibration import InputCalibrationSection
     from scientific_raw.gui.state import GuiSessionState
 
-    app = QApplication.instance() or QApplication([])
-    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    _app = QApplication.instance() or QApplication([])
+    fixture = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
+    )
     manifest, _ = load_manifest_json(fixture)
     report = RawInspectionReport(
-        file_name="synthetic", file_sha256=manifest["source_capture"]["sha256"],
-        rawpy_version="test", libraw_version="test", raw_type="test", layout=Layout.BAYER,
-        color_desc="RGBG", num_colors=3, geometry=Geometry(visible_size=(2, 2)),
-        camera_make="NIKON CORPORATION", camera_model="NIKON D90",
+        file_name="synthetic",
+        file_sha256=manifest["source_capture"]["sha256"],
+        rawpy_version="test",
+        libraw_version="test",
+        raw_type="test",
+        layout=Layout.BAYER,
+        color_desc="RGBG",
+        num_colors=3,
+        geometry=Geometry(visible_size=(2, 2)),
+        camera_make="NIKON CORPORATION",
+        camera_model="NIKON D90",
     )
-    monkeypatch.setattr("scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: report)
+    monkeypatch.setattr(
+        "scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: report
+    )
     result = validate_calibration_service(manifest_path=fixture, raw_path=Path("synthetic.nef"))
     checks = {c.id: c.status for c in result.checks}
     assert result.binding_status == "conditional"

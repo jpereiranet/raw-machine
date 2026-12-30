@@ -48,8 +48,10 @@ def _same_camera(block: dict[str, Any], frame: RawFrame) -> bool:
     make, model = frame.sensor.camera_make, frame.sensor.camera_model
     if not measured or not model:
         return False
-    return (measured.casefold() == model.strip().casefold()
-            or _match_camera_model(make, model, measured) is not None)
+    return (
+        measured.casefold() == model.strip().casefold()
+        or _match_camera_model(make, model, measured) is not None
+    )
 
 
 def rejection(block: dict[str, Any], frame: RawFrame) -> str | None:
@@ -74,7 +76,11 @@ def rejection(block: dict[str, Any], frame: RawFrame) -> str | None:
         if not focal:
             return "FOCAL_LENGTH_UNKNOWN"
         focals = [float(r["focal_mm"]) for p in profiles for r in p["distortion"]]
-        if not min(focals) * (1 - _FOCAL_TOLERANCE) <= focal <= max(focals) * (1 + _FOCAL_TOLERANCE):
+        if (
+            not min(focals) * (1 - _FOCAL_TOLERANCE)
+            <= focal
+            <= max(focals) * (1 + _FOCAL_TOLERANCE)
+        ):
             return "CAL_LENS_OTHER_FOCAL"
     except (KeyError, TypeError, ValueError):
         return "CAL_LENS_INVALID"
@@ -87,10 +93,14 @@ def cal_plan(block: dict[str, Any], frame: RawFrame, components: tuple[str, ...]
 
     width, height = frame.buffer.descriptor.geometry.visible_size
     profiles = block["optical_profiles"]
-    plan = select(profiles, Image(width, height, float(profiles[0]["sensor_crop_factor"])),
-                  focal_mm=float(frame.capture.focal_length_mm),
-                  aperture=frame.capture.aperture_f_number,
-                  focus_distance_m=frame.capture.focus_distance_m, components=components)
+    plan = select(
+        profiles,
+        Image(width, height, float(profiles[0]["sensor_crop_factor"])),
+        focal_mm=float(frame.capture.focal_length_mm),
+        aperture=frame.capture.aperture_f_number,
+        focus_distance_m=frame.capture.focus_distance_m,
+        components=components,
+    )
     # The user typed the lens name when measuring, so a difference is told, not refused.
     exif = str(frame.capture.lens_model or "").strip().casefold()
     name = lens_name(block).strip().casefold()

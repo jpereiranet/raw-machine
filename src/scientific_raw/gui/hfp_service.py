@@ -11,11 +11,18 @@ from typing import Any
 
 import numpy as np
 
-from scientific_raw.gui.display_color import working_rgb_to_display_srgb
-from scientific_raw.gui.state import engine_color_source, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters, sharpen_options_from_parameters
 from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.execution.device import compute_device
+from scientific_raw.gui.display_color import working_rgb_to_display_srgb
+from scientific_raw.gui.state import (
+    engine_color_source,
+    lca_active,
+    lca_options_from_parameters,
+    lens_options_from_parameters,
+    noise_options_from_parameters,
+    sharpen_options_from_parameters,
+)
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
 
@@ -41,7 +48,9 @@ class HfpRequest:
 
 def capture_hfp_request(state: Any) -> HfpRequest:
     if state.raw_path is None:
-        raise ValueError(tr_ui(_CTX, "hfp.err_load_raw", "Load a RAW file before generating preview"))
+        raise ValueError(
+            tr_ui(_CTX, "hfp.err_load_raw", "Load a RAW file before generating preview")
+        )
     params = deepcopy(state.params)
     if params.color_space not in ("srgb", "adobe_rgb", "prophoto"):
         raise ValueError(
@@ -54,11 +63,17 @@ def capture_hfp_request(state: Any) -> HfpRequest:
     color_source = engine_color_source(state)
     if state.manifest_path is None and state.profile_path is None and color_source != "catalog":
         raise ValueError(
-            tr_ui(_CTX, "hfp.err_profile_required", "Preview requires a JSON or DCP calibration profile")
+            tr_ui(
+                _CTX,
+                "hfp.err_profile_required",
+                "Preview requires a JSON or DCP calibration profile",
+            )
         )
     options = noise_options_from_parameters(params)
     if options and params.target_dtype != "float64" and params.denoise_strength > 0:
-        raise ValueError(tr_ui(_CTX, "hfp.err_float64_required", "CFA-NLM requires float64 precision"))
+        raise ValueError(
+            tr_ui(_CTX, "hfp.err_float64_required", "CFA-NLM requires float64 precision")
+        )
     evidence = {
         "wb": deepcopy(state.chart_wb_evidence),
         "tone": deepcopy(state.chart_tone_evidence),
@@ -92,8 +107,10 @@ def render_hfp_with_fallback(request: HfpRequest, scratch: Any) -> HfpResult | d
     try:
         return render_hfp(request, scratch)
     except ScientificRawError as exc:
-        if (exc.code != ErrorCode.PROFILE_SEMANTIC_MISMATCH
-                or exc.message != "Calibration binding is incompatible in strict mode"):
+        if (
+            exc.code != ErrorCode.PROFILE_SEMANTIC_MISMATCH
+            or exc.message != "Calibration binding is incompatible in strict mode"
+        ):
             raise
         return {
             "code": exc.code.value,
@@ -138,7 +155,11 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             manifest_path=request.manifest_path,
             profile_path=request.profile_path,
             color_source=request.color_source,
-            **({"recipe_authorization": request.recipe_authorization} if request.recipe_authorization else {}),
+            **(
+                {"recipe_authorization": request.recipe_authorization}
+                if request.recipe_authorization
+                else {}
+            ),
             demosaicing=p.demosaicing,
             demosaicing_params=p.demosaicing_params,
             lca_enabled=lca_active(p),
@@ -170,7 +191,9 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             verify_capture()
             if data.ndim != 3 or data.shape[2] != 3:
                 raise ValueError(
-                    tr_ui(_CTX, "hfp.err_not_rgb", "Develop did not produce a three-channel RGB image")
+                    tr_ui(
+                        _CTX, "hfp.err_not_rgb", "Develop did not produce a three-channel RGB image"
+                    )
                 )
             lease = scratch.lease(kind="preview")
             directory = lease.__enter__()
@@ -182,7 +205,9 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
                     dtype=np.uint8,
                     shape=data.shape,
                 )
-                counts = {name: np.zeros(256, dtype=np.int64) for name in ("r", "g", "b", "luminance")}
+                counts = {
+                    name: np.zeros(256, dtype=np.int64) for name in ("r", "g", "b", "luminance")
+                }
                 below = above = total = 0
                 for y in range(0, data.shape[0], 128):
                     block = np.asarray(data[y : y + 128])
@@ -190,9 +215,15 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
                     above += int(np.count_nonzero(block > 1))
                     total += block.size
                     for index, name in enumerate(("r", "g", "b")):
-                        counts[name] += np.histogram(np.clip(block[..., index], 0, 1), bins=256, range=(0, 1))[0]
-                    luminance = 0.2126 * block[..., 0] + 0.7152 * block[..., 1] + 0.0722 * block[..., 2]
-                    counts["luminance"] += np.histogram(np.clip(luminance, 0, 1), bins=256, range=(0, 1))[0]
+                        counts[name] += np.histogram(
+                            np.clip(block[..., index], 0, 1), bins=256, range=(0, 1)
+                        )[0]
+                    luminance = (
+                        0.2126 * block[..., 0] + 0.7152 * block[..., 1] + 0.0722 * block[..., 2]
+                    )
+                    counts["luminance"] += np.histogram(
+                        np.clip(luminance, 0, 1), bins=256, range=(0, 1)
+                    )[0]
                     rgb = working_rgb_to_display_srgb(block, p.color_space)
                     image[y : y + 128] = np.rint(rgb * 255).astype(np.uint8)
                 image.flush()
@@ -224,9 +255,12 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             lease.__exit__(None, None, None)
 
         weakref.finalize(image, release, image._mmap)
-        histogram = {"counts": {key: value.tolist() for key, value in counts.items()},
-                     "below_zero_fraction": below / total if total else 0.0,
-                     "above_one_fraction": above / total if total else 0.0,
-                     "space": p.color_space, "representation": "encoded_working_rgb",
-                     "pixels": int(data.shape[0] * data.shape[1])}
+        histogram = {
+            "counts": {key: value.tolist() for key, value in counts.items()},
+            "below_zero_fraction": below / total if total else 0.0,
+            "above_one_fraction": above / total if total else 0.0,
+            "space": p.color_space,
+            "representation": "encoded_working_rgb",
+            "pixels": int(data.shape[0] * data.shape[1]),
+        }
         return HfpResult(image=image, metadata=metadata, histogram=histogram)

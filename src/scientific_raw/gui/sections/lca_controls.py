@@ -65,7 +65,9 @@ class LcaControls(QWidget):
                 layout.addWidget(self.spins[f"lca_{colour}_{term}"], row, column + 1)
         self.advanced = bind_ui_id(QCheckBox(), "optics.lca_advanced")
         layout.addWidget(self.advanced, 2, 0, 1, 2)
-        self.unit = bind_ui_id(QLabel(), "optics.lca_unit")  # once, so that the boxes keep their digits
+        self.unit = bind_ui_id(
+            QLabel(), "optics.lca_unit"
+        )  # once, so that the boxes keep their digits
         self.unit.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.unit.setStyleSheet("color: #9ca3af; font-size: 11px;")
         layout.addWidget(self.unit, 2, 2, 1, 2)
@@ -73,7 +75,10 @@ class LcaControls(QWidget):
         self.reset = bind_ui_id(QPushButton(), "optics.lca_reset")
         self.copy_profile = bind_ui_id(QPushButton(), "optics.lca_copy_profile")
         self.copy_cal = bind_ui_id(QPushButton(), "optics.lca_copy_cal")
-        for row, pair in ((5, (self.estimate, self.reset)), (6, (self.copy_profile, self.copy_cal))):
+        for row, pair in (
+            (5, (self.estimate, self.reset)),
+            (6, (self.copy_profile, self.copy_cal)),
+        ):
             for column, button in zip((0, 2), pair, strict=True):
                 button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
                 layout.addWidget(button, row, column, 1, 2)
@@ -103,32 +108,46 @@ class LcaControls(QWidget):
     def retranslate_ui(self) -> None:
         self.mode_lbl.setText(tr_ui(_CTX, "optics.lca_mode_lbl", "Source:"))
         with QSignalBlocker(self.mode):
-            for index, text in enumerate((
+            for index, text in enumerate(
+                (
                     tr_ui(_CTX, "optics.lca_mode.opt_off", "Off"),
                     tr_ui(_CTX, "optics.lca_mode.opt_auto", "Automatic"),
                     tr_ui(_CTX, "optics.lca_mode.opt_profile", "Lens profile"),
                     tr_ui(_CTX, "optics.lca_mode.opt_cal", ".cal"),
-                    tr_ui(_CTX, "optics.lca_mode.opt_manual", "Manual"))):
+                    tr_ui(_CTX, "optics.lca_mode.opt_manual", "Manual"),
+                )
+            ):
                 self.mode.setItemText(index, text)
-        self.mode.setToolTip(tr_ui(
-            _CTX, "optics.lca_mode.tooltip",
-            "Lens profile needs a lens chosen above. Automatic and Manual need bilinear or Malvar "
-            "demosaicing."))
+        self.mode.setToolTip(
+            tr_ui(
+                _CTX,
+                "optics.lca_mode.tooltip",
+                "Lens profile needs a lens chosen above. Automatic and Manual need bilinear or Malvar "
+                "demosaicing.",
+            )
+        )
         for name, text in (
-                ("lca_red_1", tr_ui(_CTX, "optics.lca.red_1", "Red:")),
-                ("lca_red_3", tr_ui(_CTX, "optics.lca.red_3", "Red r³:")),
-                ("lca_red_5", tr_ui(_CTX, "optics.lca.red_5", "Red r⁵:")),
-                ("lca_blue_1", tr_ui(_CTX, "optics.lca.blue_1", "Blue:")),
-                ("lca_blue_3", tr_ui(_CTX, "optics.lca.blue_3", "Blue r³:")),
-                ("lca_blue_5", tr_ui(_CTX, "optics.lca.blue_5", "Blue r⁵:"))):
+            ("lca_red_1", tr_ui(_CTX, "optics.lca.red_1", "Red:")),
+            ("lca_red_3", tr_ui(_CTX, "optics.lca.red_3", "Red r³:")),
+            ("lca_red_5", tr_ui(_CTX, "optics.lca.red_5", "Red r⁵:")),
+            ("lca_blue_1", tr_ui(_CTX, "optics.lca.blue_1", "Blue:")),
+            ("lca_blue_3", tr_ui(_CTX, "optics.lca.blue_3", "Blue r³:")),
+            ("lca_blue_5", tr_ui(_CTX, "optics.lca.blue_5", "Blue r⁵:")),
+        ):
             self.labels[name].setText(text)
-            self.spins[name].setToolTip(tr_ui(
-                _CTX, "optics.lca.term.tooltip",
-                "Radial shift at the farthest corner, from the corrected position to where it is read."))
+            self.spins[name].setToolTip(
+                tr_ui(
+                    _CTX,
+                    "optics.lca.term.tooltip",
+                    "Radial shift at the farthest corner, from the corrected position to where it is read.",
+                )
+            )
         self.advanced.setText(tr_ui(_CTX, "optics.lca_advanced", "Advanced terms"))
         self.unit.setText(tr_ui(_CTX, "optics.lca_unit", "px at the corner"))
         self.estimate.setText(tr_ui(_CTX, "optics.lca_estimate", "Estimate"))
-        self.estimate.setToolTip(tr_ui(_CTX, "optics.lca_estimate.tooltip", "Estimate from the image"))
+        self.estimate.setToolTip(
+            tr_ui(_CTX, "optics.lca_estimate.tooltip", "Estimate from the image")
+        )
         self.copy_profile.setText(tr_ui(_CTX, "optics.lca_copy_profile", "Load profile"))
         self.copy_cal.setText(tr_ui(_CTX, "optics.lca_copy_cal", "Load .cal"))
         self.reset.setText(tr_ui(_CTX, "optics.lca_reset", "Reset"))
@@ -145,7 +164,9 @@ class LcaControls(QWidget):
         if not p.lens_tca:
             return "off"
         source = p.lens_source if p.tca_source == "lens_source" else p.tca_source
-        wanted = {"catalog": ("profile",), "cal": ("cal",), "auto": ("cal", "profile")}.get(source, ())
+        wanted = {"catalog": ("profile",), "cal": ("cal",), "auto": ("cal", "profile")}.get(
+            source, ()
+        )
         return next((mode for mode in wanted if self._available[mode]), "off")
 
     def sync_from_state(self) -> None:
@@ -170,7 +191,14 @@ class LcaControls(QWidget):
             shown = manual and (name.endswith("_1") or self.advanced.isChecked())
             spin.setVisible(shown)
             self.labels[name].setVisible(shown)
-        for widget in (self.advanced, self.unit, self.estimate, self.copy_profile, self.copy_cal, self.reset):
+        for widget in (
+            self.advanced,
+            self.unit,
+            self.estimate,
+            self.copy_profile,
+            self.copy_cal,
+            self.reset,
+        ):
             widget.setVisible(manual)
         self.status.setVisible(bool(self.status.text()))
 
@@ -222,9 +250,17 @@ class LcaControls(QWidget):
             self._set_status(tr_ui(_CTX, "optics.lca.need_raw", "Load a RAW file first"))
             return
         self._set_status(tr_ui(_CTX, "optics.lca.estimating", "Estimating…"))
-        self._run(estimate_lca, lambda found: self._ready(path, found, tr_ui(
-            _CTX, "optics.lca.estimated", "Estimated from the image ({status})").format(
-                status=found["status"])), compute_device())
+        self._run(
+            estimate_lca,
+            lambda found: self._ready(
+                path,
+                found,
+                tr_ui(_CTX, "optics.lca.estimated", "Estimated from the image ({status})").format(
+                    status=found["status"]
+                ),
+            ),
+            compute_device(),
+        )
 
     def _copy(self, lens_id: str) -> None:
         from scientific_raw.gui.preview_service import copy_lca_terms
@@ -233,9 +269,17 @@ class LcaControls(QWidget):
         if path is None or not lens_id:
             return
         manifest = self._state.manifest_path
-        self._run(copy_lca_terms, lambda found: self._ready(path, found, tr_ui(
-            _CTX, "optics.lca.copied", "Loaded as an approximation; edit it from here.")),
-            manifest, lens_id, recipe_catalog_snapshot(manifest))
+        self._run(
+            copy_lca_terms,
+            lambda found: self._ready(
+                path,
+                found,
+                tr_ui(_CTX, "optics.lca.copied", "Loaded as an approximation; edit it from here."),
+            ),
+            manifest,
+            lens_id,
+            recipe_catalog_snapshot(manifest),
+        )
 
     def _ready(self, path: object, found: dict, message: str) -> None:
         self._worker = None
@@ -244,9 +288,11 @@ class LcaControls(QWidget):
             return
         if found["coefficients"] is None:
             self.sync_from_state()
-            self._set_status(tr_ui(
-                _CTX, "optics.lca.no_estimate", "No valid estimate ({status}); nothing changed.").format(
-                    status=found["status"]))
+            self._set_status(
+                tr_ui(
+                    _CTX, "optics.lca.no_estimate", "No valid estimate ({status}); nothing changed."
+                ).format(status=found["status"])
+            )
             return
         p = self._state.params
         p.lca_enabled, p.lca_method, p.lens_tca = True, "manual", False

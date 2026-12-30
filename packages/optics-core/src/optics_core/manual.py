@@ -15,8 +15,16 @@ import numpy as np
 from .providers import Image, _convention, _frame, _terms, distortion, vignetting
 
 DEFAULTS = {
-    "k1": 0.0, "k2": 0.0, "k3": 0.0, "p1": 0.0, "p2": 0.0, "cx": 0.0, "cy": 0.0,
-    "scale": 1.0, "v1": 0.0, "v2": 0.0,
+    "k1": 0.0,
+    "k2": 0.0,
+    "k3": 0.0,
+    "p1": 0.0,
+    "p2": 0.0,
+    "cx": 0.0,
+    "cy": 0.0,
+    "scale": 1.0,
+    "v1": 0.0,
+    "v2": 0.0,
 }
 _GEOMETRY = ("k1", "k2", "k3", "p1", "p2", "scale")
 _VIGNETTING = ("v1", "v2")
@@ -26,26 +34,37 @@ def manual_components(terms: Mapping, components: Sequence[str]) -> list[str]:
     """The requested components that would change something."""
     values = {**DEFAULTS, **terms}
     keys = {"distortion": _GEOMETRY, "vignetting": _VIGNETTING}
-    return [c for c in components
-            if any(values[k] != DEFAULTS[k] for k in keys.get(c, ()))]
+    return [c for c in components if any(values[k] != DEFAULTS[k] for k in keys.get(c, ()))]
 
 
 def manual_plan(terms: Mapping, components: Sequence[str]) -> dict:
     """A plan document for :func:`optics_core.build`, holding every number."""
     values = {**DEFAULTS, **{k: float(v) for k, v in terms.items()}}
-    if set(values) != set(DEFAULTS) or not all(map(math.isfinite, values.values())) or values["scale"] <= 0:
+    if (
+        set(values) != set(DEFAULTS)
+        or not all(map(math.isfinite, values.values()))
+        or values["scale"] <= 0
+    ):
         raise ValueError("invalid manual lens terms")
     centre = {"cx": values["cx"], "cy": values["cy"]}
     profile = {"id": "manual", "source": "manual", "sensor_crop_factor": 1.0}
     parts = {}
     for name in manual_components(values, components):
         if name == "distortion":
-            row = {"weight": 1.0, "entry": {
-                **centre, "native_model": "manual",
-                "native_terms_json": {k: values[k] for k in _GEOMETRY}}}
+            row = {
+                "weight": 1.0,
+                "entry": {
+                    **centre,
+                    "native_model": "manual",
+                    "native_terms_json": {k: values[k] for k in _GEOMETRY},
+                },
+            }
         else:
-            row = {"weight": 1.0, "reference": centre, "entry": {
-                "native_model": "manual", "alpha1": values["v1"], "alpha2": values["v2"]}}
+            row = {
+                "weight": 1.0,
+                "reference": centre,
+                "entry": {"native_model": "manual", "alpha1": values["v1"], "alpha2": values["v2"]},
+            }
         parts[name] = {"profile": profile, "rows": [row], "notes": []}
     return {"crop_factor": 1.0, "components": parts, "unavailable": {}}
 
@@ -77,8 +96,10 @@ def manual_terms(plan: Mapping, width: int, height: int) -> tuple[dict, list[str
             centre = cx, cy
         else:
             maps = [(weight, distortion(profile, image, entry)) for weight, entry in rows]
-            centre = tuple(sum(w * (getattr(m.frame, axis) - size / 2) / half for w, m in maps)
-                           for axis, size in (("cx", width), ("cy", height)))
+            centre = tuple(
+                sum(w * (getattr(m.frame, axis) - size / 2) / half for w, m in maps)
+                for axis, size in (("cx", width), ("cy", height))
+            )
             values.update(_fit(maps, image, centre, half, notes))
     part = plan["components"].get("vignetting")
     if part is not None:
@@ -116,5 +137,9 @@ def _fit(maps: list, image: Image, centre: tuple, half: float, notes: list[str])
     c = np.linalg.lstsq(basis, source, rcond=None)[0]
     error = float(np.max(np.abs(basis @ c - source)))
     notes.append(f"APPROXIMATED_MAX_ERROR_{error:.1f}_PX")
-    return {"scale": float(1 / c[0]), "k1": float(c[1] / c[0]), "k2": float(c[2] / c[0]),
-            "k3": float(c[3] / c[0])}
+    return {
+        "scale": float(1 / c[0]),
+        "k1": float(c[1] / c[0]),
+        "k2": float(c[2] / c[0]),
+        "k3": float(c[3] / c[0]),
+    }

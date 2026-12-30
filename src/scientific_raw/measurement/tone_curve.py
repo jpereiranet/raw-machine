@@ -1,4 +1,5 @@
 """Explicit candidate tone curves in relative XYZ, not registered for execution."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -80,5 +81,7 @@ def apply_proportional_tail_curve(curve: ToneCurve, xyz: ArrayLike) -> NDArray[n
     gains[above] = y[-1] / x[-1]
     middle = (luminance >= x[0]) & (luminance <= x[-1])
     if np.any(middle):
-        gains[middle] = PchipInterpolator(x, y, extrapolate=False)(luminance[middle]) / luminance[middle]
+        gains[middle] = (
+            PchipInterpolator(x, y, extrapolate=False)(luminance[middle]) / luminance[middle]
+        )
     return values * gains[..., None]

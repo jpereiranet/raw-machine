@@ -28,9 +28,14 @@ def _stamp(path: Path | None) -> tuple[str, int] | None:
 
 
 @lru_cache(maxsize=8)
-def _profile_reason(manifest: tuple[str, int] | None, profile: tuple[str, int] | None,
-                    color_source: str, make: str | None, model: str | None,
-                    mode: str) -> str | None:
+def _profile_reason(
+    manifest: tuple[str, int] | None,
+    profile: tuple[str, int] | None,
+    color_source: str,
+    make: str | None,
+    model: str | None,
+    mode: str,
+) -> str | None:
     """``None`` when the active profile delivers a tone curve, else why it does not."""
     from scientific_raw.workflows.pipeline import _resolve_profile_inputs
 
@@ -40,8 +45,12 @@ def _profile_reason(manifest: tuple[str, int] | None, profile: tuple[str, int] |
         manifest = profile = None  # only the color comes from the database
     try:
         definition = _resolve_profile_inputs(
-            Path(manifest[0]) if manifest else None, Path(profile[0]) if profile else None,
-            sensor=sensor, mode=mode, color_source=color_source)[2]
+            Path(manifest[0]) if manifest else None,
+            Path(profile[0]) if profile else None,
+            sensor=sensor,
+            mode=mode,
+            color_source=color_source,
+        )[2]
     except (ScientificRawError, OSError, ValueError, KeyError, TypeError, AttributeError):
         return "PROFILE_NOT_USABLE"
     if definition is None:
@@ -53,22 +62,29 @@ def _profile_reason(manifest: tuple[str, int] | None, profile: tuple[str, int] |
     return None
 
 
-def tone_source_status(manifest_path: Path | None, profile_path: Path | None, report: Any,
-                       color_source: str, mode: str) -> dict[str, dict[str, Any]]:
+def tone_source_status(
+    manifest_path: Path | None, profile_path: Path | None, report: Any, color_source: str, mode: str
+) -> dict[str, dict[str, Any]]:
     """``{source: {"available", "reason"}}`` for the values of ``TONE_SOURCES``.
 
     The chart sources need a measurement, which the estimate button reports on its own.
     """
     reason = _profile_reason(
-        _stamp(manifest_path), _stamp(profile_path), color_source,
-        getattr(report, "camera_make", None), getattr(report, "camera_model", None), mode)
+        _stamp(manifest_path),
+        _stamp(profile_path),
+        color_source,
+        getattr(report, "camera_make", None),
+        getattr(report, "camera_model", None),
+        mode,
+    )
     status = {source: {"available": True, "reason": None} for source in TONE_SOURCES}
     status["profile"] = {"available": reason is None, "reason": reason}
     return status
 
 
-def active_tone_source(apply_tone_curve: bool, chart_tone_nodes: Any,
-                       chart_exposure_gain: float | None) -> str:
+def active_tone_source(
+    apply_tone_curve: bool, chart_tone_nodes: Any, chart_exposure_gain: float | None
+) -> str:
     """The source the next development will use."""
     if apply_tone_curve:
         return "profile"

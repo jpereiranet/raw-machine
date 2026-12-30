@@ -16,10 +16,14 @@ from scientific_raw.color.catalog_profile import catalog_profile_definition, sel
 from scientific_raw.color.dcp_parser import BinaryDcpAdapter
 from scientific_raw.core.errors import ScientificRawError
 
-CM = {17: [0.9, -0.3, -0.1, -0.4, 1.2, 0.2, -0.1, 0.2, 0.7],
-      21: [0.8, -0.2, -0.1, -0.5, 1.3, 0.2, -0.1, 0.15, 0.6]}
-FM = {17: [0.60, 0.25, 0.11, 0.25, 0.73, 0.02, 0.02, 0.01, 0.79],
-      21: [0.58, 0.27, 0.11, 0.24, 0.74, 0.02, 0.02, 0.01, 0.80]}
+CM = {
+    17: [0.9, -0.3, -0.1, -0.4, 1.2, 0.2, -0.1, 0.2, 0.7],
+    21: [0.8, -0.2, -0.1, -0.5, 1.3, 0.2, -0.1, 0.15, 0.6],
+}
+FM = {
+    17: [0.60, 0.25, 0.11, 0.25, 0.73, 0.02, 0.02, 0.01, 0.79],
+    21: [0.58, 0.27, 0.11, 0.24, 0.74, 0.02, 0.02, 0.01, 0.80],
+}
 IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 DIMS = (6, 4, 1)
 
@@ -31,27 +35,53 @@ def _values(seed: int) -> np.ndarray:
 
 def _entry(slot: int, values: np.ndarray) -> dict:
     raw = values.astype("<f4").tobytes()
-    return {"slot": slot, "sha256": hashlib.sha256(raw).hexdigest(), "dtype": "float32", "codec": "zlib",
-            "data": base64.b64encode(zlib.compress(raw)).decode("ascii")}
+    return {
+        "slot": slot,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "dtype": "float32",
+        "codec": "zlib",
+        "data": base64.b64encode(zlib.compress(raw)).decode("ascii"),
+    }
 
 
 def _row(*, calibration=IDENTITY, source="adobe_dng", dims=DIMS, values=None) -> dict:
     maps = [_entry(slot, _values(slot) if values is None else values) for slot in (1, 2)]
     return {
-        "id": "x", "source_kind": source, "hue_sat_dims": list(dims),
-        "hue_sat_1_sha256": maps[0]["sha256"], "hue_sat_2_sha256": maps[1]["sha256"], "hue_sat_maps": maps,
-        "look_table_sha256": None, "tone_curve_sha256": None,
-        "anchors": [{"anchor_ordinal": n, "illuminant_code": code, "color_matrix": CM[code],
-                     "forward_matrix": FM[code], "reduction_matrix": None, "camera_calibration": calibration}
-                    for n, code in ((1, 17), (2, 21))],
+        "id": "x",
+        "source_kind": source,
+        "hue_sat_dims": list(dims),
+        "hue_sat_1_sha256": maps[0]["sha256"],
+        "hue_sat_2_sha256": maps[1]["sha256"],
+        "hue_sat_maps": maps,
+        "look_table_sha256": None,
+        "tone_curve_sha256": None,
+        "anchors": [
+            {
+                "anchor_ordinal": n,
+                "illuminant_code": code,
+                "color_matrix": CM[code],
+                "forward_matrix": FM[code],
+                "reduction_matrix": None,
+                "camera_calibration": calibration,
+            }
+            for n, code in ((1, 17), (2, 21))
+        ],
     }
 
 
 def _dcp() -> bytes:
     """A binary DCP with the same matrices, illuminants and tables as ``_row()``."""
-    entries = [(50721, 12, CM[17]), (50722, 12, CM[21]), (50964, 12, FM[17]), (50965, 12, FM[21]),
-               (50778, 3, [17]), (50779, 3, [21]), (50937, 4, list(DIMS)),
-               (50938, 11, _values(1).tolist()), (50939, 11, _values(2).tolist())]
+    entries = [
+        (50721, 12, CM[17]),
+        (50722, 12, CM[21]),
+        (50964, 12, FM[17]),
+        (50965, 12, FM[21]),
+        (50778, 3, [17]),
+        (50779, 3, [21]),
+        (50937, 4, list(DIMS)),
+        (50938, 11, _values(1).tolist()),
+        (50939, 11, _values(2).tolist()),
+    ]
     fmt = {3: "H", 4: "I", 11: "f", 12: "d"}
     head = 8 + 2 + 12 * len(entries) + 4
     directory, payload = b"", b""
@@ -77,14 +107,18 @@ def test_database_profile_matches_an_equivalent_dcp_in_float64(neutral):
         outputs.append(apply_profile_hue_sat_map(rgb @ matrix.T, profile, camera_neutral=neutral))
     assert warnings == ()
     np.testing.assert_array_equal(outputs[0], outputs[1])
-    assert not np.allclose(outputs[0], rgb @ compute_camera_to_xyz_d50_matrix(catalog, camera_neutral=neutral).T)
+    assert not np.allclose(
+        outputs[0], rgb @ compute_camera_to_xyz_d50_matrix(catalog, camera_neutral=neutral).T
+    )
 
 
 def test_camera_calibration_applies_only_to_per_model_values():
     calibration = [1.05, 0, 0, 0, 1, 0, 0, 0, 0.91]
     applied, warnings = catalog_profile_definition(_row(calibration=calibration))
     assert applied.evaluator_context.camera_calibration[0][0] == 1.05 and warnings == ()
-    ignored, warnings = catalog_profile_definition(_row(calibration=calibration, source="native_dng"))
+    ignored, warnings = catalog_profile_definition(
+        _row(calibration=calibration, source="native_dng")
+    )
     assert ignored.evaluator_context.camera_calibration[0][0] == 1.0
     assert warnings == ("CATALOG_COLOR_UNIT_CALIBRATION_IGNORED",)
 
@@ -121,7 +155,10 @@ def test_one_profile_per_camera():
     assert select_color_profile([_row(), _row()])["id"] == "x"
     other = _row()
     other["anchors"][0]["color_matrix"] = IDENTITY
-    for rows, reason in (([], "CATALOG_COLOR_NOT_AVAILABLE"), ([_row(), other], "CATALOG_COLOR_AMBIGUOUS")):
+    for rows, reason in (
+        ([], "CATALOG_COLOR_NOT_AVAILABLE"),
+        ([_row(), other], "CATALOG_COLOR_AMBIGUOUS"),
+    ):
         with pytest.raises(ScientificRawError) as error:
             select_color_profile(rows)
         assert error.value.details["reason"] == reason

@@ -166,7 +166,9 @@ class FineTuningControls(QWidget):
                 self.action_button.setChecked(False)
                 self.action_button.setText(self._estimate_label)
                 self.action_button.setEnabled(False)
-                msg_need_cfa = tr_ui(_CTX, "fine_tuning.tooltip_need_cfa", "Run CFA measurement first")
+                msg_need_cfa = tr_ui(
+                    _CTX, "fine_tuning.tooltip_need_cfa", "Run CFA measurement first"
+                )
                 self.action_button.setToolTip(msg_need_cfa)
                 self.reset_button.setEnabled(False)
                 self.reset_button.setToolTip(msg_need_cfa)
@@ -183,7 +185,9 @@ class FineTuningControls(QWidget):
             else:
                 self.action_button.setCheckable(is_standard)
                 self.action_button.setChecked(is_applied if is_standard else False)
-                self.action_button.setText(self._applied_label if (is_applied and is_standard) else self._apply_label)
+                self.action_button.setText(
+                    self._applied_label if (is_applied and is_standard) else self._apply_label
+                )
                 self.action_button.setEnabled(True)
                 if is_standard:
                     self.action_button.setToolTip(self._apply_tooltip)

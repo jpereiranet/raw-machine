@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import math
+import re
 from datetime import UTC, datetime, timedelta, timezone
 from io import BytesIO
-import math
 from pathlib import Path
-import re
 from typing import Any
 
 from scientific_raw.core.metadata import CaptureMetadata
@@ -135,7 +135,9 @@ def _thumbnail_exif(raw: Any) -> dict[str, Any]:
         return {}
 
 
-def read_capture_metadata(path: Path, raw: Any) -> tuple[CaptureMetadata, dict[str, str], dict[str, str | None]]:
+def read_capture_metadata(
+    path: Path, raw: Any
+) -> tuple[CaptureMetadata, dict[str, str], dict[str, str | None]]:
     """Use LibRaw values first, then EXIF for missing values; preserve origins.
 
     The capture time is the exception: see ``_capture_time``.
@@ -206,8 +208,15 @@ def read_capture_metadata(path: Path, raw: Any) -> tuple[CaptureMetadata, dict[s
     sources["lens_model"] = lens_source if lens else "unknown"
     device = {}
     for field, tag in (("camera_make", "Make"), ("camera_model", "Model")):
-        value = _text(getattr(metadata, field.removeprefix("camera_"), None)) or _text(tags.get(tag))
+        value = _text(getattr(metadata, field.removeprefix("camera_"), None)) or _text(
+            tags.get(tag)
+        )
         device[field] = value
-        sources[field] = ("rawpy_libraw" if _text(getattr(metadata, field.removeprefix("camera_"), None))
-                          else device_source if value else "unknown")
+        sources[field] = (
+            "rawpy_libraw"
+            if _text(getattr(metadata, field.removeprefix("camera_"), None))
+            else device_source
+            if value
+            else "unknown"
+        )
     return CaptureMetadata(**values), sources, device

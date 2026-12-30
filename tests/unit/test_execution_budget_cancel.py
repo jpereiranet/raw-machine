@@ -261,9 +261,7 @@ def test_batch_runner_forwards_memory_budget_mb_per_concurrent_worker(
 
     recipe_path, in_dir, out_dir = _setup_synthetic_batch(monkeypatch, tmp_path)
     seen_budgets: list[MemoryBudget | None] = []
-    orig_develop = __import__(
-        "scientific_raw.workflows.pipeline", fromlist=["develop_raw_service"]
-    )
+    orig_develop = __import__("scientific_raw.workflows.pipeline", fromlist=["develop_raw_service"])
     orig_fn = orig_develop.develop_raw_service
 
     def spy_develop_raw(*args, **kwargs):

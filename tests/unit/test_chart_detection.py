@@ -31,7 +31,9 @@ def test_detect_colour_checker_classic_rejects_non_classic_and_bad_shape(
     monkeypatch.setitem(sys.modules, "colour_checker_detection", fake_mod)
 
     with pytest.raises(ValueError, match="ColorChecker Classic"):
-        detect_colour_checker_classic(np.zeros((100, 150, 3), dtype=np.uint8), chart_id="colorchecker_sg")
+        detect_colour_checker_classic(
+            np.zeros((100, 150, 3), dtype=np.uint8), chart_id="colorchecker_sg"
+        )
 
     with pytest.raises(ValueError, match="RGB"):
         detect_colour_checker_classic(np.zeros((100, 150), dtype=np.uint8), chart_id="classic")
@@ -48,7 +50,9 @@ def test_detect_colour_checker_classic_rescales_landscape_and_applies_bezel_inse
     # y in [200 + 9.6, 1000 - 9.6] = [209.6, 990.4]
     quad_working = np.array([[800.0, 500.0], [200.0, 100.0], [800.0, 100.0], [200.0, 500.0]])
     fake_mod = SimpleNamespace(
-        detect_colour_checkers_segmentation=lambda *a, **kw: [SimpleNamespace(quadrilateral=quad_working)]
+        detect_colour_checkers_segmentation=lambda *a, **kw: [
+            SimpleNamespace(quadrilateral=quad_working)
+        ]
     )
     monkeypatch.setitem(sys.modules, "colour_checker_detection", fake_mod)
 
@@ -69,7 +73,9 @@ def test_detect_colour_checker_classic_unrotates_portrait_image(
     # x_img in [200, 1400] (width=1200), y_img in [2879 - 1200, 2879 - 400] = [1679, 2479] (height=800)
     quad_working = np.array([[200.0, 100.0], [600.0, 100.0], [600.0, 700.0], [200.0, 700.0]])
     fake_mod = SimpleNamespace(
-        detect_colour_checkers_segmentation=lambda *a, **kw: [SimpleNamespace(quadrilateral=quad_working)]
+        detect_colour_checkers_segmentation=lambda *a, **kw: [
+            SimpleNamespace(quadrilateral=quad_working)
+        ]
     )
     monkeypatch.setitem(sys.modules, "colour_checker_detection", fake_mod)
 

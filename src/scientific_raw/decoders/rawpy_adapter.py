@@ -161,11 +161,7 @@ class RawPyDecoder:
 
             left_margin = int(sizes.left_margin)
             top_margin = int(sizes.top_margin)
-            phase_offset = (
-                (left_margin % 2, top_margin % 2)
-                if layout == Layout.BAYER
-                else (0, 0)
-            )
+            phase_offset = (left_margin % 2, top_margin % 2) if layout == Layout.BAYER else (0, 0)
 
             if layout == Layout.BAYER and raw_pattern is not None:
                 visible_raw_pattern = shift_bayer_pattern(
@@ -187,12 +183,16 @@ class RawPyDecoder:
                 cfa_phase_offset_raw_full=phase_offset,
             )
 
-            cam_wb = tuple(float(x) for x in raw.camera_whitebalance) if getattr(
-                raw, "camera_whitebalance", None
-            ) is not None else None
-            day_wb = tuple(float(x) for x in raw.daylight_whitebalance) if getattr(
-                raw, "daylight_whitebalance", None
-            ) is not None else None
+            cam_wb = (
+                tuple(float(x) for x in raw.camera_whitebalance)
+                if getattr(raw, "camera_whitebalance", None) is not None
+                else None
+            )
+            day_wb = (
+                tuple(float(x) for x in raw.daylight_whitebalance)
+                if getattr(raw, "daylight_whitebalance", None) is not None
+                else None
+            )
 
             libraw_ver = getattr(rawpy_mod, "libraw_version", None)
             libraw_str = ".".join(str(x) for x in libraw_ver) if libraw_ver else "unknown"

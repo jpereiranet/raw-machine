@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
-import re
 from typing import Any
 
 import numpy as np
@@ -99,8 +99,11 @@ def _build_basic_exif(exif_metadata: dict[str, Any] | None) -> Image.Exif | None
     dt_str = _format_exif_datetime(taken)
     if dt_str is not None:
         exif_ifd[36867] = dt_str
-        offset = exif_metadata.get("utc_offset") if local else (
-            "+00:00" if str(taken).endswith(("+00:00", "Z")) else None)
+        offset = (
+            exif_metadata.get("utc_offset")
+            if local
+            else ("+00:00" if str(taken).endswith(("+00:00", "Z")) else None)
+        )
         if offset:
             exif_ifd[36881] = offset
         decimals = re.search(r":\d{2}\.(\d+)", str(taken))

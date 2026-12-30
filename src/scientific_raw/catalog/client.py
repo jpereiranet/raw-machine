@@ -62,7 +62,11 @@ def is_offline() -> bool:
 
 def cache_directory() -> Path:
     configured = os.environ.get(CACHE_VARIABLE)
-    return Path(configured) if configured else Path.home() / ".cache" / "scientific_raw" / "camera_profiles"
+    return (
+        Path(configured)
+        if configured
+        else Path.home() / ".cache" / "scientific_raw" / "camera_profiles"
+    )
 
 
 def _url(path: str, query: dict[str, str], base_url: str | None) -> str:
@@ -91,7 +95,7 @@ def _cached(path: Path, contract: str) -> CatalogDocument | None:
     try:
         payload = path.read_bytes()
         if payload.startswith(_ENCRYPTED):
-            payload = protection.unprotect(payload[len(_ENCRYPTED):])
+            payload = protection.unprotect(payload[len(_ENCRYPTED) :])
         document = _parse(payload, contract)
         return CatalogDocument(document, "cache", _timestamp(path.stat().st_mtime))
     except (OSError, ValueError, CatalogUnavailable):
@@ -111,8 +115,16 @@ def _store(path: Path, payload: bytes) -> None:
         pass
 
 
-def fetch(path: str, query: dict[str, str], contract: str, *, base_url: str | None = None,
-          cache_dir: Path | None = None, timeout: float = 30.0, refresh: bool = False) -> CatalogDocument:
+def fetch(
+    path: str,
+    query: dict[str, str],
+    contract: str,
+    *,
+    base_url: str | None = None,
+    cache_dir: Path | None = None,
+    timeout: float = 30.0,
+    refresh: bool = False,
+) -> CatalogDocument:
     """One catalogue response. ``refresh`` asks the service again; a failure keeps the cached copy."""
     url = _url(path, query, base_url)
     cache = _cache_path(url, cache_dir)
@@ -123,8 +135,9 @@ def fetch(path: str, query: dict[str, str], contract: str, *, base_url: str | No
     if is_offline():
         raise CatalogUnavailable("CATALOG_OFFLINE" if refresh else "CATALOG_OFFLINE_NOT_CACHED")
     try:
-        request = urllib.request.Request(url, headers={"Accept": "application/json",
-                                                       "User-Agent": "scientific-raw"})
+        request = urllib.request.Request(
+            url, headers={"Accept": "application/json", "User-Agent": "scientific-raw"}
+        )
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme checked
             payload = response.read(_MAX_BYTES + 1)
         if len(payload) > _MAX_BYTES:
@@ -143,16 +156,28 @@ def camera_query(make: str, model: str) -> dict[str, str]:
     return {"manufacturer": make, "model": model}
 
 
-def camera_status(make: str, model: str, *, base_url: str | None = None,
-                  cache_dir: Path | None = None) -> dict[str, Any]:
+def camera_status(
+    make: str, model: str, *, base_url: str | None = None, cache_dir: Path | None = None
+) -> dict[str, Any]:
     """What is already downloaded for a camera. Never opens a connection."""
-    found = _cached(_cache_path(_url(CAMERA_PATH, camera_query(make, model), base_url), cache_dir), CONTRACT)
-    return {"cached": found is not None, "downloaded_at": found.downloaded_at if found else None,
-            "offline": is_offline()}
+    found = _cached(
+        _cache_path(_url(CAMERA_PATH, camera_query(make, model), base_url), cache_dir), CONTRACT
+    )
+    return {
+        "cached": found is not None,
+        "downloaded_at": found.downloaded_at if found else None,
+        "offline": is_offline(),
+    }
 
 
-def update_camera(make: str, model: str, *, lens_id: str | None = None, base_url: str | None = None,
-                  cache_dir: Path | None = None) -> dict[str, Any]:
+def update_camera(
+    make: str,
+    model: str,
+    *,
+    lens_id: str | None = None,
+    base_url: str | None = None,
+    cache_dir: Path | None = None,
+) -> dict[str, Any]:
     """Download the camera data again, with every lens already downloaded for it and ``lens_id``."""
     if lens_id in ("cal", "manual"):
         lens_id = None

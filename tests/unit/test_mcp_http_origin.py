@@ -17,10 +17,14 @@ from scientific_raw.mcp.server import (
     build_default_registry,
 )
 
-_CALL = json.dumps({
-    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-    "params": {"name": "update_parameters", "arguments": {"exposure_ev": 3.0}},
-}).encode()
+_CALL = json.dumps(
+    {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "update_parameters", "arguments": {"exposure_ev": 3.0}},
+    }
+).encode()
 
 
 @pytest.fixture
@@ -47,14 +51,17 @@ def _request(port: int, method: str, path: str, headers: dict[str, str]) -> int:
         connection.close()
 
 
-@pytest.mark.parametrize(("headers", "status"), [
-    ({"Content-Type": "text/plain"}, 415),
-    ({}, 415),
-    ({"Content-Type": "application/json", "Origin": "http://evil.example"}, 403),
-    ({"Content-Type": "application/json", "Origin": "null"}, 403),
-    ({"Content-Type": "application/json", "Host": "evil.example"}, 403),
-    ({"Content-Type": "application/json", "Host": "127.0.0.1.evil.example"}, 403),
-])
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ({"Content-Type": "text/plain"}, 415),
+        ({}, 415),
+        ({"Content-Type": "application/json", "Origin": "http://evil.example"}, 403),
+        ({"Content-Type": "application/json", "Origin": "null"}, 403),
+        ({"Content-Type": "application/json", "Host": "evil.example"}, 403),
+        ({"Content-Type": "application/json", "Host": "127.0.0.1.evil.example"}, 403),
+    ],
+)
 def test_web_requests_have_no_effect(
     running: tuple[ScientificRawAgentController, int], headers: dict[str, str], status: int
 ) -> None:
@@ -63,10 +70,13 @@ def test_web_requests_have_no_effect(
     assert controller.session.params.exposure_ev == 0.0
 
 
-@pytest.mark.parametrize("headers", [
-    {"Content-Type": "application/json"},
-    {"Content-Type": "Application/JSON; charset=utf-8", "Origin": "http://localhost:3000"},
-])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Content-Type": "application/json"},
+        {"Content-Type": "Application/JSON; charset=utf-8", "Origin": "http://localhost:3000"},
+    ],
+)
 def test_local_clients_are_served(
     running: tuple[ScientificRawAgentController, int], headers: dict[str, str]
 ) -> None:

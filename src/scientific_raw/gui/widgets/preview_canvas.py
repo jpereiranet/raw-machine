@@ -58,7 +58,9 @@ class PreviewCanvas(QWidget):
         self.sample_label = QLabel(self)
         self.sample_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.sample_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.sample_label.setStyleSheet("color: white; background-color: rgba(0, 0, 0, 130); padding: 5px;")
+        self.sample_label.setStyleSheet(
+            "color: white; background-color: rgba(0, 0, 0, 130); padding: 5px;"
+        )
         self.sample_label.hide()
         self.sample_label.move(8, 8)
         self.plot_widget.getViewBox().sigRangeChanged.connect(self._on_view_range_changed)
@@ -134,11 +136,15 @@ class PreviewCanvas(QWidget):
         for patch in patches:
             if patch.polygon:
                 points = list(patch.polygon) + [patch.polygon[0]]
-                xs, ys = zip(*points)
+                xs, ys = zip(*points, strict=True)
             else:
                 r = patch.preview
                 xs, ys = [r.x0, r.x1, r.x1, r.x0, r.x0], [r.y0, r.y0, r.y1, r.y1, r.y0]
-            pen = pg.mkPen('#00e5ff', width=2) if patch.patch_id in neutral_ids else pg.mkPen((255, 255, 255, 165), width=1)
+            pen = (
+                pg.mkPen("#00e5ff", width=2)
+                if patch.patch_id in neutral_ids
+                else pg.mkPen((255, 255, 255, 165), width=1)
+            )
             item = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pen)
             self.plot_widget.addItem(item)
             item.setVisible(self._chart_visible)
@@ -146,8 +152,10 @@ class PreviewCanvas(QWidget):
             self._remember_overlay(item, xs, ys)
             if patch.sampling_polygon:
                 points = list(patch.sampling_polygon) + [patch.sampling_polygon[0]]
-                xs, ys = zip(*points)
-                inner = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pg.mkPen('#ffd600', width=1.5))
+                xs, ys = zip(*points, strict=True)
+                inner = pg.PlotCurveItem(
+                    np.asarray(xs), np.asarray(ys), pen=pg.mkPen("#ffd600", width=1.5)
+                )
                 self.plot_widget.addItem(inner)
                 inner.setVisible(self._chart_visible)
                 self._patch_overlays.append(inner)
@@ -157,7 +165,10 @@ class PreviewCanvas(QWidget):
         if self.chart_roi is None:
             return
         size = self.chart_roi.size()
-        points = [self.chart_roi.mapFromParent(pg.Point(float(x), float(y))) for x, y in zip(xs, ys)]
+        points = [
+            self.chart_roi.mapFromParent(pg.Point(float(x), float(y)))
+            for x, y in zip(xs, ys, strict=True)
+        ]
         normalized = np.array([(p.x() / size.x(), p.y() / size.y()) for p in points])
         self._overlay_normalized.append((item, normalized))
 
@@ -167,7 +178,10 @@ class PreviewCanvas(QWidget):
         self.chart_roi_moving.emit()
         size = self.chart_roi.size()
         for item, normalized in self._overlay_normalized:
-            points = [self.chart_roi.mapToParent(pg.Point(x * size.x(), y * size.y())) for x, y in normalized]
+            points = [
+                self.chart_roi.mapToParent(pg.Point(x * size.x(), y * size.y()))
+                for x, y in normalized
+            ]
             item.setData(np.array([p.x() for p in points]), np.array([p.y() for p in points]))
 
     def _create_chart_roi(
@@ -180,7 +194,7 @@ class PreviewCanvas(QWidget):
     ) -> None:
         """Create and attach a movable chart ROI with proportional scaling."""
         self.clear_chart_roi()
-        amber = pg.mkPen('#fbbf24', width=3)
+        amber = pg.mkPen("#fbbf24", width=3)
         self.chart_roi = pg.ROI(
             pos,
             size,
@@ -195,7 +209,7 @@ class PreviewCanvas(QWidget):
         self.chart_roi.addScaleHandle((1, 0), (0, 1), lockAspect=True)
         self.chart_roi.addScaleHandle((0, 1), (1, 0), lockAspect=True)
         if rotation_allowed:
-            self.chart_roi.addRotateHandle((.5, 0), (.5, .5))
+            self.chart_roi.addRotateHandle((0.5, 0), (0.5, 0.5))
         fill = QGraphicsRectItem(self.chart_roi)
         fill.setPen(QPen(Qt.PenStyle.NoPen))
         fill.setBrush(QBrush(QColor(251, 191, 36, 20)))
@@ -213,21 +227,23 @@ class PreviewCanvas(QWidget):
         self.chart_roi.setVisible(self._chart_visible)
         self._emit_chart_roi()
 
-    def place_chart_roi(self, aspect_ratio: float | None = None, rotation_allowed: bool = True) -> None:
+    def place_chart_roi(
+        self, aspect_ratio: float | None = None, rotation_allowed: bool = True
+    ) -> None:
         """Place a movable chart ROI with proportional scaling and optional rotation."""
         if self._image_shape is None:
-            raise ValueError(
-                tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first")
-            )
+            raise ValueError(tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first"))
         h, w = self._image_shape
         ratio = aspect_ratio if aspect_ratio is not None else w / h
         if not np.isfinite(ratio) or ratio <= 0:
             raise ValueError(
                 tr_ui(_CTX, "preview_canvas.err_invalid_aspect", "Invalid chart aspect ratio")
             )
-        rw = min(w * .6, h * .6 * ratio)
+        rw = min(w * 0.6, h * 0.6 * ratio)
         rh = rw / ratio
-        self._create_chart_roi(((w - rw) / 2, (h - rh) / 2), (rw, rh), rotation_allowed=rotation_allowed)
+        self._create_chart_roi(
+            ((w - rw) / 2, (h - rh) / 2), (rw, rh), rotation_allowed=rotation_allowed
+        )
 
     def place_chart_roi_from_corners(
         self,
@@ -237,9 +253,7 @@ class PreviewCanvas(QWidget):
     ) -> None:
         """Place the chart ROI aligned to four clockwise preview corners (TL, TR, BR, BL)."""
         if self._image_shape is None:
-            raise ValueError(
-                tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first")
-            )
+            raise ValueError(tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first"))
         pts = np.asarray(corners, dtype=np.float64)
         if pts.shape != (4, 2) or not np.all(np.isfinite(pts)):
             raise ValueError(
@@ -254,7 +268,11 @@ class PreviewCanvas(QWidget):
             raise ValueError(
                 tr_ui(_CTX, "preview_canvas.err_roi_too_small", "Detected ROI is too small")
             )
-        angle_deg = float(math.degrees(math.atan2(float(avg_x[1]), float(avg_x[0])))) if rotation_allowed else 0.0
+        angle_deg = (
+            float(math.degrees(math.atan2(float(avg_x[1]), float(avg_x[0]))))
+            if rotation_allowed
+            else 0.0
+        )
         center = 0.25 * (tl + tr + br + bl)
         rad = math.radians(angle_deg)
         cos_a, sin_a = math.cos(rad), math.sin(rad)
@@ -273,10 +291,13 @@ class PreviewCanvas(QWidget):
         center = self.chart_roi.mapToParent(pg.Point(width / 2, height / 2))
         rad = math.radians(angle)
         cos_a, sin_a = math.cos(rad), math.sin(rad)
-        pos = (float(center.x()) - 0.5 * (height * cos_a - width * sin_a),
-               float(center.y()) - 0.5 * (height * sin_a + width * cos_a))
-        self._create_chart_roi(pos, (height, width), angle=angle,
-                               rotation_allowed=self.chart_roi.rotatable)
+        pos = (
+            float(center.x()) - 0.5 * (height * cos_a - width * sin_a),
+            float(center.y()) - 0.5 * (height * sin_a + width * cos_a),
+        )
+        self._create_chart_roi(
+            pos, (height, width), angle=angle, rotation_allowed=self.chart_roi.rotatable
+        )
 
     def refresh_chart_roi(self) -> None:
         """Announce the current ROI again, e.g. after its orientation changed."""
@@ -285,9 +306,11 @@ class PreviewCanvas(QWidget):
     def _emit_chart_roi(self) -> None:
         if self.chart_roi is not None:
             s = self.chart_roi.size()
-            points = (self.chart_roi.mapToParent(pg.Point(0, 0)),
-                      self.chart_roi.mapToParent(pg.Point(s.x(), 0)),
-                      self.chart_roi.mapToParent(pg.Point(0, s.y())))
+            points = (
+                self.chart_roi.mapToParent(pg.Point(0, 0)),
+                self.chart_roi.mapToParent(pg.Point(s.x(), 0)),
+                self.chart_roi.mapToParent(pg.Point(0, s.y())),
+            )
             self.chart_roi_changed.emit(tuple((float(p.x()), float(p.y())) for p in points))
 
     def fit_to_view(self) -> None:

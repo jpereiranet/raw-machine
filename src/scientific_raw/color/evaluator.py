@@ -201,8 +201,11 @@ def resolve_hue_sat_table(
     mode: str = "colorimetric",
 ) -> HueSatTable | None:
     """Table that follows the matrix for this shot; ``None`` when there is nothing to apply."""
-    if (mode == "matrix_only" or not profile.evaluator_context.apply_hue_sat_map
-            or profile.hue_sat_map_1 is None):
+    if (
+        mode == "matrix_only"
+        or not profile.evaluator_context.apply_hue_sat_map
+        or profile.hue_sat_map_1 is None
+    ):
         return None
     if profile.hue_sat_map_2 is None:
         return profile.hue_sat_map_1
@@ -268,9 +271,7 @@ def compute_camera_to_xyz_d50_matrix(
             )
 
     ctx = profile.evaluator_context
-    ab = _check_matrix_invertible(
-        np.asarray(ctx.analog_balance, dtype=np.float64), "AnalogBalance"
-    )
+    ab = _check_matrix_invertible(np.asarray(ctx.analog_balance, dtype=np.float64), "AnalogBalance")
     cc = _check_matrix_invertible(
         np.asarray(ctx.camera_calibration, dtype=np.float64), "CameraCalibration"
     )

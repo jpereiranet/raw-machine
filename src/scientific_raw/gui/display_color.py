@@ -31,7 +31,7 @@ def working_rgb_to_display_srgb(rgb: np.ndarray, color_space: str) -> np.ndarray
         linear = np.power(values, 563.0 / 256.0)
         matrix = _XYZ_D65_TO_SRGB @ np.linalg.inv(_XYZ_D65_TO_ADOBE_RGB)
     else:
-        linear = np.where(values < 1.0 / 32.0, values / 16.0, values ** 1.8)
+        linear = np.where(values < 1.0 / 32.0, values / 16.0, values**1.8)
         matrix = (
             _XYZ_D65_TO_SRGB
             @ _bradford_adaptation_matrix(D50_WHITE_XYZ, D65_WHITE_XYZ)

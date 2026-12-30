@@ -76,9 +76,7 @@ class ColorWbSection(QWidget):
             self.wb_combo.setItemText(
                 2, tr_ui(_CTX, "color_wb.wb_combo.opt_camera", "Camera (EXIF)")
             )
-        self.hsm_check.setText(
-            tr_ui(_CTX, "color_wb.hsm_check", "Apply HueSatMap (if available)")
-        )
+        self.hsm_check.setText(tr_ui(_CTX, "color_wb.hsm_check", "Apply HueSatMap (if available)"))
         self.look_check.setText(
             tr_ui(_CTX, "color_wb.look_check", "Apply LookTable (off by default)")
         )
@@ -86,8 +84,13 @@ class ColorWbSection(QWidget):
             tr_ui(_CTX, "color_wb.baseline_check", "Apply BaselineExposure (off by default)")
         )
         for check in (self.look_check, self.baseline_check):
-            check.setToolTip(tr_ui(_CTX, "color_wb.layers.tooltip",
-                                   "Changes the colorimetry on purpose; export needs Fine Tuning mode."))
+            check.setToolTip(
+                tr_ui(
+                    _CTX,
+                    "color_wb.layers.tooltip",
+                    "Changes the colorimetry on purpose; export needs Fine Tuning mode.",
+                )
+            )
         self.fine_tuning.set_texts(
             estimate_label=tr_ui(_CTX, "color_wb.fine_tuning_btn", "Estimate WB"),
             apply_label=tr_ui(_CTX, "color_wb.fine_tuning_btn_apply", "Apply WB"),

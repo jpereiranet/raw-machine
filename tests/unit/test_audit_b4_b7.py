@@ -23,7 +23,7 @@ def test_cli_develop_writes_the_sidecar(
     class Report:
         artifacts = {"master": {"relative_path": "shot.tif"}}
 
-        def model_copy(self, *, update: dict) -> "Report":
+        def model_copy(self, *, update: dict) -> Report:
             copy = Report()
             copy.artifacts = update["artifacts"]
             return copy
@@ -35,8 +35,11 @@ def test_cli_develop_writes_the_sidecar(
             return json.dumps(self.model_dump())
 
     # ``scientific_raw.cli.main`` as an attribute is the function, not the module.
-    monkeypatch.setattr(sys.modules["scientific_raw.cli.main"], "develop_raw_service",
-                        lambda *args, **kwargs: (None, Report(), None))
+    monkeypatch.setattr(
+        sys.modules["scientific_raw.cli.main"],
+        "develop_raw_service",
+        lambda *args, **kwargs: (None, Report(), None),
+    )
     argv = ["develop", str(tmp_path / "shot.dng"), "--output", str(tmp_path / "shot.tif")]
     sidecar = tmp_path / (report_name or "shot.report.json")
     sidecar.parent.mkdir(exist_ok=True)
@@ -52,11 +55,15 @@ def test_a_raw_without_bayer_pattern_is_not_taken_as_rggb(
 ) -> None:
     raw = tmp_path / "frame.raf"
     raw.write_bytes(b"x")
-    inspection = SimpleNamespace(cfa_pattern_visible=None, cfa_pattern_string="RGGB",
-                                 layout=SimpleNamespace(value="xtrans"))
+    inspection = SimpleNamespace(
+        cfa_pattern_visible=None, cfa_pattern_string="RGGB", layout=SimpleNamespace(value="xtrans")
+    )
     monkeypatch.setattr(RawPyDecoder, "inspect", lambda self, path: inspection)
-    monkeypatch.setattr(RawPyDecoder, "decode",
-                        lambda self, *args, **kwargs: pytest.fail("decoded without a Bayer phase"))
+    monkeypatch.setattr(
+        RawPyDecoder,
+        "decode",
+        lambda self, *args, **kwargs: pytest.fail("decoded without a Bayer phase"),
+    )
     with pytest.raises(ScientificRawError) as info:
         if use == "preview":
             PreviewService()._load_frame(raw)
@@ -74,8 +81,9 @@ def test_gui_file_filter_lists_every_batch_extension(monkeypatch: pytest.MonkeyP
     app = QApplication.instance() or QApplication([])
     assert app is not None
     filters = []
-    monkeypatch.setattr(QFileDialog, "getOpenFileName",
-                        lambda *args, **kwargs: filters.append(args[3]) or ("", ""))
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", lambda *args, **kwargs: filters.append(args[3]) or ("", "")
+    )
     InputCalibrationSection._browse_raw(None)  # type: ignore[arg-type]
     listed = filters[0].split("(")[1].split(")")[0].split()
     assert listed == [f"*{extension}" for extension in DEFAULT_RAW_EXTENSIONS]

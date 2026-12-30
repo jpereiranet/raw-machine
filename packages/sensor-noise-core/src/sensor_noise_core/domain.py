@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -17,8 +17,11 @@ class CfaLayout:
     pattern: tuple[tuple[str, str], tuple[str, str]]
 
     def __post_init__(self) -> None:
-        if (len(self.pattern) != 2 or any(len(row) != 2 for row in self.pattern)
-                or set(sum((tuple(row) for row in self.pattern), ())) != set(PHASES)):
+        if (
+            len(self.pattern) != 2
+            or any(len(row) != 2 for row in self.pattern)
+            or set(sum((tuple(row) for row in self.pattern), ())) != set(PHASES)
+        ):
             raise ValueError("CFA must have exactly the phases R, G1, G2, B")
         if self.pattern[0][0] not in ("R", "B"):
             if self.pattern[0][1] not in ("R", "B") or self.pattern[1][0] not in ("R", "B"):
@@ -28,8 +31,9 @@ class CfaLayout:
 
     def cropped(self, offset: tuple[int, int]) -> CfaLayout:
         x, y = _offset(offset)
-        return CfaLayout(tuple(tuple(self.pattern[(r + y) % 2][(c + x) % 2]
-                                     for c in range(2)) for r in range(2)))
+        return CfaLayout(
+            tuple(tuple(self.pattern[(r + y) % 2][(c + x) % 2] for c in range(2)) for r in range(2))
+        )
 
 
 def _offset(offset: tuple[int, int]) -> tuple[int, int]:
@@ -38,8 +42,9 @@ def _offset(offset: tuple[int, int]) -> tuple[int, int]:
     return offset
 
 
-def phase_masks(shape: tuple[int, int], layout: CfaLayout,
-                offset: tuple[int, int] = (0, 0)) -> dict[str, np.ndarray]:
+def phase_masks(
+    shape: tuple[int, int], layout: CfaLayout, offset: tuple[int, int] = (0, 0)
+) -> dict[str, np.ndarray]:
     """Masks for a cropped CFA, preserving the original G1/G2 identities."""
     if len(shape) != 2 or any(type(v) is not int or v <= 0 for v in shape):
         raise ValueError("shape must contain positive integer height and width")
@@ -60,11 +65,21 @@ class NoiseCoefficients:
 
     def __post_init__(self) -> None:
         for value in (self.a, self.b):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value < 0
+            ):
                 raise ValueError("noise coefficients must be finite and non-negative")
 
     def rescaled(self, gain: float) -> NoiseCoefficients:
-        if isinstance(gain, bool) or not isinstance(gain, (int, float)) or not math.isfinite(gain) or gain <= 0:
+        if (
+            isinstance(gain, bool)
+            or not isinstance(gain, (int, float))
+            or not math.isfinite(gain)
+            or gain <= 0
+        ):
             raise ValueError("gain must be finite and positive")
         return NoiseCoefficients(self.a * gain, self.b * gain * gain)
 

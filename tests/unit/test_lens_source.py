@@ -19,15 +19,34 @@ LENS = "00000000-0000-0000-0000-000000000001"
 
 
 def _block(**changes):
-    row = {"focal_mm": 35.0, "aperture_fstop": None, "focus_distance_m": None,
-           "fx_norm": 1.2, "fy_norm": 1.2, "cx_norm": 0.5, "cy_norm": 0.5,
-           "native_model": "acm", "native_terms_json": {"k1": -0.2}}
-    return {"schema_version": "1.0.0", "lens": {"model": "Test 35mm", "camera_model": "X100"},
-            "capture_domain": {"width_px": W, "height_px": H, "orientation": "sensor_native"},
-            "optical_profiles": [{"id": "own", "source": "user", "sensor_crop_factor": 1.5,
-                                  "aspect_ratio": 1.25, "distortion": [row], "chromatic": [],
-                                  "vignetting": []}],
-            "application_policy": "allowed_if_compatible"} | changes
+    row = {
+        "focal_mm": 35.0,
+        "aperture_fstop": None,
+        "focus_distance_m": None,
+        "fx_norm": 1.2,
+        "fy_norm": 1.2,
+        "cx_norm": 0.5,
+        "cy_norm": 0.5,
+        "native_model": "acm",
+        "native_terms_json": {"k1": -0.2},
+    }
+    return {
+        "schema_version": "1.0.0",
+        "lens": {"model": "Test 35mm", "camera_model": "X100"},
+        "capture_domain": {"width_px": W, "height_px": H, "orientation": "sensor_native"},
+        "optical_profiles": [
+            {
+                "id": "own",
+                "source": "user",
+                "sensor_crop_factor": 1.5,
+                "aspect_ratio": 1.25,
+                "distortion": [row],
+                "chromatic": [],
+                "vignetting": [],
+            }
+        ],
+        "application_policy": "allowed_if_compatible",
+    } | changes
 
 
 def _cal(tmp_path: Path, monkeypatch, **changes) -> Path:
@@ -35,16 +54,26 @@ def _cal(tmp_path: Path, monkeypatch, **changes) -> Path:
     path.write_text(json.dumps({"lens_calibration": _block(**changes)}), encoding="utf-8")
     monkeypatch.setattr(
         "scientific_raw.calibration.manifest.load_manifest_json",
-        lambda source: (json.loads(Path(source).read_text(encoding="utf-8")), ""))
+        lambda source: (json.loads(Path(source).read_text(encoding="utf-8")), ""),
+    )
     return path
 
 
 def _report():
     return SimpleNamespace(
-        camera_make="Maker", camera_model="X100", black_level_per_plane=None, white_level_per_plane=None,
-        capture=SimpleNamespace(focal_length_mm=35.0, aperture_f_number=4.0, focus_distance_m=None,
-                                lens_model="Test 35mm", iso=100.0),
-        geometry=SimpleNamespace(visible_size=(W, H)))
+        camera_make="Maker",
+        camera_model="X100",
+        black_level_per_plane=None,
+        white_level_per_plane=None,
+        capture=SimpleNamespace(
+            focal_length_mm=35.0,
+            aperture_f_number=4.0,
+            focus_distance_m=None,
+            lens_model="Test 35mm",
+            iso=100.0,
+        ),
+        geometry=SimpleNamespace(visible_size=(W, H)),
+    )
 
 
 def test_nothing_is_applied_until_it_is_switched_on():
@@ -70,7 +99,10 @@ def test_without_a_chosen_lens_automatic_takes_the_cal_or_nothing():
     frame = SimpleNamespace(
         sensor=SimpleNamespace(camera_make="Maker", camera_model="X100"),
         capture=SimpleNamespace(focal_length_mm=35.0),
-        buffer=SimpleNamespace(descriptor=SimpleNamespace(geometry=SimpleNamespace(visible_size=(W, H)))))
+        buffer=SimpleNamespace(
+            descriptor=SimpleNamespace(geometry=SimpleNamespace(visible_size=(W, H)))
+        ),
+    )
     options = {"lens_id": "", "components": ["distortion"], "authorized": True}
     assert lens_target(options, {"lens_calibration": _block()}, frame)[0] == "cal"
     refused = {"lens_calibration": _block(application_policy="forbidden")}
@@ -81,8 +113,9 @@ def test_without_a_chosen_lens_automatic_takes_the_cal_or_nothing():
     assert lens_target(database, {"lens_calibration": _block()}, frame) == (LENS, None)
 
 
-@pytest.mark.parametrize("changes, reason", [
-    ({}, None), ({"application_policy": "forbidden"}, "CAL_LENS_NOT_FOR_RAW")])
+@pytest.mark.parametrize(
+    "changes, reason", [({}, None), ({"application_policy": "forbidden"}, "CAL_LENS_NOT_FOR_RAW")]
+)
 def test_the_cal_is_offered_only_where_it_applies(tmp_path, monkeypatch, changes, reason):
     monkeypatch.setenv("SCIENTIFIC_RAW_PROFILES_CACHE", str(tmp_path / "cache"))
     status = lens_source_status(_cal(tmp_path, monkeypatch, **changes), _report())
@@ -90,14 +123,19 @@ def test_the_cal_is_offered_only_where_it_applies(tmp_path, monkeypatch, changes
     assert status["cal"]["reason"] == reason
     assert status["cal"]["components"] == (["distortion"] if reason is None else [])
     assert status["auto"]["components"] == status["cal"]["components"]
-    assert status["catalog"] == {"available": False, "reason": "CATALOG_NOT_DOWNLOADED",
-                                 "components": []}
+    assert status["catalog"] == {
+        "available": False,
+        "reason": "CATALOG_NOT_DOWNLOADED",
+        "components": [],
+    }
 
 
 def test_the_database_lists_what_the_chosen_lens_corrects(tmp_path, monkeypatch):
     monkeypatch.setenv("SCIENTIFIC_RAW_PROFILES_CACHE", str(tmp_path))
     lenses = [{"id": LENS, "components": ["vignetting"]}]
-    monkeypatch.setattr("scientific_raw.catalog.client.camera_status", lambda *a, **k: {"cached": True})
+    monkeypatch.setattr(
+        "scientific_raw.catalog.client.camera_status", lambda *a, **k: {"cached": True}
+    )
     status = lens_source_status(_cal(tmp_path, monkeypatch), _report(), LENS, lenses=lenses)
     assert status["catalog"]["components"] == ["vignetting"]
     assert status["auto"]["components"] == ["distortion", "vignetting"]
@@ -116,13 +154,26 @@ def test_the_panel_offers_the_sources_and_components(tmp_path, monkeypatch):
     state.inspection, state.manifest_path = _report(), _cal(tmp_path, monkeypatch)
     section = OpticsSection(state)
     try:
+
         def offered(combo):
-            return {combo.itemData(i): combo.model().item(i).isEnabled() for i in range(combo.count())}
+            return {
+                combo.itemData(i): combo.model().item(i).isEnabled() for i in range(combo.count())
+            }
 
         # No lens chosen: only the CAL (distortion alone) and the ways that need no profile.
-        assert offered(section.distortion_source) == {"off": True, "profile": False, "cal": True, "manual": True}
+        assert offered(section.distortion_source) == {
+            "off": True,
+            "profile": False,
+            "cal": True,
+            "manual": True,
+        }
         assert offered(section.lca_mode) == {
-            "off": True, "auto": True, "profile": False, "cal": False, "manual": True}
+            "off": True,
+            "auto": True,
+            "profile": False,
+            "cal": False,
+            "manual": True,
+        }
         assert section.distortion_source.currentData() == "cal"
         assert not section.apply.isChecked() and lens_options_from_parameters(state.params) is None
         section.apply.click()

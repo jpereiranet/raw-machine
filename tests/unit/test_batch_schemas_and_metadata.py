@@ -45,7 +45,11 @@ def test_batch_job_spec_validates_strictly_and_rejects_nan_and_traversal(tmp_pat
         BatchJobSpec.model_validate(
             {
                 **base_payload,
-                "output": {"directory": str(tmp_path / "out"), "format": "jpeg", "color_space": "srgb"},
+                "output": {
+                    "directory": str(tmp_path / "out"),
+                    "format": "jpeg",
+                    "color_space": "srgb",
+                },
                 "proxy": {"enabled": True},
             }
         )

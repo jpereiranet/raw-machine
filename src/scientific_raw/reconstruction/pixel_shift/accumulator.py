@@ -166,8 +166,12 @@ def reconstruct_pixel_shift(
         )
 
     r_mean = np.divide(sums["R"], w_sums["R"], out=np.zeros((out_h, out_w)), where=w_sums["R"] > 0)
-    g1_mean = np.divide(sums["G1"], w_sums["G1"], out=np.zeros((out_h, out_w)), where=w_sums["G1"] > 0)
-    g2_mean = np.divide(sums["G2"], w_sums["G2"], out=np.zeros((out_h, out_w)), where=w_sums["G2"] > 0)
+    g1_mean = np.divide(
+        sums["G1"], w_sums["G1"], out=np.zeros((out_h, out_w)), where=w_sums["G1"] > 0
+    )
+    g2_mean = np.divide(
+        sums["G2"], w_sums["G2"], out=np.zeros((out_h, out_w)), where=w_sums["G2"] > 0
+    )
     b_mean = np.divide(sums["B"], w_sums["B"], out=np.zeros((out_h, out_w)), where=w_sums["B"] > 0)
 
     rgb = np.zeros((out_h, out_w, 3), dtype=np.float64)
@@ -177,7 +181,9 @@ def reconstruct_pixel_shift(
 
     interpolated_mask = np.zeros((out_h, out_w), dtype=np.bool_)
     if mode == "hybrid" and fallback_demosaic_fn is not None and not np.all(valid_mask):
-        fb_rgb = np.asarray(fallback_demosaic_fn(np.asarray(frames[0], dtype=np.float64)), dtype=np.float64)
+        fb_rgb = np.asarray(
+            fallback_demosaic_fn(np.asarray(frames[0], dtype=np.float64)), dtype=np.float64
+        )
         if scale > 1:
             fb_rgb = np.repeat(np.repeat(fb_rgb, scale, axis=0), scale, axis=1)
         need_fill = ~valid_mask
@@ -187,7 +193,9 @@ def reconstruct_pixel_shift(
     if dtype == "float32":
         rgb = rgb.astype(np.float32)
 
-    measured_frac = float(np.count_nonzero(valid_mask) / valid_mask.size) if valid_mask.size else 0.0
+    measured_frac = (
+        float(np.count_nonzero(valid_mask) / valid_mask.size) if valid_mask.size else 0.0
+    )
     return PixelShiftResult(
         rgb=rgb,
         valid_mask=valid_mask,

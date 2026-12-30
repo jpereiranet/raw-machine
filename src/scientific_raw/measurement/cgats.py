@@ -61,5 +61,5 @@ def read_cgats(path: Path) -> CgatsTable:
         if len(header) == 2 and header[0].upper() in {"NUMBER_OF_FIELDS", "NUMBER_OF_SETS"}:
             expected = len(fields) if header[0].upper() == "NUMBER_OF_FIELDS" else len(rows)
             if int(header[1]) != expected:
-                raise ValueError("Recuento CGATS incoherente")
+                raise ValueError("Inconsistent CGATS count")
     return CgatsTable(hashlib.sha256(data).hexdigest(), tuple(fields), tuple(rows), tuple(headers))

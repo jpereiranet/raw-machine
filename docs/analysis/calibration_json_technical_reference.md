@@ -64,14 +64,14 @@ Definido en [`audit_raw_domain`](file:///c:/Users/jose/PycharmProjects/GITHUB/ca
 1. Se construye el diccionario `canonical_convention`:
    ```python
    canonical_convention = {
-       "source_kind": source_kind.value,               # "RAW" o "TIFF"
-       "channel_layout": cap.channel_layout,           # p.ej. "CFA" o "RGB"
+       "source_kind": source_kind.value,  # "RAW" o "TIFF"
+       "channel_layout": cap.channel_layout,  # p.ej. "CFA" o "RGB"
        "decoder": "rawpy" if RAW else "tifffile",
        "normalization_policy": "dng_per_plane_max_black",
-       "normalization_type": norm_type,                # "common_denominator" | "per_plane_denominator" | "unknown"
-       "radiometric_mode": rad_mode,                   # "NORMALIZED_LINEAR" | "BLACK_SUBTRACTED" | "RAW_DN"
+       "normalization_type": norm_type,  # "common_denominator" | "per_plane_denominator" | "unknown"
+       "radiometric_mode": rad_mode,  # "NORMALIZED_LINEAR" | "BLACK_SUBTRACTED" | "RAW_DN"
        "negative_clipping": False,
-       "green_merge": green_merge,                     # p.ej. "EQUAL_CHANNEL_MEAN"
+       "green_merge": green_merge,  # p.ej. "EQUAL_CHANNEL_MEAN"
        "fit_input_domain": "linear_camera_rgb_unbalanced",
    }
    ```
@@ -104,7 +104,9 @@ fp_payload = {
     "model_id": fitted_model.model_id if fitted_model else None,
 }
 processing_fingerprint = hashlib.sha256(
-    json.dumps(fp_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    json.dumps(fp_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
 ).hexdigest()
 ```
 

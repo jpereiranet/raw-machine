@@ -78,7 +78,9 @@ class OpticsSection(QWidget):
         self.lens_combo = bind_ui_id(QComboBox(), "optics.lens_combo")
         self.lens_combo.setEditable(True)
         self.lens_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.lens_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.lens_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.lens_combo.setMinimumContentsLength(18)
         # The selector is also the search box: every typed word must appear in the name.
         self._filter = QSortFilterProxyModel(self)
@@ -141,7 +143,8 @@ class OpticsSection(QWidget):
         self.apply.setStyleSheet(
             "QPushButton { font-weight: bold; font-size: 13px; border: 2px solid #2563eb;"
             " border-radius: 6px; padding: 6px; }"
-            "QPushButton:checked { background: #2563eb; color: white; }")
+            "QPushButton:checked { background: #2563eb; color: white; }"
+        )
         layout.addRow(self.apply)
         self.lens_status = bind_ui_id(_WrappedLabel(), "optics.lens_status")
         self.lens_status.setWordWrap(True)
@@ -166,8 +169,11 @@ class OpticsSection(QWidget):
     def _fit_tabs(self) -> None:
         """The tabs take the height of the one shown, not of the taller one."""
         for index in range(self.tabs.count()):
-            policy = (QSizePolicy.Policy.Preferred if index == self.tabs.currentIndex()
-                      else QSizePolicy.Policy.Ignored)
+            policy = (
+                QSizePolicy.Policy.Preferred
+                if index == self.tabs.currentIndex()
+                else QSizePolicy.Policy.Ignored
+            )
             page = self.tabs.widget(index)
             page.setSizePolicy(QSizePolicy.Policy.Preferred, policy)
         self.tabs.updateGeometry()
@@ -180,33 +186,50 @@ class OpticsSection(QWidget):
         super().changeEvent(event)
 
     def _set_load_icon(self) -> None:
-        self.lens_load.setIcon(lucide_icon("database", color=self.palette().buttonText().color().name()))
+        self.lens_load.setIcon(
+            lucide_icon("database", color=self.palette().buttonText().color().name())
+        )
 
     def _focal_text(self) -> str:
         report = self._state.inspection
         focal = report.capture.focal_length_mm if report is not None else None
         return tr_ui(_CTX, "optics.lens_focal", "Only lenses for {focal} mm").format(
-            focal=f"{focal:g}" if focal else "—")
+            focal=f"{focal:g}" if focal else "—"
+        )
 
     def retranslate_ui(self) -> None:
         self.tabs.setTabText(0, tr_ui(_CTX, "optics.tab_aberration", "Aberration"))
         self.tabs.setTabText(1, tr_ui(_CTX, "optics.tab_distortion", "Distortion"))
         self.distortion_source_lbl.setText(tr_ui(_CTX, "optics.distortion_source_lbl", "Source:"))
         with QSignalBlocker(self.distortion_source):
-            for index, text in enumerate((
+            for index, text in enumerate(
+                (
                     tr_ui(_CTX, "optics.distortion_source.opt_off", "Off"),
                     tr_ui(_CTX, "optics.distortion_source.opt_profile", "Lens profile"),
                     tr_ui(_CTX, "optics.distortion_source.opt_cal", ".cal"),
-                    tr_ui(_CTX, "optics.distortion_source.opt_manual", "Manual"))):
+                    tr_ui(_CTX, "optics.distortion_source.opt_manual", "Manual"),
+                )
+            ):
                 self.distortion_source.setItemText(index, text)
         self.lens_focal.setText(self._focal_text())
         name = tr_ui(_CTX, "optics.lens_load", "Load lens profiles")
         self.lens_load.setAccessibleName(name)
-        self.lens_load.setToolTip(name + "\n" + tr_ui(
-            _CTX, "optics.lens_load.tooltip",
-            "Asks the camera profile service; only the camera make and model are sent."))
-        self.lens_combo.setToolTip(tr_ui(
-            _CTX, "optics.lens_combo.tooltip", "Choose your lens; type part of its name to search."))
+        self.lens_load.setToolTip(
+            name
+            + "\n"
+            + tr_ui(
+                _CTX,
+                "optics.lens_load.tooltip",
+                "Asks the camera profile service; only the camera make and model are sent.",
+            )
+        )
+        self.lens_combo.setToolTip(
+            tr_ui(
+                _CTX,
+                "optics.lens_combo.tooltip",
+                "Choose your lens; type part of its name to search.",
+            )
+        )
         self.lens_distortion.setText(tr_ui(_CTX, "optics.lens.distortion", "Distortion"))
         self.lens_vignetting.setText(tr_ui(_CTX, "optics.lens.vignetting", "Vignetting"))
         self._apply_text()
@@ -223,31 +246,46 @@ class OpticsSection(QWidget):
         """Offer the lens profile and the CAL only for what they carry, and say why not."""
         p = self._state.params
         path = self._state.manifest_path
-        status = lens_source_status(path, self._state.inspection, p.lens_id,
-                                    recipe_catalog_snapshot(path), self._lenses or None)
+        status = lens_source_status(
+            path,
+            self._state.inspection,
+            p.lens_id,
+            recipe_catalog_snapshot(path),
+            self._lenses or None,
+        )
         cal, database = status["cal"], status["catalog"]
 
         def carries(source: dict, name: str) -> bool:
-            return source["available"] and (source["components"] is None or name in source["components"])
+            return source["available"] and (
+                source["components"] is None or name in source["components"]
+            )
 
         profile = database if p.lens_id and p.lens_id != CAL_LENS_ID else {"available": False}
-        geometry = {name: any(carries(source, part) for part in ("distortion", "vignetting"))
-                    for name, source in (("profile", profile), ("cal", cal))}
+        geometry = {
+            name: any(carries(source, part) for part in ("distortion", "vignetting"))
+            for name, source in (("profile", profile), ("cal", cal))
+        }
         self.lca.set_context(carries(profile, "chromatic"), carries(cal, "chromatic"))
         self.lens_manual.set_context(geometry["cal"], geometry["profile"])
 
         shown = "off"
         if p.lens_distortion or p.lens_vignetting:
             wanted = {"catalog": ("profile",), "cal": ("cal",), "auto": ("cal", "profile")}
-            shown = "manual" if p.lens_source == "manual" else next(
-                (mode for mode in wanted[p.lens_source] if geometry[mode]), "off")
+            shown = (
+                "manual"
+                if p.lens_source == "manual"
+                else next((mode for mode in wanted[p.lens_source] if geometry[mode]), "off")
+            )
         with QSignalBlocker(self.distortion_source):
             for mode, offered in geometry.items():
                 index = self.distortion_source.findData(mode)
                 self.distortion_source.model().item(index).setEnabled(offered)
             self.distortion_source.setCurrentIndex(self.distortion_source.findData(shown))
         chosen = {"profile": profile, "cal": cal}.get(shown)
-        for name, check in (("distortion", self.lens_distortion), ("vignetting", self.lens_vignetting)):
+        for name, check in (
+            ("distortion", self.lens_distortion),
+            ("vignetting", self.lens_vignetting),
+        ):
             check.setVisible(shown != "off")
             check.setEnabled(chosen is None or carries(chosen, name))
         self.lens_manual.setVisible(shown == "manual")
@@ -255,43 +293,65 @@ class OpticsSection(QWidget):
         labels = self._component_names()
         lines = []
         if cal["available"]:
-            lines.append(tr_ui(_CTX, "optics.source_status.from_cal", "From the .cal: {lens}").format(
-                lens=cal["lens"]))
+            lines.append(
+                tr_ui(_CTX, "optics.source_status.from_cal", "From the .cal: {lens}").format(
+                    lens=cal["lens"]
+                )
+            )
         elif path is not None and self._state.inspection is not None:
-            lines.append(tr_ui(_CTX, "optics.source_status.cal", ".cal lens not usable: {reason}").format(
-                reason=self._reason(cal["reason"])))
+            lines.append(
+                tr_ui(_CTX, "optics.source_status.cal", ".cal lens not usable: {reason}").format(
+                    reason=self._reason(cal["reason"])
+                )
+            )
         if not database["available"] and self._state.inspection is not None:
-            lines.append(tr_ui(
-                _CTX, "optics.source_status.database", "Camera database not usable: {reason}").format(
-                    reason=self._reason(database["reason"])))
+            lines.append(
+                tr_ui(
+                    _CTX, "optics.source_status.database", "Camera database not usable: {reason}"
+                ).format(reason=self._reason(database["reason"]))
+            )
         elif profile["available"]:
             missing = [labels[name] for name in labels if not carries(profile, name)]
             if missing:
-                lines.append(tr_ui(_CTX, "optics.source_status.missing",
-                                   "Not in this lens profile: {names}").format(names=", ".join(missing)))
+                lines.append(
+                    tr_ui(
+                        _CTX, "optics.source_status.missing", "Not in this lens profile: {names}"
+                    ).format(names=", ".join(missing))
+                )
         self.source_status.setText("\n".join(lines))
         self.source_status.setVisible(bool(lines))
         self._fit_tabs()
 
     @staticmethod
     def _component_names() -> dict[str, str]:
-        return {"distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
-                "chromatic": tr_ui(_CTX, "optics.lens.tca", "Chromatic aberration"),
-                "vignetting": tr_ui(_CTX, "optics.lens.vignetting", "Vignetting")}
+        return {
+            "distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
+            "chromatic": tr_ui(_CTX, "optics.lens.tca", "Chromatic aberration"),
+            "vignetting": tr_ui(_CTX, "optics.lens.vignetting", "Vignetting"),
+        }
 
     @staticmethod
     def _reason(code: str) -> str:
         texts = {
             "CAL_HAS_NO_LENS": tr_ui(_CTX, "optics.reason.no_lens", "it has no lens"),
-            "CAL_LENS_NOT_FOR_RAW": tr_ui(_CTX, "optics.reason.not_for_raw", "it was not measured for RAW"),
-            "CAL_LENS_OTHER_CAMERA": tr_ui(_CTX, "optics.reason.other_camera", "measured on another camera"),
-            "CAL_LENS_OTHER_SIZE": tr_ui(_CTX, "optics.reason.other_size", "measured at another image size"),
+            "CAL_LENS_NOT_FOR_RAW": tr_ui(
+                _CTX, "optics.reason.not_for_raw", "it was not measured for RAW"
+            ),
+            "CAL_LENS_OTHER_CAMERA": tr_ui(
+                _CTX, "optics.reason.other_camera", "measured on another camera"
+            ),
+            "CAL_LENS_OTHER_SIZE": tr_ui(
+                _CTX, "optics.reason.other_size", "measured at another image size"
+            ),
             "CAL_LENS_OTHER_FOCAL": tr_ui(
-                _CTX, "optics.reason.other_focal", "measured at another focal length"),
+                _CTX, "optics.reason.other_focal", "measured at another focal length"
+            ),
             "FOCAL_LENGTH_UNKNOWN": tr_ui(
-                _CTX, "optics.reason.no_focal", "the focal length of the capture is unknown"),
+                _CTX, "optics.reason.no_focal", "the focal length of the capture is unknown"
+            ),
             "CATALOG_NOT_DOWNLOADED": tr_ui(
-                _CTX, "optics.reason.not_downloaded", "camera data not downloaded"),
+                _CTX, "optics.reason.not_downloaded", "camera data not downloaded"
+            ),
         }
         return texts.get(code, code)
 
@@ -300,8 +360,11 @@ class OpticsSection(QWidget):
 
     def sync_lens_from_state(self) -> None:
         p = self._state.params
-        for check, value in ((self.lens_distortion, p.lens_distortion),
-                             (self.lens_vignetting, p.lens_vignetting), (self.apply, p.optics_apply)):
+        for check, value in (
+            (self.lens_distortion, p.lens_distortion),
+            (self.lens_vignetting, p.lens_vignetting),
+            (self.apply, p.optics_apply),
+        ):
             check.blockSignals(True)
             check.setChecked(value)
             check.blockSignals(False)
@@ -320,16 +383,20 @@ class OpticsSection(QWidget):
     def _update_controls(self) -> None:
         self.sync_sources()
         if self._lenses:
-            hint = tr_ui(_CTX, "optics.lens.search_hint", "{count} lenses loaded — type to search").format(
-                count=self.lens_combo.count())
+            hint = tr_ui(
+                _CTX, "optics.lens.search_hint", "{count} lenses loaded — type to search"
+            ).format(count=self.lens_combo.count())
         else:
             hint = tr_ui(_CTX, "optics.lens.not_loaded", "Load the catalogue first")
         self.lens_combo.lineEdit().setPlaceholderText(hint)
 
     def _fill_combo(self) -> None:
         chosen = self._state.params.lens_id
-        shown = [lens for lens in self._lenses
-                 if lens["id"] == chosen or not self.lens_focal.isChecked() or lens["covers_focal"]]
+        shown = [
+            lens
+            for lens in self._lenses
+            if lens["id"] == chosen or not self.lens_focal.isChecked() or lens["covers_focal"]
+        ]
         self.lens_combo.blockSignals(True)
         self.lens_combo.clear()
         for lens in shown:
@@ -341,8 +408,11 @@ class OpticsSection(QWidget):
 
     def _search(self, text: str) -> None:
         pattern = "".join(f"(?=.*{QRegularExpression.escape(word)})" for word in text.split())
-        self._filter.setFilterRegularExpression(QRegularExpression(
-            "^" + pattern, QRegularExpression.PatternOption.CaseInsensitiveOption))
+        self._filter.setFilterRegularExpression(
+            QRegularExpression(
+                "^" + pattern, QRegularExpression.PatternOption.CaseInsensitiveOption
+            )
+        )
         completer = self.lens_combo.lineEdit().completer()
         completer.complete()
 
@@ -362,12 +432,18 @@ class OpticsSection(QWidget):
 
     def _apply_text(self) -> None:
         self.apply.setText(
-            tr_ui(_CTX, "optics.apply.on", "Optics corrections ON") if self.apply.isChecked()
-            else tr_ui(_CTX, "optics.apply.off", "Apply optics corrections"))
-        self.apply.setToolTip(tr_ui(
-            _CTX, "optics.apply.tooltip",
-            "Applies what both tabs select, automatic aberration included. While a chart is placed "
-            "the preview keeps the captured geometry."))
+            tr_ui(_CTX, "optics.apply.on", "Optics corrections ON")
+            if self.apply.isChecked()
+            else tr_ui(_CTX, "optics.apply.off", "Apply optics corrections")
+        )
+        self.apply.setToolTip(
+            tr_ui(
+                _CTX,
+                "optics.apply.tooltip",
+                "Applies what both tabs select, automatic aberration included. While a chart is placed "
+                "the preview keeps the captured geometry.",
+            )
+        )
 
     def _apply_toggled(self) -> None:
         p = self._state.params
@@ -380,7 +456,11 @@ class OpticsSection(QWidget):
     def _lens_chosen(self) -> None:
         p = self._state.params
         # Choosing a database lens means using it, not whatever the CAL happens to hold.
-        if self.lens_combo.currentData() and p.lens_source == "auto" and p.tca_source == "lens_source":
+        if (
+            self.lens_combo.currentData()
+            and p.lens_source == "auto"
+            and p.tca_source == "lens_source"
+        ):
             p.lens_source = "catalog"
         self._sync_lens(refresh=True)
 
@@ -412,9 +492,14 @@ class OpticsSection(QWidget):
             return
         self.lens_load.setEnabled(False)
         self.lens_status.setText(tr_ui(_CTX, "optics.lens.loading", "Loading lenses…"))
-        worker = FunctionWorker(list_lenses, report.camera_make, report.camera_model,
-                                exif_lens=report.capture.lens_model,
-                                focal_mm=report.capture.focal_length_mm, signals_parent=self)
+        worker = FunctionWorker(
+            list_lenses,
+            report.camera_make,
+            report.camera_model,
+            exif_lens=report.capture.lens_model,
+            focal_mm=report.capture.focal_length_mm,
+            signals_parent=self,
+        )
         worker.signals.finished.connect(lambda lenses: self._lenses_ready(report, lenses))
         worker.signals.error.connect(self._lenses_failed)
         self._lens_worker = worker
@@ -433,11 +518,15 @@ class OpticsSection(QWidget):
         self._lenses = lenses
         self.lens_focal.setText(self._focal_text())
         self._fill_combo()
-        self._set_status(tr_ui(
-            _CTX, "optics.lens.loaded", "{count} lenses; {matches} match the EXIF name “{exif}”").format(
+        self._set_status(
+            tr_ui(
+                _CTX, "optics.lens.loaded", "{count} lenses; {matches} match the EXIF name “{exif}”"
+            ).format(
                 count=self.lens_combo.count(),
                 matches=sum(1 for item in lenses if item["matches_exif"] and item["covers_focal"]),
-                exif=report.capture.lens_model or "—"))
+                exif=report.capture.lens_model or "—",
+            )
+        )
 
     def _lenses_failed(self, message: str) -> None:
         self.lens_load.setEnabled(True)
@@ -447,23 +536,39 @@ class OpticsSection(QWidget):
         if diagnostics is None:
             return
         if "error" in diagnostics:
-            self._set_status(tr_ui(_CTX, "optics.lens.not_corrected", "Image NOT corrected. {detail}").format(
-                detail=diagnostics["error"]), warning=True)
+            self._set_status(
+                tr_ui(_CTX, "optics.lens.not_corrected", "Image NOT corrected. {detail}").format(
+                    detail=diagnostics["error"]
+                ),
+                warning=True,
+            )
             return
-        names = {"distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
-                 "chromatic": tr_ui(_CTX, "optics.lens.tca", "Chromatic aberration"),
-                 "vignetting": tr_ui(_CTX, "optics.lens.vignetting", "Vignetting")}
-        profiles = {True: tr_ui(_CTX, "optics.lens.cal_profile", "Measured lens from the CAL"),
-                    False: tr_ui(_CTX, "optics.lens.database_profile", "Camera database profile")}
+        names = {
+            "distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
+            "chromatic": tr_ui(_CTX, "optics.lens.tca", "Chromatic aberration"),
+            "vignetting": tr_ui(_CTX, "optics.lens.vignetting", "Vignetting"),
+        }
+        profiles = {
+            True: tr_ui(_CTX, "optics.lens.cal_profile", "Measured lens from the CAL"),
+            False: tr_ui(_CTX, "optics.lens.database_profile", "Camera database profile"),
+        }
         manual = tr_ui(_CTX, "optics.lens.manual_profile", "Set by hand")
-        lines = [f"{names[name]}: {manual if part.get('source') == 'manual' else profiles[part.get('source') == 'user']}" + (f" ({', '.join(part['notes'])})" if part["notes"] else "")
-                 for name, part in diagnostics["applied"].items()]
+        lines = [
+            f"{names[name]}: {manual if part.get('source') == 'manual' else profiles[part.get('source') == 'user']}"
+            + (f" ({', '.join(part['notes'])})" if part["notes"] else "")
+            for name, part in diagnostics["applied"].items()
+        ]
         lines += [f"{names[name]}: {reason}" for name, reason in diagnostics["unavailable"].items()]
         lines += diagnostics.get("warnings", [])
         effect = diagnostics.get("effect")
         if effect:
-            lines.append(tr_ui(
-                _CTX, "optics.lens.effect",
-                "Full frame: moves up to {shift} px, brightens up to {gain} %").format(
-                    shift=f"{effect['max_shift_px']:.1f}", gain=f"{effect['max_gain_percent']:.1f}"))
+            lines.append(
+                tr_ui(
+                    _CTX,
+                    "optics.lens.effect",
+                    "Full frame: moves up to {shift} px, brightens up to {gain} %",
+                ).format(
+                    shift=f"{effect['max_shift_px']:.1f}", gain=f"{effect['max_gain_percent']:.1f}"
+                )
+            )
         self._set_status("\n".join(lines))

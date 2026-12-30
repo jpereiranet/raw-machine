@@ -104,9 +104,7 @@ class ZoomBar(QWidget):
             self.info_label.setText(tr_ui(_CTX, "zoom_bar.info_empty", "No image"))
         self.zoom_out_btn.setToolTip(tr_ui(_CTX, "zoom_bar.zoom_out_btn.tooltip", "Zoom out"))
         with QSignalBlocker(self.zoom_combo):
-            self.zoom_combo.setItemText(
-                0, tr_ui(_CTX, "zoom_bar.zoom_combo.opt_fit", "Fit")
-            )
+            self.zoom_combo.setItemText(0, tr_ui(_CTX, "zoom_bar.zoom_combo.opt_fit", "Fit"))
         self.zoom_in_btn.setToolTip(tr_ui(_CTX, "zoom_bar.zoom_in_btn.tooltip", "Zoom in"))
         self.fit_btn.setText(tr_ui(_CTX, "zoom_bar.fit_btn", "Fit"))
         self.fit_btn.setToolTip(tr_ui(_CTX, "zoom_bar.fit_btn.tooltip", "Fit image to viewer"))

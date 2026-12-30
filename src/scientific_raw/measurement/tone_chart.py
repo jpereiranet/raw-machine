@@ -1,4 +1,5 @@
 """Experimental tonal curve candidate from float64 CFA patches and reference Y."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -31,7 +32,14 @@ def estimate_chart_tone(
     invalid_mask: np.ndarray | None = None,
     saturated_mask: np.ndarray | None = None,
     min_curve_levels: int = 6,
-) -> tuple[ExposureDiagnostic, ToneCurve | None, list[dict[str, Any]], tuple[str, ...], dict[str, str], str | None]:
+) -> tuple[
+    ExposureDiagnostic,
+    ToneCurve | None,
+    list[dict[str, Any]],
+    tuple[str, ...],
+    dict[str, str],
+    str | None,
+]:
     """Compute float64 CFA-to-XYZ_D50 exposure fit and monotone curve candidate.
 
     Saturated or invalid patches are rejected individually rather than failing
@@ -57,10 +65,10 @@ def estimate_chart_tone(
         patch = by_id.get(ident)
         ref_lab = reference.labs.get(ident) if reference is not None else None
         if patch is None or ref_lab is None:
-            rejected[ident] = "ROI o referencia ausente"
+            rejected[ident] = "Missing ROI or reference"
             continue
         if sat_mask is not None:
-            selected = sat_mask[patch.raw.y0:patch.raw.y1, patch.raw.x0:patch.raw.x1]
+            selected = sat_mask[patch.raw.y0 : patch.raw.y1, patch.raw.x0 : patch.raw.x1]
             if np.any(selected & patch.raw_selection):
                 rejected[ident] = "Saturation mask present"
                 continue
@@ -90,7 +98,9 @@ def estimate_chart_tone(
         raise ValueError("Fewer than two valid neutral patches; check saturation and references")
 
     matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral, mode="colorimetric")
-    xyz = evaluate_camera_rgb_to_xyz_d50(np.asarray(rgbs, dtype=np.float64), matrix, dtype="float64")
+    xyz = evaluate_camera_rgb_to_xyz_d50(
+        np.asarray(rgbs, dtype=np.float64), matrix, dtype="float64"
+    )
     xyz = apply_profile_hue_sat_map(xyz, profile, camera_neutral=neutral)
     measured_ys = xyz[:, 1] / float(white_xyz[1])
 

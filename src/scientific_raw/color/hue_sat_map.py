@@ -40,7 +40,8 @@ class HueSatTable(StrictModel):
 
     def array(self) -> np.ndarray:
         return np.asarray(self.data, dtype=np.float64).reshape(
-            self.val_divisions, self.hue_divisions, self.sat_divisions, 3)
+            self.val_divisions, self.hue_divisions, self.sat_divisions, 3
+        )
 
 
 def make_table(dims: object, values: object, encoding: object = 0) -> HueSatTable:
@@ -51,22 +52,39 @@ def make_table(dims: object, values: object, encoding: object = 0) -> HueSatTabl
         code = 0 if encoding is None else int(encoding)  # type: ignore[call-overload]
     except (TypeError, ValueError) as exc:
         raise ScientificRawError(
-            ErrorCode.INCOMPLETE_PROFILE_PAYLOAD, f"Malformed HueSatMap: {exc}") from exc
-    if (hue < 1 or sat < 2 or val < 1 or data.size != hue * sat * val * 3
-            or not np.all(np.isfinite(data)) or code not in (0, 1)):
+            ErrorCode.INCOMPLETE_PROFILE_PAYLOAD, f"Malformed HueSatMap: {exc}"
+        ) from exc
+    if (
+        hue < 1
+        or sat < 2
+        or val < 1
+        or data.size != hue * sat * val * 3
+        or not np.all(np.isfinite(data))
+        or code not in (0, 1)
+    ):
         raise ScientificRawError(
             ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
-            f"HueSatMap dimensions {(hue, sat, val)}, {data.size} values, encoding {code} are invalid")
-    return HueSatTable(hue_divisions=hue, sat_divisions=sat, val_divisions=val,
-                       data=tuple(data.tolist()), encoding=code)
+            f"HueSatMap dimensions {(hue, sat, val)}, {data.size} values, encoding {code} are invalid",
+        )
+    return HueSatTable(
+        hue_divisions=hue,
+        sat_divisions=sat,
+        val_divisions=val,
+        data=tuple(data.tolist()),
+        encoding=code,
+    )
 
 
 def blend_tables(first: HueSatTable, second: HueSatTable, weight_first: float) -> HueSatTable:
     """Dual-illuminant mix; DNG gives both tables the same dimensions."""
     if (first.hue_divisions, first.sat_divisions, first.val_divisions) != (
-            second.hue_divisions, second.sat_divisions, second.val_divisions):
+        second.hue_divisions,
+        second.sat_divisions,
+        second.val_divisions,
+    ):
         raise ScientificRawError(
-            ErrorCode.UNSUPPORTED_PROFILE_TAG, "The two HueSatMap tables differ in dimensions")
+            ErrorCode.UNSUPPORTED_PROFILE_TAG, "The two HueSatMap tables differ in dimensions"
+        )
     data = weight_first * np.asarray(first.data) + (1.0 - weight_first) * np.asarray(second.data)
     return first.model_copy(update={"data": tuple(data.tolist())})
 
@@ -74,8 +92,11 @@ def blend_tables(first: HueSatTable, second: HueSatTable, weight_first: float) -
 def _matrix(xp: Any, pixels: Any, matrix: np.ndarray) -> Any:
     out = xp.empty_like(pixels)
     for row in range(3):
-        out[:, row] = (pixels[:, 0] * float(matrix[row, 0]) + pixels[:, 1] * float(matrix[row, 1])
-                       + pixels[:, 2] * float(matrix[row, 2]))
+        out[:, row] = (
+            pixels[:, 0] * float(matrix[row, 0])
+            + pixels[:, 1] * float(matrix[row, 1])
+            + pixels[:, 2] * float(matrix[row, 2])
+        )
     return out
 
 
@@ -88,8 +109,9 @@ def _apply_block(xp: Any, xyz: Any, table: Any, encoding: int, clip_to_reference
     if clip_to_reference:
         s = xp.clip(s, 0.0, 1.0)
     safe = xp.where(delta > 1e-12, delta, 1.0)
-    h = xp.where(v == r, ((g - b) / safe) % 6.0,
-                 xp.where(v == g, (b - r) / safe + 2.0, (r - g) / safe + 4.0))
+    h = xp.where(
+        v == r, ((g - b) / safe) % 6.0, xp.where(v == g, (b - r) / safe + 2.0, (r - g) / safe + 4.0)
+    )
     h = xp.where(delta > 1e-12, h * 60.0, 0.0) % 360.0
 
     val_divs, hue_divs, sat_divs = table.shape[:3]
@@ -99,8 +121,7 @@ def _apply_block(xp: Any, xyz: Any, table: Any, encoding: int, clip_to_reference
         x = xp.maximum(v, 0.0)
         if clip_to_reference:
             x = xp.minimum(x, 1.0)
-        indexed = xp.where(x <= 0.0031308, 12.92 * x,
-                           1.055 * xp.power(x, 1.0 / 2.4) - 0.055)
+        indexed = xp.where(x <= 0.0031308, 12.92 * x, 1.055 * xp.power(x, 1.0 / 2.4) - 0.055)
 
     hue_at = h / 360.0 * hue_divs
     h0 = xp.floor(hue_at).astype(int)
@@ -112,8 +133,12 @@ def _apply_block(xp: Any, xyz: Any, table: Any, encoding: int, clip_to_reference
     fs = (sat_at - s0)[:, None]
 
     def bilinear(vi: Any) -> Any:
-        return ((1.0 - fh) * (1.0 - fs) * table[vi, h0, s0] + fh * (1.0 - fs) * table[vi, h1, s0]
-                + (1.0 - fh) * fs * table[vi, h0, s0 + 1] + fh * fs * table[vi, h1, s0 + 1])
+        return (
+            (1.0 - fh) * (1.0 - fs) * table[vi, h0, s0]
+            + fh * (1.0 - fs) * table[vi, h1, s0]
+            + (1.0 - fh) * fs * table[vi, h0, s0 + 1]
+            + fh * fs * table[vi, h1, s0 + 1]
+        )
 
     if val_divs == 1:
         change = bilinear(0)
@@ -132,8 +157,7 @@ def _apply_block(xp: Any, xyz: Any, table: Any, encoding: int, clip_to_reference
         scaled = xp.clip(scaled, 0.0, 1.0)
     if use_srgb:
         scaled = xp.maximum(scaled, 0.0)
-        v_out = xp.where(scaled <= 0.04045, scaled / 12.92,
-                         xp.power((scaled + 0.055) / 1.055, 2.4))
+        v_out = xp.where(scaled <= 0.04045, scaled / 12.92, xp.power((scaled + 0.055) / 1.055, 2.4))
     else:
         v_out = scaled
 
@@ -150,14 +174,16 @@ def _apply_block(xp: Any, xyz: Any, table: Any, encoding: int, clip_to_reference
     return xp.where((v > 0.0)[:, None], result, xyz)
 
 
-def apply_hue_sat_table(xyz: Any, table: HueSatTable, *, xp: Any = np,
-                        clip_to_reference: bool = False) -> Any:
+def apply_hue_sat_table(
+    xyz: Any, table: HueSatTable, *, xp: Any = np, clip_to_reference: bool = False
+) -> Any:
     """Apply ``table`` to XYZ D50 samples of shape (..., 3); the result keeps shape and dtype."""
     flat = xp.asarray(xyz).reshape(-1, 3)
     values = xp.asarray(table.array())
     out = xp.empty_like(flat)
     for start in range(0, flat.shape[0], _CHUNK):
-        block = flat[start:start + _CHUNK].astype(xp.float64)
-        out[start:start + _CHUNK] = _apply_block(
-            xp, block, values, table.encoding, clip_to_reference)
+        block = flat[start : start + _CHUNK].astype(xp.float64)
+        out[start : start + _CHUNK] = _apply_block(
+            xp, block, values, table.encoding, clip_to_reference
+        )
     return out.reshape(xyz.shape)

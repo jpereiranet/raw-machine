@@ -62,8 +62,11 @@ class _Overview(QWidget):
             self.pixmap = None
         else:
             limit = self.size() * self.devicePixelRatioF()
-            self.pixmap = _pixmap(rgb).scaled(limit, Qt.AspectRatioMode.KeepAspectRatio,
-                                              Qt.TransformationMode.SmoothTransformation)
+            self.pixmap = _pixmap(rgb).scaled(
+                limit,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
         self.update()
 
     def _target(self) -> QRect:
@@ -71,8 +74,9 @@ class _Overview(QWidget):
             return QRect()
         room = self.size() - QSize(8, 8)
         size = self.pixmap.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
-        return QRect(QPoint((self.width() - size.width()) // 2, (self.height() - size.height()) // 2),
-                     size)
+        return QRect(
+            QPoint((self.width() - size.width()) // 2, (self.height() - size.height()) // 2), size
+        )
 
     def paintEvent(self, _event: QEvent) -> None:
         painter = QPainter(self)
@@ -86,14 +90,22 @@ class _Overview(QWidget):
             x, y, w, h = self.marker
             painter.setPen(QPen(QColor("#fbbf24"), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(int(target.x() + x * target.width()), int(target.y() + y * target.height()),
-                             max(int(w * target.width()), 3), max(int(h * target.height()), 3))
+            painter.drawRect(
+                int(target.x() + x * target.width()),
+                int(target.y() + y * target.height()),
+                max(int(w * target.width()), 3),
+                max(int(h * target.height()), 3),
+            )
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         target = self._target()
-        if event.button() == Qt.MouseButton.LeftButton and target.contains(event.position().toPoint()):
-            self.picked.emit((event.position().x() - target.x()) / target.width(),
-                             (event.position().y() - target.y()) / target.height())
+        if event.button() == Qt.MouseButton.LeftButton and target.contains(
+            event.position().toPoint()
+        ):
+            self.picked.emit(
+                (event.position().x() - target.x()) / target.width(),
+                (event.position().y() - target.y()) / target.height(),
+            )
 
 
 class _Spinner(QWidget):
@@ -158,8 +170,12 @@ class _Canvas(QWidget):
         if self.pixmap is None:
             return
         size = self.pixmap.deviceIndependentSize()
-        painter.drawPixmap(QPointF(round((self.width() - size.width()) / 2),
-                                   round((self.height() - size.height()) / 2)), self.pixmap)
+        painter.drawPixmap(
+            QPointF(
+                round((self.width() - size.width()) / 2), round((self.height() - size.height()) / 2)
+            ),
+            self.pixmap,
+        )
         if self.dimmed:
             veil = QColor(_BACKDROP)
             veil.setAlpha(170)
@@ -188,7 +204,9 @@ class LoupeDialog(QDialog):
     update_requested = Signal()
     cancel_requested = Signal()  # the button, or closing the window
 
-    def __init__(self, settings: Callable[[], SharpenSettings], parent: QWidget | None = None) -> None:
+    def __init__(
+        self, settings: Callable[[], SharpenSettings], parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self._settings = settings
         self.base: LoupeBase | None = None
@@ -239,7 +257,8 @@ class LoupeDialog(QDialog):
         self.card.setCursor(Qt.CursorShape.ArrowCursor)
         self.card.setStyleSheet(
             "#loupeCard { background: rgba(31, 36, 45, 235); border: 1px solid #2d333b;"
-            " border-radius: 8px; }")
+            " border-radius: 8px; }"
+        )
         card = QVBoxLayout(self.card)
         card.setContentsMargins(16, 14, 16, 14)
         card.setSpacing(10)
@@ -311,8 +330,11 @@ class LoupeDialog(QDialog):
             "empty": tr_ui(_CTX, "loupe.status.empty", "There is no developed image yet."),
             "running": text,
             "ready": "",
-            "stale": tr_ui(_CTX, "loupe.status.stale",
-                           "Another development setting changed: this crop is out of date."),
+            "stale": tr_ui(
+                _CTX,
+                "loupe.status.stale",
+                "Another development setting changed: this crop is out of date.",
+            ),
             "cancelled": tr_ui(_CTX, "loupe.status.cancelled", "Development cancelled."),
             "error": message,
         }
@@ -391,18 +413,30 @@ class LoupeDialog(QDialog):
             self.info.clear()
             return
         left, top, width, height = self.box
-        lines = [tr_ui(_CTX, "loupe.info.crop", "Crop {width}×{height} px at x={left}, y={top}").format(
-            width=width, height=height, left=left, top=top)]
+        lines = [
+            tr_ui(_CTX, "loupe.info.crop", "Crop {width}×{height} px at x={left}, y={top}").format(
+                width=width, height=height, left=left, top=top
+            )
+        ]
         if self.changed_fraction is None:
             lines.append(tr_ui(_CTX, "loupe.info.original", "Without sharpening."))
         else:
-            lines.append(tr_ui(_CTX, "loupe.info.changed", "Pixels changed: {percent} %").format(
-                percent=f"{100 * self.changed_fraction:.1f}"))
+            lines.append(
+                tr_ui(_CTX, "loupe.info.changed", "Pixels changed: {percent} %").format(
+                    percent=f"{100 * self.changed_fraction:.1f}"
+                )
+            )
         if "+" not in self.base.noise.source:
-            lines.append(tr_ui(
-                _CTX, "loupe.info.no_model",
-                "Noise estimated from the image only: textured areas may be left as they are."))
-        lines.append(tr_ui(_CTX, "loupe.info.display", "Shown in sRGB, one image pixel per screen pixel."))
+            lines.append(
+                tr_ui(
+                    _CTX,
+                    "loupe.info.no_model",
+                    "Noise estimated from the image only: textured areas may be left as they are.",
+                )
+            )
+        lines.append(
+            tr_ui(_CTX, "loupe.info.display", "Shown in sRGB, one image pixel per screen pixel.")
+        )
         self.info.setText("\n".join(lines))
 
     def _pick(self, x: float, y: float) -> None:
@@ -417,8 +451,10 @@ class LoupeDialog(QDialog):
             return
         left, top, width, height = self.base.box(*self._center, SIZE)
         rows, columns = self.base.size
-        self._center = (min(max(left + width // 2 + dx, 0), columns),
-                        min(max(top + height // 2 + dy, 0), rows))
+        self._center = (
+            min(max(left + width // 2 + dx, 0), columns),
+            min(max(top + height // 2 + dy, 0), rows),
+        )
         self.schedule_render()
 
     def changeEvent(self, event: QEvent) -> None:
@@ -429,10 +465,14 @@ class LoupeDialog(QDialog):
     def retranslate_ui(self) -> None:
         self.setWindowTitle(tr_ui(_CTX, "loupe.title", "Sharpness loupe (100%)"))
         self.original.setText(tr_ui(_CTX, "loupe.original", "Show without sharpening"))
-        self.hint.setText(tr_ui(
-            _CTX, "loupe.hint",
-            "Sharpness controls apply at once. After changing any other development setting, "
-            "the image has to be developed again."))
+        self.hint.setText(
+            tr_ui(
+                _CTX,
+                "loupe.hint",
+                "Sharpness controls apply at once. After changing any other development setting, "
+                "the image has to be developed again.",
+            )
+        )
         self.update_button.setText(tr_ui(_CTX, "loupe.update_button", "Develop again"))
         self.cancel_button.setText(tr_ui(_CTX, "loupe.cancel_button", "Cancel"))
         self.set_status(self._status, self._message)

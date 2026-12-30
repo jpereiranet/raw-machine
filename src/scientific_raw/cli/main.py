@@ -35,8 +35,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_validate.add_argument("--manifest", type=Path, default=None, help="Path to calibration JSON")
     p_validate.add_argument("--profile", type=Path, default=None, help="Path to external DCP")
     p_validate.add_argument("--raw", type=Path, default=None, help="Optional RAW file")
-    p_validate.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto",
-                            help="Color source; catalog uses downloaded camera data and needs --raw")
+    p_validate.add_argument(
+        "--color-source",
+        choices=("auto", "cal", "dcp", "catalog"),
+        default="auto",
+        help="Color source; catalog uses downloaded camera data and needs --raw",
+    )
     p_validate.add_argument(
         "--mode",
         choices=("strict", "standard"),
@@ -46,19 +50,34 @@ def _build_parser() -> argparse.ArgumentParser:
     p_lens = sub.add_parser("lens-list", help="Catalogue lenses for the camera of a RAW file")
     p_lens.add_argument("raw_path", type=Path, help="Path to RAW file")
     p_lens.add_argument("--search", default=None, help="Words that the lens name must contain")
-    p_lens.add_argument("--all", action="store_true", help="Do not limit to the EXIF name and focal length")
-    p_lens.add_argument("--offline-profiles", action="store_true", help="Use only camera data already downloaded")
+    p_lens.add_argument(
+        "--all", action="store_true", help="Do not limit to the EXIF name and focal length"
+    )
+    p_lens.add_argument(
+        "--offline-profiles", action="store_true", help="Use only camera data already downloaded"
+    )
 
-    p_profiles = sub.add_parser("profiles", help="Camera data downloaded for the camera of a RAW file")
+    p_profiles = sub.add_parser(
+        "profiles", help="Camera data downloaded for the camera of a RAW file"
+    )
     p_profiles.add_argument("raw_path", type=Path, help="Path to RAW file")
-    p_profiles.add_argument("--update", action="store_true",
-                            help="Download it again (sends camera make and model and lens id)")
-    p_profiles.add_argument("--lens-id", default=None, help="With --update, also download this lens")
+    p_profiles.add_argument(
+        "--update",
+        action="store_true",
+        help="Download it again (sends camera make and model and lens id)",
+    )
+    p_profiles.add_argument(
+        "--lens-id", default=None, help="With --update, also download this lens"
+    )
     p_profiles.add_argument("--offline-profiles", action="store_true", help="Never connect")
 
     p_develop = sub.add_parser("develop", help="Develop a RAW file to scientific TIFF")
-    p_develop.add_argument("--backend", choices=("auto", "cpu", "gpu"), default="auto",
-                           help="compute device; auto follows the saved preference (GPU by default)")
+    p_develop.add_argument(
+        "--backend",
+        choices=("auto", "cpu", "gpu"),
+        default="auto",
+        help="compute device; auto follows the saved preference (GPU by default)",
+    )
     p_develop.add_argument("raw_path", type=Path, help="Path to RAW file")
     p_develop.add_argument("--output", type=Path, required=True, help="Output TIFF path")
     p_develop.add_argument(
@@ -77,30 +96,85 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
         default="malvar2004",
     )
-    p_develop.add_argument("--manifest", type=Path, default=None, help="Path to calibration JSON or .recipe")
-    p_develop.add_argument("--look-table", action="store_true", help="Apply the profile LookTable (calibrated mode)")
-    p_develop.add_argument("--tone-curve", action="store_true", help="Apply the profile tone curve (calibrated mode)")
-    p_develop.add_argument("--baseline-exposure", action="store_true",
-                           help="Apply BaselineExposure from the DNG or downloaded camera data (calibrated mode)")
+    p_develop.add_argument(
+        "--manifest", type=Path, default=None, help="Path to calibration JSON or .recipe"
+    )
+    p_develop.add_argument(
+        "--look-table", action="store_true", help="Apply the profile LookTable (calibrated mode)"
+    )
+    p_develop.add_argument(
+        "--tone-curve", action="store_true", help="Apply the profile tone curve (calibrated mode)"
+    )
+    p_develop.add_argument(
+        "--baseline-exposure",
+        action="store_true",
+        help="Apply BaselineExposure from the DNG or downloaded camera data (calibrated mode)",
+    )
     p_develop.add_argument("--profile", type=Path, default=None, help="Path to external DCP")
-    p_develop.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto",
-                           help="Color source; catalog uses camera data downloaded with 'profiles --update'")
-    p_develop.add_argument("--report", type=Path, default=None, help="Report JSON path (default: <output>.report.json)")
-    p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution; requires --mode standard")
-    p_develop.add_argument("--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1")
-    p_develop.add_argument("--denoise-backend", choices=("auto", "cpu", "gpu"), default="auto", help="CFA-NLM device; auto follows --backend (GPU computes in float32)")
-    p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
-    p_develop.add_argument("--denoise-catalog", action="store_true", help="In AUTO, complete the model with the camera profile database (sends camera make and model)")
-    p_develop.add_argument("--sharpen", type=float, default=None, metavar="AMOUNT",
-                           help="Authorize multiscale sharpening, 0 to 1 (calibrated mode, needs a profile)")
-    p_develop.add_argument("--sharpen-radius", type=float, default=1.0, help="Sharpening radius, 0.5 to 2 px")
-    p_develop.add_argument("--sharpen-threshold", type=float, default=2.0,
-                           help="Leave detail below this many noise sigmas untouched, 0 to 5")
+    p_develop.add_argument(
+        "--color-source",
+        choices=("auto", "cal", "dcp", "catalog"),
+        default="auto",
+        help="Color source; catalog uses camera data downloaded with 'profiles --update'",
+    )
+    p_develop.add_argument(
+        "--report", type=Path, default=None, help="Report JSON path (default: <output>.report.json)"
+    )
+    p_develop.add_argument(
+        "--denoise",
+        action="store_true",
+        help="Authorize experimental CFA-NLM with automatic noise resolution; requires --mode standard",
+    )
+    p_develop.add_argument(
+        "--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1"
+    )
+    p_develop.add_argument(
+        "--denoise-backend",
+        choices=("auto", "cpu", "gpu"),
+        default="auto",
+        help="CFA-NLM device; auto follows --backend (GPU computes in float32)",
+    )
+    p_develop.add_argument(
+        "--denoise-source",
+        choices=("AUTO", "MANIFEST", "EXTERNAL"),
+        default="AUTO",
+        help="Noise model source; EXTERNAL uses the camera profile database",
+    )
+    p_develop.add_argument(
+        "--denoise-catalog",
+        action="store_true",
+        help="In AUTO, complete the model with the camera profile database (sends camera make and model)",
+    )
+    p_develop.add_argument(
+        "--sharpen",
+        type=float,
+        default=None,
+        metavar="AMOUNT",
+        help="Authorize multiscale sharpening, 0 to 1 (calibrated mode, needs a profile)",
+    )
+    p_develop.add_argument(
+        "--sharpen-radius", type=float, default=1.0, help="Sharpening radius, 0.5 to 2 px"
+    )
+    p_develop.add_argument(
+        "--sharpen-threshold",
+        type=float,
+        default=2.0,
+        help="Leave detail below this many noise sigmas untouched, 0 to 5",
+    )
     p_develop.add_argument("--sharpen-halo", type=float, default=0.8, help="Halo limit, 0 to 1")
-    p_develop.add_argument("--offline-profiles", action="store_true", help="Use only camera data already downloaded")
-    p_develop.add_argument("--lens-id", default=None, help="Authorize the correction of this catalogue lens (see lens-list), or 'cal' for the lens of --manifest")
-    p_develop.add_argument("--lens-components", default="distortion,chromatic,vignetting",
-                           help="Comma-separated: distortion, chromatic (TCA), vignetting")
+    p_develop.add_argument(
+        "--offline-profiles", action="store_true", help="Use only camera data already downloaded"
+    )
+    p_develop.add_argument(
+        "--lens-id",
+        default=None,
+        help="Authorize the correction of this catalogue lens (see lens-list), or 'cal' for the lens of --manifest",
+    )
+    p_develop.add_argument(
+        "--lens-components",
+        default="distortion,chromatic,vignetting",
+        help="Comma-separated: distortion, chromatic (TCA), vignetting",
+    )
     p_develop.add_argument("--encoding", choices=("float32", "uint16"), default="float32")
     p_develop.add_argument(
         "--precision",
@@ -135,38 +209,83 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     p_detail = sub.add_parser(
-        "detail", help="Spectral detail analysis of a RAW file (band energy maps and statistics)")
+        "detail", help="Spectral detail analysis of a RAW file (band energy maps and statistics)"
+    )
     p_detail.add_argument("raw_path", type=Path, help="Path to RAW file")
-    p_detail.add_argument("--stage", choices=("capture", "developed"), default="capture",
-                          help="capture: camera green after demosaicing; developed: linear luminance "
-                               "(needs a profile; lens, LCA and noise reduction are not applied here)")
+    p_detail.add_argument(
+        "--stage",
+        choices=("capture", "developed"),
+        default="capture",
+        help="capture: camera green after demosaicing; developed: linear luminance "
+        "(needs a profile; lens, LCA and noise reduction are not applied here)",
+    )
     p_detail.add_argument("--window", type=int, choices=(64, 128, 256), default=128)
-    p_detail.add_argument("--demosaicing", default="malvar2004",
-                          choices=("bilinear", "malvar2004", "menon2007", "mlri", "dlmmse2005",
-                                   "ari", "dcb", "ahd", "vng4"))
+    p_detail.add_argument(
+        "--demosaicing",
+        default="malvar2004",
+        choices=(
+            "bilinear",
+            "malvar2004",
+            "menon2007",
+            "mlri",
+            "dlmmse2005",
+            "ari",
+            "dcb",
+            "ahd",
+            "vng4",
+        ),
+    )
     p_detail.add_argument("--manifest", type=Path, default=None, help="Calibration JSON or .recipe")
-    p_detail.add_argument("--profile", type=Path, default=None, help="External DCP (developed stage)")
-    p_detail.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto")
+    p_detail.add_argument(
+        "--profile", type=Path, default=None, help="External DCP (developed stage)"
+    )
+    p_detail.add_argument(
+        "--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto"
+    )
     p_detail.add_argument("--mode", choices=("strict", "standard"), default="strict")
     p_detail.add_argument("--wb", choices=("evaluator", "measured", "camera"), default="evaluator")
-    p_detail.add_argument("--noise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO",
-                          help="Noise model of the capture stage; EXTERNAL uses the camera database")
-    p_detail.add_argument("--denoise-catalog", action="store_true",
-                          help="In AUTO, complete the noise model with the camera database "
-                               "(sends camera make and model)")
-    p_detail.add_argument("--output", type=Path, default=None,
-                          help="Write <name>.json, .npz and .png")
-    p_detail.add_argument("--map", default="fine_band_energy",
-                          choices=("fine_band_energy", "very_fine", "fine", "medium", "coarse",
-                                   "hfer", "centroid", "state"), help="Map drawn in the PNG")
+    p_detail.add_argument(
+        "--noise-source",
+        choices=("AUTO", "MANIFEST", "EXTERNAL"),
+        default="AUTO",
+        help="Noise model of the capture stage; EXTERNAL uses the camera database",
+    )
+    p_detail.add_argument(
+        "--denoise-catalog",
+        action="store_true",
+        help="In AUTO, complete the noise model with the camera database "
+        "(sends camera make and model)",
+    )
+    p_detail.add_argument(
+        "--output", type=Path, default=None, help="Write <name>.json, .npz and .png"
+    )
+    p_detail.add_argument(
+        "--map",
+        default="fine_band_energy",
+        choices=(
+            "fine_band_energy",
+            "very_fine",
+            "fine",
+            "medium",
+            "coarse",
+            "hfer",
+            "centroid",
+            "state",
+        ),
+        help="Map drawn in the PNG",
+    )
     p_detail.add_argument("--overwrite", action="store_true", help="Replace existing output files")
 
     p_batch = sub.add_parser("batch", help="Audit or execute a batch develop job from a .recipe")
     p_batch.add_argument("recipe", nargs="?", type=Path, default=None, help="Path to .recipe file")
     p_batch.add_argument("--spec", type=Path, default=None, help="Path to BatchJobSpec JSON file")
-    p_batch.add_argument("--input-dir", type=Path, default=None, help="Input directory with RAW files")
+    p_batch.add_argument(
+        "--input-dir", type=Path, default=None, help="Input directory with RAW files"
+    )
     p_batch.add_argument("--output-dir", type=Path, default=None, help="Output directory")
-    p_batch.add_argument("--recursive", action="store_true", help="Scan input subfolders recursively")
+    p_batch.add_argument(
+        "--recursive", action="store_true", help="Scan input subfolders recursively"
+    )
     p_batch.add_argument(
         "--extensions",
         nargs="+",
@@ -201,20 +320,35 @@ def _build_parser() -> argparse.ArgumentParser:
         default="skip",
     )
     resample_grp = p_batch.add_mutually_exclusive_group()
-    resample_grp.add_argument("--scale", type=float, default=None, help="Downsample scale factor in (0, 1]")
-    resample_grp.add_argument("--max-edge", type=int, default=None, help="Downsample max long edge in px")
+    resample_grp.add_argument(
+        "--scale", type=float, default=None, help="Downsample scale factor in (0, 1]"
+    )
+    resample_grp.add_argument(
+        "--max-edge", type=int, default=None, help="Downsample max long edge in px"
+    )
     p_batch.add_argument(
         "--resample-method",
         choices=("area", "lanczos3", "bilinear"),
         default="area",
     )
     proxy_grp = p_batch.add_mutually_exclusive_group()
-    proxy_grp.add_argument("--proxy-1to1", action="store_true", help="Generate 1:1 sRGB JPEG proxies")
-    proxy_grp.add_argument("--proxy-max-edge", type=int, default=None, help="Generate sRGB JPEG proxies capped at N px")
-    proxy_grp.add_argument("--proxy-factor", type=float, default=None, help="Generate sRGB JPEG proxies scaled by factor")
+    proxy_grp.add_argument(
+        "--proxy-1to1", action="store_true", help="Generate 1:1 sRGB JPEG proxies"
+    )
+    proxy_grp.add_argument(
+        "--proxy-max-edge", type=int, default=None, help="Generate sRGB JPEG proxies capped at N px"
+    )
+    proxy_grp.add_argument(
+        "--proxy-factor",
+        type=float,
+        default=None,
+        help="Generate sRGB JPEG proxies scaled by factor",
+    )
     p_batch.add_argument("--proxy-quality", type=int, default=85)
     p_batch.add_argument("--proxy-subfolder", default="proxies")
-    p_batch.add_argument("--no-proxy-exif", action="store_true", help="Do not embed EXIF in proxy JPEGs")
+    p_batch.add_argument(
+        "--no-proxy-exif", action="store_true", help="Do not embed EXIF in proxy JPEGs"
+    )
     p_batch.add_argument(
         "--accept-deviations",
         action=argparse.BooleanOptionalAction,
@@ -232,9 +366,15 @@ def _build_parser() -> argparse.ArgumentParser:
         default="disable",
     )
     p_batch.add_argument("--workers", type=int, default=1)
-    p_batch.add_argument("--backend", choices=("auto", "cpu", "gpu"), default="auto",
-                         help="compute device; auto follows the saved preference (GPU by default)")
-    p_batch.add_argument("--audit-only", action="store_true", help="Audit batch without writing images")
+    p_batch.add_argument(
+        "--backend",
+        choices=("auto", "cpu", "gpu"),
+        default="auto",
+        help="compute device; auto follows the saved preference (GPU by default)",
+    )
+    p_batch.add_argument(
+        "--audit-only", action="store_true", help="Audit batch without writing images"
+    )
 
     p_mcp = sub.add_parser("mcp", help="Run or inspect the Scientific RAW MCP agent server")
     mcp_sub = p_mcp.add_subparsers(dest="mcp_action")
@@ -299,16 +439,22 @@ def _build_batch_spec_from_args(
 
     if args.spec is not None:
         if args.recipe is not None or args.input_dir is not None or args.output_dir is not None:
-            parser.error("--spec cannot be combined with positional recipe, --input-dir, or --output-dir")
+            parser.error(
+                "--spec cannot be combined with positional recipe, --input-dir, or --output-dir"
+            )
         try:
             return parse_batch_job_spec_json(Path(args.spec).read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             from scientific_raw.core.errors import ErrorCode
 
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, f"Invalid batch spec: {exc}") from exc
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, f"Invalid batch spec: {exc}"
+            ) from exc
 
     if args.recipe is None or args.input_dir is None or args.output_dir is None:
-        parser.error("batch requires either --spec <job.json> or <recipe> --input-dir <dir> --output-dir <dir>")
+        parser.error(
+            "batch requires either --spec <job.json> or <recipe> --input-dir <dir> --output-dir <dir>"
+        )
 
     if args.scale is not None:
         resample = BatchResampleSpec(
@@ -452,24 +598,37 @@ def _run_detail(args: argparse.Namespace) -> int:
     if args.output is not None and not args.overwrite:
         existing = [p.name for p in export_paths(args.output) if p.exists()]
         if existing:  # refuse before spending the analysis
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER,
-                                     f"Files already exist: {', '.join(existing)}")
+            raise ScientificRawError(
+                ErrorCode.INVALID_PARAMETER, f"Files already exist: {', '.join(existing)}"
+            )
     develop = scratch = None
     if args.stage == "developed":
         wb = args.wb
         if args.color_source in ("dcp", "catalog") and wb != "camera":
-            print("white balance set to camera: the chosen color source has no neutral of its own",
-                  file=sys.stderr)
+            print(
+                "white balance set to camera: the chosen color source has no neutral of its own",
+                file=sys.stderr,
+            )
             wb = "camera"
-        develop = {"manifest_path": args.manifest, "profile_path": args.profile,
-                   "color_source": args.color_source, "mode": args.mode, "wb_mode": wb,
-                   "backend": compute_device()}
+        develop = {
+            "manifest_path": args.manifest,
+            "profile_path": args.profile,
+            "color_source": args.color_source,
+            "mode": args.mode,
+            "wb_mode": wb,
+            "backend": compute_device(),
+        }
         scratch = ScratchSession()
     request = DetailRequest(
-        raw_path=args.raw_path, stage=args.stage, window=args.window,
-        demosaicing=args.demosaicing, manifest_path=args.manifest,
+        raw_path=args.raw_path,
+        stage=args.stage,
+        window=args.window,
+        demosaicing=args.demosaicing,
+        manifest_path=args.manifest,
         noise_source=args.noise_source,
-        noise_catalog=True if args.denoise_catalog else "downloaded", develop_options=develop)
+        noise_catalog=True if args.denoise_catalog else "downloaded",
+        develop_options=develop,
+    )
     try:
         analysis = run_detail_analysis(request, scratch=scratch)
     finally:
@@ -478,8 +637,13 @@ def _run_detail(args: argparse.Namespace) -> int:
     document = report(analysis.result)
     if args.output is not None:
         document["files"] = export_analysis(
-            analysis.result, args.output, preview=analysis.preview,
-            preview_scale=analysis.preview_scale, map_name=args.map, overwrite=args.overwrite)
+            analysis.result,
+            args.output,
+            preview=analysis.preview,
+            preview_scale=analysis.preview_scale,
+            map_name=args.map,
+            overwrite=args.overwrite,
+        )
     print(json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False))
     return 0
 
@@ -513,40 +677,63 @@ def main(argv: Sequence[str] | None = None) -> int:
             report = inspect_raw_service(args.raw_path)
             camera = (report.camera_make, report.camera_model)
             if not all(camera):
-                raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                         "The RAW file does not identify its camera")
+                raise ScientificRawError(
+                    ErrorCode.MISSING_CALIBRATION_CONTEXT,
+                    "The RAW file does not identify its camera",
+                )
             try:
-                result = (catalog_client.update_camera(*camera, lens_id=args.lens_id) if args.update
-                          else catalog_client.camera_status(*camera))
+                result = (
+                    catalog_client.update_camera(*camera, lens_id=args.lens_id)
+                    if args.update
+                    else catalog_client.camera_status(*camera)
+                )
             except catalog_client.CatalogUnavailable as exc:
-                raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                         f"Camera data unavailable: {exc}") from exc
+                raise ScientificRawError(
+                    ErrorCode.MISSING_CALIBRATION_CONTEXT, f"Camera data unavailable: {exc}"
+                ) from exc
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
 
         if args.command == "lens-list":
             report = inspect_raw_service(args.raw_path)
-            lenses = list_lenses(report.camera_make, report.camera_model,
-                                 exif_lens=report.capture.lens_model, search=args.search,
-                                 focal_mm=report.capture.focal_length_mm)
+            lenses = list_lenses(
+                report.camera_make,
+                report.camera_model,
+                exif_lens=report.capture.lens_model,
+                search=args.search,
+                focal_mm=report.capture.focal_length_mm,
+            )
             if not args.all:
-                lenses = [item for item in lenses if item["covers_focal"]
-                          and (args.search or item["matches_exif"])]
-            print(json.dumps({"exif_lens": report.capture.lens_model, "lenses": lenses},
-                             indent=2, ensure_ascii=False))
+                lenses = [
+                    item
+                    for item in lenses
+                    if item["covers_focal"] and (args.search or item["matches_exif"])
+                ]
+            print(
+                json.dumps(
+                    {"exif_lens": report.capture.lens_model, "lenses": lenses},
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             return 0
 
         if args.command == "develop":
             from scientific_raw.provenance.develop_recipe import has_cal
 
-            without_cal = args.manifest is not None and not has_cal(args.manifest)  # recipe without CAL
+            without_cal = args.manifest is not None and not has_cal(
+                args.manifest
+            )  # recipe without CAL
             if (args.color_source in ("dcp", "catalog") or without_cal) and args.wb != "camera":
-                print("white balance set to camera: the chosen color source has no neutral of its own",
-                      file=sys.stderr)
+                print(
+                    "white balance set to camera: the chosen color source has no neutral of its own",
+                    file=sys.stderr,
+                )
                 args.wb = "camera"
             report_path = args.report or args.output.with_suffix(".report.json")
             ensure_outputs_preserve_sources(
-                (args.output, report_path), (args.raw_path, args.manifest, args.profile))
+                (args.output, report_path), (args.raw_path, args.manifest, args.profile)
+            )
             device = compute_device() if args.backend == "auto" else args.backend
             denoise_device = device if args.denoise_backend == "auto" else args.denoise_backend
             _, proc_report, _ = develop_raw_service(
@@ -559,17 +746,38 @@ def main(argv: Sequence[str] | None = None) -> int:
                 apply_tone_curve=args.tone_curve,
                 apply_baseline_exposure=args.baseline_exposure,
                 demosaicing=args.demosaicing,
-                lens_options=({"lens_id": args.lens_id, "authorized": True,
-                               "components": [c for c in args.lens_components.split(",") if c]}
-                              if args.lens_id else None),
-                noise_options=({"enabled": True, "authorized": True, "strength": args.denoise_strength,
-                                "backend": denoise_device, "source": args.denoise_source,
-                                "catalog": args.denoise_catalog}
-                               if args.denoise else None),
-                sharpen_options=({"amount": args.sharpen, "radius": args.sharpen_radius,
-                                  "noise_threshold": args.sharpen_threshold,
-                                  "halo_limit": args.sharpen_halo, "authorized": True}
-                                 if args.sharpen is not None else None),
+                lens_options=(
+                    {
+                        "lens_id": args.lens_id,
+                        "authorized": True,
+                        "components": [c for c in args.lens_components.split(",") if c],
+                    }
+                    if args.lens_id
+                    else None
+                ),
+                noise_options=(
+                    {
+                        "enabled": True,
+                        "authorized": True,
+                        "strength": args.denoise_strength,
+                        "backend": denoise_device,
+                        "source": args.denoise_source,
+                        "catalog": args.denoise_catalog,
+                    }
+                    if args.denoise
+                    else None
+                ),
+                sharpen_options=(
+                    {
+                        "amount": args.sharpen,
+                        "radius": args.sharpen_radius,
+                        "noise_threshold": args.sharpen_threshold,
+                        "halo_limit": args.sharpen_halo,
+                        "authorized": True,
+                    }
+                    if args.sharpen is not None
+                    else None
+                ),
                 encoding=args.encoding,
                 mode=args.mode,
                 wb_mode=args.wb,
@@ -593,7 +801,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             assert isinstance(spec, BatchJobSpec)
             if args.audit_only:
                 audit_report = audit_batch(spec)
-                print(json.dumps(audit_report.model_dump(mode="json"), indent=2, ensure_ascii=False))
+                print(
+                    json.dumps(audit_report.model_dump(mode="json"), indent=2, ensure_ascii=False)
+                )
                 return 0
             manifest = run_batch(spec)
             print(json.dumps(manifest.model_dump(mode="json"), indent=2, ensure_ascii=False))
@@ -621,8 +831,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     except OSError as exc:
         print(
-            json.dumps({"error": "IO_ERROR", "message": str(exc),
-                        "details": {"type": type(exc).__name__}}),
+            json.dumps(
+                {"error": "IO_ERROR", "message": str(exc), "details": {"type": type(exc).__name__}}
+            ),
             file=sys.stderr,
         )
         return 2

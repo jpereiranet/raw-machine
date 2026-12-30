@@ -217,9 +217,7 @@ def catalog_profile_definition(
 
     tables = _tables(profile)
     definition = ProfileDefinition(
-        profile_name=f"Database profile · {camera_name}"
-        if camera_name
-        else "Database profile",
+        profile_name=f"Database profile · {camera_name}" if camera_name else "Database profile",
         calibration_illuminant_1=first.get("illuminant_code"),
         calibration_illuminant_2=second.get("illuminant_code") if second else None,
         color_matrix_1=color_1,

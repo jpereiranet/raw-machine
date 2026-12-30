@@ -1,4 +1,5 @@
 """Display explicitly provisional chart measurements."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -99,9 +100,7 @@ class MeasurementsTable(QWidget):
                 "Measurements pending; click Measure CFA.",
             )
         )
-        self.delta_summary.setText(
-            tr_ui(_CTX, "measurements.delta_none", "ΔE00 — no comparison")
-        )
+        self.delta_summary.setText(tr_ui(_CTX, "measurements.delta_none", "ΔE00 — no comparison"))
 
     def show_measurements(
         self,
@@ -134,7 +133,9 @@ class MeasurementsTable(QWidget):
                 )
             )
         self.table.setRowCount(len(measurements))
-        errors = [color["delta_e"] for _, _, color in measurements if color.get("delta_e") is not None]
+        errors = [
+            color["delta_e"] for _, _, color in measurements if color.get("delta_e") is not None
+        ]
         if errors:
             self.delta_summary.setText(
                 tr_ui(
@@ -159,12 +160,20 @@ class MeasurementsTable(QWidget):
                     "ΔE00 unavailable — {status}",
                 ).format(status=status_txt)
             )
+
         def display(value: object) -> str:
             return "—" if value is None else f"{float(value):.5g}"
+
         for row, (ident, raw, color) in enumerate(measurements):
             rgb = color["rgb"] if color["rgb"] is not None else (None, None, None)
             lab = color["lab"] if color["lab"] is not None else (None, None, None)
-            data = [ident, *(display(raw[c]["mean"]) for c in ("R", "G1", "G2", "B")),
-                    *(display(x) for x in rgb), *(display(x) for x in lab), str(color["count"]), display(color.get("delta_e"))]
+            data = [
+                ident,
+                *(display(raw[c]["mean"]) for c in ("R", "G1", "G2", "B")),
+                *(display(x) for x in rgb),
+                *(display(x) for x in lab),
+                str(color["count"]),
+                display(color.get("delta_e")),
+            ]
             for col, value in enumerate(data):
                 self.table.setItem(row, col, QTableWidgetItem(value))
