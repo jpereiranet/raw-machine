@@ -11,7 +11,7 @@ from scientific_raw.catalog import client
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.core.metadata import SensorMetadata
 from scientific_raw.provenance.develop_recipe import create_recipe, read_recipe, write_recipe
-from scientific_raw.workflows.pipeline import _resolve_profile_inputs, session_color_source
+from scientific_raw.workflows.inputs import _resolve_profile_inputs, session_color_source
 
 MANIFEST = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
 SENSOR = SensorMetadata(camera_make="Make", camera_model="Model")

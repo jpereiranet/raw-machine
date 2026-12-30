@@ -1,0 +1,540 @@
+{
+ "src/scientific_raw/batch/runner.py": {
+  "[arg-type] Argument \"chart_tone_nodes\" to \"ResolvedBatchRecipe\" has incompatible type \"tuple[tuple[float, ...], ...] | None\"; expected \"tuple[tuple[float, ...], tuple[float, ...]] | None\"": 1,
+  "[arg-type] Argument \"profile_sha256\" to \"BatchAuditReport\" has incompatible type \"str | None\"; expected \"str\"": 1,
+  "[arg-type] Argument \"profile_sha256\" to \"BatchManifest\" has incompatible type \"str | None\"; expected \"str\"": 1,
+  "[arg-type] Argument 1 to \"audit_camera\" has incompatible type \"dict[str, str] | None\"; expected \"dict[str, str]\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"RawInspectionReport | None\"": 1
+ },
+ "src/scientific_raw/calibration/capture_audit.py": {
+  "[arg-type] Argument 1 to \"isclose\" has incompatible type \"Any | None\"; expected \"SupportsFloat | SupportsIndex\"": 1,
+  "[union-attr] Item \"None\" of \"Any | None\" has no attribute \"strip\"": 1,
+  "[union-attr] Item \"None\" of \"str | None\" has no attribute \"strip\"": 1
+ },
+ "src/scientific_raw/calibration/manifest.py": {
+  "[arg-type] Argument \"binary_integrity\" to \"ProfileDefinition\" has incompatible type \"str\"; expected \"Literal['verified', 'not_checked', 'failed']\"": 1,
+  "[arg-type] Argument \"semantic_equivalence\" to \"ProfileDefinition\" has incompatible type \"str\"; expected \"Literal['verified', 'not_checked', 'mismatch']\"": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"int | str | None\", variable has type \"tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]] | None\")": 1
+ },
+ "src/scientific_raw/catalog/snapshot.py": {
+  "[union-attr] Item \"None\" of \"str | None\" has no attribute \"strip\"": 1
+ },
+ "src/scientific_raw/cli/main.py": {
+  "[arg-type] Argument 1 to \"camera_status\" has incompatible type \"*tuple[str | None, str | None]\"; expected \"str\"": 1,
+  "[arg-type] Argument 1 to \"list_lenses\" has incompatible type \"str | None\"; expected \"str\"": 1,
+  "[arg-type] Argument 1 to \"update_camera\" has incompatible type \"*tuple[str | None, str | None]\"; expected \"str\"": 1,
+  "[arg-type] Argument 2 to \"list_lenses\" has incompatible type \"str | None\"; expected \"str\"": 1
+ },
+ "src/scientific_raw/color/catalog_profile.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"tuple[str]\", variable has type \"tuple[()]\")": 1
+ },
+ "src/scientific_raw/color/dcp_parser.py": {
+  "[arg-type] Argument \"payload_source\" to \"ProfileDefinition\" has incompatible type \"str\"; expected \"Literal['structured_json', 'embedded_binary', 'external_binary', 'catalog']\"": 1,
+  "[union-attr] Item \"None\" of \"Any | None\" has no attribute \"__iter__\" (not iterable)": 1
+ },
+ "src/scientific_raw/color/evaluator.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 2
+ },
+ "src/scientific_raw/color/rendering.py": {
+  "[arg-type] Argument 2 to \"apply_hue_sat_table\" has incompatible type \"HueSatTable | None\"; expected \"HueSatTable\"": 1,
+  "[arg-type] Argument 2 to \"apply_profile_tone_curve\" has incompatible type \"tuple[float, ...] | None\"; expected \"tuple[float, ...]\"": 1,
+  "[arg-type] Argument 2 to \"spline_curve\" has incompatible type \"float64\"; expected \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 2,
+  "[union-attr] Item \"TiffFrame\" of \"TiffPage | TiffFrame\" has no attribute \"tags\"": 1
+ },
+ "src/scientific_raw/color/tone_source_status.py": {
+  "[arg-type] Argument \"mode\" to \"_resolve_profile_inputs\" has incompatible type \"str\"; expected \"Literal['strict', 'standard']\"": 1,
+  "[arg-type] Argument \"sensor\" to \"_resolve_profile_inputs\" has incompatible type \"SimpleNamespace | None\"; expected \"SensorMetadata | None\"": 1,
+  "[dict-item] Dict entry 1 has incompatible type \"str\": \"str | None\"; expected \"str\": \"bool | None\"": 1
+ },
+ "src/scientific_raw/color/transforms.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 4
+ },
+ "src/scientific_raw/decoders/capture_metadata.py": {
+  "[arg-type] Argument 1 to \"get\" of \"dict\" has incompatible type \"str | None\"; expected \"str\"": 2,
+  "[assignment] Incompatible types in assignment (expression has type \"str | None\", variable has type \"float | None\")": 1,
+  "[return-value] Incompatible return value type (got \"tuple[CaptureMetadata, dict[str, str], dict[str, float | None]]\", expected \"tuple[CaptureMetadata, dict[str, str], dict[str, str | None]]\")": 1,
+  "[union-attr] Item \"TiffFrame\" of \"TiffPage | TiffFrame\" has no attribute \"tags\"": 1
+ },
+ "src/scientific_raw/decoders/rawpy_adapter.py": {
+  "[arg-type] Argument 5 to \"RawInspectionReport\" has incompatible type \"**dict[str, str | None]\"; expected \"str\"": 1,
+  "[arg-type] Argument 5 to \"RawInspectionReport\" has incompatible type \"**dict[str, str | None]\"; expected \"tuple[str, ...]\"": 1
+ },
+ "src/scientific_raw/detail/engine.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1,
+  "[unused-ignore] Unused \"type: ignore\" comment": 1
+ },
+ "src/scientific_raw/detail/loupe.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/detail/noise_model.py": {
+  "[import-untyped] Skipping analyzing \"sensor_noise_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[index] Value of type \"dict[str, float] | None\" is not indexable": 1,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 3,
+  "[union-attr] Item \"None\" of \"dict[str, float] | None\" has no attribute \"items\"": 1
+ },
+ "src/scientific_raw/detail/render.py": {
+  "[arg-type] Argument 2 to \"savez_compressed\" has incompatible type \"**dict[str, ndarray[tuple[Any, ...], dtype[Any]]]\"; expected \"bool\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/detail/service.py": {
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 1,
+  "[union-attr] Item \"None\" of \"Geometry | None\" has no attribute \"visible_origin\"": 1
+ },
+ "src/scientific_raw/detail/sharpen.py": {
+  "[arg-type] Argument \"negative\" to \"MaskSet\" has incompatible type \"numpy.bool[builtins.bool] | ndarray[tuple[Any, ...], dtype[numpy.bool[builtins.bool]]]\"; expected \"ndarray[tuple[Any, ...], dtype[Any]] | None\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 2
+ },
+ "src/scientific_raw/execution/cpu_executor.py": {
+  "[var-annotated] Need type annotation for \"mon\"": 1
+ },
+ "src/scientific_raw/execution/gpu_kernels.py": {
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 5
+ },
+ "src/scientific_raw/execution/resource_monitor.py": {
+  "[arg-type] Argument 1 to \"contextmanager\" has incompatible type \"Callable[[], _MonitorState]\"; expected \"Callable[[], Iterator[Never]]\"": 1,
+  "[misc] The return type of a generator function should be \"Generator\" or one of its supertypes": 1
+ },
+ "src/scientific_raw/execution/workers.py": {
+  "[attr-defined] Module has no attribute \"sysconf\"": 1
+ },
+ "src/scientific_raw/export/jpeg.py": {
+  "[misc] Tuple index out of range": 1
+ },
+ "src/scientific_raw/export/resample.py": {
+  "[arg-type] Argument \"negative\" to \"MaskSet\" has incompatible type \"numpy.bool[builtins.bool] | ndarray[tuple[Any, ...], dtype[numpy.bool[builtins.bool]]]\"; expected \"ndarray[tuple[Any, ...], dtype[Any]] | None\"": 3
+ },
+ "src/scientific_raw/gui/batch_dialog.py": {
+  "[arg-type] Argument \"backend\" to \"BatchExecutionSpec\" has incompatible type \"str\"; expected \"Literal['auto', 'cpu', 'gpu']\"": 1
+ },
+ "src/scientific_raw/gui/hfp_service.py": {
+  "[attr-defined] \"memmap[tuple[Any, ...], dtype[Any]]\" has no attribute \"_mmap\"": 2
+ },
+ "src/scientific_raw/gui/main_window.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"QAbstractButton\", variable has type \"QComboBox\")": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"QWidget\", variable has type \"QComboBox\")": 1,
+  "[attr-defined] \"QComboBox\" has no attribute \"clicked\"": 1,
+  "[attr-defined] \"QComboBox\" has no attribute \"valueChanged\"": 1,
+  "[index] Value of type \"dict[str, Any] | None\" is not indexable": 1
+ },
+ "src/scientific_raw/gui/preview_service.py": {
+  "[arg-type] Argument \"reference_dtype\" to \"ProcessingContext\" has incompatible type \"str\"; expected \"Literal['float64', 'float32']\"": 1,
+  "[arg-type] Argument 1 to \"corner_pixels\" has incompatible type \"Profile | None\"; expected \"Profile\"": 1,
+  "[arg-type] Argument 2 to \"_write_npy\" has incompatible type \"object\"; expected \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1,
+  "[attr-defined] \"memmap[tuple[Any, ...], dtype[Any]]\" has no attribute \"_mmap\"": 3,
+  "[import-untyped] Skipping analyzing \"optics_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[no-untyped-call] Call to untyped function \"to_dict\" in typed context": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 8,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 1,
+  "[union-attr] Item \"None\" of \"Geometry | None\" has no attribute \"visible_size\"": 2
+ },
+ "src/scientific_raw/gui/sections/input_calibration.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"str\", variable has type \"Literal['auto', 'cal', 'dcp', 'catalog']\")": 1,
+  "[return-value] Return value expected": 2
+ },
+ "src/scientific_raw/gui/sections/lca_controls.py": {
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/gui/sections/lens_manual_controls.py": {
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/gui/sections/optics.py": {
+  "[index] Value of type \"SignalInstance\" is not indexable": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 2,
+  "[type-arg] Missing type arguments for generic type \"list\"": 2,
+  "[union-attr] Item \"None\" of \"RawInspectionReport | None\" has no attribute \"capture\"": 1
+ },
+ "src/scientific_raw/gui/sections/tone.py": {
+  "[no-any-return] Returning Any from function declared to return \"str\"": 1
+ },
+ "src/scientific_raw/gui/state.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"str\", variable has type \"Literal['auto', 'cal', 'catalog', 'manual']\")": 1
+ },
+ "src/scientific_raw/gui/task_dialog.py": {
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/gui/widgets/accordion.py": {
+  "[attr-defined] \"QEvent\" has no attribute \"child\"": 2
+ },
+ "src/scientific_raw/gui/widgets/analysis_tabs.py": {
+  "[arg-type] Argument 1 to \"get\" of \"dict\" has incompatible type \"Any | None\"; expected \"str\"": 2
+ },
+ "src/scientific_raw/gui/widgets/chart_controls.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"Catalog\", variable has type \"None\")": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"CgatsTable\", variable has type \"None\")": 1
+ },
+ "src/scientific_raw/gui/widgets/detail_tab.py": {
+  "[no-any-return] Returning Any from function declared to return \"float\"": 1
+ },
+ "src/scientific_raw/gui/widgets/histogram_widget.py": {
+  "[type-arg] Missing type arguments for generic type \"dict\"": 2
+ },
+ "src/scientific_raw/gui/widgets/loupe_dialog.py": {
+  "[arg-type] Argument 1 to \"hideEvent\" of \"QWidget\" has incompatible type \"QEvent\"; expected \"QHideEvent\"": 1,
+  "[arg-type] Argument 1 to \"showEvent\" of \"QWidget\" has incompatible type \"QEvent\"; expected \"QShowEvent\"": 1
+ },
+ "src/scientific_raw/gui/widgets/measurements_table.py": {
+  "[arg-type] Argument 1 to \"float\" has incompatible type \"object\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/gui/widgets/preview_canvas.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"frozenset[str]\", variable has type \"Sequence[str]\")": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"list[Any]\", variable has type \"tuple[Any, ...]\")": 1,
+  "[attr-defined] \"None\" has no attribute \"addRotateHandle\"": 1,
+  "[attr-defined] \"None\" has no attribute \"addScaleHandle\"": 4,
+  "[attr-defined] \"None\" has no attribute \"setVisible\"": 1,
+  "[attr-defined] \"None\" has no attribute \"sigRegionChangeFinished\"": 1,
+  "[attr-defined] \"None\" has no attribute \"sigRegionChanged\"": 2,
+  "[attr-defined] \"None\" has no attribute \"size\"": 1,
+  "[type-var] Value of type variable \"_ScalarT\" of \"array\" cannot be \"float\"": 1,
+  "[var-annotated] Need type annotation for \"xs\" (hint: \"xs: list[<type>] = ...\")": 1,
+  "[var-annotated] Need type annotation for \"ys\" (hint: \"ys: list[<type>] = ...\")": 1
+ },
+ "src/scientific_raw/gui/window_parts/agent_plane.py": {
+  "[arg-type] Argument 1 to \"GuiMcpBridge\" has incompatible type \"AgentPlane\"; expected \"ScientificRawMainWindow\"": 1
+ },
+ "src/scientific_raw/gui/window_parts/analysis.py": {
+  "[arg-type] Argument 1 to \"set_base\" of \"LoupeDialog\" has incompatible type \"object\"; expected \"LoupeBase\"": 1,
+  "[arg-type] Argument 1 to \"show_analysis\" of \"DetailTab\" has incompatible type \"object\"; expected \"DetailAnalysis\"": 1,
+  "[attr-defined] \"object\" has no attribute \"close\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"dict[Any, Any]\"": 1,
+  "[no-untyped-call] Call to untyped function \"evaluate_chart_frame\" in typed context": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 2,
+  "[union-attr] Item \"None\" of \"LoupeDialog | None\" has no attribute \"elapsed\"": 1,
+  "[union-attr] Item \"None\" of \"LoupeDialog | None\" has no attribute \"set_base\"": 1,
+  "[union-attr] Item \"None\" of \"LoupeDialog | None\" has no attribute \"set_running\"": 1,
+  "[union-attr] Item \"None\" of \"LoupeDialog | None\" has no attribute \"set_status\"": 1
+ },
+ "src/scientific_raw/gui/window_parts/chart.py": {
+  "[arg-type] Argument 1 to \"manifest_reference\" has incompatible type \"Path | None\"; expected \"Path\"": 1,
+  "[attr-defined] \"None\" has no attribute \"charts\"": 1,
+  "[return-value] Return value expected": 5,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1,
+  "[type-arg] Missing type arguments for generic type \"list\"": 3,
+  "[union-attr] Item \"None\" of \"tuple[tuple[str, str], tuple[str, str]] | None\" has no attribute \"__iter__\" (not iterable)": 1
+ },
+ "src/scientific_raw/gui/window_parts/chart_tuning.py": {
+  "[arg-type] Argument \"initial_neutral\" to \"wb_calibration_plot_data\" has incompatible type \"tuple[float, ...] | None\"; expected \"tuple[float, float, float] | None\"": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"tuple[Any, Any, Any, dict[Any, Any] | None]\", variable has type \"tuple[ExposureDiagnostic, ToneCurve | None, list[dict[str, Any]], tuple[str, ...], dict[str, str], str | None]\")": 1,
+  "[func-returns-value] \"emit\" of \"SignalInstance\" does not return a value (it only ever returns None)": 1,
+  "[return-value] Return value expected": 4,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 4
+ },
+ "src/scientific_raw/gui/window_parts/menus.py": {
+  "[attr-defined] \"QWidget\" has no attribute \"isReadOnly\"": 1
+ },
+ "src/scientific_raw/gui/window_parts/preview.py": {
+  "[attr-defined] \"object\" has no attribute \"histogram\"": 1,
+  "[attr-defined] \"object\" has no attribute \"image\"": 1,
+  "[attr-defined] \"object\" has no attribute \"metadata\"": 1,
+  "[return-value] Return value expected": 3,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/gui/window_parts/tasks.py": {
+  "[arg-type] Argument 1 to \"FunctionWorker\" has incompatible type \"object\"; expected \"Callable[..., Any]\"": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/mcp/controller_chart.py": {
+  "[arg-type] Argument 1 to \"transpose_corners\" has incompatible type \"ndarray[tuple[Any, ...], dtype[Any]] | None\"; expected \"tuple[Any, ...]\"": 1,
+  "[arg-type] Argument 2 to \"rotated_chart_regions\" has incompatible type \"ndarray[tuple[Any, ...], dtype[Any]] | None\"; expected \"tuple[Any, ...]\"": 1,
+  "[index] Value of type \"ndarray[tuple[Any, ...], dtype[Any]] | None\" is not indexable": 1,
+  "[no-untyped-call] Call to untyped function \"evaluate_chart_frame\" in typed context": 1,
+  "[operator] Unsupported operand types for * (\"float\" and \"None\")": 1,
+  "[operator] Unsupported operand types for / (\"float\" and \"None\")": 1
+ },
+ "src/scientific_raw/mcp/controller_export.py": {
+  "[attr-defined] \"HeadlessSessionState\" has no attribute \"noise_chart_capture_sha256\"": 1,
+  "[attr-defined] \"HeadlessSessionState\" has no attribute \"noise_chart_regions\"": 1
+ },
+ "src/scientific_raw/mcp/controller_optics.py": {
+  "[arg-type] Argument 1 to \"float\" has incompatible type \"float | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"": 1,
+  "[no-untyped-call] Call to untyped function \"from_dict\" of \"Profile\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"to_dict\" in typed context": 1
+ },
+ "src/scientific_raw/mcp/controller_recipes.py": {
+  "[arg-type] Argument \"source_capture_sha256\" to \"RecipeCaptureAuthorization\" has incompatible type \"str | None\"; expected \"str\"": 1,
+  "[arg-type] Argument 1 to \"audit_recipe_without_cal\" has incompatible type \"dict[str, str] | None\"; expected \"dict[str, str]\"": 1
+ },
+ "src/scientific_raw/mcp/qt_bridge.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"Any | None\", variable has type \"int\")": 1,
+  "[misc] Cannot infer type of lambda": 1
+ },
+ "src/scientific_raw/measurement/catalog.py": {
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/measurement/chart_detection.py": {
+  "[unused-ignore] Unused \"type: ignore\" comment": 1
+ },
+ "src/scientific_raw/measurement/chart_geometry.py": {
+  "[arg-type] Argument 1 to \"orient_corners\" has incompatible type \"ndarray[tuple[Any, ...], dtype[float64]]\"; expected \"tuple[Any, ...]\"": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"Any | None\", variable has type \"float\")": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"Any | None\", variable has type \"list[float]\")": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 3,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 3
+ },
+ "src/scientific_raw/measurement/color_readings.py": {
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/measurement/plot_data.py": {
+  "[arg-type] Argument \"key\" to \"sort\" of \"list\" has incompatible type \"Callable[[dict[str, object]], object]\"; expected \"Callable[[dict[str, object]], SupportsDunderLT[Any] | SupportsDunderGT[Any]]\"": 1,
+  "[return-value] Incompatible return value type (got \"object\", expected \"SupportsDunderLT[Any] | SupportsDunderGT[Any]\")": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 4
+ },
+ "src/scientific_raw/measurement/radiometric_samples.py": {
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 1
+ },
+ "src/scientific_raw/measurement/reconstruction_comparison.py": {
+  "[call-arg] Unexpected keyword argument \"refining\" for \"demosaic_bilinear\"": 1,
+  "[misc] \"None\" not callable": 2,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 4,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 1
+ },
+ "src/scientific_raw/measurement/reference_color.py": {
+  "[arg-type] Argument 1 to \"_make_labs\" has incompatible type \"list[tuple[str, list[str]]]\"; expected \"list[tuple[str, object]]\"": 1
+ },
+ "src/scientific_raw/measurement/regions.py": {
+  "[type-arg] Missing type arguments for generic type \"NDArray\"": 7,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 2
+ },
+ "src/scientific_raw/measurement/tonal.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/measurement/tone_chart.py": {
+  "[arg-type] Argument \"key\" to \"sort\" of \"list\" has incompatible type \"Callable[[dict[str, object]], object]\"; expected \"Callable[[dict[str, object]], SupportsDunderLT[Any] | SupportsDunderGT[Any]]\"": 1,
+  "[return-value] Incompatible return value type (got \"object\", expected \"SupportsDunderLT[Any] | SupportsDunderGT[Any]\")": 1
+ },
+ "src/scientific_raw/measurement/tone_curve.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[float64]]\"": 1
+ },
+ "src/scientific_raw/measurement/wb_chart.py": {
+  "[arg-type] Argument 1 to \"compute_camera_to_xyz_d50_matrix\" has incompatible type \"object\"; expected \"ProfileDefinition\"": 2,
+  "[arg-type] Argument 2 to \"apply_profile_hue_sat_map\" has incompatible type \"object\"; expected \"ProfileDefinition\"": 2,
+  "[attr-defined] \"object\" has no attribute \"labs\"": 1,
+  "[attr-defined] \"object\" has no attribute \"white_xyz\"": 2,
+  "[no-untyped-def] Function is missing a return type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 1
+ },
+ "src/scientific_raw/measurement/white_balance.py": {
+  "[arg-type] Argument 1 to \"compute_camera_to_xyz_d50_matrix\" has incompatible type \"object\"; expected \"ProfileDefinition\"": 1,
+  "[arg-type] Argument 2 to \"apply_profile_hue_sat_map\" has incompatible type \"object\"; expected \"ProfileDefinition\"": 1
+ },
+ "src/scientific_raw/noise/adapters.py": {
+  "[import-untyped] Skipping analyzing \"sensor_noise_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[type-arg] Missing type arguments for generic type \"tuple\"": 1
+ },
+ "src/scientific_raw/noise/chart_evaluation.py": {
+  "[import-untyped] Skipping analyzing \"sensor_noise_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[import-untyped] Skipping analyzing \"sensor_noise_core.gpu\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 2,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 2
+ },
+ "src/scientific_raw/noise/covariance.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 2
+ },
+ "src/scientific_raw/noise/nlm_operator.py": {
+  "[arg-type] Argument \"detection_capture_sha256\" to \"adapt_current_chart_regions\" has incompatible type \"Any | None\"; expected \"str\"": 1,
+  "[import-untyped] Skipping analyzing \"sensor_noise_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[import-untyped] Skipping analyzing \"sensor_noise_core.gpu\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[union-attr] Item \"None\" of \"MaskSet | None\" has no attribute \"invalid\"": 1,
+  "[union-attr] Item \"None\" of \"MaskSet | None\" has no attribute \"near_saturated\"": 1,
+  "[union-attr] Item \"None\" of \"MaskSet | None\" has no attribute \"saturated\"": 1
+ },
+ "src/scientific_raw/noise/poisson_gaussian.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/noise/profile_catalog.py": {
+  "[union-attr] Item \"None\" of \"Geometry | None\" has no attribute \"visible_size\"": 1
+ },
+ "src/scientific_raw/noise/source_status.py": {
+  "[import-untyped] Skipping analyzing \"sensor_noise_core\": module is installed, but missing library stubs or py.typed marker": 1
+ },
+ "src/scientific_raw/optics/cal_lens.py": {
+  "[arg-type] Argument 1 to \"float\" has incompatible type \"float | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"": 1,
+  "[import-untyped] Skipping analyzing \"optics_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[no-any-return] Returning Any from function declared to return \"dict[str, Any]\"": 1,
+  "[union-attr] Item \"None\" of \"Geometry | None\" has no attribute \"visible_size\"": 2
+ },
+ "src/scientific_raw/optics/lca_adapter.py": {
+  "[arg-type] Argument 1 to \"resolve_bayer_pattern\" has incompatible type \"object\"; expected \"str | tuple[tuple[str, str], tuple[str, str]]\"": 1
+ },
+ "src/scientific_raw/optics/lca_engine/api.py": {
+  "[no-untyped-call] Call to untyped function \"_identity\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"fit_lca\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"measure_lca\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"rms\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"to_dict\" in typed context": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 2,
+  "[no-untyped-def] Function is missing a type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 1,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1,
+  "[type-arg] Missing type arguments for generic type \"list\"": 2,
+  "[var-annotated] Need type annotation for \"after\" (hint: \"after: list[<type>] = ...\")": 1,
+  "[var-annotated] Need type annotation for \"obs\" (hint: \"obs: list[<type>] = ...\")": 1
+ },
+ "src/scientific_raw/optics/lca_engine/core.py": {
+  "[call-arg] Too many arguments for \"Geometry\"": 1,
+  "[index] Value of type \"tuple[float, float] | None\" is not indexable": 2,
+  "[misc] \"None\" object is not iterable": 1,
+  "[no-untyped-call] Call to untyped function \"from_dict\" of \"Profile\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"to_dict\" in typed context": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 7,
+  "[no-untyped-def] Function is missing a type annotation": 6,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1
+ },
+ "src/scientific_raw/optics/lca_engine/estimate.py": {
+  "[no-untyped-call] Call to untyped function \"_fit\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"design\" in typed context": 6,
+  "[no-untyped-call] Call to untyped function \"rms\" in typed context": 4,
+  "[no-untyped-def] Function is missing a type annotation": 4,
+  "[type-arg] Missing type arguments for generic type \"dict\"": 1,
+  "[type-arg] Missing type arguments for generic type \"list\"": 2
+ },
+ "src/scientific_raw/optics/lca_engine/measure.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"str\", target has type \"float\")": 1,
+  "[call-overload] No overload variant of \"update\" of \"MutableMapping\" matches argument types \"bool\", \"float\", \"list[float]\", \"dict[str, Any]\", \"dict[str, float]\", \"float\", \"dict[str, Any]\"": 1,
+  "[no-untyped-call] Call to untyped function \"_bounds\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"_esf\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"_fit\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"_mad\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"candidates\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"residual\" in typed context": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 2,
+  "[no-untyped-def] Function is missing a type annotation": 8,
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 1,
+  "[var-annotated] Need type annotation for \"bins\" (hint: \"bins: dict[<type>, <type>] = ...\")": 1,
+  "[var-annotated] Need type annotation for \"out\" (hint: \"out: list[<type>] = ...\")": 2
+ },
+ "src/scientific_raw/optics/lca_engine/numba_backend.py": {
+  "[no-untyped-def] Function is missing a type annotation": 2
+ },
+ "src/scientific_raw/optics/lca_engine/profiles.py": {
+  "[index] Value of type \"tuple[float, float] | None\" is not indexable": 2,
+  "[no-untyped-call] Call to untyped function \"evaluate\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"grid\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"map\" in typed context": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation": 2,
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 1
+ },
+ "src/scientific_raw/optics/lca_engine/report.py": {
+  "[no-untyped-def] Function is missing a type annotation": 1
+ },
+ "src/scientific_raw/optics/lca_engine/resample.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"list[Any]\", variable has type \"tuple[Any, Any]\")": 4,
+  "[assignment] Incompatible types in assignment (expression has type \"tuple[int, int, int, int, int, int]\", variable has type \"tuple[int, int]\")": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"tuple[int, int, int, int]\", variable has type \"tuple[int, int]\")": 1,
+  "[misc] Expected iterable as variadic argument": 1,
+  "[no-untyped-call] Call to untyped function \"_cubic\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"map\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"phase\" in typed context": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation": 1,
+  "[no-untyped-def] Function is missing a type annotation for one or more parameters": 1
+ },
+ "src/scientific_raw/optics/lca_engine/synthetic.py": {
+  "[call-arg] Too many arguments for \"Geometry\"": 1,
+  "[no-untyped-call] Call to untyped function \"manual_profile\" in typed context": 1,
+  "[no-untyped-def] Function is missing a type annotation": 1
+ },
+ "src/scientific_raw/optics/lca_manual.py": {
+  "[arg-type] Argument 1 to \"resolve_bayer_pattern\" has incompatible type \"object\"; expected \"str | tuple[tuple[str, str], tuple[str, str]]\"": 1,
+  "[no-untyped-call] Call to untyped function \"from_dict\" of \"Profile\" in typed context": 1,
+  "[no-untyped-call] Call to untyped function \"to_dict\" in typed context": 1
+ },
+ "src/scientific_raw/optics/lca_operator.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"tuple[str, ...]\", variable has type \"tuple[()] | tuple[str]\")": 1,
+  "[no-untyped-call] Call to untyped function \"from_dict\" of \"Profile\" in typed context": 2,
+  "[no-untyped-call] Call to untyped function \"to_dict\" in typed context": 1
+ },
+ "src/scientific_raw/optics/lens_catalog.py": {
+  "[arg-type] Argument 1 to \"_finish\" has incompatible type \"dict[str, Any] | None\"; expected \"dict[str, Any]\"": 1,
+  "[arg-type] Argument 1 to \"_numbers\" has incompatible type \"str | None\"; expected \"str\"": 1,
+  "[arg-type] Argument 1 to \"lens_name\" has incompatible type \"dict[str, Any] | None\"; expected \"dict[str, Any]\"": 2,
+  "[import-untyped] Skipping analyzing \"optics_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[index] Value of type \"dict[str, Any] | None\" is not indexable": 1,
+  "[no-any-return] Returning Any from function declared to return \"dict[str, Any]\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"str | None\"": 1,
+  "[union-attr] Item \"None\" of \"Geometry | None\" has no attribute \"visible_size\"": 4
+ },
+ "src/scientific_raw/optics/lens_manual.py": {
+  "[no-untyped-call] Call to untyped function (unknown) in typed context": 1
+ },
+ "src/scientific_raw/optics/lens_operator.py": {
+  "[arg-type] Argument 1 to \"__call__\" of \"_UFunc_Nin1_Nout1\" has incompatible type \"ndarray[tuple[Any, ...], dtype[Any]] | None\"; expected \"_Buffer | _SupportsArray[dtype[Any]] | _NestedSequence[_SupportsArray[dtype[Any]]] | complex | bytes | str | _NestedSequence[complex | bytes | str]\"": 1,
+  "[import-untyped] Skipping analyzing \"optics_core\": module is installed, but missing library stubs or py.typed marker": 1,
+  "[index] Unsupported target for indexed assignment (\"ndarray[tuple[int, int], dtype[floating[_32Bit]]] | None\")": 1
+ },
+ "src/scientific_raw/optics/source_status.py": {
+  "[type-arg] Missing type arguments for generic type \"list\"": 2
+ },
+ "src/scientific_raw/provenance/develop_recipe.py": {
+  "[arg-type] Argument 1 to \"_digest\" has incompatible type \"dict[str, Any] | RecipeBlob\"; expected \"dict[str, Any]\"": 1,
+  "[arg-type] Argument 1 to \"from_manifest\" of \"ManifestProfileAdapter\" has incompatible type \"dict[str, Any] | None\"; expected \"dict[str, Any]\"": 1,
+  "[index] Value of type \"dict[str, Any] | None\" is not indexable": 1,
+  "[index] Value of type \"dict[str, str] | None\" is not indexable": 1,
+  "[union-attr] Item \"None\" of \"Any | dict[Any, Any] | None\" has no attribute \"get\"": 2,
+  "[union-attr] Item \"None\" of \"dict[str, str] | None\" has no attribute \"values\"": 1
+ },
+ "src/scientific_raw/provenance/recipe_adjustments.py": {
+  "[arg-type] Argument 1 to \"list\" has incompatible type \"tuple[Any, Any, Any] | list[Any] | None\"; expected \"Iterable[Any]\"": 1
+ },
+ "src/scientific_raw/radiometry/operators.py": {
+  "[misc] Invalid self argument \"ndarray[tuple[Any, ...], dtype[generic[Any]]]\" to attribute function \"__isub__\" with type \"Callable[[_ComplexFloatingArrayT, _SupportsArray[dtype[numpy.bool[builtins.bool] | number[Any, int | float | complex]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | number[Any, int | float | complex]]]] | complex | _NestedSequence[complex]], _ComplexFloatingArrayT]\"": 3,
+  "[misc] Invalid self argument \"ndarray[tuple[Any, ...], dtype[generic[Any]]]\" to attribute function \"__itruediv__\" with type \"Callable[[_ComplexFloatingArrayT, _SupportsArray[dtype[numpy.bool[builtins.bool] | number[Any, int | float | complex]]] | _NestedSequence[_SupportsArray[dtype[numpy.bool[builtins.bool] | number[Any, int | float | complex]]]] | complex | _NestedSequence[complex]], _ComplexFloatingArrayT]\"": 1,
+  "[operator] Unsupported operand types for < (\"ndarray[tuple[Any, ...], dtype[generic[Any]]]\" and \"float\")": 2
+ },
+ "src/scientific_raw/reconstruction/demosaicing/algorithms/_common.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/reconstruction/demosaicing/algorithms/dcb.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/reconstruction/demosaicing/algorithms/dlmmse2005.py": {
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1
+ },
+ "src/scientific_raw/reconstruction/demosaicing/operators.py": {
+  "[arg-type] Argument \"negative\" to \"MaskSet\" has incompatible type \"numpy.bool[builtins.bool] | ndarray[tuple[Any, ...], dtype[numpy.bool[builtins.bool]]]\"; expected \"ndarray[tuple[Any, ...], dtype[Any]] | None\"": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"bool\", target has type \"str\")": 2
+ },
+ "src/scientific_raw/reconstruction/multiframe/photometric_alignment.py": {
+  "[unused-ignore] Unused \"type: ignore\" comment": 1
+ },
+ "src/scientific_raw/reconstruction/pixel_shift/operators.py": {
+  "[arg-type] Argument \"negative\" to \"MaskSet\" has incompatible type \"numpy.bool[builtins.bool] | ndarray[tuple[Any, ...], dtype[numpy.bool[builtins.bool]]]\"; expected \"ndarray[tuple[Any, ...], dtype[Any]] | None\"": 1
+ },
+ "src/scientific_raw/scratch.py": {
+  "[assignment] Incompatible types in assignment (expression has type \"BufferedRandom\", variable has type \"None\")": 1,
+  "[attr-defined] \"None\" has no attribute \"flush\"": 1,
+  "[attr-defined] \"None\" has no attribute \"write\"": 1
+ },
+ "src/scientific_raw/tone/operators.py": {
+  "[arg-type] Argument \"negative\" to \"MaskSet\" has incompatible type \"numpy.bool[builtins.bool] | ndarray[tuple[Any, ...], dtype[numpy.bool[builtins.bool]]]\"; expected \"ndarray[tuple[Any, ...], dtype[Any]] | None\"": 3
+ },
+ "src/scientific_raw/workflows/inputs.py": {
+  "[index] Value of type \"dict[str, str] | None\" is not indexable": 1,
+  "[return-value] Incompatible return value type (got \"tuple[dict[str, Any] | None, str | None, ProfileDefinition | None, CalibrationResolution, Any | str]\", expected \"tuple[dict[str, Any] | None, str | None, ProfileDefinition, CalibrationResolution, str]\")": 1
+ },
+ "src/scientific_raw/workflows/pipeline.py": {
+  "[arg-type] Argument \"mode\" to \"ProcessingContext\" has incompatible type \"str\"; expected \"Literal['strict', 'standard']\"": 1,
+  "[arg-type] Argument \"mode\" to \"ProcessingRecipe\" has incompatible type \"str\"; expected \"Literal['strict', 'standard']\"": 1,
+  "[arg-type] Argument \"status\" to \"CompatibilityCheck\" has incompatible type \"str\"; expected \"Literal['compatible', 'conditional', 'incompatible', 'unverified', 'not_applicable']\"": 1,
+  "[assignment] Incompatible types in assignment (expression has type \"tuple[float, ...]\", variable has type \"tuple[float, float, float] | None\")": 1,
+  "[dict-item] Unpacked dict entry 0 has incompatible type \"dict[str, Any] | None\"; expected \"SupportsKeysAndGetItem[Any, Any]\"": 1,
+  "[union-attr] Item \"None\" of \"Geometry | None\" has no attribute \"visible_size\"": 1
+ },
+ "src/scientific_raw/workflows/statistics.py": {
+  "[index] Value of type \"list[dict[str, Any]] | None\" is not indexable": 2,
+  "[misc] Generator has incompatible item type \"int\"; expected \"bool\"": 2,
+  "[no-any-return] Returning Any from function declared to return \"int\"": 1,
+  "[no-any-return] Returning Any from function declared to return \"ndarray[tuple[Any, ...], dtype[Any]]\"": 1,
+  "[no-untyped-def] Function is missing a return type annotation": 1,
+  "[unused-ignore] Unused \"type: ignore\" comment": 2
+ }
+}

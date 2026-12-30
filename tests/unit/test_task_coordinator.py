@@ -100,7 +100,7 @@ def test_gui_retries_preview_without_ambiguous_baseline(monkeypatch, tmp_path):
             )
         raise ValueError("synthetic preview stopped")
 
-    monkeypatch.setattr("scientific_raw.gui.main_window.render_stored_preview", render)
+    monkeypatch.setattr("scientific_raw.gui.window_parts.preview.render_stored_preview", render)
     window = ScientificRawMainWindow(start_mcp=False)
     try:
         window.color_section.baseline_check.setChecked(True)
@@ -155,8 +155,10 @@ def test_gui_chart_measurement_runs_off_thread_and_updates_on_completion(monkeyp
         assert release.wait(5)
         return {"result": 1}
 
-    monkeypatch.setattr("scientific_raw.gui.main_window.measure_cfa", measure)
-    monkeypatch.setattr("scientific_raw.gui.main_window.preview_patch_color", lambda *a, **k: {})
+    monkeypatch.setattr("scientific_raw.gui.window_parts.chart.measure_cfa", measure)
+    monkeypatch.setattr(
+        "scientific_raw.gui.window_parts.chart.preview_patch_color", lambda *a, **k: {}
+    )
     monkeypatch.setattr(window, "_measure_chart_cfa", lambda **kwargs: applied.append(kwargs))
     try:
         window._start_chart_measurement()
@@ -246,11 +248,12 @@ def test_gui_chart_diagnostic_runs_on_worker(monkeypatch, tmp_path, kind):
     window._chart_patches = ()
     profile = SimpleNamespace(profile_sha256="profile", effective_camera_neutral=(1.0, 1.0, 1.0))
     monkeypatch.setattr(
-        "scientific_raw.gui.main_window._resolve_profile_inputs",
+        "scientific_raw.gui.window_parts.chart_tuning._resolve_profile_inputs",
         lambda *a, **k: (None, "manifest", profile, None),
     )
     monkeypatch.setattr(
-        "scientific_raw.gui.main_window._resolve_wb_neutral", lambda *a, **k: (1.0, 1.0, 1.0)
+        "scientific_raw.gui.window_parts.chart_tuning._resolve_wb_neutral",
+        lambda *a, **k: (1.0, 1.0, 1.0),
     )
 
     def tone(*args, **kwargs):
@@ -263,10 +266,10 @@ def test_gui_chart_diagnostic_runs_on_worker(monkeypatch, tmp_path, kind):
         assert release.wait(5)
         return SimpleNamespace(neutral=(1, 1, 1)), [], []
 
-    monkeypatch.setattr("scientific_raw.gui.main_window.estimate_chart_tone", tone)
-    monkeypatch.setattr("scientific_raw.gui.main_window.estimate_chart_wb", wb)
+    monkeypatch.setattr("scientific_raw.gui.window_parts.chart_tuning.estimate_chart_tone", tone)
+    monkeypatch.setattr("scientific_raw.gui.window_parts.chart_tuning.estimate_chart_wb", wb)
     monkeypatch.setattr(
-        "scientific_raw.gui.main_window.predict_wb_delta_e_impact", lambda *a, **k: {}
+        "scientific_raw.gui.window_parts.chart_tuning.predict_wb_delta_e_impact", lambda *a, **k: {}
     )
     applied = []
     monkeypatch.setattr(

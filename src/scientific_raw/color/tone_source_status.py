@@ -37,7 +37,7 @@ def _profile_reason(
     mode: str,
 ) -> str | None:
     """``None`` when the active profile delivers a tone curve, else why it does not."""
-    from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+    from scientific_raw.workflows.inputs import _resolve_profile_inputs
 
     sensor = None
     if color_source == "catalog":

@@ -120,7 +120,7 @@ def test_save_and_transfer_without_cal_through_mcp(monkeypatch, tmp_path):
     from scientific_raw.workflows import pipeline
 
     monkeypatch.setattr(
-        "scientific_raw.mcp.controller.inspect_raw_service", pipeline.inspect_raw_service
+        "scientific_raw.mcp.controller_inputs.inspect_raw_service", pipeline.inspect_raw_service
     )
     # The preview decodes the file itself; these synthetic captures are not real RAW files.
     monkeypatch.setattr(ScientificRawAgentController, "render_preview", lambda self, *a, **k: {})

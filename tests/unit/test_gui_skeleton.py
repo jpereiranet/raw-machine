@@ -571,7 +571,7 @@ def test_synthetic_chart_generates_and_activates_wb_and_tone() -> None:
         evaluate_camera_rgb_to_xyz_d50,
     )
     from scientific_raw.measurement.reference_color import LabReference, xyz_to_lab
-    from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+    from scientific_raw.workflows.inputs import _resolve_profile_inputs
 
     _get_app()
     win = ScientificRawMainWindow()
@@ -1123,7 +1123,7 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
         evaluate_camera_rgb_to_xyz_d50,
     )
     from scientific_raw.measurement.reference_color import LabReference, xyz_to_lab
-    from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+    from scientific_raw.workflows.inputs import _resolve_profile_inputs
 
     _get_app()
     win = ScientificRawMainWindow()
@@ -1192,7 +1192,9 @@ def test_preview_refresh_auto_remeasures_chart_and_allows_wb_then_tonal(monkeypa
                 ] = p_rgb
             return PreviewResult(np.zeros((100, 600, 3), np.uint8), lin_rgb, 0.0, 0.0, True, True)
 
-        monkeypatch.setattr("scientific_raw.gui.main_window.manifest_reference", lambda _p, _c: ref)
+        monkeypatch.setattr(
+            "scientific_raw.gui.window_parts.chart.manifest_reference", lambda _p, _c: ref
+        )
         win._latest_preview = make_preview(initial)
         win._measure_chart_cfa()
         assert win._has_chart_measurements
@@ -1391,7 +1393,7 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
     )
     from scientific_raw.measurement.plot_data import reference_lab_to_xyz
     from scientific_raw.measurement.reference_color import LabReference, delta_e_for_xyz, xyz_to_lab
-    from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+    from scientific_raw.workflows.inputs import _resolve_profile_inputs
 
     _get_app()
     win = ScientificRawMainWindow()
@@ -1489,7 +1491,7 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
     )
     from scientific_raw.measurement.plot_data import reference_lab_to_xyz
     from scientific_raw.measurement.reference_color import LabReference, delta_e_for_xyz, xyz_to_lab
-    from scientific_raw.workflows.pipeline import _resolve_profile_inputs
+    from scientific_raw.workflows.inputs import _resolve_profile_inputs
 
     _get_app()
     win = ScientificRawMainWindow()

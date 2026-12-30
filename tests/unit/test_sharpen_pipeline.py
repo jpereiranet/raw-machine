@@ -51,13 +51,14 @@ def test_loupe_shows_it_is_working_and_can_be_cancelled(
 
     from scientific_raw.decoders import RawPyDecoder
     from scientific_raw.gui import main_window
+    from scientific_raw.gui.window_parts import analysis
 
     def endless(request: object, scratch: object, cancelled: Callable[[], bool]) -> None:
         while not cancelled():
             time.sleep(0.01)
         raise InterruptedError("loupe cancelled")
 
-    monkeypatch.setattr(main_window, "build_loupe_base", endless)
+    monkeypatch.setattr(analysis, "build_loupe_base", endless)
     app = QApplication.instance() or QApplication([])
     window = main_window.ScientificRawMainWindow()
 

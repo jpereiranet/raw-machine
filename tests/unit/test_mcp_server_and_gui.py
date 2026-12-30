@@ -442,7 +442,7 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
         # Verify develop_and_export executes through pipeline service
         out_tif = tmp_path / "mcp_out.tif"
         monkeypatch.setattr(
-            "scientific_raw.mcp.controller.develop_raw_service",
+            "scientific_raw.mcp.controller_export.develop_raw_service",
             lambda raw_path, **kwargs: (
                 None,
                 SimpleNamespace(

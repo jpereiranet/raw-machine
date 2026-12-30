@@ -1,3 +1,12 @@
+# Mantenimiento: puerta de lint y tipos, CI y división de ficheros grandes
+
+- Comprobaciones: `ruff check`, `ruff format --check`, `python tools/mypy_gate.py` (falla solo ante errores de tipos nuevos frente a `tools/mypy_baseline.json`) y CI en `.github/workflows/ci.yml`, con versiones fijadas en `tools/ci-constraints.txt`.
+- Exportación desde la ventana y MCP, HFP, lupa y análisis de detalle preparan los parámetros del motor con la misma función.
+- `mcp/controller.py`, `gui/main_window.py` y `workflows/pipeline.py` divididos en `mcp/controller_*.py`, `gui/window_parts/`, `workflows/inputs.py` y `workflows/statistics.py`. Sin cambios de comportamiento ni de API MCP o CLI.
+- Retiradas las ruedas antiguas de `sensor-noise-core` 0.3.0.
+
+---
+
 # Inglés como idioma por defecto
 
 - **Cambio de comportamiento:** todo texto sin traducción está en inglés: errores, avisos, CLI, informes, registros y todo lo que expone MCP (descripciones, resúmenes, recursos y prompts). Quien comparase esos mensajes en español debe usar el `code` del error o actualizar la comparación.

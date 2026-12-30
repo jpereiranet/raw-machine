@@ -18,23 +18,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.execution.cancellation import CancellationToken
-from scientific_raw.execution.device import compute_device
 from scientific_raw.execution.tasks import EXPORT
 from scientific_raw.gui.resources.icons import lucide_icon
 from scientific_raw.gui.state import (
     GuiSessionState,
-    lca_active,
-    lca_options_from_parameters,
-    lens_options_from_parameters,
     noise_options_from_parameters,
+    session_develop_arguments,
     sharpen_options_from_parameters,
 )
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.provenance.recipe import ProcessingReport
 from scientific_raw.workflows import develop_raw_service
+from scientific_raw.workflows.pipeline import write_report_sidecar
 
 _CTX = "ExportOutputSection"
 
@@ -183,7 +180,7 @@ class ExportOutputSection(QWidget):
         )
         try:
             noise_options = noise_options_from_parameters(p)
-            sharpen_options = sharpen_options_from_parameters(p)
+            sharpen_options_from_parameters(p)  # reports bad settings before the file dialog
             if noise_options and p.target_dtype != "float64" and p.denoise_strength > 0:
                 raise ValueError(
                     tr_ui(_CTX, "export.err_float64_required", "CFA-NLM requires float64 precision")
@@ -256,22 +253,7 @@ class ExportOutputSection(QWidget):
         )
         out_path = Path(out_str)
         raw_path = self._state.raw_path
-        manifest_path = self._state.manifest_path
-        profile_path = self._state.profile_path
-        color_source = self._state.engine_color_source()
-        recipe_authorization = deepcopy(self._state.recipe_authorization)
-        chart_neutral = self._state.chart_neutral
-        chart_tone_nodes = self._state.chart_tone_nodes
-        chart_exposure_gain = self._state.chart_exposure_gain
-        chart_evidence = {
-            "wb": deepcopy(self._state.chart_wb_evidence),
-            "tone": deepcopy(self._state.chart_tone_evidence),
-        }
-        noise_chart_regions = deepcopy(self._state.noise_chart_regions)
-        noise_chart_sha256 = self._state.noise_chart_capture_sha256
-        if not any(chart_evidence.values()):
-            chart_evidence = None
-
+        arguments = session_develop_arguments(self._state, p)
         self.export_btn.setEnabled(False)
         self._noise_cancel_token = CancellationToken() if noise_options else None
         self.noise_cancellation_available.emit(self._noise_cancel_token is not None)
@@ -298,44 +280,16 @@ class ExportOutputSection(QWidget):
                 raw_path,
                 output_path=out_path,
                 scratch_directory=scratch_directory,
-                manifest_path=manifest_path,
-                profile_path=profile_path,
-                color_source=color_source,
-                **({"recipe_authorization": recipe_authorization} if recipe_authorization else {}),
-                demosaicing=p.demosaicing,
-                demosaicing_params=p.demosaicing_params,
-                lca_enabled=lca_active(p),
-                lca_options=lca_options_from_parameters(p),
-                lens_options=lens_options_from_parameters(p),
-                noise_options=noise_options,
-                noise_chart_regions=noise_chart_regions,
-                noise_chart_capture_sha256=noise_chart_sha256,
                 noise_cancellation_token=noise_cancel_token,
                 encoding=p.encoding,
-                mode=p.mode,
-                wb_mode=p.wb_mode,
-                apply_hue_sat_map=p.apply_hue_sat_map,
-                apply_look_table=p.apply_look_table,
-                apply_tone_curve=p.apply_tone_curve,
-                apply_baseline_exposure=p.apply_baseline_exposure,
-                exposure_ev=p.exposure_ev,
-                sharpen_options=sharpen_options,
-                camera_neutral_override=chart_neutral,
-                chart_tone_nodes=chart_tone_nodes,
-                chart_exposure_gain=chart_exposure_gain,
-                chart_evidence=chart_evidence,
-                color_space=p.color_space,
                 output_format=p.output_format,
                 jpeg_quality=p.jpeg_quality,
-                target_dtype=p.target_dtype,
-                backend=compute_device(),
                 collect_scientific_metrics=True,
                 keep_output_buffer=False,
+                **arguments,
             )
             # Every exported image gets its sidecar.
-            atomic_write_text(
-                out_path.with_suffix(".report.json"), report.model_dump_json(indent=2)
-            )
+            report = write_report_sidecar(report, out_path, out_path.with_suffix(".report.json"))
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)

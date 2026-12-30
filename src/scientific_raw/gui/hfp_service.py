@@ -13,15 +13,11 @@ import numpy as np
 
 from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
-from scientific_raw.execution.device import compute_device
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
 from scientific_raw.gui.state import (
     engine_color_source,
-    lca_active,
-    lca_options_from_parameters,
-    lens_options_from_parameters,
     noise_options_from_parameters,
-    sharpen_options_from_parameters,
+    session_develop_arguments,
 )
 from scientific_raw.i18n import tr_ui
 from scientific_raw.workflows import develop_raw_service
@@ -32,18 +28,9 @@ _CTX = "HfpService"
 @dataclass(frozen=True)
 class HfpRequest:
     raw_path: Path
-    manifest_path: Path | None
-    profile_path: Path | None
     params: Any
-    chart_neutral: Any
-    chart_tone_nodes: Any
-    chart_exposure_gain: Any
-    chart_evidence: Any
-    noise_regions: Any
-    noise_capture: str | None
     capture_sha256: str | None
-    recipe_authorization: Any = None
-    color_source: str = "auto"
+    arguments: dict[str, Any]
 
 
 def capture_hfp_request(state: Any) -> HfpRequest:
@@ -74,24 +61,11 @@ def capture_hfp_request(state: Any) -> HfpRequest:
         raise ValueError(
             tr_ui(_CTX, "hfp.err_float64_required", "CFA-NLM requires float64 precision")
         )
-    evidence = {
-        "wb": deepcopy(state.chart_wb_evidence),
-        "tone": deepcopy(state.chart_tone_evidence),
-    }
     return HfpRequest(
         raw_path=state.raw_path,
-        manifest_path=state.manifest_path,
-        profile_path=state.profile_path,
-        color_source=color_source,
         params=params,
-        chart_neutral=deepcopy(state.chart_neutral),
-        chart_tone_nodes=deepcopy(state.chart_tone_nodes),
-        chart_exposure_gain=state.chart_exposure_gain,
-        chart_evidence=evidence if any(evidence.values()) else None,
-        noise_regions=deepcopy(getattr(state, "noise_chart_regions", ())),
-        noise_capture=getattr(state, "noise_chart_capture_sha256", None),
         capture_sha256=state.inspection.file_sha256 if state.inspection else None,
-        recipe_authorization=getattr(state, "recipe_authorization", None),
+        arguments=session_develop_arguments(state, params),
     )
 
 
@@ -152,39 +126,9 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             request.raw_path,
             output_path=work / "hfp.tif",
             scratch_directory=work,
-            manifest_path=request.manifest_path,
-            profile_path=request.profile_path,
-            color_source=request.color_source,
-            **(
-                {"recipe_authorization": request.recipe_authorization}
-                if request.recipe_authorization
-                else {}
-            ),
-            demosaicing=p.demosaicing,
-            demosaicing_params=p.demosaicing_params,
-            lca_enabled=lca_active(p),
-            lca_options=lca_options_from_parameters(p),
-            lens_options=lens_options_from_parameters(p),
-            noise_options=noise_options_from_parameters(p),
-            noise_chart_regions=request.noise_regions,
-            noise_chart_capture_sha256=request.noise_capture,
             encoding="float32",
-            mode=p.mode,
-            wb_mode=p.wb_mode,
-            apply_hue_sat_map=p.apply_hue_sat_map,
-            apply_look_table=p.apply_look_table,
-            apply_tone_curve=p.apply_tone_curve,
-            apply_baseline_exposure=p.apply_baseline_exposure,
-            exposure_ev=p.exposure_ev,
-            sharpen_options=sharpen_options_from_parameters(p),
-            camera_neutral_override=request.chart_neutral,
-            chart_tone_nodes=request.chart_tone_nodes,
-            chart_exposure_gain=request.chart_exposure_gain,
-            chart_evidence=request.chart_evidence,
-            color_space=p.color_space,
             output_format="tiff",
-            target_dtype=p.target_dtype,
-            backend=compute_device(),
+            **request.arguments,
         )
         try:
             data = out.data

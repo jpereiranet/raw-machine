@@ -20,7 +20,7 @@ def evaluate_chart_frame(
 
     from scientific_raw.gui.preview_service import PreviewService
     from scientific_raw.noise.adapters import adapt_current_chart_regions, adapt_noise_input
-    from scientific_raw.workflows.pipeline import require_manifest_capture
+    from scientific_raw.workflows.inputs import require_manifest_capture
 
     config = (
         NlmConfig(strength=0)
@@ -43,7 +43,7 @@ def evaluate_chart_frame(
         local_regions, raw, detection_capture_sha256=frame.source_sha256
     )
     if manifest_path and manifest_path.suffix.lower() == ".recipe":
-        from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
+        from scientific_raw.workflows.inputs import resolve_authorized_recipe_inputs
 
         if recipe_authorization is None or frame.source_sha256 is None:
             raise ValueError("The recipe requires authorization for this capture")

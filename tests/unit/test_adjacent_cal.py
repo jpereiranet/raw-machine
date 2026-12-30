@@ -88,7 +88,7 @@ def test_mcp_reports_valid_invalid_and_absent_sidecar(tmp_path, monkeypatch):
 
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
     monkeypatch.setattr(
-        "scientific_raw.mcp.controller.inspect_raw_service", lambda _path: _report()
+        "scientific_raw.mcp.controller_inputs.inspect_raw_service", lambda _path: _report()
     )
     monkeypatch.setattr(
         "scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report()
@@ -121,7 +121,7 @@ def test_mcp_load_updates_gui_cal_control(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(scratch, "configured_directory", lambda: tmp_path)
     monkeypatch.setattr(
-        "scientific_raw.mcp.controller.inspect_raw_service", lambda _path: _report()
+        "scientific_raw.mcp.controller_inputs.inspect_raw_service", lambda _path: _report()
     )
     monkeypatch.setattr(
         "scientific_raw.workflows.pipeline.inspect_raw_service", lambda _path: _report()

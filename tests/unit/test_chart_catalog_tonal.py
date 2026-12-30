@@ -56,7 +56,7 @@ def test_cgats_preserves_fields_and_checks_counts(tmp_path):
     table = read_cgats(path)
     assert table.rows[0] == {"SAMPLE_ID": "neutral one", "LAB_A": "-0.5", "LAB_B": "1.2"}
     path.write_text(path.read_text().replace("NUMBER_OF_SETS 1", "NUMBER_OF_SETS 2"))
-    with pytest.raises(ValueError, match="Recuento"):
+    with pytest.raises(ValueError, match="count"):
         read_cgats(path)
 
 

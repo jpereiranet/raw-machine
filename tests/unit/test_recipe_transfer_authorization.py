@@ -2,7 +2,7 @@ import pytest
 
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.provenance.develop_recipe import RecipeCaptureAuthorization
-from scientific_raw.workflows.pipeline import require_manifest_capture
+from scientific_raw.workflows.inputs import require_manifest_capture
 
 
 def test_authorization_is_scoped_to_recipe_manifest_source_and_target():

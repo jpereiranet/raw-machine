@@ -419,7 +419,7 @@ def test_profile_develop_converts_to_working_rgb_exactly_once(tmp_path: Path, co
 )
 def test_resolve_wb_neutral_rejects_invalid_measured_and_camera_values(bad_neutral) -> None:
     from scientific_raw.core.errors import ErrorCode
-    from scientific_raw.workflows.pipeline import _resolve_wb_neutral
+    from scientific_raw.workflows.inputs import _resolve_wb_neutral
 
     with pytest.raises(ScientificRawError) as exc_measured:
         _resolve_wb_neutral(

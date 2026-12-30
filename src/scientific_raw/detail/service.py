@@ -32,7 +32,6 @@ from scientific_raw.detail.engine import (
     measure_noise_transfer,
 )
 from scientific_raw.detail.noise_model import normalized_cfa, resolve_capture_noise
-from scientific_raw.execution.device import compute_device
 
 STAGES = ("capture", "developed")
 CLIP_LEVEL = 0.99  # of the normalized white level: cameras clip slightly below it
@@ -87,11 +86,7 @@ def request_from_state(state: Any, stage: str = "capture", window: int = 128) ->
     """Snapshot of the session settings that the chosen stage depends on."""
     from scientific_raw.gui.state import (
         engine_color_source,
-        lca_active,
-        lca_options_from_parameters,
-        lens_options_from_parameters,
-        noise_options_from_parameters,
-        sharpen_options_from_parameters,
+        session_develop_arguments,
     )
 
     if state.raw_path is None:
@@ -123,44 +118,21 @@ def request_from_state(state: Any, stage: str = "capture", window: int = 128) ->
                 ErrorCode.MISSING_CALIBRATION_CONTEXT,
                 "The developed stage needs a calibration profile",
             )
-        evidence = {"wb": state.chart_wb_evidence, "tone": state.chart_tone_evidence}
-        develop = json.loads(
-            json.dumps(
-                {
-                    "demosaicing_params": p.demosaicing_params,
-                    "lca_options": lca_options_from_parameters(p),
-                    "lens_options": lens_options_from_parameters(p),
-                    "noise_options": noise_options_from_parameters(p),
-                    "sharpen_options": sharpen_options_from_parameters(p),
-                }
-            )
+        arguments = session_develop_arguments(state)
+        # The request carries the demosaicing, and this stage always develops to XYZ D50.
+        for key in ("demosaicing", "color_space"):
+            del arguments[key]
+        # Settings go through JSON so that the request fingerprint is stable.
+        settings = (
+            "demosaicing_params",
+            "lca_options",
+            "lens_options",
+            "noise_options",
+            "sharpen_options",
         )
-        develop.update(
-            {
-                "manifest_path": state.manifest_path,
-                "profile_path": state.profile_path,
-                "color_source": color_source,
-                "lca_enabled": lca_active(p),
-                "mode": p.mode,
-                "wb_mode": p.wb_mode,
-                "apply_hue_sat_map": p.apply_hue_sat_map,
-                "apply_look_table": p.apply_look_table,
-                "apply_tone_curve": p.apply_tone_curve,
-                "apply_baseline_exposure": p.apply_baseline_exposure,
-                "exposure_ev": p.exposure_ev,
-                "camera_neutral_override": state.chart_neutral,
-                "chart_tone_nodes": state.chart_tone_nodes,
-                "chart_exposure_gain": state.chart_exposure_gain,
-                "chart_evidence": evidence if any(evidence.values()) else None,
-                "noise_chart_regions": getattr(state, "noise_chart_regions", ()) or None,
-                "noise_chart_capture_sha256": getattr(state, "noise_chart_capture_sha256", None),
-                "target_dtype": p.target_dtype,
-                "backend": compute_device(),
-            }
-        )
-        authorization = getattr(state, "recipe_authorization", None)
-        if authorization is not None:
-            develop["recipe_authorization"] = authorization
+        develop = json.loads(json.dumps({key: arguments[key] for key in settings}))
+        develop.update({k: v for k, v in arguments.items() if k not in settings})
+        develop["noise_chart_regions"] = develop["noise_chart_regions"] or None
     return DetailRequest(
         raw_path=state.raw_path,
         stage=stage,

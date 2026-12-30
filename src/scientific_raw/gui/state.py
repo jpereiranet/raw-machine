@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -277,7 +278,7 @@ def noise_options_from_parameters(params: DevelopParameters) -> dict[str, Any] |
 
 def engine_color_source(state: Any) -> str:
     """The color source preview, diagnostics and export ask the engine for, for any session state."""
-    from scientific_raw.workflows.pipeline import session_color_source
+    from scientific_raw.workflows.inputs import session_color_source
 
     report = state.inspection
     return session_color_source(
@@ -288,6 +289,55 @@ def engine_color_source(state: Any) -> str:
         model=getattr(report, "camera_model", None),
         mode=state.params.mode,
     )
+
+
+def session_develop_arguments(
+    state: Any, params: DevelopParameters | None = None
+) -> dict[str, Any]:
+    """Arguments of ``develop_raw_service`` that describe what the session would develop.
+
+    The window export, the agent export, HFP, the loupe and the detail analysis all start
+    here, so they cannot drift apart. Each caller adds only what is its own: paths, output
+    format, encoding, cancellation and metrics. Values are copies, so a worker may use them
+    while the session changes. ``params`` replaces ``state.params`` when already snapshot.
+    """
+    p = deepcopy(state.params if params is None else params)
+    evidence = {
+        "wb": deepcopy(state.chart_wb_evidence),
+        "tone": deepcopy(state.chart_tone_evidence),
+    }
+    arguments: dict[str, Any] = {
+        "manifest_path": state.manifest_path,
+        "profile_path": state.profile_path,
+        "color_source": engine_color_source(state),
+        "demosaicing": p.demosaicing,
+        "demosaicing_params": p.demosaicing_params,
+        "lca_enabled": lca_active(p),
+        "lca_options": lca_options_from_parameters(p),
+        "lens_options": lens_options_from_parameters(p),
+        "noise_options": noise_options_from_parameters(p),
+        "noise_chart_regions": deepcopy(getattr(state, "noise_chart_regions", ())),
+        "noise_chart_capture_sha256": getattr(state, "noise_chart_capture_sha256", None),
+        "mode": p.mode,
+        "wb_mode": p.wb_mode,
+        "apply_hue_sat_map": p.apply_hue_sat_map,
+        "apply_look_table": p.apply_look_table,
+        "apply_tone_curve": p.apply_tone_curve,
+        "apply_baseline_exposure": p.apply_baseline_exposure,
+        "exposure_ev": p.exposure_ev,
+        "sharpen_options": sharpen_options_from_parameters(p),
+        "camera_neutral_override": deepcopy(state.chart_neutral),
+        "chart_tone_nodes": deepcopy(state.chart_tone_nodes),
+        "chart_exposure_gain": state.chart_exposure_gain,
+        "chart_evidence": evidence if any(evidence.values()) else None,
+        "color_space": p.color_space,
+        "target_dtype": p.target_dtype,
+        "backend": compute_device(),
+    }
+    authorization = getattr(state, "recipe_authorization", None)
+    if authorization:
+        arguments["recipe_authorization"] = deepcopy(authorization)
+    return arguments
 
 
 def use_camera_wb_without_neutral(state: Any) -> bool:

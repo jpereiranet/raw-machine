@@ -28,4 +28,4 @@ Whenever you add or modify GUI controls, labels, tabs, dialogs, or MCP tools:
    - `F:\anaconda3\envs\raw-machine\python.exe -m scientific_raw.i18n.build`
    - `F:\anaconda3\envs\raw-machine\python.exe -m scientific_raw.i18n.build --check`
 5. If adding/renaming MCP tools or highlighted widgets, update `TOOL_TO_UI_TARGET` in `src/scientific_raw/gui/agent_highlighter.py` and re-verify `scientific-raw mcp manifest`.
-6. Run `pytest`, `ruff check`, and `mypy`.
+6. Run `pytest`, `ruff check`, `ruff format --check`, and `python tools/mypy_gate.py`.

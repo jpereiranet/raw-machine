@@ -1,7 +1,6 @@
 """MCP server and agent control plane for Scientific RAW."""
 
 from scientific_raw.mcp.controller import (
-    HeadlessSessionState,
     ScientificRawAgentController,
     inspect_operator_catalog,
 )
@@ -26,6 +25,7 @@ from scientific_raw.mcp.server import (
     StdioMcpServer,
     build_default_registry,
 )
+from scientific_raw.mcp.session_state import HeadlessSessionState
 
 __all__ = [
     "BridgeHttpClient",

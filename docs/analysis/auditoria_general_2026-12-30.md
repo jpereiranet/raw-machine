@@ -87,14 +87,24 @@ Evidencia: **[R]** reproducido con datos sintéticos; **[L]** deducido por lectu
 
 ## Mantenimiento
 
-- [ ] **M1 La puerta de lint no es utilizable:** `ruff check .` da 2707 avisos con la configuración del proyecto
-  (1739 de longitud de línea). `mypy`, ejecutado con opciones relajadas, da 388 errores. No hay CI.
-- [ ] **M2 `optics/lca_engine/` es una copia casi literal de `research/reference_implementations/raw_lca_0.1.0`**,
-  con código muy compactado (varias sentencias por línea).
-- [ ] **M3 Ruedas antiguas de `sensor-noise-core` (0.3.0) versionadas** mientras el paquete es 0.6.1.
-- [ ] **M4 Ficheros muy grandes:** `mcp/controller.py` (3416 líneas), `gui/main_window.py` (3459),
+- [x] **M1 La puerta de lint no es utilizable:** `ruff check .` daba 2707 avisos con la configuración del proyecto
+  (1739 de longitud de línea). `mypy`, ejecutado con opciones relajadas, daba 388 errores. No había CI.
+  **Hecho:** `ruff check` y `ruff format --check` sin avisos (formato mecánico, `E501` desactivada, `research/`
+  excluido); puerta de tipos `tools/mypy_gate.py` que solo falla ante errores nuevos; CI en
+  `.github/workflows/ci.yml`. **Queda:** los 462 errores de `mypy` estricto de la línea base
+  (`tools/mypy_baseline.json`) no están corregidos, y la CI no se ha ejecutado todavía en GitHub.
+- [x] **M2 `optics/lca_engine/` es una copia casi literal de `research/reference_implementations/raw_lca_0.1.0`**,
+  con código muy compactado (varias sentencias por línea). **Hecho:** código del paquete formateado; ese es el
+  código de producto y `research/` queda como referencia congelada. Las dos copias siguen existiendo.
+- [x] **M3 Ruedas antiguas de `sensor-noise-core` (0.3.0) versionadas** mientras el paquete es 0.6.1.
+  **Hecho:** retiradas y `*.whl` ignorado.
+- [x] **M4 Ficheros muy grandes:** `mcp/controller.py` (3416 líneas), `gui/main_window.py` (3459),
   `workflows/pipeline.py` (2217). El controlador y la GUI repiten la preparación de parámetros de exportación,
-  fuente probable de divergencias como B5.
+  fuente probable de divergencias como B5. **Hecho:** una sola función (`session_develop_arguments`, en
+  `gui/state.py`) prepara la exportación de ventana y MCP, HFP, lupa y análisis de detalle; controlador, ventana
+  y pipeline divididos por áreas sin cambiar el código de las funciones. **Queda:** `develop_frame_service`
+  (unas 1000 líneas) no se ha dividido; CLI y lotes construyen sus parámetros por su cuenta porque no parten de
+  una sesión; las llamadas entre partes de ventana y controlador no se comprueban en tipos de argumentos.
 
 ## Orden propuesto
 

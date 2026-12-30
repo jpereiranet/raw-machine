@@ -74,3 +74,15 @@ ignore = ["E501"]
 python_version = "3.11"
 strict = true
 mypy_path = "src"
+files = ["src"]
+
+# No type information is published for these.
+[[tool.mypy.overrides]]
+module = ["scipy.*", "numba.*"]
+ignore_missing_imports = true
+
+# Optional accelerators and plotting: same result whether or not they are installed.
+[[tool.mypy.overrides]]
+module = ["cupy.*", "cupyx.*", "matplotlib.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

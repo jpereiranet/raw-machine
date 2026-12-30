@@ -2,7 +2,8 @@
 
 - Implementación original del proyecto: `src/scientific_raw/scratch.py`.
 - Interfaz y adaptadores: `gui/main_window.py`, `gui/state.py`,
-  `gui/sections/export_output.py`, `gui/preview_service.py`, `mcp/controller.py`, `mcp/tools.py`.
+  `gui/sections/export_output.py`, `gui/preview_service.py`, `gui/window_parts/`, `mcp/controller*.py`,
+  `mcp/tools.py`.
 - Integración de memmap: `workflows/pipeline.py`.
 - Pruebas sintéticas: `tests/unit/test_scratch.py` (7 pruebas aprobadas en Conda);
   pruebas de regresión GUI, MCP y H07 sintético detalladas en el ADR.

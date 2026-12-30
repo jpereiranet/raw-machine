@@ -12,7 +12,7 @@ from scientific_raw.provenance.develop_recipe import (
     create_recipe,
     write_recipe,
 )
-from scientific_raw.workflows.pipeline import (
+from scientific_raw.workflows.inputs import (
     resolve_authorized_recipe_inputs,
     resolve_recipe_profile_inputs,
 )

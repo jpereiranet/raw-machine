@@ -21,8 +21,8 @@ from scientific_raw.core import (
 )
 from scientific_raw.execution.cancellation import CancellationToken, active_cancellation_token
 from scientific_raw.execution.memory_budget import MemoryBudget
-from scientific_raw.workflows import pipeline as pipeline_mod
-from scientific_raw.workflows.pipeline import _compute_channel_stats
+from scientific_raw.workflows import statistics as statistics_mod
+from scientific_raw.workflows.statistics import _compute_channel_stats
 
 
 def _make_buf(
@@ -84,8 +84,8 @@ def test_channel_stats_matches_reference_under_histogram_narrowing(
     arr[:, :, 2] = 0.375
 
     # Force multi-pass histogram narrowing even on small test matrix
-    monkeypatch.setattr(pipeline_mod, "_STATS_EXACT_COLLECT_LIMIT", 128)
-    monkeypatch.setattr(pipeline_mod, "_STATS_CHUNK_TARGET_ELEMS", 4096)
+    monkeypatch.setattr(statistics_mod, "_STATS_EXACT_COLLECT_LIMIT", 128)
+    monkeypatch.setattr(statistics_mod, "_STATS_CHUNK_TARGET_ELEMS", 4096)
 
     stats = _compute_channel_stats(_make_buf(arr, allow_non_finite=True))
     ref = _reference_stats(arr)
@@ -108,8 +108,8 @@ def test_channel_stats_handles_heavy_ties_and_adjacent_ulp_floats(
     arr[0, 0, 1] = 100.0
     arr[:, :, 2] = np.nan
 
-    monkeypatch.setattr(pipeline_mod, "_STATS_EXACT_COLLECT_LIMIT", 64)
-    monkeypatch.setattr(pipeline_mod, "_STATS_CHUNK_TARGET_ELEMS", 2048)
+    monkeypatch.setattr(statistics_mod, "_STATS_EXACT_COLLECT_LIMIT", 64)
+    monkeypatch.setattr(statistics_mod, "_STATS_CHUNK_TARGET_ELEMS", 2048)
 
     stats = _compute_channel_stats(_make_buf(arr, allow_non_finite=True))
     ref = _reference_stats(arr)
@@ -132,8 +132,8 @@ def test_channel_stats_wide_single_row_slices_columns(
 ) -> None:
     rng = np.random.default_rng(7)
     arr = rng.uniform(-0.2, 1.5, size=(1, 10_000, 3)).astype(np.float32)
-    monkeypatch.setattr(pipeline_mod, "_STATS_EXACT_COLLECT_LIMIT", 256)
-    monkeypatch.setattr(pipeline_mod, "_STATS_CHUNK_TARGET_ELEMS", 1024)
+    monkeypatch.setattr(statistics_mod, "_STATS_EXACT_COLLECT_LIMIT", 256)
+    monkeypatch.setattr(statistics_mod, "_STATS_CHUNK_TARGET_ELEMS", 1024)
 
     stats = _compute_channel_stats(_make_buf(arr))
     ref = _reference_stats(arr)

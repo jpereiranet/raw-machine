@@ -32,7 +32,7 @@ from scientific_raw.measurement.chart_geometry import PatchRegion
 from scientific_raw.measurement.regions import Region
 from scientific_raw.noise.adapters import adapt_noise_input
 from scientific_raw.noise.chart_evaluation import crop_neutral_frame, evaluate_neutral_regions
-from scientific_raw.workflows.pipeline import require_manifest_capture
+from scientific_raw.workflows.inputs import require_manifest_capture
 
 
 def input_and_model():

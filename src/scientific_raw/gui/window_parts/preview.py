@@ -1,0 +1,472 @@
+"""Main window: fast preview, HFP and point samples."""
+
+from __future__ import annotations
+
+import numpy as np
+from PySide6.QtWidgets import (
+    QMessageBox,
+)
+
+from scientific_raw.execution.device import (
+    compute_device,
+)
+from scientific_raw.execution.tasks import (
+    PREVIEW,
+)
+from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
+from scientific_raw.gui.preview_service import PreviewResult, render_stored_preview
+from scientific_raw.gui.state import (
+    lca_active,
+    lca_options_from_parameters,
+    lens_options_from_parameters,
+)
+from scientific_raw.gui.window_parts.attributes import WindowAttributes
+from scientific_raw.gui.workers import FunctionWorker
+from scientific_raw.i18n import (
+    tr_ui,
+)
+from scientific_raw.measurement.chart_geometry import (
+    PatchRegion,
+)
+from scientific_raw.measurement.color_readings import preview_patch_color
+from scientific_raw.measurement.regions import Region
+from scientific_raw.optics.source_status import lens_source_status
+
+_CTX = "MainWindow"
+
+
+class PreviewActions(WindowAttributes):
+    """Main window: fast preview, HFP and point samples."""
+
+    def _invalidate_hfp(self, *_args: object) -> None:
+        self._hfp_revision += 1
+        if self._hfp_result is not None:
+            self._hfp_stale = True
+            self.histogram.hfp_button.setText(tr_ui(_CTX, "hfp.button.stale", "HFP (stale)"))
+            self.hfp_canvas.set_sample_text(
+                tr_ui(
+                    _CTX,
+                    "hfp.canvas.stale",
+                    "Stale preview\nSettings changed. Generate a new High-Fidelity Preview.",
+                )
+            )
+
+    def _hfp_tab_changed(self, _index: int) -> None:
+        active = self.preview_tabs.currentWidget() is self.hfp_tab
+        if active and self._hfp_result is not None:
+            self.histogram.set_hfp_histogram(self._hfp_result.histogram, select=True)
+        elif not active:
+            self.histogram.hfp_button.setChecked(False)
+        for control in (
+            self.chart_controls.place_button,
+            self.chart_controls.auto_button,
+            self.chart_controls.orientation_combo,
+            self.chart_controls.sample_button,
+            self.chart_controls.measure_button,
+        ):
+            control.setEnabled(not active)
+
+    def _start_hfp(self) -> None:
+        if self._hfp_running:
+            return
+        try:
+            request = capture_hfp_request(self.state)
+        except ValueError as exc:
+            self.state.warning_occurred.emit(str(exc))
+            if self.isVisible():
+                QMessageBox.warning(self, "High-Fidelity Preview", str(exc))
+            return
+        task_id = self.state.tasks.begin(
+            tr_ui(_CTX, "hfp.task.name", "Generating High-Fidelity Preview")
+        )
+        if task_id is None:
+            self.state.warning_occurred.emit(
+                self._with_active_task(
+                    tr_ui(
+                        _CTX, "task.busy", "Another task is running; please wait until it finishes."
+                    )
+                )
+            )
+            return
+        self._show_task(
+            task_id, tr_ui(_CTX, "hfp.task.progress", "Generating High-Fidelity Preview…")
+        )
+        if self.preview_tabs.indexOf(self.hfp_tab) < 0:
+            self.preview_tabs.insertTab(1, self.hfp_tab, "HFP")
+        self.preview_tabs.setCurrentWidget(self.hfp_tab)
+        self._hfp_running = True
+        self._hfp_error_message = None
+        self._hfp_diagnostic = None
+        self.chart_controls.hfp_button.setEnabled(False)
+        revision = self._hfp_revision
+        self.hfp_zoom.set_status_text(
+            tr_ui(_CTX, "hfp.status.generating", "Generating High-Fidelity Preview…")
+        )
+        worker = FunctionWorker(
+            render_hfp_with_fallback, request, self.state.scratch, signals_parent=self
+        )
+        self._track_task_worker(worker, task_id)
+        worker.signals.finished.connect(lambda result: self._hfp_ready(revision, result))
+        worker.signals.error.connect(self._hfp_error)
+        self._submit_task_worker(worker, task_id)
+
+    def _hfp_ready(self, revision: int, result: object) -> None:
+        if self._closed:
+            return
+        if isinstance(result, dict):
+            self._hfp_running = False
+            self.chart_controls.hfp_button.setEnabled(True)
+            self._hfp_diagnostic = result
+            self._hfp_error_message = result["message"]
+            self._hfp_stale = self._hfp_result is not None
+            if self._hfp_stale:
+                self.histogram.hfp_button.setText(tr_ui(_CTX, "hfp.button.stale", "HFP (stale)"))
+                self.hfp_canvas.set_sample_text(
+                    tr_ui(
+                        _CTX,
+                        "hfp.canvas.not_generated",
+                        "Stale preview\nNew HFP has not been generated.",
+                    )
+                )
+            reasons = "; ".join(
+                c["reason"] for c in result["checks"] if c["status"] == "incompatible"
+            )
+            self.preview_tabs.setCurrentIndex(0)
+            self.state.warning_occurred.emit(f"{result['message']} {reasons} {result['action']}")
+            return
+        self._hfp_running = False
+        self.chart_controls.hfp_button.setEnabled(True)
+        self._hfp_result = result
+        self._hfp_stale = revision != self._hfp_revision
+        self.histogram.hfp_button.setText(
+            tr_ui(_CTX, "hfp.button.stale", "HFP (stale)") if self._hfp_stale else "HFP"
+        )
+        self.histogram.set_hfp_histogram(
+            result.histogram, select=self.preview_tabs.currentWidget() is self.hfp_tab
+        )
+        self.hfp_canvas.set_image(result.image)
+        meta = result.metadata
+        self.hfp_zoom.set_status_text(
+            tr_ui(
+                _CTX,
+                "hfp.zoom.status",
+                "High quality: {width}×{height} px · {demosaicing} · {precision} · "
+                "{working_space} · assumed sRGB display",
+            ).format(
+                width=meta["width"],
+                height=meta["height"],
+                demosaicing=meta["demosaicing"],
+                precision=meta["precision"],
+                working_space=meta["working_space"],
+            )
+        )
+        self.hfp_canvas.set_sample_text(
+            tr_ui(
+                _CTX,
+                "hfp.canvas.stale",
+                "Stale preview\nSettings changed. Generate a new High-Fidelity Preview.",
+            )
+            if self._hfp_stale
+            else ""
+        )
+        for warning in meta["warnings"]:
+            self.state.warning_occurred.emit(warning)
+
+    def _hfp_error(self, message: str) -> None:
+        self._hfp_running = False
+        self._hfp_error_message = message.splitlines()[0]
+        self.chart_controls.hfp_button.setEnabled(True)
+        self.state.error_occurred.emit(message)
+
+    def _sampling_changed(self, active: bool) -> None:
+        if not active:
+            self._clear_point_samples()
+
+    def _clear_point_samples(self) -> None:
+        self._point_samples.clear()
+        self.preview_canvas.set_sample_text("")
+
+    def _sample_pixel(self, x: int, y: int) -> None:
+        if not self.chart_controls.sample_button.isChecked():
+            return
+        frame = self.preview_service._cached_frame
+        result = self._latest_preview
+        if (
+            frame is None
+            or result is None
+            or self.preview_service._cached_path != self.state.raw_path
+        ):
+            self.chart_controls.status.setText(
+                tr_ui(
+                    _CTX,
+                    "sample.need_preview",
+                    "Load an up-to-date preview to sample",
+                )
+            )
+            return
+        if not result.calibrated_rgb:
+            self.chart_controls.status.setText(
+                tr_ui(
+                    _CTX,
+                    "sample.no_profile",
+                    "No calibrated profile: Lab unavailable",
+                )
+            )
+            return
+        if len(self._point_samples) >= 20:
+            self.chart_controls.status.setText(
+                tr_ui(
+                    _CTX,
+                    "sample.limit_reached",
+                    "Limit of 20 samples reached; clear samples to continue",
+                )
+            )
+            return
+        region = Region(x, y, x + 1, y + 1)
+        patch = PatchRegion(
+            "point", region, region.raw_support(), raw_selection=np.ones((2, 2), dtype=bool)
+        )
+        invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
+        try:
+            color = preview_patch_color(
+                result.linear_rgb,
+                patch,
+                calibrated_rgb=True,
+                color_space="srgb",
+                invalid_mask=invalid,
+            )
+        except ValueError as exc:
+            self.chart_controls.status.setText(
+                tr_ui(_CTX, "sample.measure_failed", "Cannot measure sample: {exc}").format(exc=exc)
+            )
+            return
+        lab = color["lab"]
+        if lab is None:
+            self.chart_controls.status.setText(
+                tr_ui(_CTX, "sample.no_cfa_cells", "Sample has no valid CFA cells")
+            )
+            return
+        self._point_samples.append(
+            f"{len(self._point_samples) + 1:02d}  {lab[0]:.2f}  {lab[1]:.2f}  {lab[2]:.2f}"
+        )
+        self.preview_canvas.set_sample_text(
+            tr_ui(
+                _CTX, "sample.overlay_header", "Lab D50 · preview\nNo.      L*       a*       b*\n"
+            )
+            + "\n".join(self._point_samples)
+        )
+
+    def _preview_lens_kwargs(self) -> dict:
+        """Chart positions are read from the RAW, so the preview keeps its geometry while one is placed."""
+        options = lens_options_from_parameters(self.state.params)
+        self.optics_section.lens_manual.set_geometry_hidden(
+            bool(self._chart_patches or self._chart_geometry_hold)
+        )
+        if options is None:
+            return {}
+        if (
+            not options["lens_id"]
+            and "tca" not in options
+            and not lens_source_status(self.state.manifest_path, self.state.inspection)["cal"][
+                "available"
+            ]
+        ):
+            return {}
+        if self._chart_patches or self._chart_geometry_hold:
+            components = [c for c in options["components"] if c == "vignetting"]
+            if not components:
+                return {}
+            options = {**options, "components": components}
+        return {"lens_options": options}
+
+    def _hold_geometry_for_chart(self) -> bool:
+        """True when the preview must be redrawn without geometric correction first."""
+        options = self._preview_lens_kwargs().get("lens_options")
+        if options is None or set(options["components"]) <= {"vignetting"}:
+            return False
+        self._chart_geometry_hold = True
+        self.state.preview_requested.emit()
+        self.chart_controls.status.setText(
+            tr_ui(
+                _CTX,
+                "chart.lens_geometry_hold",
+                "Lens geometry is now hidden in the preview; place or detect the chart again",
+            )
+        )
+        return True
+
+    def _schedule_preview(self) -> None:
+        self._clear_point_samples()
+        self._calibration_inputs = None
+        self._preview_generation += 1
+        self._latest_preview = None
+        if self._has_chart_measurements and self._chart_patches and self.state.raw_path is not None:
+            self.measurements_table.clear_measurements(
+                tr_ui(
+                    _CTX, "preview.remeasure_pending", "Updating preview; re-measurement pending..."
+                )
+            )
+        else:
+            msg = tr_ui(_CTX, "preview.settings_changed", "Settings changed; please re-measure.")
+            self.measurements_table.clear_measurements(msg)
+            self.delta_tab.clear_plot(msg)
+            self.oecf_tab.clear_plot(msg, drop_diagnosis=True)
+            self.wb_tab.clear_plot(msg, drop_diagnosis=True)
+        if self.state.raw_path is not None and not self.input_section.suppress_auto_preview:
+            self.statusBar().showMessage(tr_ui(_CTX, "preview.updating", "Updating preview…"))
+            self._preview_timer.start()
+
+    def _run_fast_preview(self, *, origin: str = "gui") -> str | None:
+        if self.state.calibration_validation_pending:
+            return
+        raw_path = self.state.raw_path
+        if raw_path is None:
+            return
+        task_id = self.state.tasks.begin(
+            tr_ui(_CTX, "preview.task_name", "Generating preview"), origin=origin, kind=PREVIEW
+        )
+        if task_id is None:
+            self._preview_deferred = True
+            return
+        self._show_task(task_id, tr_ui(_CTX, "preview.task_progress", "Generating preview…"))
+        self._preview_generation += 1
+        gen = self._preview_generation
+        p = self.state.params
+        self._log(
+            tr_ui(
+                _CTX,
+                "preview.log.requested",
+                "Fast preview requested: RAW={raw_name}, WB={wb_mode}, exposure={ev} EV; "
+                "algorithm=superpixel",
+            ).format(raw_name=raw_path.name, wb_mode=p.wb_mode, ev=p.exposure_ev)
+        )
+
+        worker = FunctionWorker(
+            render_stored_preview,
+            self.preview_service,
+            self.state.scratch,
+            raw_path,
+            manifest_path=self.state.manifest_path,
+            profile_path=self.state.profile_path,
+            color_source=self.state.engine_color_source(),
+            **(
+                {"recipe_authorization": self.state.recipe_authorization}
+                if self.state.recipe_authorization
+                else {}
+            ),
+            wb_mode=p.wb_mode,
+            exposure_ev=p.exposure_ev,
+            camera_neutral_override=self.state.chart_neutral,
+            chart_tone_nodes=self.state.chart_tone_nodes,
+            chart_exposure_gain=self.state.chart_exposure_gain,
+            lca_enabled=lca_active(p),
+            lca_options=lca_options_from_parameters(p),
+            apply_hue_sat_map=p.apply_hue_sat_map,
+            apply_look_table=p.apply_look_table,
+            apply_tone_curve=p.apply_tone_curve,
+            apply_baseline_exposure=p.apply_baseline_exposure,
+            **self._preview_lens_kwargs(),
+            **({"lens_draft": True} if self.state.lens_draft else {}),
+            backend=compute_device(),
+            signals_parent=self,
+        )
+        self._track_task_worker(worker, task_id)
+        worker.signals.finished.connect(lambda res: self._on_preview_ready(gen, res))
+        baseline_requested = p.apply_baseline_exposure
+        worker.signals.error.connect(
+            lambda message: self._on_preview_error(gen, baseline_requested, message)
+        )
+        self._submit_task_worker(worker, task_id)
+        return task_id
+
+    def _on_preview_error(self, generation: int, baseline_requested: bool, message: str) -> None:
+        if generation != self._preview_generation:
+            return
+        first_line = message.splitlines()[0] if message else ""
+        missing_baseline = first_line.startswith(
+            (
+                "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_UNAVAILABLE:",
+                "[MISSING_CALIBRATION_CONTEXT] CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED:",
+            )
+        )
+        if baseline_requested and self.state.params.apply_baseline_exposure and missing_baseline:
+            self.state.warning_occurred.emit(
+                tr_ui(
+                    _CTX,
+                    "preview.baseline_unavailable_disabled",
+                    "BaselineExposure is unavailable or ambiguous for this camera. "
+                    "It has been turned off; the preview will be regenerated without it.",
+                )
+            )
+            if self.color_section.baseline_check.isChecked():
+                self.color_section.baseline_check.setChecked(False)
+            else:
+                self.state.params.apply_baseline_exposure = False
+                self.state.notify_params_changed(refresh_preview=True)
+            return
+        self.state.error_occurred.emit(message)
+
+    def _on_preview_ready(self, generation: int, result: PreviewResult) -> None:
+        if generation != self._preview_generation:
+            return
+        self._latest_preview = result
+        if result.backend != self._logged_preview_backend:
+            self._logged_preview_backend = result.backend
+            self._log(
+                tr_ui(_CTX, "preview.log.backend", "Preview computed on: {backend}").format(
+                    backend=result.backend.upper()
+                )
+            )
+        self.lca_tab.show_diagnostics(result.lca_diagnostics)
+        self.optics_section.show_lens_diagnostics(result.lens_diagnostics)
+        reset_zoom = not self._has_preview_image
+        self._has_preview_image = True
+        self.preview_canvas.set_image(result.display_rgb_u8, reset_zoom=reset_zoom)
+        if self.loupe_dialog is not None:
+            self.loupe_dialog.set_preview(result.display_rgb_u8)
+        self.histogram.update_from_rgb(
+            result.linear_rgb,
+            below_zero_fraction=result.below_zero_fraction,
+            above_one_fraction=result.above_one_fraction,
+            xyz_d50=result.xyz_d50,
+        )
+        h, w = result.display_rgb_u8.shape[:2]
+        lca = result.lca_diagnostics
+        if lca is None:
+            lca_label = tr_ui(_CTX, "preview.lca.disabled", "LCA disabled")
+        elif lca.get("applied"):
+            lca_label = tr_ui(_CTX, "preview.lca.applied", "LCA applied")
+            if lca.get("status") == "CORRECTION_APPLIED_LOCAL_EVIDENCE":
+                lca_label += " " + tr_ui(_CTX, "preview.lca.local_evidence", "(local evidence)")
+        else:
+            lca_label = tr_ui(_CTX, "preview.lca.not_applied", "LCA not applied ({status})").format(
+                status=lca.get(
+                    "status", tr_ui(_CTX, "preview.lca.no_diagnostics", "no diagnostics")
+                )
+            )
+        self._log(
+            tr_ui(
+                _CTX,
+                "preview.log.completed",
+                "Preview completed: {w}×{h} px; fraction < 0: {below}, fraction > 1: {above}; {lca}",
+            ).format(
+                w=w,
+                h=h,
+                below=f"{result.below_zero_fraction:.6g}",
+                above=f"{result.above_one_fraction:.6g}",
+                lca=lca_label,
+            )
+        )
+        self.zoom_bar.set_status_text(
+            tr_ui(
+                _CTX,
+                "preview.zoom.status",
+                "Fast preview (superpixel): {w}×{h} px · {lca}",
+            ).format(w=w, h=h, lca=lca_label)
+        )
+        self.zoom_bar.set_low_quality_warning(True)
+        self.statusBar().showMessage(
+            tr_ui(_CTX, "preview.status.updated", "Preview updated: {lca}.").format(lca=lca_label)
+        )
+        if self._has_chart_measurements and self._chart_patches:
+            self._start_chart_measurement(switch_tab=False)

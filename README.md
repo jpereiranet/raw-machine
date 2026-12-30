@@ -71,6 +71,21 @@ Versión 0.3.1 — 2026-12-03. Documentación prescriptiva e infraestructura bas
 
 `python tools/audit_manifest.py tests/fixtures/manifests/calibration_raw.json` (NumPy). Comprueba la coherencia de los datos serializados del ejemplo matricial single-illuminant con AB/CC explícitos, 15 vectores, hash e inspección limitada del DCP embebido, geometría y recuentos agregados. No valida el RAW ni es parser universal. El resultado `docs/analysis/audit_results.json` se generó con el ejemplar recibido. No imprime la ruta de captura. Los vectores de ganancia son pruebas numéricas, no autorización de aplicar la corrección.
 
+## Comprobaciones antes de confirmar cambios
+
+Las mismas que ejecuta la CI (`.github/workflows/ci.yml`), desde la raíz y con el entorno `raw-machine`:
+
+```powershell
+ruff check .
+ruff format --check .
+python tools/mypy_gate.py
+python -m scientific_raw.i18n.build --check
+python -m pytest -q
+python -m pytest -q packages/sensor-noise-core/tests
+```
+
+`mypy_gate.py` falla solo ante errores de tipos que no estén en la línea base. Al corregir errores, o al subir una versión de `tools/ci-constraints.txt`, regenerarla con `python tools/mypy_gate.py --update` y revisar la diferencia.
+
 ## Gates y pendientes
 
 - Incorporadas las 12 aclaraciones de `calibration_json_technical_reference.md`: fórmula RAW, canonicalización, hashes comprobados, evaluador y política tonal. Pendiente esquema oficial, fixtures reales discriminantes, mapping completo y contexto/payload de perfiles avanzados.

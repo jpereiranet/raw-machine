@@ -58,7 +58,7 @@ from scientific_raw.radiometry import (
 )
 from scientific_raw.reconstruction.demosaicing import resolve_bayer_pattern
 from scientific_raw.reconstruction.demosaicing.algorithms.superpixel import demosaic_superpixel
-from scientific_raw.workflows.pipeline import (
+from scientific_raw.workflows.inputs import (
     _resolve_profile_inputs,
     _resolve_wb_neutral,
     require_capture,
@@ -238,7 +238,7 @@ class PreviewService:
         self._cached_insp: RawInspectionReport | None = None
         self._cached_pattern: tuple[tuple[str, str], tuple[str, str]] | None = None
         # (frame, LCA key, camera RGB, LCA diagnostics)
-        self._cached_camera_rgb: tuple[RawFrame, bool, np.ndarray, dict | None] | None = None
+        self._cached_camera_rgb: tuple[RawFrame, str, np.ndarray, dict | None] | None = None
         self._gpu_camera_rgb: tuple[np.ndarray, Any] | None = None  # (host, device)
         # (camera RGB, options key, corrected camera RGB, lens diagnostics)
         self._cached_lens_rgb: tuple[np.ndarray, str, np.ndarray, dict] | None = None
@@ -504,7 +504,7 @@ class PreviewService:
                 color_source=color_source,
             )
             if recipe_authorization is not None:
-                from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
+                from scientific_raw.workflows.inputs import resolve_authorized_recipe_inputs
 
                 if manifest_path is None or frame.source_sha256 is None:
                     raise ValueError(

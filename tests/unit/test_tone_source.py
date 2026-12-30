@@ -9,7 +9,7 @@ import pytest
 
 from scientific_raw.color import tone_source_status as tss
 from scientific_raw.mcp.controller import ScientificRawAgentController
-from scientific_raw.workflows import pipeline
+from scientific_raw.workflows import inputs
 
 FIXTURE_CAL = Path(__file__).parents[1] / "fixtures" / "manifests" / "calibration_raw.json"
 NODES = ((0.1, 0.2, 0.3), (0.1, 0.2, 0.3))
@@ -31,7 +31,7 @@ def test_status_without_profile_and_without_curve():
 def test_status_of_a_profile_with_a_curve(monkeypatch, curve, reason):
     profile = SimpleNamespace(has_non_identity_tone_curve=True, tone_curve=curve)
     monkeypatch.setattr(
-        pipeline, "_resolve_profile_inputs", lambda *_, **__: (None, None, profile, None)
+        inputs, "_resolve_profile_inputs", lambda *_, **__: (None, None, profile, None)
     )
     assert _profile_status() == {"available": reason is None, "reason": reason}
     tss._profile_reason.cache_clear()
