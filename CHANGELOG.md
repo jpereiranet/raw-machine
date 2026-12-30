@@ -1,3 +1,11 @@
+# Protección de datos y del servidor MCP local
+
+- Ninguna exportación puede escribir sobre el RAW, el CAL, la receta o el DCP que usa, ni sobre un fichero con extensión de RAW.
+- El servidor MCP HTTP rechaza peticiones con `Host` u `Origin` no locales y los `POST` que no sean `application/json`.
+- Lotes: las capturas que comparten nombre (`IMG.dng`, `IMG.nef`) escriben salidas separadas con la extensión en el nombre. Antes, `overwrite` pisaba una con otra y `skip` omitía la segunda.
+
+---
+
 # Un CAL o un DCP
 
 - La interfaz y MCP ya no mezclan un `.cal` con un DCP: al cargar uno se retira el otro, con aviso. Se mantienen juntos solo un `.cal` sin perfil incrustado y el DCP con el que se hizo.

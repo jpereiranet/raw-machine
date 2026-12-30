@@ -10,19 +10,9 @@ from typing import Any, Literal
 from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from scientific_raw.core.metadata import StrictModel
+from scientific_raw.core.output_guard import COMMON_RAW_EXTENSIONS
 
-DEFAULT_RAW_EXTENSIONS: tuple[str, ...] = (
-    ".dng",
-    ".nef",
-    ".cr2",
-    ".cr3",
-    ".arw",
-    ".raf",
-    ".orf",
-    ".rw2",
-    ".pef",
-    ".srw",
-)
+DEFAULT_RAW_EXTENSIONS: tuple[str, ...] = COMMON_RAW_EXTENSIONS
 
 ColorSpaceLiteral = Literal[
     "xyz_d50",

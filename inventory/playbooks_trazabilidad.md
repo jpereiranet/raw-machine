@@ -501,3 +501,11 @@ comparar numéricamente GPU y CPU en este flujo.
 - Cambio de significado: `timestamp_utc` es `null` si el RAW no declara desfase; antes podía contener la hora local.
 - Pruebas sintéticas: `tests/unit/test_export_sidecar.py` y `test_noise_gui.py`. Ejecución (2026-12-29, Conda `raw-machine`, `QT_QPA_PLATFORM=offscreen`, excluyendo `test_lens_manual.py` y `test_optics_core.py`): 726 superadas, 1 omitida y 9 fallos de `test_cal_lens.py` por la falta de `optics_core`. `python -m scientific_raw.i18n.build --check`: 0. `mcp manifest`: 72 herramientas.
 - Pendiente: RAF, CR3 y NEF reales.
+
+## Protección de entradas, origen de peticiones MCP y nombres repetidos en lote
+
+- Implementación: `core/output_guard.py`, `workflows/pipeline.py`, `cli/main.py`, `mcp/{controller,server}.py`, `batch/{runner,schemas}.py`. Sin dependencias, herramientas MCP ni textos de GUI nuevos.
+- Playbooks: `docs/Playbooks/exportacion_formatos_y_provenance.md` y `cli_mcp_y_base_de_conocimiento.md`.
+- Cambio de comportamiento: con `skip`, dos capturas con el mismo nombre ya no se reducen a una.
+- Pruebas sintéticas: `tests/unit/test_output_guard.py`, `test_mcp_http_origin.py` y `test_batch_path_reservation.py`. Auditoría: `docs/analysis/auditoria_general_2026-12-30.md` (A1–A3).
+- Pendiente: comprobar con clientes MCP externos reales por HTTP directo.

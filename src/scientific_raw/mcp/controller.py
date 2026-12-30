@@ -36,6 +36,7 @@ from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot, upgrade_recipe_parameters
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.detail.sharpen import LIMITS as SHARPEN_LIMITS
 from scientific_raw.detail.sharpen import METHODS as SHARPEN_METHODS
@@ -3005,6 +3006,18 @@ class ScientificRawAgentController:
                 missing_prerequisite="raw_path",
             )
 
+        resolved_report_path: Path | None = None
+        if save_report_json is None or save_report_json:
+            resolved_report_path = (Path(report_path) if report_path
+                                    else Path(output_path).with_suffix(".report.json"))
+        try:
+            ensure_outputs_preserve_sources(
+                (output_path, resolved_report_path),
+                (raw_path, self.session.manifest_path, self.session.profile_path))
+        except ScientificRawError as exc:
+            raise ScientificRawMcpError(
+                str(exc), code=exc.code.value, error_code=exc.code, stage="export") from exc
+
         win = self._window()
         if win is not None:
             from scientific_raw.gui.workers import FunctionWorker
@@ -3139,9 +3152,7 @@ class ScientificRawAgentController:
                 str(exc), code=code, error_code=err_code, stage="export"
             ) from exc
 
-        resolved_report_path: Path | None = None
-        if save_report_json is None or save_report_json:
-            resolved_report_path = Path(report_path) if report_path else out_path.with_suffix(".report.json")
+        if resolved_report_path is not None:
             # Artifact paths are relative to the sidecar's folder, which a custom path may change.
             master = (report.artifacts or {}).get("master") if report_path else None
             if master is not None:

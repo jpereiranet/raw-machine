@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -628,6 +629,13 @@ def audit_batch(spec: BatchJobSpec) -> BatchAuditReport:
     ):
         warnings.append("Recipe chart evidence used an external CGATS reference not embedded in CAL")
 
+    renamed_count = len(_renamed_outputs(files, spec))
+    if renamed_count:
+        warnings.append(
+            f"{renamed_count} capture(s) share a file name with another one; "
+            "their outputs add the source extension"
+        )
+
     can_run = abort_count == 0 and (req_auth_count == 0 or spec.policy.on_mismatch == "skip")
     report = BatchAuditReport(
         recipe_path=str(spec.recipe_path),
@@ -660,16 +668,44 @@ def _target_key(path: Path) -> str:
     return os.path.normcase(os.path.abspath(path))
 
 
+def _renamed_outputs(files: list[Path], spec: BatchJobSpec) -> dict[str, str]:
+    """Output stems for captures of one folder that share a name, such as IMG.dng and IMG.nef.
+
+    Each gets its source extension (IMG_dng, IMG_nef), so none takes the name another run gave
+    to a different capture. ``suffix`` needs no plan: it never reuses a name.
+    """
+    if spec.output.collision_policy == "suffix":
+        return {}
+
+    def _name(path: Path, stem: str) -> tuple[str, str]:
+        return path.relative_to(spec.input.directory).parent.as_posix().casefold(), stem.casefold()
+
+    uses = Counter(_name(path, path.stem) for path in files)
+    claimed = {name for name, count in uses.items() if count == 1}
+    renamed: dict[str, str] = {}
+    for path in files:
+        if uses[_name(path, path.stem)] == 1:
+            continue
+        base = f"{path.stem}_{path.suffix.lstrip('.').lower()}"
+        stem, number = base, 2
+        while _name(path, stem) in claimed:
+            stem, number = f"{base}_{number}", number + 1
+        claimed.add(_name(path, stem))
+        renamed[_target_key(path)] = stem
+    return renamed
+
+
 def _resolve_target_paths(
     raw_path: Path,
     *,
     spec: BatchJobSpec,
     master_ext: str,
     reserved_keys: set[str] | None = None,
+    stem: str | None = None,
 ) -> tuple[Path, Path, Path | None, bool]:
     """Compute (master_path, report_path, proxy_path, skip_due_to_collision)."""
     rel_parent = raw_path.relative_to(spec.input.directory).parent
-    stem = raw_path.stem
+    stem = stem or raw_path.stem
     out_dir = spec.output.directory / rel_parent
     proxy_dir = (
         spec.output.directory / spec.proxy.subfolder / rel_parent
@@ -785,6 +821,7 @@ def _process_single_item(
     path_condition: Condition | None = None,
     memory_budget: MemoryBudget | None = None,
     cached_inspection: RawInspectionReport | None = None,
+    output_stem: str | None = None,
 ) -> BatchManifestEntry:
     out_root = spec.output.directory
     master_ext = ".jpg" if resolved.resolved_output["format"] == "jpeg" else ".tif"
@@ -823,6 +860,7 @@ def _process_single_item(
             spec=spec,
             master_ext=master_ext,
             reserved_keys=reserved_keys,
+            stem=output_stem,
         )
         if should_skip:
             return BatchManifestEntry(
@@ -849,6 +887,8 @@ def _process_single_item(
         eff_noise = (None if resolved.noise_options is None
                      else {**resolved.noise_options, "backend": _batch_device(spec)})
         item_warnings: list[str] = []
+        if output_stem is not None:
+            item_warnings.append(f"OUTPUT_NAME_SHARED_RENAMED: {output_stem}")
         if eff_noise is not None and not item.is_source_capture and p["denoise_source"] == "MANIFEST":
             if spec.policy.manifest_noise_policy == "fallback_auto":
                 eff_noise["source"] = "AUTO"
@@ -1022,6 +1062,7 @@ def run_batch(
     active_overwrite_keys: set[str] = set()
     state_lock = Lock()
     abort_reason: str | None = None
+    renamed = _renamed_outputs(files, spec)
 
     def _build_manifest(
         status: Literal["running", "completed", "failed", "cancelled"],
@@ -1109,6 +1150,7 @@ def run_batch(
                     path_condition=path_condition,
                     memory_budget=file_budget,
                     cached_inspection=_cached_inspection_for(raw_path),
+                    output_stem=renamed.get(_target_key(raw_path)),
                 )
         except ScientificRawError as exc:
             if exc.code == ErrorCode.CANCELLED:

@@ -18,8 +18,10 @@ from scientific_raw.batch import (
     BatchOutputSpec,
     BatchPolicySpec,
     BatchProxySpec,
+    audit_batch,
     run_batch,
 )
+from scientific_raw.batch.runner import _renamed_outputs
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.domains import CoordinateSystem, Domain, Layout, WhiteBalanceState
 from scientific_raw.core.metadata import CaptureMetadata, Geometry, SensorMetadata, SignalDescriptor
@@ -203,8 +205,9 @@ def test_parallel_suffix_reserves_distinct_paths_before_disk_write(
         assert (out_dir / rel_master).is_file()
 
 
-def test_parallel_skip_claims_target_for_first_worker_only(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize("policy", ["skip", "overwrite"])
+def test_captures_sharing_a_name_keep_their_own_outputs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, policy: str
 ) -> None:
     recipe_path, in_dir, out_dir = _setup_same_stem_batch(monkeypatch, tmp_path)
 
@@ -216,22 +219,31 @@ def test_parallel_skip_claims_target_for_first_worker_only(
             format="tiff",
             color_space="xyz_d50",
             encoding="float32",
-            collision_policy="skip",
+            collision_policy=policy,
         ),
         proxy=BatchProxySpec(enabled=True, resolution_mode="match_1to1"),
         policy=BatchPolicySpec(accept_capture_deviations=True, on_mismatch="authorize_same_camera"),
         execution=BatchExecutionSpec(max_workers=2),
     )
 
+    assert any("share a file name" in warning for warning in audit_batch(spec).warnings)
     manifest = run_batch(spec)
     assert manifest.status == "completed"
-    assert manifest.counts["succeeded"] == 1
-    assert manifest.counts["skipped"] == 1
-    skipped_entry = next(e for e in manifest.entries if e.status == "skipped")
-    assert skipped_entry.warnings == ("OUTPUT_COLLISION_SKIPPED",)
+    assert manifest.counts["succeeded"] == 2
+    expected = {"IMG_0001_dng", "IMG_0001_nef"}
+    assert {e.master_relative_path for e in manifest.entries} == {f"{n}.tif" for n in expected}
+    assert {e.report_relative_path for e in manifest.entries} == {f"{n}.json" for n in expected}
+    assert {e.proxy_relative_path for e in manifest.entries} == {
+        f"proxies/{n}.jpg" for n in expected}
+    for entry in manifest.entries:
+        assert any(w.startswith("OUTPUT_NAME_SHARED_RENAMED") for w in entry.warnings)
+
+    # The names depend only on the files, so a second run finds its own outputs again.
+    again = run_batch(spec)
+    assert again.counts["skipped" if policy == "skip" else "succeeded"] == 2
 
 
-def test_parallel_overwrite_serializes_same_target_writes(
+def test_parallel_overwrite_never_shares_a_target(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     recipe_path, in_dir, out_dir = _setup_same_stem_batch(monkeypatch, tmp_path)
@@ -272,3 +284,16 @@ def test_parallel_overwrite_serializes_same_target_writes(
     assert manifest.status == "completed"
     assert manifest.counts["succeeded"] == 2
     assert max_overlap == 1
+    assert set(active_targets) == {
+        str((out_dir / f"IMG_0001_{ext}.tif").resolve()).lower() for ext in ("dng", "nef")}
+
+
+def test_renaming_never_takes_the_name_of_another_capture(tmp_path: Path) -> None:
+    files = [tmp_path / name for name in ("a.dng", "a.nef", "a_dng.raf", "sub/a.dng")]
+    spec = BatchJobSpec(
+        recipe_path=tmp_path / "x.recipe",
+        input=BatchInputSpec(directory=tmp_path),
+        output=BatchOutputSpec(directory=tmp_path / "out", collision_policy="overwrite"),
+    )
+    renamed = _renamed_outputs(files, spec)
+    assert sorted(renamed.values()) == ["a_dng_2", "a_nef"]

@@ -11,6 +11,7 @@ from pathlib import Path
 from scientific_raw.catalog import client as catalog_client
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.execution.device import compute_device
 from scientific_raw.optics.lens_catalog import list_lenses
 from scientific_raw.workflows import (
@@ -543,6 +544,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("white balance set to camera: the chosen color source has no neutral of its own",
                       file=sys.stderr)
                 args.wb = "camera"
+            ensure_outputs_preserve_sources(
+                (args.output, args.report), (args.raw_path, args.manifest, args.profile))
             device = compute_device() if args.backend == "auto" else args.backend
             denoise_device = device if args.denoise_backend == "auto" else args.denoise_backend
             _, proc_report, _ = develop_raw_service(

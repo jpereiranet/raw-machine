@@ -7,6 +7,7 @@ import logging
 import sys
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable
@@ -313,6 +314,34 @@ class McpProtocolHandler:
         return _jsonrpc_error(req_id, -32601, f"Method not found: '{method}'.")
 
 
+_LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+_WILDCARD_HOSTS = frozenset({"", "0.0.0.0", "::"})
+
+
+def _host_name(netloc_or_url: str) -> str | None:
+    """Host name of a ``Host`` header or an ``Origin`` URL; ``None`` when it has none."""
+    text = netloc_or_url if "//" in netloc_or_url else f"//{netloc_or_url}"
+    try:
+        return urllib.parse.urlsplit(text).hostname
+    except ValueError:
+        return None
+
+
+def _foreign_request(headers: Any, bound_host: str) -> str | None:
+    """Why a request may come from a web page rather than a local client, or ``None``.
+
+    A browser sends ``Origin`` on cross-site requests and, after DNS rebinding, a foreign
+    ``Host``. A wildcard bind is a deliberate exposure: any ``Host`` name is then accepted.
+    """
+    allowed = _LOOPBACK_NAMES | {bound_host.strip("[]").lower()}
+    if bound_host not in _WILDCARD_HOSTS and _host_name(headers.get("Host", "")) not in allowed:
+        return "Host not allowed"
+    origin = headers.get("Origin")
+    if origin is not None and _host_name(origin) not in allowed:
+        return "Origin not allowed"
+    return None
+
+
 class EmbeddedHttpMcpServer:
     """Thread-hosted Streamable HTTP MCP server for live GUI or headless daemon operation."""
 
@@ -372,7 +401,15 @@ class EmbeddedHttpMcpServer:
                 self.end_headers()
                 self.wfile.write(raw)
 
+            def _refuse_foreign(self) -> bool:
+                reason = _foreign_request(self.headers, outer.config.host)
+                if reason is not None:
+                    self._send_json(403, {"error": reason})
+                return reason is not None
+
             def do_GET(self) -> None:  # noqa: N802
+                if self._refuse_foreign():
+                    return
                 req_path = self.path.split("?", 1)[0]
                 if req_path == "/health":
                     extra = outer._health_provider() if outer._health_provider is not None else {}
@@ -395,6 +432,8 @@ class EmbeddedHttpMcpServer:
                 self._send_json(404, {"error": "Not found"})
 
             def do_DELETE(self) -> None:  # noqa: N802
+                if self._refuse_foreign():
+                    return
                 self.send_response(204)
                 self.end_headers()
 
@@ -405,6 +444,14 @@ class EmbeddedHttpMcpServer:
                     return
                 length = int(self.headers.get("Content-Length", "0"))
                 raw_body = self.rfile.read(length) if length > 0 else b""
+                # The body is consumed first so that the refusal reaches the client.
+                if self._refuse_foreign():
+                    return
+                # A page can post other types without a preflight; JSON needs one we never grant.
+                media_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                if media_type != "application/json":
+                    self._send_json(415, {"error": "Content-Type must be application/json"})
+                    return
                 try:
                     parsed = json.loads(raw_body.decode("utf-8"))
                 except Exception as exc:  # noqa: BLE001

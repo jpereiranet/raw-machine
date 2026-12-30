@@ -42,6 +42,7 @@ from scientific_raw.core.buffers import (
     close_array_memmap,
     find_memmap_root,
 )
+from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import CalibrationContext, ProcessingContext, SensorMetadata
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, load_cupy
@@ -1287,6 +1288,12 @@ def _sharpen_noise_floor(
     return floor, None
 
 
+def _proxy_output_path(proxy_options: Any) -> str | None:
+    if isinstance(proxy_options, dict) and proxy_options.get("enabled") is True:
+        return proxy_options.get("output_path") or None
+    return None
+
+
 def develop_frame_service(
     frame: RawFrame,
     visible_pattern: str | tuple[tuple[str, str], tuple[str, str]],
@@ -1355,6 +1362,8 @@ def develop_frame_service(
     if effective_cancel_token is not None and hasattr(effective_cancel_token, "check"):
         effective_cancel_token.check()
     require_export_backend(backend)
+    ensure_outputs_preserve_sources(
+        (output_path, _proxy_output_path(proxy_options)), (manifest_path, profile_path))
     pattern = resolve_bayer_pattern(visible_pattern)
     black = frame.sensor.black_level_per_plane
     white = frame.sensor.white_level_per_plane
@@ -2130,6 +2139,8 @@ def develop_raw_service(
     if effective_cancel_token is not None and hasattr(effective_cancel_token, "check"):
         effective_cancel_token.check()
     require_export_backend(backend)
+    ensure_outputs_preserve_sources(
+        (output_path, _proxy_output_path(proxy_options)), (raw_path, manifest_path, profile_path))
     inspected_here = inspection is None
     insp = inspection if inspection is not None else inspect_raw_service(raw_path)
     if insp.cfa_pattern_string not in BAYER_PATTERNS and insp.cfa_pattern_visible is None:
