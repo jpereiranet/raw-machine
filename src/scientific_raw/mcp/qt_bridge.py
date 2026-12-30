@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from scientific_raw.auth.knowledge_client import RemoteKnowledgeMcpClient
 from scientific_raw.auth.manager import KnowledgeAuthManager
+from scientific_raw.gui import agent_texts
 from scientific_raw.mcp.controller import ScientificRawAgentController
 from scientific_raw.mcp.schemas import McpServerConfig
 from scientific_raw.mcp.server import (
@@ -90,24 +91,24 @@ class QtMainThreadDispatcher(QObject):
     def run_on_main_thread(self, fn: Callable[[], Any], *, timeout: float = 120.0) -> Any:
         with self._state.lock:
             if self._state.closed:
-                raise RuntimeError("La interfaz gráfica se está cerrando; llamada cancelada.")
+                raise RuntimeError("The graphical interface is closing; call cancelled.")
         app = QApplication.instance()
         if app is None or QThread.currentThread() == self.thread():
             return fn()
         fut: Future[Any] = Future()
         with self._state.lock:
             if self._state.closed:
-                raise RuntimeError("La interfaz gráfica se está cerrando; llamada cancelada.")
+                raise RuntimeError("The graphical interface is closing; call cancelled.")
             self._state.in_flight.add(fut)
         try:
             try:
                 self._invoke_signal.emit((fn, fut))
             except RuntimeError as exc:
-                raise RuntimeError("El despachador Qt ya fue destruido.") from exc
+                raise RuntimeError("The Qt dispatcher was already destroyed.") from exc
             with self._state.lock:
                 if self._state.closed:
                     fut.cancel()
-                    raise RuntimeError("La interfaz gráfica se está cerrando; llamada cancelada.")
+                    raise RuntimeError("The graphical interface is closing; call cancelled.")
             try:
                 return fut.result(timeout=timeout)
             except BaseException:
@@ -207,7 +208,7 @@ class GuiMcpBridge(QObject):
         self._closed = False
         self.dispatcher.reopen()
         url = self.http_server.start()
-        self.window._log(f"[MCP] Servidor activo en {url}")
+        self.window._log(f"[MCP] Server active at {url}")
         self._emit_safe(self.server_state_changed, True, url)
         return url
 
@@ -220,7 +221,7 @@ class GuiMcpBridge(QObject):
             self.http_server.stop()
             if not window_closed:
                 try:
-                    self.window._log("[MCP] Servidor detenido.")
+                    self.window._log("[MCP] Server stopped.")
                 except RuntimeError:
                     pass
         if not window_closed:
@@ -496,7 +497,8 @@ class GuiMcpBridge(QObject):
         elif action == "cal_discovery_updated":
             discovery = payload.get("discovery") or {}
             if discovery.get("status") == "error" or discovery.get("validation") == "error":
-                w.state.warning_occurred.emit(f"CAL automático: {discovery.get('error')}")
+                w.state.warning_occurred.emit(
+                    agent_texts.automatic_cal_failed(discovery.get("error")))
             w.input_section._refresh_summary()
         elif action == "calibration_updated":
             res = payload.get("resolution")

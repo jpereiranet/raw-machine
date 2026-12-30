@@ -72,7 +72,7 @@ def fit_neutral(
     if not result.success or np.linalg.matrix_rank(result.jac) < 2:
         raise ValueError("Neutral is not identifiable from these measurements")
     if np.any(result.active_mask != 0):
-        raise ValueError("El ajuste WB alcanzó un límite de búsqueda")
+        raise ValueError("The WB adjustment reached a search limit")
     ratios = np.exp(result.x)
     candidate = (float(ratios[0] * neutral[1]), float(neutral[1]), float(ratios[1] * neutral[1]))
     lab = np.asarray(evaluate_lab(rgb, np.asarray(candidate)), dtype=np.float64)
@@ -106,7 +106,7 @@ def fit_profile_neutral(camera_rgb: ArrayLike, reference_ab: ArrayLike, weights:
 
     white = np.asarray(white_xyz, dtype=np.float64)
     if white.shape != (3,) or not np.isfinite(white).all() or np.any(white <= 0):
-        raise ValueError("Blanco de referencia no válido")
+        raise ValueError("Invalid reference white")
 
     def evaluate(rgb: NDArray[np.float64], neutral: NDArray[np.float64]) -> NDArray[np.float64]:
         matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral, mode="colorimetric")

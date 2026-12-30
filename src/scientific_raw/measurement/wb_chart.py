@@ -30,10 +30,10 @@ def estimate_chart_wb(cfa, pattern, patches, neutral_sequence, reference, profil
         if saturated_mask is not None:
             mask = np.asarray(saturated_mask, dtype=bool)
             if mask.shape != np.asarray(cfa).shape:
-                raise ValueError("Máscara de saturación incompatible")
+                raise ValueError("Incompatible saturation mask")
             selected = mask[patch.raw.y0:patch.raw.y1, patch.raw.x0:patch.raw.x1]
             if np.any(selected & patch.raw_selection):
-                rejected[ident] = "Máscara de saturación presente"
+                rejected[ident] = "Saturation mask present"
                 continue
         try:
             sample = normalized_patch(cfa, pattern, patch.raw, patch.raw_selection, black, white,
@@ -49,7 +49,7 @@ def estimate_chart_wb(cfa, pattern, patches, neutral_sequence, reference, profil
         weights.append(weight)
         used.append(ident)
     if len(used) < 2:
-        raise ValueError("Menos de dos parches neutrales válidos; revise saturación y referencias")
+        raise ValueError("Fewer than two valid neutral patches; check saturation and references")
     result = fit_profile_neutral(np.asarray(rgb), np.asarray(refs), np.asarray(weights, dtype=np.float64),
                                  initial_neutral, profile, reference.white_xyz,
                                  lower_ratios=lower_ratios, upper_ratios=upper_ratios,

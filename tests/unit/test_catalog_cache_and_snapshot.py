@@ -147,7 +147,7 @@ def test_recipe_carries_the_snapshot_and_protects_it(tmp_path, service):
     stored = json.loads(path.read_text(encoding="utf-8"))
     stored["catalog_snapshot"]["lens"]["crop_factor"] = 2.0
     path.write_text(json.dumps(stored), encoding="utf-8")
-    with pytest.raises(ValueError, match="Hash"):
+    with pytest.raises(ValueError, match="hash"):
         read_recipe(path)
-    with pytest.raises(ValueError, match="catálogo"):
+    with pytest.raises(ValueError, match="catalog data"):
         create_recipe(manifest, {}, {}, catalog_snapshot={"camera": {}})

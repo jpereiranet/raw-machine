@@ -41,20 +41,20 @@ def _make_labs(rows: list[tuple[str, object]], chart_id: str) -> dict[str, np.nd
         try:
             lab = np.asarray(value, dtype=np.float64)
         except (ValueError, TypeError) as exc:
-            raise ValueError(f"Lab de referencia inválido para {ident}") from exc
+            raise ValueError(f"Invalid reference Lab for {ident}") from exc
         if lab.shape != (3,) or not np.isfinite(lab).all():
-            raise ValueError(f"Lab de referencia inválido para {ident}")
+            raise ValueError(f"Invalid reference Lab for {ident}")
         if key in labs:
-            raise ValueError(f"Identificadores de referencia duplicados para {key}")
+            raise ValueError(f"Duplicate reference identifiers for {key}")
         labs[key] = lab
     if not labs:
-        raise ValueError("No hay identificadores de parche asociables a la carta")
+        raise ValueError("There are no patch identifiers that can be matched to the chart")
     return labs
 
 
 def manifest_reference(path: Path, chart_id: str) -> LabReference:
     if path.suffix.lower() != ".recipe" and path.stat().st_size > 16_000_000:
-        raise ValueError("Manifiesto demasiado grande")
+        raise ValueError("Manifest too large")
     if path.suffix.lower() == ".recipe":
         from scientific_raw.calibration.manifest import load_manifest_json
 
@@ -63,15 +63,15 @@ def manifest_reference(path: Path, chart_id: str) -> LabReference:
         document = json.loads(path.read_text(encoding="utf-8-sig"))
     target = document.get("reference_target", {})
     if target.get("catalog_card_id") != chart_id:
-        raise ValueError("La carta seleccionada no corresponde a la referencia JSON")
+        raise ValueError("The selected chart does not correspond to the JSON reference")
     if target.get("illuminant") != "D50" or target.get("observer") != "CIE_1931_2":
-        raise ValueError("La referencia JSON requiere iluminante D50 y observador CIE 1931 de 2°")
+        raise ValueError("The JSON reference requires illuminant D50 and the CIE 1931 2° observer")
     white = np.asarray(target.get("white_point"), dtype=np.float64)
     if white.shape != (3,) or not np.isfinite(white).all() or np.any(white <= 0):
-        raise ValueError("Blanco de referencia JSON no disponible")
+        raise ValueError("JSON reference white not available")
     patches = target.get("patches")
     if not isinstance(patches, list):
-        raise ValueError("Parches de referencia ausentes")
+        raise ValueError("Missing reference patches")
     labs = _make_labs([(p.get("patch_id", ""), p.get("lab")) for p in patches], chart_id)
     return LabReference(labs, white, "JSON: Lab D50, observador 2°")
 
@@ -84,27 +84,27 @@ def cgats_reference(table: CgatsTable, chart_id: str) -> LabReference:
     illum = headers.get("ILLUMINATION_NAME", [])
     observer = headers.get("OBSERVER_ANGLE", [])
     if not illum or set(illum) != {"D50"} or not observer or set(observer) != {"2"}:
-        raise ValueError("El CGATS debe declarar ILLUMINATION_NAME D50 y OBSERVER_ANGLE 2")
+        raise ValueError("The CGATS must declare ILLUMINATION_NAME D50 and OBSERVER_ANGLE 2")
     if not {"LAB_L", "LAB_A", "LAB_B"}.issubset(table.fields):
-        raise ValueError("El CGATS no contiene LAB_L, LAB_A y LAB_B")
+        raise ValueError("The CGATS does not contain LAB_L, LAB_A and LAB_B")
     rows = []
     for row in table.rows:
         name = row.get("SAMPLE_NAME", "")
         sample_id = row.get("SAMPLE_ID", "")
         name_id, direct_id = _patch_id(name, chart_id), _patch_id(sample_id, chart_id)
         if name_id is not None and direct_id is not None and name_id != direct_id:
-            raise ValueError("SAMPLE_NAME y SAMPLE_ID identifican parches diferentes")
+            raise ValueError("SAMPLE_NAME and SAMPLE_ID identify different patches")
         ident = name if name_id else (direct_id or sample_id)
         rows.append((ident, [row["LAB_L"], row["LAB_A"], row["LAB_B"]]))
     return LabReference(_make_labs(rows, chart_id), D50_WHITE_XYZ.copy(),
-                        "CGATS: Lab D50, observador 2°; blanco D50 del evaluador")
+                        "CGATS: Lab D50, 2° observer; evaluator D50 white")
 
 
 def xyz_to_lab(xyz: np.ndarray, white: np.ndarray) -> np.ndarray:
     xyz = np.asarray(xyz, dtype=np.float64)
     white = np.asarray(white, dtype=np.float64)
     if any(v.shape != (3,) or not np.isfinite(v).all() for v in (xyz, white)) or np.any(white <= 0):
-        raise ValueError("Datos de color no válidos")
+        raise ValueError("Invalid color data")
     t = xyz / white
     d = 6 / 29
     f = np.where(t > d**3, np.cbrt(t), t / (3*d**2) + 4/29)
@@ -185,5 +185,5 @@ def ciede2000(measured_lab: np.ndarray, reference_lab: np.ndarray) -> float:
 def delta_e_for_xyz(xyz: np.ndarray, reference_lab: np.ndarray, white: np.ndarray) -> float:
     reference_lab = np.asarray(reference_lab, dtype=np.float64)
     if reference_lab.shape != (3,) or not np.isfinite(reference_lab).all():
-        raise ValueError("Lab de referencia no válido")
+        raise ValueError("Invalid reference Lab")
     return float(ciede2000(xyz_to_lab(xyz, white), reference_lab))

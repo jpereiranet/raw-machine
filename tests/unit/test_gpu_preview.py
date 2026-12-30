@@ -73,6 +73,6 @@ def test_mcp_sets_and_reports_the_compute_device(monkeypatch) -> None:
     assert data["compute"]["in_use"] == "gpu" and data["compute"]["gpu_name"] == "Test GPU"
     assert agent.update_parameters(compute_device="cpu")["data"]["compute"]["in_use"] == "cpu"
     status.update(available=False, reason="x")
-    with pytest.raises(Exception, match="GPU no disponible"):
+    with pytest.raises(Exception, match="GPU not available"):
         agent.update_parameters(compute_device="gpu")
     assert device.preferred_device() == "cpu"

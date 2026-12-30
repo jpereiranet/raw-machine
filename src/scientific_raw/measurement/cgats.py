@@ -19,10 +19,10 @@ class CgatsTable:
 def read_cgats(path: Path) -> CgatsTable:
     """Read a single CGATS data table; do not infer scale or illuminant."""
     if path.stat().st_size > 8_000_000:
-        raise ValueError("CGATS supera el límite de tamaño")
+        raise ValueError("CGATS exceeds the size limit")
     data = path.read_bytes()
     if len(data) > 8_000_000:
-        raise ValueError("CGATS supera el límite de tamaño")
+        raise ValueError("CGATS exceeds the size limit")
     lines = data.decode("utf-8-sig").splitlines()
     fields: list[str] = []
     rows: list[dict[str, str]] = []
@@ -49,14 +49,14 @@ def read_cgats(path: Path) -> CgatsTable:
             fields.extend(tokens)
         elif mode == "data":
             if len(tokens) != len(fields):
-                raise ValueError("Número de campos CGATS incompatible")
+                raise ValueError("Incompatible number of CGATS fields")
             rows.append(dict(zip(fields, tokens, strict=True)))
         elif mode == "header":
             headers.append(tuple(tokens))
         else:
-            raise ValueError("Contenido inesperado después de la tabla CGATS")
+            raise ValueError("Unexpected content after the CGATS table")
     if mode != "done" or not fields or not rows or len(set(fields)) != len(fields):
-        raise ValueError("Tabla CGATS incompleta o con campos duplicados")
+        raise ValueError("Incomplete CGATS table or duplicated fields")
     for header in headers:
         if len(header) == 2 and header[0].upper() in {"NUMBER_OF_FIELDS", "NUMBER_OF_SETS"}:
             expected = len(fields) if header[0].upper() == "NUMBER_OF_FIELDS" else len(rows)

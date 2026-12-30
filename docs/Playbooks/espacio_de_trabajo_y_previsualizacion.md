@@ -1,6 +1,6 @@
 # Espacio de trabajo y previsualización {#workspace_preview_overview}
 
-La ventana de espera modal supervisa actualmente la inspección RAW, validación
+La ventana de espera modal, que solo se abre si la tarea dura más de medio segundo, supervisa actualmente la inspección RAW, validación
 CAL, preview rápida, HFP, detección y medición de carta, diagnósticos WB y tono,
 ensayo de ruido y exportación iniciadas en GUI. Las remediciones automáticas
 también usan el worker de medición. No muestra porcentaje si no existe progreso
@@ -86,6 +86,13 @@ La ventana principal presenta un tamaño inicial de `1360 × 860` píxeles divid
 
 | Menú / control | Acción / comportamiento | Valores o estado inicial |
 |---|---|---|
+| `Archivo` → `Abrir RAW…` | Igual que el botón de carga de RAW | `Ctrl+O` |
+| `Archivo` → `RAW recientes` | Vuelve a cargar uno de los 10 últimos RAW; `Vaciar lista` la borra. Un archivo que ya no existe se avisa y se quita | Desactivado sin historial |
+| `Archivo` → `Cargar receta…` / `Guardar receta…` | Igual que los botones de receta | `Ctrl+Shift+O` / `Ctrl+S` |
+| `Archivo` → `Procesar y exportar…` | Igual que el botón de exportación; no actúa si está desactivado | `Ctrl+E` |
+| `Archivo` → `Salir` | Cierra la ventana | `Ctrl+Q` |
+| `Herramientas` → `Procesamiento por lotes...` | Abre el diálogo de lote | `Ctrl+B` |
+| `Opciones` → `Preferencias…` | Abre las preferencias | `Ctrl+,` |
 | `Vista` → `Consola científica y advertencias` | Muestra u oculta el dock inferior de consola | Visible por defecto |
 | `Agente IA (MCP)` → `Activar servidor MCP local` | Inicia o detiene el servidor MCP HTTP embebido en la GUI | Desactivado salvo lanzamiento con `--mcp` |
 | `Agente IA (MCP)` → `Seguir al agente` | Expande automáticamente la sección del acordeón enfocada por el agente | Activado (marcado) |
@@ -97,6 +104,13 @@ La ventana principal presenta un tamaño inicial de `1360 × 860` píxeles divid
 | `Consola científica` → `Advertencias científicas (N)` | Lista de avisos sobre compatibilidad, recortes o modos experimentales; el contador `(N)` se actualiza en el título de la pestaña | Contador inicial `0` |
 | `Consola científica` → `Agente` | Registro `[HH:MM:SS]` específico de actividad del servidor MCP y ejecución de herramientas | Solo lectura |
 | `Borrar consola` | Vacía los cuadros de texto de registro, advertencias y actividad de agente y reinicia el contador de advertencias a `0` | Botón en esquina superior derecha del dock |
+
+### Comportamiento de la ventana {#window_behaviour}
+
+- **Arrastrar y soltar:** soltar un único archivo RAW sobre la ventana, también sobre la imagen o las gráficas, lo carga. Otros archivos o varios a la vez se rechazan.
+- **Rueda en el panel lateral:** desplaza el panel. Solo cambia el valor de una lista, casilla numérica o deslizador en el que se haya hecho clic.
+- **Cierre:** con una exportación o un lote en curso se pide confirmación (`No` por defecto). Al cerrar, el lote se cancela; la exportación puede quedar sin terminar.
+- **Se recuerda entre sesiones**, solo en las preferencias locales del equipo: el tamaño y posición de la ventana y las rutas de los RAW recientes.
 
 ### Histograma superior y barra de zoom {#histogram_and_zoom}
 
@@ -202,6 +216,8 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 
 ## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
 
+El inglés es el idioma por defecto. Con la interfaz en español se traducen los controles, diálogos de espera, avisos y consejos de WB y tono; los mensajes de error que proceden del procesamiento, y cualquier texto sin traducción, aparecen en inglés.
+
 ### Automatización disponible {#automation_scope}
 
 - El lanzamiento desde terminal admite `scientific-raw gui --mcp --mcp-host 127.0.0.1 --mcp-port 8766` para arrancar la interfaz con el puente MCP HTTP activo desde el inicio.
@@ -211,6 +227,7 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 
 - **Comportamiento verificado:** la vista previa rápida funciona en `float32` por superpíxel `2×2` sin alterar los datos en disco, calcula fracciones `< 0` y `> 1` antes del recorte sRGB `uint8` y sincroniza bidireccionalmente los parámetros con la sesión GUI y el puente MCP cuando está activo.
 - **Limitaciones conocidas:**
+  - Los archivos recientes, la geometría de la ventana y el arrastrar y soltar son comodidades de la GUI sin herramienta MCP; por MCP se carga con `load_raw_file` indicando la ruta.
   - Las imágenes en pantalla están limitadas a `8 bits` por canal en sRGB para visualización; las métricas radiométricas exactas deben leerse en `Mediciones`, en los gráficos o en el archivo TIFF exportado.
   - Los parámetros de LCA y ruido se propagan a exportación con las restricciones de sus operadores. Las capas DCP activas aún no implementadas impiden cargar una receta que las solicite; no se anuncian como aplicadas.
 

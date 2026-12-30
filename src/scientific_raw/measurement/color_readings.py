@@ -16,18 +16,18 @@ def preview_patch_color(linear_rgb: np.ndarray, patch: PatchRegion, *, calibrate
     """
     rgb = np.asarray(linear_rgb)
     if rgb.ndim != 3 or rgb.shape[2] != 3:
-        raise ValueError("La preview debe contener RGB")
+        raise ValueError("The preview must contain RGB")
     if color_space not in {"srgb", "adobe_rgb", "prophoto"}:
-        raise ValueError("Espacio RGB no soportado")
+        raise ValueError("Unsupported RGB space")
     patch.preview.check_shape(rgb.shape)
     region = patch.preview
     values = np.asarray(rgb[region.y0:region.y1, region.x0:region.x1], dtype=np.float64)
     h, w = values.shape[:2]
     if patch.raw_selection is None or patch.raw_selection.shape != (h*2, w*2):
-        raise ValueError("Máscara de lectura CFA ausente o incompatible")
+        raise ValueError("CFA reading mask missing or incompatible")
     cells = patch.raw_selection.reshape(h, 2, w, 2)
     if np.any(cells.any(axis=(1, 3)) != cells.all(axis=(1, 3))):
-        raise ValueError("La selección no contiene celdas CFA completas")
+        raise ValueError("The selection contains no complete CFA cells")
     selected = cells.all(axis=(1, 3)) & np.isfinite(values).all(axis=2)
     if invalid_mask is not None:
         mask = np.asarray(invalid_mask, dtype=bool)

@@ -42,7 +42,7 @@ def _matrix(values: Any, name: str) -> Matrix3x3 | None:
         raise _reject(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
             "CATALOG_COLOR_MATRIX_UNSUPPORTED",
-            f"{name} no es una matriz 3x3 finita",
+            f"{name} is not a finite 3x3 matrix",
         )
     a, b, c, d, e, f, g, h, i = (float(v) for v in flat)
     return ((a, b, c), (d, e, f), (g, h, i))
@@ -82,13 +82,13 @@ def select_color_profile(profiles: list[dict[str, Any]]) -> dict[str, Any]:
         raise _reject(
             ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
             "CATALOG_COLOR_NOT_AVAILABLE",
-            "la base de datos no tiene color para esta cámara",
+            "the database has no color for this camera",
         )
     if len({_content(p) for p in profiles}) > 1:
         raise _reject(
             ErrorCode.PROFILE_SEMANTIC_MISMATCH,
             "CATALOG_COLOR_AMBIGUOUS",
-            f"hay {len(profiles)} perfiles de color distintos para esta cámara",
+            f"there are {len(profiles)} different color profiles for this camera",
         )
     return profiles[0]
 
@@ -99,7 +99,7 @@ def _table(profile: dict[str, Any], entry: dict[str, Any]) -> HueSatTable | None
         raise _reject(
             ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
             "CATALOG_COLOR_TABLE_UNAVAILABLE",
-            "el servicio no puede entregar una tabla HueSatMap del perfil",
+            "the service cannot deliver a HueSatMap table of the profile",
         )
     try:
         decoder = zlib.decompressobj()
@@ -115,7 +115,7 @@ def _table(profile: dict[str, Any], entry: dict[str, Any]) -> HueSatTable | None
         raise _reject(
             ErrorCode.PROFILE_HASH_MISMATCH,
             "CATALOG_COLOR_TABLE_DAMAGED",
-            "la tabla HueSatMap no coincide con su huella",
+            "the HueSatMap table does not match its fingerprint",
         )
     if is_identity_hue_sat_map(values):
         return None
@@ -124,7 +124,7 @@ def _table(profile: dict[str, Any], entry: dict[str, Any]) -> HueSatTable | None
         raise _reject(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
             "CATALOG_COLOR_TABLE_ENCODING_UNKNOWN",
-            "la tabla depende de la luminosidad y la base de datos no guarda su codificación",
+            "the table depends on value and the database does not store its encoding",
         )
     return table
 
@@ -139,7 +139,7 @@ def _tables(profile: dict[str, Any]) -> dict[int, HueSatTable]:
         raise _reject(
             ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
             "CATALOG_COLOR_TABLES_NOT_DOWNLOADED",
-            "los datos descargados no incluyen las tablas HueSatMap; actualice los datos de cámara",
+            "the downloaded data do not include the HueSatMap tables; update the camera data",
         )
     tables = {}
     for slot, sha in declared.items():
@@ -147,7 +147,7 @@ def _tables(profile: dict[str, Any]) -> dict[int, HueSatTable]:
             raise _reject(
                 ErrorCode.PROFILE_HASH_MISMATCH,
                 "CATALOG_COLOR_TABLE_DAMAGED",
-                "la tabla entregada no es la del perfil",
+                "the delivered table is not the profile one",
             )
         table = _table(profile, entries[slot])
         if table is not None:
@@ -156,7 +156,7 @@ def _tables(profile: dict[str, Any]) -> dict[int, HueSatTable]:
         raise _reject(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
             "CATALOG_COLOR_TABLES_INCONSISTENT",
-            "solo una de las dos tablas HueSatMap modifica el color",
+            "only one of the two HueSatMap tables modifies the color",
         )
     return tables
 
@@ -170,14 +170,14 @@ def catalog_profile_definition(
         raise _reject(
             ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
             "CATALOG_COLOR_ANCHORS_UNSUPPORTED",
-            f"anclas de color no admitidas: {sorted(anchors)}",
+            f"unsupported color anchors: {sorted(anchors)}",
         )
     first, second = anchors[1], anchors.get(2)
     if any(a.get("reduction_matrix") for a in anchors.values()):
         raise _reject(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
             "CATALOG_COLOR_MATRIX_UNSUPPORTED",
-            "ReductionMatrix no admitida",
+            "ReductionMatrix is not supported",
         )
     color_1 = _matrix(first.get("color_matrix"), "ColorMatrix1")
     color_2 = _matrix(second.get("color_matrix"), "ColorMatrix2") if second else None
@@ -185,7 +185,7 @@ def catalog_profile_definition(
         raise _reject(
             ErrorCode.INCOMPLETE_PROFILE_PAYLOAD,
             "CATALOG_COLOR_MATRIX_UNSUPPORTED",
-            "falta una ColorMatrix",
+            "a ColorMatrix is missing",
         )
     if second is not None:
         temperatures = [illuminant_cct(a.get("illuminant_code")) for a in (first, second)]
@@ -193,7 +193,7 @@ def catalog_profile_definition(
             raise _reject(
                 ErrorCode.UNSUPPORTED_PROFILE_TAG,
                 "CATALOG_COLOR_ILLUMINANT_UNSUPPORTED",
-                "los dos iluminantes son iguales",
+                "the two illuminants are the same",
             )
 
     calibrations = [
@@ -204,7 +204,7 @@ def catalog_profile_definition(
         raise _reject(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
             "CATALOG_COLOR_CALIBRATION_DIFFERS",
-            "CameraCalibration cambia entre iluminantes",
+            "CameraCalibration changes between illuminants",
         )
     calibration, calibration_source, warnings = calibrations[0], "catalog_default_identity", ()
     if calibration != identity_3x3():
@@ -217,9 +217,9 @@ def catalog_profile_definition(
 
     tables = _tables(profile)
     definition = ProfileDefinition(
-        profile_name=f"Perfil de base de datos · {camera_name}"
+        profile_name=f"Database profile · {camera_name}"
         if camera_name
-        else "Perfil de base de datos",
+        else "Database profile",
         calibration_illuminant_1=first.get("illuminant_code"),
         calibration_illuminant_2=second.get("illuminant_code") if second else None,
         color_matrix_1=color_1,

@@ -9,7 +9,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from scientific_raw.catalog import client as catalog_client
-from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.execution.device import compute_device
@@ -19,6 +18,7 @@ from scientific_raw.workflows import (
     inspect_raw_service,
     validate_calibration_service,
 )
+from scientific_raw.workflows.pipeline import write_report_sidecar
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -85,8 +85,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_develop.add_argument("--profile", type=Path, default=None, help="Path to external DCP")
     p_develop.add_argument("--color-source", choices=("auto", "cal", "dcp", "catalog"), default="auto",
                            help="Color source; catalog uses camera data downloaded with 'profiles --update'")
-    p_develop.add_argument("--report", type=Path, default=None, help="Optional report JSON path")
-    p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution")
+    p_develop.add_argument("--report", type=Path, default=None, help="Report JSON path (default: <output>.report.json)")
+    p_develop.add_argument("--denoise", action="store_true", help="Authorize experimental CFA-NLM with automatic noise resolution; requires --mode standard")
     p_develop.add_argument("--denoise-strength", type=float, default=0.3, help="CFA-NLM blend strength from 0 to 1")
     p_develop.add_argument("--denoise-backend", choices=("auto", "cpu", "gpu"), default="auto", help="CFA-NLM device; auto follows --backend (GPU computes in float32)")
     p_develop.add_argument("--denoise-source", choices=("AUTO", "MANIFEST", "EXTERNAL"), default="AUTO", help="Noise model source; EXTERNAL uses the camera profile database")
@@ -544,8 +544,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("white balance set to camera: the chosen color source has no neutral of its own",
                       file=sys.stderr)
                 args.wb = "camera"
+            report_path = args.report or args.output.with_suffix(".report.json")
             ensure_outputs_preserve_sources(
-                (args.output, args.report), (args.raw_path, args.manifest, args.profile))
+                (args.output, report_path), (args.raw_path, args.manifest, args.profile))
             device = compute_device() if args.backend == "auto" else args.backend
             denoise_device = device if args.denoise_backend == "auto" else args.denoise_backend
             _, proc_report, _ = develop_raw_service(
@@ -578,12 +579,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 collect_scientific_metrics=True,
                 keep_output_buffer=False,
             )
-            report_json = json.dumps(
-                proc_report.model_dump(mode="json"), indent=2, ensure_ascii=False
-            )
-            if args.report is not None:
-                atomic_write_text(args.report, report_json)
-            print(report_json)
+            proc_report = write_report_sidecar(proc_report, args.output, report_path)
+            print(json.dumps(proc_report.model_dump(mode="json"), indent=2, ensure_ascii=False))
             return 0
 
         if args.command == "detail":
@@ -619,6 +616,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ScientificRawError as exc:
         print(
             json.dumps({"error": exc.code.value, "message": exc.message, "details": exc.details}),
+            file=sys.stderr,
+        )
+        return 2
+    except OSError as exc:
+        print(
+            json.dumps({"error": "IO_ERROR", "message": str(exc),
+                        "details": {"type": type(exc).__name__}}),
             file=sys.stderr,
         )
         return 2

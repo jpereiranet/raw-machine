@@ -276,11 +276,11 @@ def test_batch_scratch_directory_propagates_and_warns_on_fallback_in_mcp_and_gui
         raise OSError("scratch read-only")
 
     monkeypatch.setattr(scratch.ScratchSession, "directory", property(_fail_directory))
-    with pytest.warns(RuntimeWarning, match="directorio de salida"):
+    with pytest.warns(RuntimeWarning, match="output directory"):
         res_warn = reg.call_tool("start_batch_job", {"job_spec": job_spec})
     assert seen_scratch_dirs[-1] is None
     assert len(res_warn["warnings"]) == 1
-    assert "directorio de salida" in res_warn["warnings"][0]
+    assert "output directory" in res_warn["warnings"][0]
     assert ctrl.batch_manager.wait_for_done(timeout_s=15.0)
 
     # Verify GUI _open_batch_dialog surfaces the same fallback warning instead of silent None.
@@ -307,10 +307,10 @@ def test_batch_scratch_directory_propagates_and_warns_on_fallback_in_mcp_and_gui
 
         monkeypatch.setattr("scientific_raw.gui.batch_dialog.BatchConfigDialog", _AcceptedBatchDialog)
         monkeypatch.setattr(win.mcp_bridge.controller.batch_manager, "start_job", _recording_gui_start)
-        with pytest.warns(RuntimeWarning, match="directorio de salida"):
+        with pytest.warns(RuntimeWarning, match="output directory"):
             win._open_batch_dialog()
         assert gui_scratch_dirs == [None]
-        assert "directorio de salida" in win.warnings_view.toPlainText()
+        assert "output directory" in win.warnings_view.toPlainText()
         assert win.mcp_bridge.controller.batch_manager.wait_for_done(timeout_s=15.0)
         app.processEvents()
     finally:
@@ -347,4 +347,4 @@ def test_batch_job_manager_logs_listener_failures_and_continues_notifying(
         mgr._notify(snap)
 
     assert delivered == ["batch12345"]
-    assert any("Fallo al notificar listener" in rec.message for rec in caplog.records)
+    assert any("Failed to notify a listener" in rec.message for rec in caplog.records)

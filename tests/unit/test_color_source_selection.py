@@ -92,7 +92,7 @@ def test_recipe_replays_its_color_source_without_cache(downloaded, tmp_path, mon
     assert sha == hashlib.sha256(manifest_bytes).hexdigest()
     assert resolution.profile_source == {"dcp": "dcp_only", "catalog": "catalog"}[source]
     if source == "catalog":
-        with pytest.raises(ScientificRawError, match="otra cámara"):
+        with pytest.raises(ScientificRawError, match="another camera"):
             _resolve(manifest=path, sensor=SensorMetadata(camera_make="Make", camera_model="Other"))
 
 

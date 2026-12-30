@@ -83,8 +83,7 @@ def _lock_file(
                 remaining = deadline - time.monotonic()
                 if remaining <= 0.0:
                     raise TimeoutError(
-                        f"Tiempo de espera agotado ({timeout:.1f} s) esperando bloqueo "
-                        "de archivo temporal."
+                        f"Timed out ({timeout:.1f} s) waiting for the temporary file lock."
                     ) from exc
                 time.sleep(min(delay, remaining))
                 delay = min(delay * 1.5, 0.05)
@@ -152,7 +151,7 @@ def recover_abandoned_sessions() -> list[str]:
     namespace = base / _NAMESPACE
     namespace.mkdir(exist_ok=True)
     if namespace.is_symlink():
-        raise ValueError("El directorio interno temporal no puede ser un enlace")
+        raise ValueError("The internal temporary directory cannot be a link")
     with _namespace_guard(namespace):
         return _recover_abandoned(namespace)
 
@@ -181,16 +180,15 @@ def _read_configured_directory_with_warning() -> tuple[Path, str | None]:
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(value, dict):
-                raise ValueError("El archivo de preferencias no es un objeto JSON")
+                raise ValueError("The preferences file is not a JSON object")
             raw_dir = value.get("scratch_directory")
             if raw_dir is not None:
                 if not isinstance(raw_dir, str) or not raw_dir.strip():
-                    raise ValueError("La ruta 'scratch_directory' no es una cadena válida")
+                    raise ValueError("The 'scratch_directory' path is not a valid string")
                 return Path(raw_dir).expanduser(), None
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, TypeError) as exc:
             msg = (
-                f"Preferencias temporales corruptas o ilegibles ({path}: {exc}); "
-                f"usando directorio por defecto '{fallback}'."
+                f"Corrupt or unreadable temporary preferences ({path}: {exc}); using the default directory '{fallback}'."
             )
             return fallback, msg
     return fallback, None
@@ -206,7 +204,7 @@ def configured_directory() -> Path:
 def validate_directory(path: Path) -> dict[str, int | str]:
     path = path.expanduser().resolve(strict=True)
     if not path.is_dir():
-        raise ValueError("El directorio temporal no es una carpeta")
+        raise ValueError("The temporary directory is not a folder")
     with tempfile.TemporaryFile(dir=path) as probe:
         probe.write(b"scientific-raw")
         probe.flush()
@@ -235,8 +233,7 @@ def _resolve_usable_directory(*, emit_warning: bool = True) -> tuple[Path, str |
         return base, pref_warning
     except (OSError, ValueError) as exc:
         msg = (
-            f"El directorio temporal configurado '{base}' no está disponible ({exc}); "
-            f"usando directorio por defecto '{fallback}'."
+            f"The configured temporary directory '{base}' is not available ({exc}); using the default directory '{fallback}'."
         )
         if emit_warning:
             _emit_scratch_warning(msg)
@@ -260,11 +257,11 @@ def save_directory(path: Path) -> dict[str, int | str]:
                 data = loaded
             else:
                 _emit_scratch_warning(
-                    f"Preferencias temporales inválidas en '{target}'; se sobrescribirán."
+                    f"Invalid temporary preferences in '{target}'; they will be overwritten."
                 )
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             _emit_scratch_warning(
-                f"Preferencias temporales corruptas en '{target}' ({exc}); se sobrescribirán."
+                f"Corrupt temporary preferences in '{target}' ({exc}); they will be overwritten."
             )
     data["scratch_directory"] = info["directory"]
     fd, name = tempfile.mkstemp(prefix=".settings-", suffix=".tmp", dir=target.parent)
@@ -312,7 +309,7 @@ class ScratchSession:
 
     def _ensure(self) -> None:
         if self._closing:
-            raise RuntimeError("La sesión temporal está cerrada")
+            raise RuntimeError("The temporary session is closed")
         if self._root is None:
             base, warning = _resolve_usable_directory(emit_warning=True)
             self._effective_directory = base
@@ -320,7 +317,7 @@ class ScratchSession:
             namespace = base / _NAMESPACE
             namespace.mkdir(exist_ok=True)
             if namespace.is_symlink():
-                raise ValueError("El directorio interno temporal no puede ser un enlace")
+                raise ValueError("The internal temporary directory cannot be a link")
             with _namespace_guard(namespace):
                 self._recovery_errors = _recover_abandoned(namespace)
                 self._root = Path(tempfile.mkdtemp(prefix=_SESSION_PREFIX, dir=namespace))
@@ -402,7 +399,7 @@ class ScratchSession:
     @contextmanager
     def lease(self, *, kind: str = "job") -> Iterator[Path]:
         if kind not in ("job", "preview"):
-            raise ValueError("Tipo de trabajo temporal no válido")
+            raise ValueError("Invalid temporary job type")
         with self._lock:
             self._ensure()
             assert self._current is not None
@@ -436,7 +433,7 @@ class ScratchSession:
         """Stop accepting work; existing preview mappings may finish later."""
         with self._lock:
             if self._active_jobs:
-                raise ValueError("Hay trabajos temporales activos")
+                raise ValueError("There are active temporary jobs")
             self.close()
 
     def close(self) -> None:
@@ -447,7 +444,7 @@ class ScratchSession:
     def reset(self) -> None:
         with self._lock:
             if sum(self._leases.values()):
-                raise ValueError("Hay trabajos temporales activos")
+                raise ValueError("There are active temporary jobs")
             self.close()
             self._closing = False
 
@@ -493,8 +490,7 @@ def resolve_batch_scratch_directory(
         path = scratch_session.directory
     except (OSError, ValueError) as exc:
         msg = (
-            f"Directorio temporal no disponible ({exc}); el lote usará "
-            "el directorio de salida para archivos temporales."
+            f"Temporary directory not available ({exc}); the batch will use the output directory for temporary files."
         )
         _logger.warning("%s", msg)
         warnings.warn(msg, RuntimeWarning, stacklevel=2)

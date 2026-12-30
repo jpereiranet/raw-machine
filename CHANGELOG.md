@@ -1,3 +1,37 @@
+# Inglés como idioma por defecto
+
+- **Cambio de comportamiento:** todo texto sin traducción está en inglés: errores, avisos, CLI, informes, registros y todo lo que expone MCP (descripciones, resúmenes, recursos y prompts). Quien comparase esos mensajes en español debe usar el `code` del error o actualizar la comparación.
+- Los textos de la ventana que estaban fijos en español siguen ahora el idioma de la interfaz (diálogos de espera, avisos, consejos de WB y tono).
+- Los mensajes que piden «calibrated mode» para ajustes de Fine Tuning dicen ahora `standard (Fine Tuning) mode`.
+
+---
+
+# Usabilidad de la ventana
+
+- La ventana de espera solo se abre si la tarea dura más de 500 ms.
+- La rueda del ratón desplaza el panel lateral y no cambia controles sin foco.
+- Confirmación al cerrar con una exportación o un lote en curso.
+- Menú `Archivo` con atajos y RAW recientes, arrastrar y soltar un RAW, y geometría de ventana recordada.
+
+---
+
+# Sidecar en la CLI, exportación MCP, formatos RAW y patrón Bayer
+
+- **Cambio de comportamiento:** `develop` escribe siempre el sidecar (`<salida>.report.json`, o la ruta de `--report`).
+- Una exportación pedida por MCP con la GUI abierta actualiza la interfaz como una manual.
+- El diálogo de RAW admite también `.pef` y `.srw`.
+- Un RAW sin patrón CFA visible se rechaza; ya no se supone `RGGB`.
+
+---
+
+# Tareas MCP, ruido en modo strict y errores de la CLI
+
+- MCP responde `TASK_BUSY` al leer vista previa o carta en curso con la interfaz en cualquier idioma, y también sin GUI. Las tareas exponen un campo `kind`.
+- **Cambio de comportamiento:** `develop --denoise` exige `--mode standard`; en `strict` el motor responde `CORRECTION_NOT_AUTHORIZED`.
+- La CLI informa los errores de ficheros como JSON `IO_ERROR` (código de salida 2), sin traza de Python.
+
+---
+
 # Protección de datos y del servidor MCP local
 
 - Ninguna exportación puede escribir sobre el RAW, el CAL, la receta o el DCP que usa, ni sobre un fichero con extensión de RAW.

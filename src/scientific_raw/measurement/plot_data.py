@@ -120,33 +120,27 @@ def wb_calibration_plot_data(
         severity = "not_recommended"
         if delta_e_impact.get("worsens_mean"):
             recommendation = (
-                f"No recomendado: el ajuste WB empeora el ΔE00 medio global "
-                f"({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_after']:.2f} "
-                f"en {delta_e_impact['count']} parches)."
+                f"Not recommended: the WB adjustment worsens the global mean ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_after']:.2f} over {delta_e_impact['count']} patches)."
             )
         else:
             recommendation = (
-                f"No recomendado: mejora media mínima frente a subida del ΔE00 máximo "
-                f"(máx. {delta_e_impact['max_before']:.2f} → {delta_e_impact['max_after']:.2f} "
-                f"en {delta_e_impact['count']} parches)."
+                f"Not recommended: minimal mean improvement against a rise of the maximum ΔE00 (max. {delta_e_impact['max_before']:.2f} → {delta_e_impact['max_after']:.2f} over {delta_e_impact['count']} patches)."
             )
     elif rms_before < 0.5:
         severity = "negligible"
         recommendation = (
-            "Desviación despreciable (RMS ΔC*ab < 0.5): "
-            "el balance actual ya es prácticamente neutro."
+            "Negligible deviation (RMS ΔC*ab < 0.5): the current balance is already practically "
+            "neutral."
         )
     elif rms_before < 1.5:
         severity = "mild"
         recommendation = (
-            "Desviación leve (0.5 ≤ RMS ΔC*ab < 1.5): "
-            "corrección fina opcional."
+            "Slight deviation (0.5 ≤ RMS ΔC*ab < 1.5): optional fine correction."
         )
     else:
         severity = "significant"
         recommendation = (
-            "Desviación apreciable (RMS ΔC*ab ≥ 1.5): "
-            "calibración WB recomendada."
+            "Noticeable deviation (RMS ΔC*ab ≥ 1.5): WB calibration recommended."
         )
 
     return {
@@ -253,33 +247,27 @@ def tone_calibration_plot_data(
         severity = "not_recommended"
         if delta_e_impact.get("mean_curve") is not None:
             recommendation = (
-                f"No recomendado: la curva empeora el ΔE00 global "
-                f"({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_curve']:.2f} "
-                f"en {delta_e_impact['count']} parches)."
+                f"Not recommended: the curve worsens the global ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_curve']:.2f} over {delta_e_impact['count']} patches)."
             )
         else:
             recommendation = (
-                f"No recomendado: la ganancia escalar empeora el ΔE00 global "
-                f"({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_gain']:.2f} "
-                f"en {delta_e_impact['count']} parches)."
+                f"Not recommended: the scalar gain worsens the global ΔE00 ({delta_e_impact['mean_before']:.2f} → {delta_e_impact['mean_gain']:.2f} over {delta_e_impact['count']} patches)."
             )
     elif fit.rmse_before < 0.01:
         severity = "negligible"
         recommendation = (
-            "Desviación tonal despreciable (RMSE Y < 0.01): "
-            "la respuesta ya coincide prácticamente con la referencia."
+            "Negligible tone deviation (RMSE Y < 0.01): the response already practically matches the "
+            "reference."
         )
     elif fit.rmse_after < 0.01 and max_nonlinear < 0.015:
         severity = "exposure_only"
         recommendation = (
-            f"Desviación explicada por exposición ({ev_shift:+.2f} EV): "
-            "ganancia escalar suficiente; curva no lineal innecesaria."
+            f"Deviation explained by exposure ({ev_shift:+.2f} EV): a scalar gain is enough; no non-linear curve needed."
         )
     else:
         severity = "nonlinear"
         recommendation = (
-            f"Diferencia tonal apreciable tras exposición (RMSE={fit.rmse_after:.4g}): "
-            "curva PCHIP disponible como ajuste experimental."
+            f"Noticeable tone difference after exposure (RMSE={fit.rmse_after:.4g}): PCHIP curve available as an experimental adjustment."
         )
 
     return {

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QComboBox,
+    QDial,
     QFrame,
     QScrollArea,
     QSizePolicy,
+    QSlider,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -101,6 +105,29 @@ class AccordionSection(QWidget):
         self.body_layout.addWidget(widget)
 
 
+_VALUE_WIDGETS = (QComboBox, QAbstractSpinBox, QSlider, QDial)
+
+
+class _WheelGuard(QObject):
+    """The wheel scrolls the panel; it only changes a control the user has clicked into."""
+
+    def watch(self, widget: QWidget) -> None:
+        for child in (widget, *widget.findChildren(QWidget)):
+            child.installEventFilter(self)
+            # WheelFocus would give the control focus before the wheel reaches it.
+            if isinstance(child, _VALUE_WIDGETS) and child.focusPolicy() == Qt.FocusPolicy.WheelFocus:
+                child.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.ChildPolished and isinstance(event.child(), QWidget):
+            self.watch(event.child())  # controls created after their section
+        elif (event.type() == QEvent.Type.Wheel and isinstance(watched, _VALUE_WIDGETS)
+                and not watched.hasFocus()):
+            event.ignore()  # an ignored wheel moves on to the parent, up to the scroll area
+            return True
+        return False
+
+
 class AccordionContainer(QScrollArea):
     """Scrollable vertical stack of AccordionSection widgets."""
 
@@ -119,8 +146,10 @@ class AccordionContainer(QScrollArea):
         self._layout.setSpacing(6)
         self._layout.addStretch(1)
         self.setWidget(self._container)
+        self._wheel_guard = _WheelGuard(self)
 
     def add_section(self, section: AccordionSection) -> None:
         """Insert a section before the trailing stretch."""
         idx = max(0, self._layout.count() - 1)
         self._layout.insertWidget(idx, section)
+        self._wheel_guard.watch(section)

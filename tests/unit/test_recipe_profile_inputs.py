@@ -29,7 +29,7 @@ def test_recipe_profile_is_resolved_from_verified_original_bytes(tmp_path):
     altered = json.loads(path.read_text(encoding="utf-8"))
     altered["manifest"]["device"]["model"] = "different"
     path.write_text(json.dumps(altered), encoding="utf-8")
-    with pytest.raises(ValueError, match="Hash de receta"):
+    with pytest.raises(ValueError, match="recipe hash"):
         resolve_recipe_profile_inputs(path)
 
 

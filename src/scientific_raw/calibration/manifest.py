@@ -63,7 +63,7 @@ def load_manifest_json(
 
         _, manifest_bytes, _ = read_recipe(path)
         if manifest_bytes is None:
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "La receta no incluye un CAL")
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "The recipe does not include a CAL")
         return load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     if path is None and raw_text is None:
         raise ScientificRawError(

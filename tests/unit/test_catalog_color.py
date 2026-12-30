@@ -131,7 +131,7 @@ def test_strict_mode_admits_it_as_conditional():
     profile, _ = catalog_profile_definition(_row(), camera_name="Make Model")
     resolution = resolve_calibration(None, None, profile=profile, mode="strict")
     assert (resolution.profile_source, resolution.binding_status) == ("catalog", "conditional")
-    assert profile.profile_name == "Perfil de base de datos · Make Model"
+    assert profile.profile_name == "Database profile · Make Model"
 
 
 def test_color_is_kept_in_the_recipe_and_reused_without_cache_or_network(tmp_path, monkeypatch):

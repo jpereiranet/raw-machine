@@ -428,6 +428,14 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
                 SimpleNamespace(model_dump=lambda mode="json": {"profile_source": "manifest"}),
             ),
         )
+        completed: list[str] = []
+        on_done = win.export_section._on_export_done
+
+        def record_export(result: tuple) -> None:
+            completed.append(result[0])
+            on_done(result)
+
+        monkeypatch.setattr(win.export_section, "_on_export_done", record_export)
         exp_res = _run_while_pumping_qt(
             app,
             lambda: client.send_jsonrpc(
@@ -451,6 +459,10 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
         app.processEvents()
         assert win.state.tasks.snapshot()["last"]["status"] == "completed"
         assert (tmp_path / "mcp_out.report.json").is_file()
+        # The window is updated as after an export of its own.
+        assert win.state.last_export_context["output_path"] == str(out_tif)
+        assert win.state.last_export_report == {"status": "success", "output": str(out_tif)}
+        assert completed == [str(out_tif)]
         assert "develop_and_export" in win.agent_history_view.toPlainText()
     finally:
         win.close()
@@ -885,4 +897,4 @@ def test_bridge_http_client_logs_warning_on_corrupt_discovery_and_falls_back(
         endpoint = client.resolve_endpoint()
 
     assert endpoint == cfg.http_url
-    assert any("descubrimiento MCP" in rec.message for rec in caplog.records)
+    assert any("MCP discovery" in rec.message for rec in caplog.records)

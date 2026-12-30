@@ -62,7 +62,7 @@ def catalog_color_profile(make: str, model: str, *, snapshot: dict[str, Any] | N
         if cached_only and not client.camera_status(make, model, base_url=base_url, cache_dir=cache_dir)["cached"]:
             raise ScientificRawError(
                 ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                "CATALOG_COLOR_NOT_DOWNLOADED: descargue los datos de cámara antes de usar su color",
+                "CATALOG_COLOR_NOT_DOWNLOADED: download the camera data before using its color",
                 details={"reason": "CATALOG_COLOR_NOT_DOWNLOADED"})
         section, origin = _color(make, model, base_url=base_url, cache_dir=cache_dir), "catalog"
     profile, warnings = catalog_profile_definition(section["profile"], camera_name=camera_label(make, model))
@@ -77,7 +77,7 @@ def _baseline(make: str, model: str, **options: Any) -> dict[str, Any]:
     if len(values) != 1:
         raise ScientificRawError(
             ErrorCode.MISSING_CALIBRATION_CONTEXT,
-            "CATALOG_BASELINE_EXPOSURE_UNAVAILABLE: la base no da un único BaselineExposure para esta cámara")
+            "CATALOG_BASELINE_EXPOSURE_UNAVAILABLE: the database gives no single BaselineExposure for this camera")
     return {"contract": client.CONTRACT, "downloaded_at": found.downloaded_at,
             "baseline_exposure": values.pop()}
 
@@ -91,7 +91,7 @@ def catalog_baseline_exposure(make: str, model: str, *, snapshot: dict[str, Any]
     if not client.camera_status(make, model, base_url=base_url, cache_dir=cache_dir)["cached"]:
         raise ScientificRawError(
             ErrorCode.MISSING_CALIBRATION_CONTEXT,
-            "CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED: descargue los datos de cámara para usar BaselineExposure")
+            "CATALOG_BASELINE_EXPOSURE_NOT_DOWNLOADED: download the camera data to use BaselineExposure")
     return _baseline(make, model, base_url=base_url, cache_dir=cache_dir), "catalog"
 
 
@@ -199,4 +199,4 @@ def validate_snapshot(snapshot: Any) -> None:
                                  or not all(key in lens["lens"] for key in ("id", "manufacturer", "model"))):
             raise ValueError("lens data")
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
-        raise ValueError(f"Datos de catálogo de la receta no válidos: {exc}") from exc
+        raise ValueError(f"Invalid catalog data in the recipe: {exc}") from exc

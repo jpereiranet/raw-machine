@@ -43,7 +43,7 @@ def require_rendering_layers(profile: ProfileDefinition, look_table: bool, tone_
     if missing:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_PROFILE_TAG,
-            f"El origen de color no entrega los datos de {' y '.join(missing)}; use un DCP o desactívela",
+            f"The color source does not provide the data of {' and '.join(missing)}; use a DCP or disable it",
         )
 
 
@@ -60,7 +60,7 @@ def spline_curve(points: tuple[float, ...], x: np.ndarray) -> np.ndarray:
     xs = np.asarray(points[0::2], dtype=np.float64)
     ys = np.asarray(points[1::2], dtype=np.float64)
     if len(points) % 2 or len(xs) < 2 or not np.all(np.isfinite(points)) or np.any(np.diff(xs) <= 0):
-        raise ScientificRawError(ErrorCode.INCOMPLETE_PROFILE_PAYLOAD, "Curva tonal del perfil no válida")
+        raise ScientificRawError(ErrorCode.INCOMPLETE_PROFILE_PAYLOAD, "Invalid profile tone curve")
     n = len(xs)
     h = np.diff(xs)
     system = np.eye(n)
@@ -141,7 +141,7 @@ def camera_baseline_exposure(raw_path: Path | None, make: str | None, model: str
             return value, "dng"
     if not make or not model:
         raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                 "BaselineExposure requiere un RAW que identifique la cámara")
+                                 "BaselineExposure requires a RAW that identifies the camera")
     section, origin = catalog_baseline_exposure(make, model, snapshot=snapshot)
     return float(section["baseline_exposure"]), origin
 
@@ -177,10 +177,10 @@ class ProfileLookOperator:
         if not params.get("authorized") or context.mode != "standard":
             return ValidationReport(valid=False, errors=(ScientificRawError(
                 ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                "LookTable y curva tonal requieren modo calibrated"),))
+                "LookTable and tone curve require standard (Fine Tuning) mode"),))
         if not isinstance(params.get("profile"), ProfileDefinition):
             return ValidationReport(valid=False, errors=(ScientificRawError(
-                ErrorCode.MISSING_CALIBRATION_CONTEXT, "Falta el perfil resuelto"),))
+                ErrorCode.MISSING_CALIBRATION_CONTEXT, "The resolved profile is missing"),))
         return report
 
     def plan(self, buffer: ImageBuffer, params: dict[str, Any], context: Any) -> ExecutionPlan:

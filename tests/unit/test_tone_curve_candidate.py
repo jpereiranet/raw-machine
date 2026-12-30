@@ -19,7 +19,7 @@ def test_candidate_refuses_unsafe_or_unidentified_domain():
     with pytest.raises(ValueError):
         build_tone_candidate([.1, .1, .3], [.1, .2, .3])
     curve = build_tone_candidate([.1, .2, .3], [.1, .2, .3])
-    with pytest.raises(ValueError, match="extrapolación"):
+    with pytest.raises(ValueError, match="extrapolation"):
         evaluate_tone_candidate(curve, [[.1, .09, .1]])
 
 

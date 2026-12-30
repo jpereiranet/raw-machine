@@ -32,43 +32,58 @@ Evidencia: **[R]** reproducido con datos sintéticos; **[L]** deducido por lectu
 
 ## Bugs e incoherencias
 
-- [ ] **B1 [L] MCP compara nombres de tarea traducidos.** `get_preview_data` y `get_chart_measurements` buscan
+- [x] **B1 [L] MCP compara nombres de tarea traducidos.** `get_preview_data` y `get_chart_measurements` buscan
   "Generando vista previa" y "Midiendo carta"; con la interfaz en inglés el nombre es "Generating preview", no se
   devuelve `TASK_BUSY` y pueden entregarse datos antiguos o un error engañoso.
   `mcp/controller.py:1618` y `:2677`. *Arreglo:* identificador de tipo de tarea independiente del idioma.
-- [ ] **B2 [R/L] La reducción de ruido no respeta el modo `strict` en CLI ni en el motor.** GUI, MCP y lotes la
+  **Corregido** con el campo `kind` (`tests/unit/test_task_kinds.py`).
+- [x] **B2 [R/L] La reducción de ruido no respeta el modo `strict` en CLI ni en el motor.** GUI, MCP y lotes la
   omiten en `strict`; `develop --denoise` (modo por defecto `strict`) incluye el paso `noise.cfa_nlm`. En la
   prueba quedó en `bypass` por falta de modelo; no hay comprobación de modo que impida filtrar si lo hay.
   `workflows/pipeline.py:1531`, `noise/nlm_operator.py:41`. *Arreglo:* exigir `standard` en el motor.
-- [ ] **B3 [R] La CLI muestra la traza de Python ante errores de E/S.** Solo captura `ScientificRawError`;
+  **Corregido**: `CORRECTION_NOT_AUTHORIZED` en `strict`. Los mensajes de enfoque y BaselineExposure llaman
+  "calibrated" a `standard`, al revés que la interfaz ("Calibrated (scientific)" es `strict`); sin cambiar.
+- [x] **B3 [R] La CLI muestra la traza de Python ante errores de E/S.** Solo captura `ScientificRawError`;
   p. ej. una salida que es un directorio produce `PermissionError` sin JSON. `cli/main.py:616`.
-- [ ] **B4 [L] Sidecar distinto según la vía.** GUI y MCP escriben `.report.json` por defecto; `develop` solo con
+  **Corregido**: JSON `IO_ERROR` y código 2 (`tests/unit/test_cli_io_errors.py`).
+- [x] **B4 [L] Sidecar distinto según la vía.** GUI y MCP escriben `.report.json` por defecto; `develop` solo con
   `--report`. `cli/main.py:581`.
-- [ ] **B5 [L] Exportación lanzada por MCP con GUI abierta no actualiza la interfaz como una exportación manual**
+  **Corregido**: la CLI escribe siempre el sidecar.
+- [x] **B5 [L] Exportación lanzada por MCP con GUI abierta no actualiza la interfaz como una exportación manual**
   (no se emite `export_completed`: diagnósticos de ruido y registro de pasos). `mcp/controller.py:3038`.
-- [ ] **B6 [L] El selector de RAW de la GUI no incluye `.pef` ni `.srw`**, que los lotes sí admiten.
+  **Corregido** (`tests/unit/test_mcp_server_and_gui.py`).
+- [x] **B6 [L] El selector de RAW de la GUI no incluye `.pef` ni `.srw`**, que los lotes sí admiten.
   `gui/sections/input_calibration.py:336`.
-- [ ] **B7 [L, sin reproducir] Patrón Bayer RGGB supuesto** si el decodificador no da patrón visible, contra la
+  **Corregido**: usa la misma lista que los lotes.
+- [x] **B7 [L, sin reproducir] Patrón Bayer RGGB supuesto** si el decodificador no da patrón visible, contra la
   regla de no inventar constantes. `gui/preview_service.py:362`, `workflows/pipeline.py:2162`.
+  **Corregido**: `UNSUPPORTED_INPUT` sin patrón visible (`tests/unit/test_audit_b4_b7.py`).
 
 ## Usabilidad
 
-- [ ] **U1 [L] Cada vista previa abre un diálogo modal "Working".** Se muestra sin retardo en todo cambio de
+- [x] **U1 [L] Cada vista previa abre un diálogo modal "Working".** Se muestra sin retardo en todo cambio de
   parámetro, también al arrastrar deslizadores. *Arreglo:* indicador no modal para la vista previa, o mostrar
   el diálogo solo si la tarea pasa de ~500 ms. `gui/main_window.py:1176`, `:2964`.
-- [ ] **U2 [L] La rueda del ratón puede cambiar valores al desplazar el panel lateral.** No hay filtro de rueda
+  **Corregido**: el diálogo espera 500 ms.
+- [x] **U2 [L] La rueda del ratón puede cambiar valores al desplazar el panel lateral.** No hay filtro de rueda
   en combos, spinboxes ni deslizadores dentro del acordeón desplazable. `gui/widgets/accordion.py:104`.
-- [ ] **U3 [L] Cerrar la ventana no pide confirmación** con exportación o lote en curso; el lote se cancela y se
+  **Corregido**: la rueda solo cambia el control con foco.
+- [x] **U3 [L] Cerrar la ventana no pide confirmación** con exportación o lote en curso; el lote se cancela y se
   espera solo 2 s. `gui/main_window.py:3237`.
-- [ ] **U4 [L] Faltan atajos de teclado, arrastrar y soltar, archivos recientes y recordar geometría de ventana.**
+  **Corregido**: pide confirmación.
+- [x] **U4 [L] Faltan atajos de teclado, arrastrar y soltar, archivos recientes y recordar geometría de ventana.**
+  **Corregido** (`tests/unit/test_gui_usability.py`).
 
 ## Idioma (regla 8 de `AGENTS.md`)
 
-- [ ] **I1 [L] Textos fijos en español visibles con la interfaz en inglés:** `gui/main_window.py:1164`,
-  `:1421-1424`, `:2373`; nombres de tarea y avisos en `mcp/controller.py` (p. ej. "Exportando imagen").
-  `i18n.build --check` no los detecta.
-- [ ] **I2 [L] Unos 290 `raise` tienen el mensaje en español** (117 en `mcp`, 78 en `measurement`, 28 en
-  `workflows`) y parte llega a los diálogos de error. Decidir un idioma canónico para errores.
+- [x] **I1 [L] Textos fijos en español visibles con la interfaz en inglés:** `gui/main_window.py`,
+  nombres de tarea y avisos en `mcp/controller.py`, consejos de WB y tono de `measurement/plot_data.py`.
+  `i18n.build --check` no los detectaba.
+  **Corregido:** pasan por `tr_ui` (`gui/agent_texts.py` para lo que nace fuera de `gui/`), con su traducción.
+- [x] **I2 [L] Mensajes en español en `raise` y en el resto del paquete** (`mcp`, `measurement`, `workflows`…).
+  **Corregido:** el inglés es el idioma por defecto de todo texto sin traducción; la guardia
+  `tests/unit/test_english_default_texts.py` lo comprueba. Con la interfaz en español, los errores del núcleo
+  se muestran en inglés.
 
 ## Mantenimiento
 

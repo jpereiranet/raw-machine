@@ -138,7 +138,7 @@ class KnowledgeAuthManager:
                         local_expires_at_utc=loaded.local_expires_at_utc,
                         effective_expires_at_utc=loaded.effective_expires_at_utc,
                         forced_expired=True,
-                        expired_reason="La sesión guardada ha caducado; inicia sesión de nuevo.",
+                        expired_reason="The saved session has expired; sign in again.",
                     )
                 else:
                     self._session = loaded
@@ -201,19 +201,19 @@ class KnowledgeAuthManager:
         with self._lock:
             if self._session is None:
                 raise KnowledgeAuthError(
-                    "Sesión de Knowledge DB no autenticada. Abre en el menú "
-                    "'Agente IA (MCP) -> Autenticación Knowledge DB...' e inicia sesión.",
+                    "Knowledge DB session not authenticated. Open 'AI Agent (MCP) -> Knowledge DB "
+                    "Authentication...' in the menu and sign in.",
                     code="KNOWLEDGE_NOT_AUTHENTICATED",
                 )
             snap = self._session.to_snapshot(now=now)
             if snap.status == "expired":
                 reason = snap.expired_reason or (
-                    "El token de Knowledge DB ha caducado; vuelve a autenticarte en el menú."
+                    "The Knowledge DB token has expired; sign in again from the menu."
                 )
                 raise KnowledgeAuthError(reason, code="KNOWLEDGE_TOKEN_EXPIRED")
             if not snap.authenticated:
                 raise KnowledgeAuthError(
-                    "Sesión de Knowledge DB no autenticada.",
+                    "Knowledge DB session not authenticated.",
                     code="KNOWLEDGE_NOT_AUTHENTICATED",
                 )
             return self._session.access_token, snap
@@ -230,18 +230,18 @@ class KnowledgeAuthManager:
             resp = self.perform_http("GET", url, params={"env": channel})
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
             raise KnowledgeAuthError(
-                f"No se pudo conectar con '{url}': {exc}",
+                f"Could not connect to '{url}': {exc}",
                 code="KNOWLEDGE_CONNECTION_ERROR",
             ) from exc
         if resp.status_code >= 400:
             raise KnowledgeAuthError(
-                f"El servidor '{url}' respondió HTTP {resp.status_code}.",
+                f"The server '{url}' answered HTTP {resp.status_code}.",
                 code="KNOWLEDGE_HEALTH_HTTP_ERROR",
                 status_code=resp.status_code,
             )
         if not isinstance(resp.json_data, dict):
             raise KnowledgeAuthError(
-                "Respuesta inesperada de /v1/health.",
+                "Unexpected response from /v1/health.",
                 code="KNOWLEDGE_PROTOCOL_ERROR",
             )
         return resp.json_data
@@ -260,12 +260,12 @@ class KnowledgeAuthManager:
         clean_user = username.strip()
         if not clean_user or not password:
             raise KnowledgeAuthError(
-                "Debes introducir usuario y contraseña.",
+                "You must enter a user name and a password.",
                 code="KNOWLEDGE_INVALID_INPUT",
             )
         if local_ttl_hours is not None and local_ttl_hours <= 0:
             raise KnowledgeAuthError(
-                "La caducidad local debe ser mayor que 0 horas.",
+                "The local expiry must be greater than 0 hours.",
                 code="KNOWLEDGE_INVALID_INPUT",
             )
 
@@ -279,19 +279,19 @@ class KnowledgeAuthManager:
             )
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
             raise KnowledgeAuthError(
-                f"Error de red al autenticar en '{target}': {exc}",
+                f"Network error while authenticating at '{target}': {exc}",
                 code="KNOWLEDGE_CONNECTION_ERROR",
             ) from exc
 
         if resp.status_code in (401, 403):
             raise KnowledgeAuthError(
-                "Credenciales rechazadas por Knowledge DB (usuario o contraseña incorrectos).",
+                "Credentials rejected by Knowledge DB (wrong user name or password).",
                 code="KNOWLEDGE_INVALID_CREDENTIALS",
                 status_code=resp.status_code,
             )
         if resp.status_code >= 400:
             raise KnowledgeAuthError(
-                f"Error HTTP {resp.status_code} al autenticar en '{login_url}'.",
+                f"HTTP error {resp.status_code} while authenticating at '{login_url}'.",
                 code="KNOWLEDGE_LOGIN_HTTP_ERROR",
                 status_code=resp.status_code,
             )
@@ -299,7 +299,7 @@ class KnowledgeAuthManager:
         auth_data = resp.json_data
         if not isinstance(auth_data, dict) or not isinstance(auth_data.get("access_token"), str):
             raise KnowledgeAuthError(
-                "La respuesta de /v1/auth/login no contiene 'access_token'.",
+                "The /v1/auth/login response does not contain 'access_token'.",
                 code="KNOWLEDGE_PROTOCOL_ERROR",
             )
 
@@ -375,7 +375,7 @@ class KnowledgeAuthManager:
         """Update persistence / local TTL settings for the active session."""
         if local_ttl_hours is not None and local_ttl_hours <= 0:
             raise KnowledgeAuthError(
-                "La caducidad local debe ser mayor que 0 horas.",
+                "The local expiry must be greater than 0 hours.",
                 code="KNOWLEDGE_INVALID_INPUT",
             )
         with self._lock:
@@ -406,33 +406,33 @@ class KnowledgeAuthManager:
             )
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
             raise KnowledgeAuthError(
-                f"No se pudo verificar la sesión en '{url}': {exc}",
+                f"The session could not be verified at '{url}': {exc}",
                 code="KNOWLEDGE_CONNECTION_ERROR",
             ) from exc
 
         if resp.status_code == 401:
-            self.mark_expired("Token rechazado por /v1/auth/me (401 Unauthorized).")
+            self.mark_expired("Token rejected by /v1/auth/me (401 Unauthorized).")
             raise KnowledgeAuthError(
-                "La sesión ha caducado o fue revocada en el servidor (401).",
+                "The session has expired or was revoked on the server (401).",
                 code="KNOWLEDGE_TOKEN_EXPIRED",
                 status_code=401,
             )
         if resp.status_code >= 400:
             raise KnowledgeAuthError(
-                f"Error HTTP {resp.status_code} al verificar /v1/auth/me.",
+                f"HTTP error {resp.status_code} while verifying /v1/auth/me.",
                 code="KNOWLEDGE_AUTH_ERROR",
                 status_code=resp.status_code,
             )
         if not isinstance(resp.json_data, dict):
             raise KnowledgeAuthError(
-                "Respuesta inesperada de /v1/auth/me.",
+                "Unexpected response from /v1/auth/me.",
                 code="KNOWLEDGE_PROTOCOL_ERROR",
             )
         return resp.json_data
 
     def mark_expired(
         self,
-        reason: str = "El token de Knowledge DB ha caducado o fue rechazado (401).",
+        reason: str = "The Knowledge DB token has expired or was rejected (401).",
     ) -> KnowledgeAuthSnapshot:
         """Invalidate the active token due to expiration or 401 response."""
         with self._lock:

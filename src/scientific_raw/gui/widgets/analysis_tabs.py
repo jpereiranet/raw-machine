@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.gui import agent_texts
 from scientific_raw.gui.widgets.deferred_menu_view_box import DeferredMenuViewBox
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.measurement.plot_data import (
@@ -921,7 +922,7 @@ class OecfTab(_TwoColumnAnalysisTab):
                     f"{diag_data['max_nonlinear']:.4g}",
                 )
                 self._set_impact_card(diag_data.get("delta_e_impact"))
-                self.detail_label.setText(f"{diag_data['recommendation']}\n\n{detail_msg}")
+                self.detail_label.setText(f"{agent_texts.recommendation(diag_data)}\n\n{detail_msg}")
             else:
                 self.cards[0].set_metric(
                     tr_ui(_CTX, "analysis.oecf.card.neutral_levels", "Neutral levels"),
@@ -1099,7 +1100,7 @@ class OecfTab(_TwoColumnAnalysisTab):
             f"{data['max_nonlinear']:.4g}",
         )
         self._set_impact_card(data.get("delta_e_impact"))
-        self.detail_label.setText(f"{data['recommendation']}\n\n{detail_message}")
+        self.detail_label.setText(f"{agent_texts.recommendation(data)}\n\n{detail_message}")
 
     def set_applied(self, applied: bool) -> None:
         self._last_diag_applied = applied
@@ -1369,7 +1370,7 @@ class WbTab(_TwoColumnAnalysisTab):
                         tr_ui(_CTX, "analysis.wb.card.neutral_patches", "Neutral patches"),
                         f"{x.size} / {len(neutral_sequence)}",
                     )
-                self.detail_label.setText(f"{diag_data['recommendation']}\n\n{detail_msg}")
+                self.detail_label.setText(f"{agent_texts.recommendation(diag_data)}\n\n{detail_msg}")
             else:
                 self.cards[3].set_metric(
                     tr_ui(_CTX, "analysis.wb.card.neutral_patches", "Neutral patches"),
@@ -1433,7 +1434,7 @@ class WbTab(_TwoColumnAnalysisTab):
                 "analysis.wb.detail.base",
                 "{recommendation}\nReference: {status}.\n"
                 "Click «Estimate WB» to compute the proposal and compare before vs. predicted.",
-            ).format(recommendation=data["recommendation"], status=comparison_status)
+            ).format(recommendation=agent_texts.recommendation(data), status=comparison_status)
         )
 
     def _set_impact_card(self, impact: dict[str, Any] | None) -> None:
@@ -1534,7 +1535,7 @@ class WbTab(_TwoColumnAnalysisTab):
                 tr_ui(_CTX, "analysis.wb.card.gain_adj", "R/G | B/G adjustment"), "—"
             )
         self._set_impact_card(data.get("delta_e_impact"))
-        self.detail_label.setText(f"{data['recommendation']}\n\n{detail_message}")
+        self.detail_label.setText(f"{agent_texts.recommendation(data)}\n\n{detail_message}")
 
     def set_applied(self, applied: bool) -> None:
         self._last_diag_applied = applied

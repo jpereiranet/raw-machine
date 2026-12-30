@@ -127,10 +127,10 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
 | Síntoma o mensaje | Causa probable | Solución |
 |---|---|---|
 | `La detección automática solo está disponible para 'classic'` o encuentra `0` o `>1` cartas | Se intentó usar `Auto` con otra carta distinta de Classic, o el encuadre contiene reflejos, fuerte perspectiva o varias cartas | Seleccionar manualmente `Situar`, alinear las 4 esquinas sobre la carta real y volver a medir |
-| `El CGATS debe declarar ILLUMINATION_NAME D50 y OBSERVER_ANGLE 2` | El archivo CGATS cargado corresponde a otro iluminante (`D65`, `A`) u observador (`10°`), o supera `8 MB` | Exportar o convertir la tabla CGATS a `D50` con observador `2°` y columnas `LAB_L`, `LAB_A`, `LAB_B` |
+| `The CGATS must declare ILLUMINATION_NAME D50 and OBSERVER_ANGLE 2` | El archivo CGATS cargado corresponde a otro iluminante (`D65`, `A`) u observador (`10°`), o supera `8 MB` | Exportar o convertir la tabla CGATS a `D50` con observador `2°` y columnas `LAB_L`, `LAB_A`, `LAB_B` |
 | `Modo «Calibrated (científico)» activo` al intentar pulsar `Aplicar WB` o `Aplicar Tonal` | Protección científica activa impidiendo mutar la calibración base del perfil | Si se desea probar el ajuste experimental de carta, seleccionar `Fine Tuning` en `1. Entrada y Calibración` |
 | `Pon la exposición en 0.00 EV antes de diagnosticar` | Se movió el deslizador `EV` de la vista previa antes de lanzar `Estimar WB` o `Estimar Tonal` | Restablecer `EV = 0.00` en `3. Tono` antes de estimar cualquier candidato |
-| `El ajuste WB alcanzó un límite de búsqueda` o `< 2 parches neutrales válidos` | La secuencia neutra presenta saturación en los parches claros o derivas extremas fuera de los límites de razón permitidos | Comprobar exposición sin saturación en la captura, revisar la posición exacta del ROI y verificar las referencias cargadas |
+| `The WB adjustment reached a search limit` o `Fewer than two valid neutral patches` | La secuencia neutra presenta saturación en los parches claros o derivas extremas fuera de los límites de razón permitidos | Comprobar exposición sin saturación en la captura, revisar la posición exacta del ROI y verificar las referencias cargadas |
 
 ## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
 

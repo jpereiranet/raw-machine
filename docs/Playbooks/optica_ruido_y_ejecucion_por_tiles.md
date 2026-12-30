@@ -75,7 +75,7 @@ Verificado con respuestas sintéticas; sin revisión visual de estos controles.
 
 La reducción se configura en `6. Ruido` y la gobierna el modo de `1. Entrada y Calibración`: en
 **Fine Tuning** se aplica al revelar y en **Calibrated (scientific)** no se aplica nunca (un aviso lo indica y los
-controles quedan deshabilitados). No hay casilla de autorización; **Intensidad** 0 deja los datos sin
+controles quedan deshabilitados). La GUI, MCP y los lotes la omiten en ese modo; la CLI y el motor rechazan la petición con `CORRECTION_NOT_AUTHORIZED` (en la CLI, **Fine Tuning** es `--mode standard`). No hay casilla de autorización; **Intensidad** 0 deja los datos sin
 tocar. Cuando la GUI valida un CAL con un modelo de ruido reconocido, selecciona el origen Manifiesto.
 La ventana de espera no incluye
 un botón de cancelación. MCP conserva `get_export_status` y
@@ -91,7 +91,7 @@ Los valores manuales se agrupan bajo **Sigmas** en dos columnas (R, G1, G2 y B) 
 
 El diagnóstico de ruido requiere el paquete local `sensor-noise-core`. Si no está instalado, la pestaña Ruido y el estado MCP indican el error; la medición CFA, los demás paneles y la selección del histograma continúan disponibles. Desde la raíz del repositorio se puede instalar con `python -m pip install -e packages/sensor-noise-core` en el entorno de la aplicación.
 
-La pestaña **Ruido**, después de LCA, muestra el modelo y las mediciones de la secuencia neutral del catálogo. Sitúe la carta y pulse Medir CFA para obtener la medición base; en modo Fine Tuning pulse **Evaluar en carta** para comparar las mismas máscaras antes y después. Se filtran recortes locales con halo, no la imagen completa. La tabla muestra media, sigma y ΔSNR espacial por fase; no mide ruido temporal aislado ni acredita preservación de detalle o rango dinámico físico. Los cambios de datos o parámetros invalidan la evaluación. La vista previa no aplica denoising; el revelado sí lo aplica a la imagen completa en modo calibrated.
+La pestaña **Ruido**, después de LCA, muestra el modelo y las mediciones de la secuencia neutral del catálogo. Sitúe la carta y pulse Medir CFA para obtener la medición base; en modo Fine Tuning pulse **Evaluar en carta** para comparar las mismas máscaras antes y después. Se filtran recortes locales con halo, no la imagen completa. La tabla muestra media, sigma y ΔSNR espacial por fase; no mide ruido temporal aislado ni acredita preservación de detalle o rango dinámico físico. Los cambios de datos o parámetros invalidan la evaluación. La vista previa no aplica denoising; el revelado sí lo aplica a la imagen completa en modo Fine Tuning.
 
 Los modelos `estimated` de manifiestos anteriores se usan para la misma captura dentro de su rango observado si no existe rango utilizable; el informe identifica ese caso como `OBSERVED_RANGE_USED`. El historial de decodificación RAW se admite antes de la normalización, pero las correcciones anteriores a la medición siguen rechazándose.
 
@@ -99,7 +99,7 @@ Fuente externa (perfil genérico DNG/Adobe): en AUTO el orden es manifiesto comp
 
 ### Perfiles de cámara {#noise_catalog}
 
-En **Automático**, la GUI, el lote y MCP usan los datos de cámara ya descargados (o los que trae la receta) sin conectar. La descarga se hace con **Descargar datos de cámara**. Permitir además que el revelado los descargue, o usar solo la base, se pide así: en CLI, `develop --denoise --denoise-catalog` o `--denoise-source EXTERNAL` (sin `--denoise-catalog`, la CLI no consulta la base en AUTO); en lote, los parámetros `denoise_catalog` y `denoise_source` de la receta; en MCP, los mismos nombres en la actualización de parámetros. Al servicio solo se envían la marca y el modelo de la cámara.
+En **Automático**, la GUI, el lote y MCP usan los datos de cámara ya descargados (o los que trae la receta) sin conectar. La descarga se hace con **Descargar datos de cámara**. Permitir además que el revelado los descargue, o usar solo la base, se pide así: en CLI, `develop --mode standard --denoise --denoise-catalog` o `--denoise-source EXTERNAL` (sin `--denoise-catalog`, la CLI no consulta la base en AUTO); en lote, los parámetros `denoise_catalog` y `denoise_source` de la receta; en MCP, los mismos nombres en la actualización de parámetros. Al servicio solo se envían la marca y el modelo de la cámara.
 
 El origen **.cal** usa solo el CAL: si no identifica `b`, no se toma de la base. En Automático, el CAL de la misma captura sigue mandando y el perfil solo aporta `b` en las fases que no lo identifican; sin CAL aplicable se usa el perfil completo. Si hay varios candidatos, se consideran los de dominio compatible y tamaño más próximo al de la captura; solo se usa uno si todos dan los mismos coeficientes y denominador. No se interpola entre ISO: sin una única respuesta para el modo de sensor y el ISO exactos no se aplica ninguno y el informe indica el motivo en `catalog.reason` (aviso `NOISE_CATALOG_PROFILE_UNAVAILABLE`). La profundidad de bits se toma de la captura o, si falta, se deduce del nivel de blanco (`bit_depth_source`). La respuesta descargada se reutiliza sin conectar (`origin = cache`; `network` al descargarla y `recipe` cuando procede de la receta cargada).
 

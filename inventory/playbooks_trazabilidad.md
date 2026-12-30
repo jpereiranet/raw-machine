@@ -509,3 +509,34 @@ comparar numéricamente GPU y CPU en este flujo.
 - Cambio de comportamiento: con `skip`, dos capturas con el mismo nombre ya no se reducen a una.
 - Pruebas sintéticas: `tests/unit/test_output_guard.py`, `test_mcp_http_origin.py` y `test_batch_path_reservation.py`. Auditoría: `docs/analysis/auditoria_general_2026-12-30.md` (A1–A3).
 - Pendiente: comprobar con clientes MCP externos reales por HTTP directo.
+
+## Tipo de tarea MCP, reducción de ruido en strict y errores de E/S de la CLI
+
+- Implementación: `execution/tasks.py`, `mcp/{controller,registry}.py`, `gui/main_window.py`, `workflows/pipeline.py`, `cli/main.py`. Sin textos de GUI nuevos.
+- Playbooks: `docs/Playbooks/cli_mcp_y_base_de_conocimiento.md` y `optica_ruido_y_ejecucion_por_tiles.md`.
+- Pruebas sintéticas: `tests/unit/test_task_kinds.py`, `test_task_coordinator.py`, `test_cli_io_errors.py` y `tests/integration/test_noise_nlm_pipeline.py`. Auditoría B1–B3.
+- Pendiente: los nombres de tarea de balance de blancos y tono siguen en español (auditoría I1).
+
+## Sidecar de la CLI, aviso de exportación MCP, extensiones RAW y patrón Bayer
+
+- Implementación: `workflows/pipeline.py` (`write_report_sidecar`), `cli/main.py`, `mcp/controller.py`, `gui/{preview_service,sections/input_calibration}.py`. Sin textos de GUI ni herramientas MCP nuevos.
+- Playbooks: `exportacion_formatos_y_provenance.md`, `cli_mcp_y_base_de_conocimiento.md` y `decodificacion_raw_y_radiometria.md`.
+- Pruebas sintéticas: `tests/unit/test_audit_b4_b7.py` y `test_mcp_server_and_gui.py`. Auditoría B4–B7.
+- Pendiente: probar a mano la exportación MCP con la GUI abierta y abrir archivos `.pef`/`.srw` reales.
+
+## Espera, rueda, cierre, menú Archivo y arrastrar y soltar
+
+- Implementación: `gui/{main_window,window_settings}.py`, `gui/widgets/accordion.py`, `gui/sections/export_output.py`, `execution/tasks.py`, `mcp/controller.py`; traducciones `.ts`/`.qm`.
+- Playbooks: `docs/Playbooks/espacio_de_trabajo_y_previsualizacion.md`.
+- Pruebas: `tests/unit/test_gui_usability.py` (Qt `offscreen`). Auditoría U1–U4.
+- Limitación: archivos recientes, geometría y arrastrar y soltar no tienen equivalente MCP.
+- Pendiente: probar a mano en la ventana real (rueda, arrastrar y soltar, atajos y cierre).
+
+## Inglés por defecto en textos sin traducción
+
+- Implementación: literales del paquete `src/scientific_raw/`, `gui/agent_texts.py` (nuevo), `gui/{main_window,widgets/analysis_tabs}.py`, `mcp/{controller,prompts,qt_bridge,tools,resources}.py`; catálogo `.ts`/`.qm`. Regla en `AGENTS.md` (8) y `docs/architecture/ui_i18n_standard.md`.
+- Paridad MCP: sin herramientas, parámetros ni `ui_id` de control nuevos; cambian a inglés descripciones, resúmenes, errores, recursos y prompts. Los códigos de error no cambian.
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md`, `cli_mcp_y_base_de_conocimiento.md` y `medicion_cartas_cgats_y_ajuste_experimental.md`.
+- Pruebas: `tests/unit/test_english_default_texts.py` y expectativas actualizadas en la batería existente. Auditoría I1–I2.
+- Limitaciones: la guardia de idioma es heurística; con la interfaz en español los errores del núcleo aparecen en inglés; los nombres de tareas iniciadas desde la ventana se guardan en el idioma de la interfaz.
+- Pendiente: recorrer a mano la ventana en ambos idiomas.

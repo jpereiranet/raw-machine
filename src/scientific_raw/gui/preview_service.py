@@ -43,7 +43,6 @@ from scientific_raw.color import (
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
-from scientific_raw.decoders.cfa import classify_bayer_pattern
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, load_cupy
 from scientific_raw.execution.parallel import run_tiles
 from scientific_raw.gui.preview_gpu import render_display
@@ -357,12 +356,11 @@ class PreviewService:
 
         decoder = RawPyDecoder()
         insp = decoder.inspect(raw_path)
+        pattern = insp.cfa_pattern_visible
+        if pattern is None:
+            raise ScientificRawError(
+                ErrorCode.UNSUPPORTED_INPUT, f"Preview needs a Bayer RAW, not {insp.layout.value}")
         frame = decoder.decode(raw_path, report=insp)
-        pattern = (
-            insp.cfa_pattern_visible
-            if insp.cfa_pattern_visible is not None
-            else classify_bayer_pattern(np.array([[0, 1], [1, 2]]), b"RGBG")
-        )
         self._cached_path = raw_path
         self._cached_frame = frame
         self._cached_insp = insp

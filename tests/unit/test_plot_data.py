@@ -135,7 +135,7 @@ def test_predict_tone_delta_e_impact_flags_global_regression_as_not_recommended(
     fit = ExposureDiagnostic(gain=1.0 / 0.92, rmse_before=0.03, rmse_after=0.0, count=3)
     diag = tone_calibration_plot_data(points, fit, curve=curve, delta_e_impact=impact)
     assert diag["severity"] == "not_recommended"
-    assert "No recomendado" in diag["recommendation"]
+    assert "Not recommended" in diag["recommendation"]
 
     # Uniformly darkened chart improves globally -> worsens_global is False
     uniform_meas = [

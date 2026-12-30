@@ -45,9 +45,9 @@ def test_local_chart_matches_full_cfa_with_native_mask():
 def test_manifest_requires_exact_capture_identity():
     manifest = {"source_capture": {"sha256": "a"*64}}
     require_manifest_capture(manifest, "a"*64)
-    with pytest.raises(ScientificRawError, match="captura RAW"):
+    with pytest.raises(ScientificRawError, match="RAW capture"):
         require_manifest_capture(manifest, "b"*64)
-    with pytest.raises(ScientificRawError, match="captura RAW"):
+    with pytest.raises(ScientificRawError, match="RAW capture"):
         require_manifest_capture({"source_capture": {"sha256": None}}, "a"*64)
 
 

@@ -57,24 +57,24 @@ class RemoteKnowledgeMcpClient:
             )
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
             raise KnowledgeAuthError(
-                f"Fallo de conexión con el servidor Metron CSK '{url}': {exc}",
+                f"Connection to the Metron CSK server '{url}' failed: {exc}",
                 code="KNOWLEDGE_REMOTE_CONNECTION_ERROR",
             ) from exc
 
         status = resp.status_code
         if status == 401:
             self.auth_manager.mark_expired(
-                "Token rechazado por el servidor Metron CSK (401 Unauthorized)."
+                "Token rejected by the Metron CSK server (401 Unauthorized)."
             )
             raise KnowledgeAuthError(
-                "El token de Metron CSK ha caducado o fue rechazado (401). "
-                "Vuelve a autenticarte desde el menú de la aplicación.",
+                "The Metron CSK token has expired or was rejected (401). Sign in again from the application "
+                "menu.",
                 code="KNOWLEDGE_TOKEN_EXPIRED",
                 status_code=401,
             )
         if status == 403:
             raise KnowledgeAuthError(
-                "Acceso denegado (403) en Metron CSK para esta consulta o módulo.",
+                "Access denied (403) in Metron CSK for this query or module.",
                 code="KNOWLEDGE_FORBIDDEN",
                 status_code=403,
             )
@@ -85,13 +85,13 @@ class RemoteKnowledgeMcpClient:
             else:
                 detail = resp.body_text
             raise KnowledgeAuthError(
-                f"Recurso no encontrado en Metron CSK (404): {detail}",
+                f"Resource not found in Metron CSK (404): {detail}",
                 code="KNOWLEDGE_NOT_FOUND",
                 status_code=404,
             )
         if status >= 400:
             raise KnowledgeAuthError(
-                f"Error HTTP {status} al consultar Metron CSK '{url}': {resp.body_text}",
+                f"HTTP error {status} while querying Metron CSK '{url}': {resp.body_text}",
                 code="KNOWLEDGE_REMOTE_TOOL_ERROR",
                 status_code=status,
             )
@@ -175,7 +175,7 @@ class RemoteKnowledgeMcpClient:
                 json_body={"symptoms": arguments.get("symptoms") or [], "env": env},
             )
         raise KnowledgeAuthError(
-            f"Operación Metron CSK desconocida: {tool_name}",
+            f"Unknown Metron CSK operation: {tool_name}",
             code="KNOWLEDGE_UNKNOWN_OPERATION",
         )
 

@@ -10,6 +10,13 @@ from uuid import uuid4
 TaskFinalStatus = Literal["completed", "failed", "cancelled"]
 _VALID_FINAL_STATUSES: tuple[str, ...] = ("completed", "failed", "cancelled")
 
+# Task kinds that readers wait for. A task name is display text and may be translated.
+PREVIEW = "preview"
+CHART_MEASURE = "chart_measure"
+CHART_WB = "chart_wb"
+CHART_TONE = "chart_tone"
+EXPORT = "export"  # closing the window asks first
+
 
 class TaskCoordinator:
     def __init__(self) -> None:
@@ -18,12 +25,12 @@ class TaskCoordinator:
         self._last: dict[str, Any] | None = None
         self._history: list[dict[str, Any]] = []
 
-    def begin(self, name: str, *, origin: str = "gui") -> str | None:
+    def begin(self, name: str, *, origin: str = "gui", kind: str | None = None) -> str | None:
         with self._lock:
             if self._active is not None:
                 return None
             ident = uuid4().hex
-            self._active = {"id": ident, "name": name, "origin": origin, "status": "running",
+            self._active = {"id": ident, "name": name, "kind": kind, "origin": origin, "status": "running",
                             "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
                             "phase": None, "progress": None, "error": None}
             return ident
@@ -37,9 +44,9 @@ class TaskCoordinator:
                total: int | None = None, unit: str | None = None) -> bool:
         """Publish measured work counts; unknown totals remain indeterminate."""
         if completed is not None and (isinstance(completed, bool) or completed < 0):
-            raise ValueError("El progreso completado debe ser no negativo")
+            raise ValueError("The completed progress must be non-negative")
         if total is not None and (isinstance(total, bool) or total < 0 or completed is None or completed > total):
-            raise ValueError("El total debe ser válido y no inferior al progreso")
+            raise ValueError("The total must be valid and not lower than the progress")
         with self._lock:
             if self._active is None or self._active["id"] != ident:
                 return False

@@ -21,27 +21,27 @@ class _KnowledgeSearchArgs(BaseModel):
     query: str = Field(
         min_length=1,
         max_length=400,
-        description="Consulta científica o término técnico (ES/EN, IDs ALG/MET/VAR/DOC, DNG/DCP).",
+        description="Scientific query or technical term (ES/EN, IDs ALG/MET/VAR/DOC, DNG/DCP).",
     )
     query_language: Literal["auto", "es", "en"] = Field(
         default="auto",
-        description="Idioma de la consulta ('auto', 'es' o 'en').",
+        description="Query language ('auto', 'es' or 'en').",
     )
     queries: list[str] | None = Field(
         default=None,
         max_length=4,
-        description="Lista opcional de hasta 4 variantes bilingües o reformulaciones.",
+        description="Optional list of up to 4 bilingual variants or rephrasings.",
     )
     limit: int = Field(
         default=8,
         ge=1,
         le=25,
-        description="Número máximo de resultados a devolver.",
+        description="Maximum number of results to return.",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
         description=(
-            "Canal de publicación ('staging' o 'production'). Por defecto usa el del usuario."
+            "Publication channel ('staging' or 'production'). By default, the user's one."
         ),
     )
 
@@ -51,19 +51,18 @@ class _KnowledgeEntityArgs(BaseModel):
         min_length=3,
         max_length=32,
         description=(
-            "Identificador canónico de la entidad (p. ej. 'ALG-000001', 'MET-000002', "
-            "'OPR-000015')."
+            "Canonical identifier of the entity (e.g. 'ALG-000001', 'MET-000002', 'OPR-000015')."
         ),
     )
     hops: int = Field(
         default=1,
         ge=1,
         le=2,
-        description="Profundidad de relaciones en el grafo científico (1 o 2 saltos).",
+        description="Depth of relations in the scientific graph (1 or 2 hops).",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
@@ -71,19 +70,19 @@ class _KnowledgeDocumentArgs(BaseModel):
     document_id: str = Field(
         min_length=3,
         max_length=32,
-        description="Identificador del documento SSR (p. ej. 'DOC-000014', 'DOC-000172').",
+        description="SSR document identifier (e.g. 'DOC-000014', 'DOC-000172').",
     )
     anchor: str | None = Field(
         default=None,
-        description="Ancla de sección opcional {#...} sin incluir '#'.",
+        description="Optional section anchor {#...} without the '#'.",
     )
     language: Literal["es", "en"] | None = Field(
         default=None,
-        description="Idioma opcional del documento ('es' o 'en').",
+        description="Optional language of the document ('es' or 'en').",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
@@ -91,41 +90,41 @@ class _KnowledgeUiHelpArgs(BaseModel):
     panel_id: str = Field(
         min_length=1,
         max_length=120,
-        description="Identificador del panel o sección Qt (p. ej. 'input_calibration', 'color_wb').",
+        description="Identifier of the Qt panel or section (e.g. 'input_calibration', 'color_wb').",
     )
     widget_name: str | None = Field(
         default=None,
-        description="Nombre opcional del widget específico dentro del panel.",
+        description="Optional name of the specific widget inside the panel.",
     )
     app_id: str = Field(
         default="scientific_raw",
-        description="Identificador de aplicación registrado en Metron CSK.",
+        description="Application identifier registered in Metron CSK.",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
 class _KnowledgeRecommendProtocolArgs(BaseModel):
-    app_id: str = Field(default="scientific_raw", description="ID de la aplicación.")
+    app_id: str = Field(default="scientific_raw", description="Application ID.")
     conditions: dict[str, Any] = Field(
         default_factory=dict,
-        description="Condiciones observadas (p. ej. {'raw_linear_domain': True}).",
+        description="Observed conditions (e.g. {'raw_linear_domain': True}).",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
 class _KnowledgeValidatePlanArgs(BaseModel):
     plan_json: dict[str, Any] = Field(
-        description="Plan de ejecución estructurado (ExecutionPlan) a validar contra Metron CSK."
+        description="Structured execution plan (ExecutionPlan) to validate against Metron CSK."
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
@@ -133,34 +132,34 @@ class _KnowledgeAuditComplianceArgs(BaseModel):
     standard_id: str = Field(
         min_length=3,
         max_length=32,
-        description="ID del paquete normativo STD-xxxxxx (p. ej. 'STD-000001').",
+        description="ID of the standard package STD-xxxxxx (e.g. 'STD-000001').",
     )
     metrics: dict[str, Any] = Field(
         default_factory=dict,
-        description="Métricas medidas (p. ej. {'de2000_mean': 1.1}).",
+        description="Measured metrics (e.g. {'de2000_mean': 1.1}).",
     )
     metadata: dict[str, Any] = Field(
         default_factory=dict,
-        description="Metadatos de condición (p. ej. {'de2000_sl1': True}).",
+        description="Condition metadata (e.g. {'de2000_sl1': True}).",
     )
     validated_plan_hash: str | None = Field(
         default=None,
-        description="Hash devuelto por knowledge_validate_plan.",
+        description="Hash returned by knowledge_validate_plan.",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
 class _KnowledgeInferDiagnosticsArgs(BaseModel):
     symptoms: list[str] = Field(
         default_factory=list,
-        description="Lista de síntomas observados (p. ej. ['banding', 'clipped_white']).",
+        description="List of observed symptoms (e.g. ['banding', 'clipped_white']).",
     )
     channel: Literal["staging", "production"] | None = Field(
         default=None,
-        description="Canal de publicación ('staging' o 'production').",
+        description="Publication channel ('staging' or 'production').",
     )
 
 
@@ -202,8 +201,8 @@ def register_knowledge_tools(
         payload = snap.to_dict()
         if not snap.authenticated:
             payload["action_required"] = (
-                "El usuario debe autenticarse en la ventana 'Agente IA (MCP) -> "
-                "Autenticación Knowledge DB...' para habilitar las consultas."
+                "The user must sign in through the 'AI Agent (MCP) -> Knowledge DB Authentication...' "
+                "window to enable the queries."
             )
         return payload
 
@@ -217,9 +216,9 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_auth_status",
         description=(
-            "Comprueba si la sesión de usuario contra la base de conocimiento científica remota "
-            "(Metron CSK / Knowledge DB) está autenticada, activa y sin caducar "
-            "(sin exponer credenciales ni tokens)."
+            "Checks whether the user session against the remote scientific knowledge base (Metron CSK / "
+            "Knowledge DB) is authenticated, active and not expired (without exposing credentials or "
+            "tokens)."
         ),
         args_model=_EmptyKnowledgeArgs,
         handler=_auth_status,
@@ -232,9 +231,9 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_search_scientific",
         description=(
-            "Consulta la base de conocimiento científica remota (Metron CSK) para recuperar "
-            "fundamentos matemáticos, modelos, métricas, diagnóstico y uso de la aplicación. "
-            "Requiere sesión iniciada en 'Agente IA (MCP) -> Autenticación Knowledge DB...'."
+            "Queries the remote scientific knowledge base (Metron CSK) for mathematical foundations, "
+            "models, metrics, diagnostics and application usage. Requires a session signed in through "
+            "'AI Agent (MCP) -> Knowledge DB Authentication...'."
         ),
         args_model=_KnowledgeSearchArgs,
         handler=lambda args: _wrap_call(client.search_scientific_knowledge, args),
@@ -247,9 +246,8 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_get_entity_context",
         description=(
-            "Obtiene la ficha estructurada, alias, documentos enlazados y grafo de relaciones "
-            "(1-2 saltos) de una entidad científica de Metron CSK "
-            "(ALG/MET/VAR/PAR/OPR/DIAG/TRF)."
+            "Returns the structured record, aliases, linked documents and relation graph (1-2 hops) of "
+            "a Metron CSK scientific entity (ALG/MET/VAR/PAR/OPR/DIAG/TRF)."
         ),
         args_model=_KnowledgeEntityArgs,
         handler=lambda args: _wrap_call(client.get_entity_graph_context, args),
@@ -262,8 +260,8 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_get_document_section",
         description=(
-            "Recupera el contenido Markdown completo o filtrado por ancla {#...} de un "
-            "documento científico DOC-xxxxxx almacenado en Metron CSK."
+            "Returns the Markdown content, complete or filtered by anchor {#...}, of a DOC-xxxxxx "
+            "scientific document stored in Metron CSK."
         ),
         args_model=_KnowledgeDocumentArgs,
         handler=lambda args: _wrap_call(client.get_document_section_by_anchor, args),
@@ -276,8 +274,8 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_get_ui_help",
         description=(
-            "Resuelve paneles y controles Qt de la aplicación hacia sus entidades científicas "
-            "asociadas y anclas de documentación en Metron CSK."
+            "Resolves Qt panels and controls of the application to their associated scientific entities "
+            "and documentation anchors in Metron CSK."
         ),
         args_model=_KnowledgeUiHelpArgs,
         handler=lambda args: _wrap_call(client.get_ui_control_documentation, args),
@@ -290,8 +288,8 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_recommend_protocol",
         description=(
-            "Recomienda protocolos ejecutables PRT-* en Metron CSK evaluando precondiciones "
-            "deterministas de 3 estados según las condiciones observadas."
+            "Recommends executable PRT-* protocols in Metron CSK by evaluating deterministic 3-state "
+            "preconditions against the observed conditions."
         ),
         args_model=_KnowledgeRecommendProtocolArgs,
         handler=lambda args: _wrap_call(client.recommend_protocol, args),
@@ -304,8 +302,8 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_validate_plan",
         description=(
-            "Valida de forma determinista un ExecutionPlan JSON contra el esquema CSK, "
-            "precondiciones PRT-* y catálogo L1."
+            "Deterministically validates an ExecutionPlan JSON against the CSK schema, PRT-* "
+            "preconditions and the L1 catalog."
         ),
         args_model=_KnowledgeValidatePlanArgs,
         handler=lambda args: _wrap_call(client.validate_plan, args),
@@ -318,8 +316,8 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_audit_compliance",
         description=(
-            "Ejecuta una auditoría normativa KaaS (ISO 19264-1 / FADGI / Metamorfoze) en "
-            "Metron CSK y registra la trazabilidad W3C PROV."
+            "Runs a KaaS standards audit (ISO 19264-1 / FADGI / Metamorfoze) in Metron CSK and records "
+            "the W3C PROV traceability."
         ),
         args_model=_KnowledgeAuditComplianceArgs,
         handler=lambda args: _wrap_call(client.audit_compliance, args),
@@ -332,7 +330,7 @@ def register_knowledge_tools(
     registry.register_tool(
         name="knowledge_infer_diagnostics",
         description=(
-            "Relaciona síntomas observados con hipótesis diagnósticas falsables DIA-* en Metron CSK."
+            "Relates observed symptoms to falsifiable DIA-* diagnostic hypotheses in Metron CSK."
         ),
         args_model=_KnowledgeInferDiagnosticsArgs,
         handler=lambda args: _wrap_call(client.infer_diagnostics, args),

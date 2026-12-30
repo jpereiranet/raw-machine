@@ -11,6 +11,15 @@ from typing import Any
 from pydantic import BaseModel
 
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.tasks import CHART_MEASURE, CHART_TONE, CHART_WB, PREVIEW
+
+# Headless tasks are named after their tool; readers look for the kind.
+_TASK_KINDS = {
+    "render_preview": PREVIEW,
+    "measure_chart_cfa": CHART_MEASURE,
+    "diagnose_chart_wb": CHART_WB,
+    "diagnose_chart_tone": CHART_TONE,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,14 +294,14 @@ class McpCapabilityRegistry:
         ui_change = name in {"select_gui_tab", "highlight_ui_elements", "clear_ui_highlights"}
         if active and (not tool.read_only or ui_change or heavy_read) and not exempt:
             from scientific_raw.mcp.exceptions import ScientificRawMcpError
-            raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                         code="TASK_BUSY", stage=tool.stage, details={"active": active})
         if self.headless_tasks is None or (tool.read_only and not heavy_read) or exempt or name == "evaluate_noise_chart":
             return tool.handler(dict(arguments or {}))
-        task_id = self.headless_tasks.begin(name, origin="mcp")
+        task_id = self.headless_tasks.begin(name, origin="mcp", kind=_TASK_KINDS.get(name))
         if task_id is None:
             from scientific_raw.mcp.exceptions import ScientificRawMcpError
-            raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                         code="TASK_BUSY", stage=tool.stage,
                                         details={"active": self.headless_tasks.snapshot()["active"]})
         try:

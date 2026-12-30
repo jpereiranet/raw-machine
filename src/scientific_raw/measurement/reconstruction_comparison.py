@@ -23,33 +23,33 @@ def compare_patch_reconstructions(preview: np.ndarray, final: np.ndarray, patch:
     p = np.asarray(preview)
     f = np.asarray(final)
     if p.ndim != 3 or f.ndim != 3 or p.shape[2] != 3 or f.shape[2] != 3:
-        raise ValueError("Ambas imágenes deben ser RGB")
+        raise ValueError("Both images must be RGB")
     if p.shape[:2] != (f.shape[0] // 2, f.shape[1] // 2):
-        raise ValueError("Geometría de reconstrucciones incompatible")
+        raise ValueError("Incompatible reconstruction geometry")
     patch.preview.check_shape(p.shape)
     patch.raw.check_shape(f.shape)
     if patch.raw != patch.preview.raw_support() or patch.raw_selection is None:
-        raise ValueError("Soporte CFA de parche no válido")
+        raise ValueError("Invalid patch CFA support")
     r = patch.preview
     raw = patch.raw
     values = np.asarray(p[r.y0:r.y1, r.x0:r.x1], dtype=np.float64)
     h, w = values.shape[:2]
     selection = np.asarray(patch.raw_selection, dtype=bool)
     if selection.shape != (2*h, 2*w):
-        raise ValueError("Máscara de parche incompatible")
+        raise ValueError("Incompatible patch mask")
     cells = selection.reshape(h, 2, w, 2)
     if np.any(cells.any(axis=(1, 3)) != cells.all(axis=(1, 3))):
-        raise ValueError("La máscara debe seleccionar celdas CFA completas")
+        raise ValueError("The mask must select complete CFA cells")
     valid = cells.all(axis=(1, 3)) & np.isfinite(values).all(axis=2)
     final_cells = np.asarray(f[raw.y0:raw.y1, raw.x0:raw.x1], dtype=np.float64).reshape(h, 2, w, 2, 3)
     valid &= np.isfinite(final_cells).all(axis=(1, 3, 4))
     if invalid_raw is not None:
         mask = np.asarray(invalid_raw, dtype=bool)
         if mask.shape != f.shape[:2]:
-            raise ValueError("Máscara RAW incompatible")
+            raise ValueError("Incompatible RAW mask")
         valid &= ~mask[raw.y0:raw.y1, raw.x0:raw.x1].reshape(h, 2, w, 2).any(axis=(1, 3))
     if not valid.any():
-        raise ValueError("No hay celdas válidas para comparar")
+        raise ValueError("There are no valid cells to compare")
     superpixel_mean = values[valid].mean(axis=0)
     final_mean = final_cells.mean(axis=(1, 3))[valid].mean(axis=0)
     return {"patch_id": patch.patch_id, "count_cells": int(valid.sum()),
@@ -67,15 +67,15 @@ def compare_patch_from_cfa(cfa: np.ndarray, pattern: tuple, patch: PatchRegion, 
     rejects the comparison; support propagation is not guessed.
     """
     if already_linear is not True:
-        raise ValueError("La linealización RAW no está establecida")
+        raise ValueError("RAW linearization is not established")
     algorithms = {"superpixel": None, "bilinear": demosaic_bilinear, "malvar2004": demosaic_malvar2004,
                   "menon2007": demosaic_menon2007}
     name = algorithm.removeprefix("reconstruction.")
     if name not in algorithms:
-        raise ValueError("Comparación localizada disponible para superpixel, bilinear, Malvar y Menon")
+        raise ValueError("Localized comparison is available for superpixel, bilinear, Malvar and Menon")
     data = np.asarray(cfa)
     if data.ndim != 2 or len(pattern) != 2 or any(len(row) != 2 for row in pattern):
-        raise ValueError("CFA o patrón inválido")
+        raise ValueError("Invalid CFA or pattern")
     patch.raw.check_shape(data.shape)
     den, _, _ = compute_effective_denominators(white, black)
     # Even origin preserves CFA phase; Menon needs the accumulated directional,
@@ -87,19 +87,19 @@ def compare_patch_from_cfa(cfa: np.ndarray, pattern: tuple, patch: PatchRegion, 
     if invalid_raw is not None:
         invalid = np.asarray(invalid_raw, dtype=bool)
         if invalid.shape != data.shape:
-            raise ValueError("Máscara RAW incompatible")
+            raise ValueError("Incompatible RAW mask")
         if invalid[y0:y1, x0:x1].any():
-            raise ValueError("Píxeles inválidos o saturados en el contexto de demosaicing")
+            raise ValueError("Invalid or saturated pixels in the demosaicing context")
     tile = np.asarray(data[y0:y1, x0:x1], dtype=np.float64).copy()
     if not np.isfinite(tile).all():
-        raise ValueError("CFA contiene datos no finitos")
+        raise ValueError("The CFA contains non-finite data")
     for y in range(2):
         for x in range(2):
             channel = pattern[y][x]
             if channel not in den or not np.isfinite(black[channel]):
-                raise ValueError("Niveles por plano no válidos")
+                raise ValueError("Invalid per-plane levels")
             if np.any(tile[y::2, x::2] >= white[channel]):
-                raise ValueError("Saturación en el contexto de demosaicing")
+                raise ValueError("Saturation in the demosaicing context")
             tile[y::2, x::2] = (tile[y::2, x::2] - black[channel]) / den[channel]
     preview, _ = demosaic_superpixel(tile, pattern)
     if name == "superpixel":

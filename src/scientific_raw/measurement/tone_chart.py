@@ -45,13 +45,13 @@ def estimate_chart_tone(
 
     white_xyz = np.asarray(reference.white_xyz, dtype=np.float64)
     if white_xyz.shape != (3,) or not np.isfinite(white_xyz).all() or white_xyz[1] <= 0:
-        raise ValueError("Blanco de referencia no válido")
+        raise ValueError("Invalid reference white")
 
     sat_mask = None
     if saturated_mask is not None:
         sat_mask = np.asarray(saturated_mask, dtype=bool)
         if sat_mask.shape != np.asarray(cfa).shape:
-            raise ValueError("Máscara de saturación incompatible")
+            raise ValueError("Incompatible saturation mask")
 
     for ident in neutral_sequence:
         patch = by_id.get(ident)
@@ -62,7 +62,7 @@ def estimate_chart_tone(
         if sat_mask is not None:
             selected = sat_mask[patch.raw.y0:patch.raw.y1, patch.raw.x0:patch.raw.x1]
             if np.any(selected & patch.raw_selection):
-                rejected[ident] = "Máscara de saturación presente"
+                rejected[ident] = "Saturation mask present"
                 continue
         try:
             sample = normalized_patch(
@@ -80,14 +80,14 @@ def estimate_chart_tone(
             continue
         ref_y = float(reference_lab_to_xyz(ref_lab, white_xyz)[1] / white_xyz[1])
         if not np.isfinite(ref_y) or ref_y < 0.0:
-            rejected[ident] = "Luminancia de referencia no válida"
+            rejected[ident] = "Invalid reference luminance"
             continue
         rgbs.append(sample["camera_rgb"])
         ref_ys.append(ref_y)
         used.append(ident)
 
     if len(used) < 2:
-        raise ValueError("Menos de dos parches neutrales válidos; revise saturación y referencias")
+        raise ValueError("Fewer than two valid neutral patches; check saturation and references")
 
     matrix = compute_camera_to_xyz_d50_matrix(profile, camera_neutral=neutral, mode="colorimetric")
     xyz = evaluate_camera_rgb_to_xyz_d50(np.asarray(rgbs, dtype=np.float64), matrix, dtype="float64")
@@ -107,7 +107,7 @@ def estimate_chart_tone(
     curve: ToneCurve | None = None
     curve_error: str | None = None
     if len(points) < min_curve_levels:
-        curve_error = f"se necesitan al menos {min_curve_levels} niveles válidos"
+        curve_error = f"at least {min_curve_levels} valid levels are needed"
     else:
         try:
             curve = build_tone_candidate(meas_arr, ref_arr)

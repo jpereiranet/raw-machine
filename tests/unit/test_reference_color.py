@@ -16,11 +16,11 @@ def test_manifest_id_mapping_and_d50_context(tmp_path):
     path.write_text(json.dumps({"reference_target": target}), encoding="utf-8")
     result = manifest_reference(path, "classic")
     assert set(result.labs) == {"001", "024"}
-    with pytest.raises(ValueError, match="no corresponde"):
+    with pytest.raises(ValueError, match="does not correspond"):
         manifest_reference(path, "gs")
     target["patches"].append({"patch_id": "A01", "lab": [40, 4, 5]})
     path.write_text(json.dumps({"reference_target": target}), encoding="utf-8")
-    with pytest.raises(ValueError, match="duplicados"):
+    with pytest.raises(ValueError, match="Duplicate"):
         manifest_reference(path, "classic")
 
 

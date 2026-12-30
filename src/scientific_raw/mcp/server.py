@@ -153,18 +153,16 @@ class McpProtocolHandler:
                         "version": self.config.server_version,
                     },
                     "instructions": (
-                        "Servidor MCP de Scientific RAW (raw-machine). "
-                        "Consulta siempre 'get_session_overview' primero para conocer el RAW cargado, "
-                        "el manifiesto JSON o DCP, el modo ('strict' o 'standard') y las mediciones de carta. "
-                        "Respeta los principios científicos: no cambies silenciosamente entre 'strict' y "
-                        "'standard', ni apliques WB/ganancia/curva sin autorización explícita. "
-                        "Además dispones de herramientas 'knowledge_*' ('knowledge_auth_status', "
-                        "'knowledge_search_scientific', 'knowledge_get_entity_context', "
-                        "'knowledge_get_document_section', 'knowledge_get_ui_help', etc.) para "
-                        "consultar la base de conocimiento Metron CSK cuando el usuario esté autenticado. "
-                        "Regla de privacidad UX: utiliza los IDs internos de Metron CSK (DOC-*, OPR-*, "
-                        "ALG-*, VAR-*, PAR-*, CAP-*, release_id, provenance) solo de forma interna; "
-                        "no los muestres al usuario final salvo que solicite auditoría interna."
+                        "Scientific RAW MCP server (raw-machine). Always call 'get_session_overview' first to know "
+                        "the loaded RAW, the JSON manifest or DCP, the mode ('strict' or 'standard') and the chart "
+                        "measurements. Respect the scientific principles: do not switch silently between 'strict' "
+                        "and 'standard', nor apply WB/gain/curve without explicit authorization. You also have "
+                        "'knowledge_*' tools ('knowledge_auth_status', 'knowledge_search_scientific', "
+                        "'knowledge_get_entity_context', 'knowledge_get_document_section', 'knowledge_get_ui_help', "
+                        "etc.) to query the Metron CSK knowledge base when the user is authenticated. UX privacy "
+                        "rule: use Metron CSK internal IDs (DOC-*, OPR-*, ALG-*, VAR-*, PAR-*, CAP-*, release_id, "
+                        "provenance) only internally; do not show them to the end user unless an internal audit is "
+                        "requested."
                     ),
                 },
             )
@@ -547,7 +545,7 @@ class BridgeHttpClient:
                     TypeError,
                 ) as exc:
                     _logger.warning(
-                        "No se pudo leer el archivo de descubrimiento MCP '%s': %s", disc, exc
+                        "Could not read the MCP discovery file '%s': %s", disc, exc
                     )
         return self.config.http_url
 
@@ -562,8 +560,7 @@ class BridgeHttpClient:
                 return data
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise McpBridgeConnectionError(
-                f"No hay ninguna instancia activa de la GUI con MCP en '{endpoint}'. "
-                "Abre 'scientific-raw gui --mcp' o activa MCP en el menú 'Agente IA (MCP)'.",
+                f"There is no active GUI instance with MCP at '{endpoint}'. Open 'scientific-raw gui --mcp' or enable MCP in the 'AI Agent (MCP)' menu.",
                 endpoint=endpoint,
             ) from exc
 
@@ -587,9 +584,7 @@ class BridgeHttpClient:
                 return parsed
         except (urllib.error.URLError, OSError) as exc:
             raise McpBridgeConnectionError(
-                f"No se pudo conectar con la interfaz gráfica en '{endpoint}'. "
-                "Asegúrate de haber lanzado 'scientific-raw gui --mcp' o activado el servidor "
-                "desde el menú 'Agente IA (MCP)'.",
+                f"Could not connect to the graphical interface at '{endpoint}'. Make sure you launched 'scientific-raw gui --mcp' or enabled the server from the 'AI Agent (MCP)' menu.",
                 endpoint=endpoint,
             ) from exc
 

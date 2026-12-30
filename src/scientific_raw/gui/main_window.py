@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, QEvent, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QDragEnterEvent, QDropEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractButton,
@@ -22,10 +22,12 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QGraphicsView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -45,7 +47,16 @@ from scientific_raw.detail.loupe import build_loupe_base, loupe_request_from_sta
 from scientific_raw.detail.service import request_from_state, run_detail_analysis
 from scientific_raw.detail.sharpen import SharpenSettings
 from scientific_raw.execution.cancellation import CancellationToken
-from scientific_raw.execution.tasks import TaskFinalStatus
+from scientific_raw.core.output_guard import RAW_EXTENSIONS
+from scientific_raw.execution.tasks import (
+    CHART_MEASURE,
+    CHART_TONE,
+    CHART_WB,
+    EXPORT,
+    PREVIEW,
+    TaskFinalStatus,
+)
+from scientific_raw.gui import agent_texts, window_settings
 from scientific_raw.gui.agent_highlighter import (
     AGENT_HIGHLIGHT_QSS,
     AgentUiHighlighter,
@@ -152,6 +163,11 @@ class ScientificRawMainWindow(QMainWindow):
         self._task_progress_timer = QTimer(self)
         self._task_progress_timer.setInterval(100)
         self._task_progress_timer.timeout.connect(self._refresh_task_progress)
+        # A short task (most previews) must not flash a modal dialog over the controls.
+        self._task_dialog_delay = QTimer(self)
+        self._task_dialog_delay.setSingleShot(True)
+        self._task_dialog_delay.setInterval(500)
+        self._task_dialog_delay.timeout.connect(self._open_task_dialog)
         self.pool = QThreadPool.globalInstance()
         self.preview_service = PreviewService()
         self._closed = False
@@ -317,15 +333,116 @@ class ScientificRawMainWindow(QMainWindow):
             start_mcp=start_mcp,
             auth_manager=auth_manager,
         )
+        self._build_file_menu()
         self._logged_params = asdict(self.state.params)
         self._logged_preview_backend: str | None = None
         self._connect_signals()
+        self._accept_dropped_raw_files()
         self._sync_chart_apply_controls()
         self.statusBar().showMessage(
             tr_ui(_CTX, "status.ready", "Ready. Load a RAW file to begin.")
         )
         self._log("Session started. Initial parameters: " + repr(self._logged_params))
         self._log_compute_device()
+        geometry = window_settings.load(window_settings.GEOMETRY_KEY)
+        if geometry:
+            self.restoreGeometry(geometry)
+
+    def _build_file_menu(self) -> None:
+        self.file_menu = QMenu(tr_ui(_CTX, "menu.file", "File"), self)
+        bind_ui_id(self.file_menu, "menu.file")
+        self.menuBar().insertMenu(self.menuBar().actions()[0], self.file_menu)
+
+        self.open_raw_action = self.file_menu.addAction(tr_ui(_CTX, "menu.file.open_raw", "Open RAW…"))
+        bind_ui_id(self.open_raw_action, "menu.file.open_raw")
+        self.open_raw_action.setShortcut(QKeySequence("Ctrl+O"))
+        self.open_raw_action.triggered.connect(lambda: self.input_section.raw_btn.click())
+
+        self.recent_menu = self.file_menu.addMenu(tr_ui(_CTX, "menu.file.recent", "Recent RAW files"))
+        bind_ui_id(self.recent_menu, "menu.file.recent")
+        self.file_menu.aboutToShow.connect(self._fill_recent_menu)
+        self._fill_recent_menu()
+
+        self.file_menu.addSeparator()
+        self.load_recipe_action = self.file_menu.addAction(
+            tr_ui(_CTX, "menu.file.load_recipe", "Load recipe…"))
+        bind_ui_id(self.load_recipe_action, "menu.file.load_recipe")
+        self.load_recipe_action.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        self.load_recipe_action.triggered.connect(lambda: self.chart_controls.load_recipe_button.click())
+        self.save_recipe_action = self.file_menu.addAction(
+            tr_ui(_CTX, "menu.file.save_recipe", "Save recipe…"))
+        bind_ui_id(self.save_recipe_action, "menu.file.save_recipe")
+        self.save_recipe_action.setShortcut(QKeySequence("Ctrl+S"))
+        self.save_recipe_action.triggered.connect(lambda: self.chart_controls.save_recipe_button.click())
+        self.export_action = self.file_menu.addAction(
+            tr_ui(_CTX, "menu.file.export", "Process and Export…"))
+        bind_ui_id(self.export_action, "menu.file.export")
+        self.export_action.setShortcut(QKeySequence("Ctrl+E"))
+        self.export_action.triggered.connect(lambda: self.export_section.export_btn.click())
+
+        self.file_menu.addSeparator()
+        self.quit_action = self.file_menu.addAction(tr_ui(_CTX, "menu.file.quit", "Quit"))
+        bind_ui_id(self.quit_action, "menu.file.quit")
+        self.quit_action.setShortcut(QKeySequence("Ctrl+Q"))
+        self.quit_action.triggered.connect(self.close)
+
+        self.batch_action.setShortcut(QKeySequence("Ctrl+B"))
+        self.preferences_action.setShortcut(QKeySequence("Ctrl+,"))
+        self.state.raw_loaded.connect(self._remember_raw_file)
+
+    def _remember_raw_file(self, _report: object) -> None:
+        if self.state.raw_path is not None:
+            window_settings.add_recent_raw_file(self.state.raw_path)
+
+    def _fill_recent_menu(self) -> None:
+        self.recent_menu.clear()
+        recent = window_settings.recent_raw_files()
+        self.recent_menu.setEnabled(bool(recent))
+        for path in recent:
+            action = self.recent_menu.addAction(path.replace("&", "&&"))
+            action.triggered.connect(lambda _checked=False, p=path: self._open_recent_raw(p))
+        if recent:
+            self.recent_menu.addSeparator()
+            clear = self.recent_menu.addAction(tr_ui(_CTX, "menu.file.recent.clear", "Clear list"))
+            clear.triggered.connect(window_settings.clear_recent_raw_files)
+
+    def _open_recent_raw(self, path: str) -> None:
+        if not Path(path).is_file():
+            window_settings.remove_recent_raw_file(path)
+            self._warning(tr_ui(_CTX, "recent.missing", "The file no longer exists: {path}").format(path=path))
+            return
+        self.input_section.start_raw_path(Path(path))
+
+    def _accept_dropped_raw_files(self) -> None:
+        """Plots and read-only fields accept drops they ignore, which would keep a file from the window."""
+        self.setAcceptDrops(True)
+        for view in self.findChildren(QGraphicsView):
+            view.setAcceptDrops(False)
+            view.viewport().setAcceptDrops(False)
+        for field in (*self.findChildren(QLineEdit), *self.findChildren(QPlainTextEdit)):
+            if field.isReadOnly():
+                field.setAcceptDrops(False)
+                if isinstance(field, QPlainTextEdit):
+                    field.viewport().setAcceptDrops(False)
+
+    @staticmethod
+    def _dropped_raw(event: QDragEnterEvent | QDropEvent) -> Path | None:
+        urls = event.mimeData().urls()
+        if len(urls) != 1 or not urls[0].isLocalFile():
+            return None
+        path = Path(urls[0].toLocalFile())
+        return path if path.suffix.lower() in RAW_EXTENSIONS else None
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if self._dropped_raw(event) is not None:
+            event.acceptProposedAction()
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        path = self._dropped_raw(event)
+        if path is None:
+            return
+        event.acceptProposedAction()
+        self.input_section.start_raw_path(path)
 
     def _build_console(self) -> None:
         self.log_dock = QDockWidget(
@@ -785,6 +902,13 @@ class ScientificRawMainWindow(QMainWindow):
         idx_detail = self.preview_tabs.indexOf(self.detail_tab)
         if idx_detail >= 0:
             self.preview_tabs.setTabText(idx_detail, tr_ui(_CTX, "tab.detail", "Detail"))
+        self.file_menu.setTitle(tr_ui(_CTX, "menu.file", "File"))
+        self.open_raw_action.setText(tr_ui(_CTX, "menu.file.open_raw", "Open RAW…"))
+        self.recent_menu.setTitle(tr_ui(_CTX, "menu.file.recent", "Recent RAW files"))
+        self.load_recipe_action.setText(tr_ui(_CTX, "menu.file.load_recipe", "Load recipe…"))
+        self.save_recipe_action.setText(tr_ui(_CTX, "menu.file.save_recipe", "Save recipe…"))
+        self.export_action.setText(tr_ui(_CTX, "menu.file.export", "Process and Export…"))
+        self.quit_action.setText(tr_ui(_CTX, "menu.file.quit", "Quit"))
         self.options_menu.setTitle(tr_ui(_CTX, "menu.options", "Options"))
         self.preferences_action.setText(tr_ui(_CTX, "menu.options.preferences", "Preferences…"))
         self.sync_compute_device()
@@ -1161,7 +1285,8 @@ class ScientificRawMainWindow(QMainWindow):
         self._hfp_diagnostic = None
         self.chart_controls.hfp_button.setEnabled(False)
         revision = self._hfp_revision
-        self.hfp_zoom.set_status_text("Generando High-Fidelity Preview…")
+        self.hfp_zoom.set_status_text(
+            tr_ui(_CTX, "hfp.status.generating", "Generating High-Fidelity Preview…"))
         worker = FunctionWorker(render_hfp_with_fallback, request, self.state.scratch, signals_parent=self)
         self._track_task_worker(worker, task_id)
         worker.signals.finished.connect(lambda result: self._hfp_ready(revision, result))
@@ -1177,12 +1302,17 @@ class ScientificRawMainWindow(QMainWindow):
         self._task_dialog.label.setText(message)
         self._task_dialog.show_progress(None)
         self._task_progress_timer.start()
-        self._task_dialog.show()
+        if not self._task_dialog.isVisible():
+            self._task_dialog_delay.start()
+
+    def _open_task_dialog(self) -> None:
+        if self.state.tasks.snapshot()["active"] is not None:
+            self._task_dialog.show()
 
     def _refresh_task_progress(self) -> None:
         active = self.state.tasks.snapshot()["active"]
         if active is not None:
-            self._task_dialog.label.setText(active.get("phase") or f"{active['name']}…")
+            self._task_dialog.label.setText(active.get("phase") or f"{agent_texts.task_name(active['name'])}…")
             self._task_dialog.show_progress(active.get("progress"))
 
     def _track_task_worker(
@@ -1221,10 +1351,10 @@ class ScientificRawMainWindow(QMainWindow):
         task_id = self.state.tasks.begin(name, origin="mcp")
         if task_id is None:
             from scientific_raw.mcp.exceptions import ScientificRawMcpError
-            raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                         code="TASK_BUSY", stage="session",
                                         details={"active": self.state.tasks.snapshot()["active"]})
-        self._show_task(task_id, f"{name}…")
+        self._show_task(task_id, f"{agent_texts.task_name(name)}…")
         worker = FunctionWorker(fn, signals_parent=self)
         worker.signals.finished.connect(lambda result: self._finish_task(task_id, None, result))
         worker.signals.error.connect(
@@ -1252,6 +1382,7 @@ class ScientificRawMainWindow(QMainWindow):
         finished = self.state.tasks.finish(task_id, status=status, error=error, result=result)
         snapshot = self.state.tasks.snapshot()
         if finished or (snapshot["active"] is None and snapshot["last"] and snapshot["last"]["id"] == task_id):
+            self._task_dialog_delay.stop()
             self._task_dialog.hide()
             self._task_progress_timer.stop()
             if self._preview_deferred:
@@ -1418,10 +1549,11 @@ class ScientificRawMainWindow(QMainWindow):
         self.state.noise_chart_regions = ()
         self.state.noise_chart_capture_sha256 = None
         self.state.invalidate_noise_diagnostics()
-        self.measurements_table.clear_measurements("La ROI ha cambiado; vuelva a medir.")
-        self.delta_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
-        self.oecf_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
-        self.wb_tab.clear_plot("La ROI ha cambiado; vuelva a medir.")
+        remeasure = tr_ui(_CTX, "chart.msg_roi_changed", "The ROI has changed; measure again.")
+        self.measurements_table.clear_measurements(remeasure)
+        self.delta_tab.clear_plot(remeasure)
+        self.oecf_tab.clear_plot(remeasure)
+        self.wb_tab.clear_plot(remeasure)
         self.histogram.clear_measured_patches()
 
     def _preview_lens_kwargs(self) -> dict:
@@ -1688,7 +1820,7 @@ class ScientificRawMainWindow(QMainWindow):
             )
             return
         task_id = self.state.tasks.begin(
-            tr_ui(_CTX, "chart.measure.task_name", "Measuring chart"), origin=origin
+            tr_ui(_CTX, "chart.measure.task_name", "Measuring chart"), origin=origin, kind=CHART_MEASURE
         )
         if task_id is None:
             self.state.warning_occurred.emit(
@@ -2368,9 +2500,14 @@ class ScientificRawMainWindow(QMainWindow):
                                         or self.state.chart_exposure_gain is not None))):
             (self._diagnose_wb if kind == "wb" else self._diagnose_tonal)()
             return
-        task_id = self.state.tasks.begin("Calculando balance de blancos" if kind == "wb" else "Calculando tono", origin=origin)
+        task_name = (tr_ui(_CTX, "chart.diag.task_wb", "Calculating white balance") if kind == "wb"
+                     else tr_ui(_CTX, "chart.diag.task_tone", "Calculating tone"))
+        task_id = self.state.tasks.begin(
+            task_name, origin=origin, kind=CHART_WB if kind == "wb" else CHART_TONE)
         if task_id is None:
-            self.state.warning_occurred.emit("Hay otra tarea en curso; espere a que termine.")
+            self.state.warning_occurred.emit(
+                tr_ui(_CTX, "chart.diag.msg_task_busy",
+                      "Another task is in progress; wait for it to finish."))
             return
         if kind == "wb":
             self._wb_candidate = None
@@ -2379,7 +2516,7 @@ class ScientificRawMainWindow(QMainWindow):
             self._tone_candidate = None
             self._tone_evidence = None
         self._sync_chart_apply_controls()
-        self._show_task(task_id, "Calculando balance de blancos…" if kind == "wb" else "Calculando tono…")
+        self._show_task(task_id, f"{task_name}…")
         raw_path = self.state.raw_path
         manifest_path, profile_path = self.state.manifest_path, self.state.profile_path
         wb_mode = self.state.params.wb_mode
@@ -2699,9 +2836,14 @@ class ScientificRawMainWindow(QMainWindow):
         )
         if de_impact is not None and de_impact.get("worsens_global"):
             pred_val = de_impact["mean_curve"] if de_impact.get("mean_curve") is not None else de_impact["mean_gain"]
-            message += (
-                f" No recomendado: empeora el ΔE00 global predicho "
-                f"({de_impact['mean_before']:.3f} → {pred_val:.3f} en {de_impact['count']} parches)."
+            message += " " + tr_ui(
+                _CTX,
+                "chart.diag.tone_predicted_worse",
+                "Not recommended: it worsens the predicted global ΔE00 "
+                "({before:.3f} → {after:.3f} over {count} patches).",
+                before=de_impact["mean_before"],
+                after=pred_val,
+                count=de_impact["count"],
             )
         tone_data = tone_calibration_plot_data(
             points,
@@ -2905,12 +3047,12 @@ class ScientificRawMainWindow(QMainWindow):
     def _chart_evidence(self, patch_ids: list[str]) -> dict:
         frame = self.preview_service._cached_frame
         if frame is None or frame.source_sha256 is None:
-            raise ValueError("falta el hash de la captura")
+            raise ValueError("the capture hash is missing")
         _, manifest_hash, profile, _ = _resolve_profile_inputs(self.state.manifest_path, self.state.profile_path,
                                                                sensor=frame.sensor, mode="standard",
                                                                color_source=self.state.engine_color_source())
         if profile is None or profile.profile_sha256 is None:
-            raise ValueError("falta el hash del perfil")
+            raise ValueError("the profile hash is missing")
         wanted = set(patch_ids)
         return {"capture_sha256": frame.source_sha256, "manifest_sha256": manifest_hash,
                 "profile_sha256": profile.profile_sha256,
@@ -2956,7 +3098,7 @@ class ScientificRawMainWindow(QMainWindow):
         if raw_path is None:
             return
         task_id = self.state.tasks.begin(
-            tr_ui(_CTX, "preview.task_name", "Generating preview"), origin=origin
+            tr_ui(_CTX, "preview.task_name", "Generating preview"), origin=origin, kind=PREVIEW
         )
         if task_id is None:
             self._preview_deferred = True
@@ -3234,9 +3376,37 @@ class ScientificRawMainWindow(QMainWindow):
             ).format(text=text)
         )
 
+    def _work_in_progress(self) -> list[str]:
+        """What closing the window would cut short."""
+        reasons = []
+        active = self.state.tasks.snapshot()["active"]
+        if active is not None and active["kind"] == EXPORT:
+            reasons.append(tr_ui(_CTX, "close.export_running",
+                                 "An export is running and may be left unfinished."))
+        batch = self.mcp_bridge.controller.batch_manager.get_status()["active"]
+        if batch is not None and batch["status"] not in ("completed", "failed", "cancelled"):
+            reasons.append(tr_ui(_CTX, "close.batch_running", "A batch is running and will be cancelled."))
+        return reasons
+
+    def _confirm_close(self) -> bool:
+        reasons = self._work_in_progress()
+        if not reasons:
+            return True
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self, tr_ui(_CTX, "close.title", "Work in progress"),
+            "\n".join([*reasons, tr_ui(_CTX, "close.question", "Close anyway?")]),
+            buttons.Yes | buttons.No, buttons.No)
+        return answer == buttons.Yes
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if not self._confirm_close():
+            event.ignore()
+            return
         self._closed = True
+        window_settings.save(window_settings.GEOMETRY_KEY, self.saveGeometry())
         self._preview_timer.stop()
+        self._task_dialog_delay.stop()
         if self._detail_token is not None:
             self._detail_token.cancel()
         self._discard_loupe()

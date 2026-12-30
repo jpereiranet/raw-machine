@@ -87,7 +87,7 @@ def test_lca_pipeline_reports_automatic_result_without_mask_file(tmp_path: Path)
         metadata = json.loads(image.pages[0].description)
     assert metadata["invalid_fraction"] == pytest.approx(out.masks.invalid_fraction())
     assert metadata["invalid_mask_exported"] is False
-    assert any("máscara espacial" in warning for warning in report.warnings)
+    assert any("spatial mask" in warning for warning in report.warnings)
 
 
 def test_lca_rejects_unverified_demosaicing(tmp_path: Path) -> None:

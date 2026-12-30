@@ -54,7 +54,7 @@ class BatchJobManager:
                 cb(snapshot)
             except Exception:
                 _logger.warning(
-                    "Fallo al notificar listener del lote %s",
+                    "Failed to notify a listener of batch %s",
                     snapshot.batch_id,
                     exc_info=True,
                 )

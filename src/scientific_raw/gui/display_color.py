@@ -21,9 +21,9 @@ def working_rgb_to_display_srgb(rgb: np.ndarray, color_space: str) -> np.ndarray
     """
     arr = np.asarray(rgb, dtype=np.float64)
     if arr.ndim < 1 or arr.shape[-1] != 3 or not np.isfinite(arr).all():
-        raise ValueError("La imagen debe contener RGB finito con tres canales")
+        raise ValueError("The image must contain finite RGB with three channels")
     if color_space not in ("srgb", "adobe_rgb", "prophoto"):
-        raise ValueError("La preview requiere sRGB, Adobe RGB o ProPhoto RGB")
+        raise ValueError("The preview requires sRGB, Adobe RGB or ProPhoto RGB")
     if color_space == "srgb":
         return np.clip(arr, 0.0, 1.0)
     values = np.maximum(arr, 0.0)

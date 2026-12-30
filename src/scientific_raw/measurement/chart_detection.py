@@ -48,7 +48,7 @@ def _homography_unit_to_quad(dst: NDArray[np.float64]) -> NDArray[np.float64]:
     try:
         params = np.linalg.solve(a_mat, b_vec)
     except np.linalg.LinAlgError as exc:
-        raise ValueError("Cuadrilátero detectado degenerado") from exc
+        raise ValueError("Degenerate detected quadrilateral") from exc
     h_mat = np.array(
         [
             [params[0], params[1], params[2]],
@@ -58,7 +58,7 @@ def _homography_unit_to_quad(dst: NDArray[np.float64]) -> NDArray[np.float64]:
         dtype=np.float64,
     )
     if not np.isfinite(h_mat).all() or abs(float(np.linalg.det(h_mat))) <= 1e-12:
-        raise ValueError("Homografía degenerada")
+        raise ValueError("Degenerate homography")
     return h_mat
 
 
@@ -71,7 +71,7 @@ def _transform_points(
     hom = np.hstack((points, ones)) @ homography.T
     w = hom[:, 2:3]
     if np.any(np.abs(w) <= 1e-12):
-        raise ValueError("Proyección homográfica singular")
+        raise ValueError("Singular homographic projection")
     return np.asarray(hom[:, :2] / w, dtype=np.float64)
 
 
@@ -86,15 +86,15 @@ def detect_colour_checker_classic(
         import colour_checker_detection  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError(
-            "colour-checker-detection no está disponible en el entorno actual."
+            "colour-checker-detection is not available in the current environment."
         ) from exc
 
     if chart_id != "classic":
-        raise ValueError("La detección automática requiere ColorChecker Classic.")
+        raise ValueError("Automatic detection requires a ColorChecker Classic.")
 
     rgb_float = np.asarray(image, dtype=np.float64)
     if rgb_float.ndim != 3 or rgb_float.shape[2] != 3:
-        raise ValueError("La detección automática requiere una imagen RGB de preview.")
+        raise ValueError("Automatic detection requires an RGB preview image.")
     height, width = rgb_float.shape[:2]
     if rgb_float.max(initial=0.0) > 1.0:
         rgb_float = rgb_float / 255.0

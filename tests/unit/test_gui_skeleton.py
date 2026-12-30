@@ -1166,7 +1166,7 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
         assert win.tone_section.fine_tuning.action_button.isEnabled()
         win.color_section.fine_tuning.action_button.click()
         assert win.preview_tabs.currentWidget() is win.wb_tab
-        assert "Desviación despreciable" in win.wb_tab.detail_label.text()
+        assert "Negligible deviation" in win.wb_tab.detail_label.text()
         assert len(win.wb_tab.plot.listDataItems()) == 2
         _, wb_diag_y = win.wb_tab.plot.getViewBox().viewRange()
         assert wb_diag_y == pytest.approx([-4.0, 4.0])
@@ -1255,7 +1255,7 @@ def test_tonal_estimation_warns_not_recommended_when_global_delta_e_worsens(monk
         assert "not recommended" in win.oecf_tab.state_label.text()
         assert "NOT REC." in win.oecf_tab.cards[3].title_label.text()
         assert "→" in win.oecf_tab.cards[3].value_label.text()
-        assert "No recomendado" in win.oecf_tab.detail_label.text()
+        assert "Not recommended" in win.oecf_tab.detail_label.text()
     finally:
         win.close()
 
@@ -1338,7 +1338,7 @@ def test_wb_estimation_warns_not_recommended_when_global_delta_e_worsens() -> No
         assert "not recommended" in win.wb_tab.state_label.text()
         assert "NOT REC." in win.wb_tab.cards[3].title_label.text()
         assert "→" in win.wb_tab.cards[3].value_label.text()
-        assert "No recomendado" in win.wb_tab.detail_label.text()
+        assert "Not recommended" in win.wb_tab.detail_label.text()
     finally:
         win.close()
 

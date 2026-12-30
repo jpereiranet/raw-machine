@@ -23,8 +23,7 @@ def invalidity_summary(buffer: ImageBuffer) -> dict[str, Any]:
 def invalidity_warnings(buffer: ImageBuffer) -> tuple[str, ...]:
     if buffer.masks is not None and buffer.masks.invalid_fraction() > 0:
         return (
-            "La salida contiene muestras marcadas como inválidas; "
-            "no se ha exportado su máscara espacial.",
+            "The output contains samples marked as invalid; their spatial mask has not been exported.",
         )
     return ()
 

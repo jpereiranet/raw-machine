@@ -56,7 +56,7 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
         mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
     assert report_ev.chart_calibration == evidence
     evidence["wb"]["capture_sha256"] = "different-capture"
-    with pytest.raises(ScientificRawError, match="captura ha cambiado"):
+    with pytest.raises(ScientificRawError, match="capture changed"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
             mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_evidence=evidence)
     nodes = ((.1, .2, .5), (.2, .4, 1.))
@@ -73,7 +73,7 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
         mode="standard", chart_tone_nodes=nodes, chart_evidence=tone_evidence)
     assert recorded.chart_calibration == tone_evidence
     tone_evidence["tone"]["nodes"][1][0] = 123.
-    with pytest.raises(ScientificRawError, match="curva no coincide"):
+    with pytest.raises(ScientificRawError, match="curve does not match"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
             mode="standard", chart_tone_nodes=nodes, chart_evidence=tone_evidence)
     _, report4, _ = develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
@@ -85,10 +85,10 @@ def test_explicit_neutral_is_used_once_and_recorded(tmp_path: Path) -> None:
         mode="standard", camera_neutral_override=(.8, 1., 1.2), chart_exposure_gain=2.0, chart_evidence=gain_ev)
     np.testing.assert_allclose(gained.data, first.data * 2.0, atol=1e-12)
     assert any(step.operator_id == "tone.exposure_gain" for step in report5.steps)
-    with pytest.raises(ScientificRawError, match="combinar"):
+    with pytest.raises(ScientificRawError, match="cannot be combined"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
             mode="standard", chart_tone_nodes=nodes, chart_exposure_gain=2.0)
-    with pytest.raises(ScientificRawError, match="requiere modo standard"):
+    with pytest.raises(ScientificRawError, match="requires standard mode"):
         develop_frame_service(frame, pattern, output_path=path, manifest_path=FIXTURE_PATH,
                               mode="strict", chart_tone_nodes=nodes)
 

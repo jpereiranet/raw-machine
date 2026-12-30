@@ -17,14 +17,14 @@ def normalized_patch(cfa: np.ndarray, pattern: tuple, region: Region, selection_
     and no LUT is pending. This helper cannot verify that assumption.
     """
     if already_linear is not True:
-        raise ValueError("El estado de linealización RAW no está verificado")
+        raise ValueError("The RAW linearization state is not verified")
     data = np.asarray(cfa)
     if data.ndim != 2:
-        raise ValueError("CFA debe ser bidimensional")
+        raise ValueError("CFA must be two-dimensional")
     region.check_shape(data.shape)
     planes = ("R", "G1", "G2", "B")
     if any(p not in black or p not in white for p in planes):
-        raise ValueError("Faltan niveles de negro o blanco de la captura")
+        raise ValueError("The capture black or white levels are missing")
     if not all(np.isfinite(float(black[p])) and np.isfinite(float(white[p])) for p in planes):
         raise ValueError("Niveles RAW no finitos")
     denominators, _, _ = compute_effective_denominators(white, black)
@@ -43,7 +43,7 @@ def normalized_patch(cfa: np.ndarray, pattern: tuple, region: Region, selection_
             else:
                 stats[name]["normalized_mean"] = None
     if any(stats[p]["saturated"] or stats[p]["count_valid"] == 0 for p in planes):
-        raise ValueError("Parche saturado o sin muestras válidas")
+        raise ValueError("Patch saturated or without valid samples")
     rgb = np.array([stats["R"]["normalized_mean"],
                     (stats["G1"]["normalized_mean"] + stats["G2"]["normalized_mean"]) / 2,
                     stats["B"]["normalized_mean"]], dtype=np.float64)

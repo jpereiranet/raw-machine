@@ -10,7 +10,6 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from importlib.resources import files
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -34,7 +33,6 @@ from scientific_raw.optics.lens_catalog import catalog_lens_id
 from scientific_raw.optics.lens_manual import MANUAL_PARAMS
 from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot, upgrade_recipe_parameters
-from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.decoders import RawInspectionReport
@@ -46,7 +44,14 @@ from scientific_raw.execution.device import (
     device_report,
     set_preferred_device,
 )
-from scientific_raw.execution.tasks import TaskCoordinator
+from scientific_raw.execution.tasks import (
+    CHART_MEASURE,
+    CHART_TONE,
+    CHART_WB,
+    EXPORT,
+    PREVIEW,
+    TaskCoordinator,
+)
 from scientific_raw.mcp.exceptions import (
     McpParameterError,
     McpPreconditionError,
@@ -81,7 +86,11 @@ from scientific_raw.workflows import (
     inspect_raw_service,
     validate_calibration_service,
 )
-from scientific_raw.workflows.pipeline import discover_adjacent_cal, session_color_source
+from scientific_raw.workflows.pipeline import (
+    discover_adjacent_cal,
+    session_color_source,
+    write_report_sidecar,
+)
 
 if TYPE_CHECKING:
     from scientific_raw.gui.preview_service import PreviewResult, PreviewService
@@ -381,16 +390,16 @@ class ScientificRawAgentController:
                                "context": deepcopy(getattr(self.session, "noise_analysis_context", None))},
             "knowledge_auth": kb_auth,
         }
-        raw_desc = self.session.raw_path.name if self.session.raw_path else "sin RAW"
+        raw_desc = self.session.raw_path.name if self.session.raw_path else "no RAW"
         cal_desc = (
             self.session.calibration.binding_status
             if self.session.calibration is not None
-            else "sin perfil"
+            else "no profile"
         )
         return self._envelope(
             action="get_session_overview",
             stage="session",
-            summary=f"Sesión ({self.session.params.mode}): RAW={raw_desc}, calibración={cal_desc}.",
+            summary=f"Session ({self.session.params.mode}): RAW={raw_desc}, calibration={cal_desc}.",
             data=data,
         )
 
@@ -399,7 +408,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="get_parameters",
             stage="parameters",
-            summary="Parámetros activos de procesado y exportación.",
+            summary="Active processing and export parameters.",
             data={
                 "parameters": asdict(self.session.params),
                 "compute": device_report(),
@@ -417,7 +426,7 @@ class ScientificRawAgentController:
                     recipe_catalog_snapshot(self.session.manifest_path)),
                 "parameter_effects": {
                     "compute_device": {"preview": True, "export": True},
-                    "compute_device_note": "Preferencia de la máquina (no va en recetas). En GPU: vista previa, reducción de ruido CFA y aberración cromática; demosaico bilineal/Malvar y color solo con float32. El resto se calcula en CPU.",
+                    "compute_device_note": "Machine preference (not stored in recipes). On the GPU: preview, CFA noise reduction and chromatic aberration; bilinear/Malvar demosaicing and color only with float32. The rest is computed on the CPU.",
                     "exposure_ev": {"preview": True, "export": True},
                     "apply_hue_sat_map": {"preview": True, "export": True},
                     "apply_look_table": {"preview": True, "export": True},
@@ -432,8 +441,8 @@ class ScientificRawAgentController:
                         *MANUAL_PARAMS)},
                     **{f"sharpen_{key}": {"preview": False, "export": True} for key in
                        ("amount", "method", "radius", "noise_threshold", "halo_limit")},
-                    "sharpen_note": "El enfoque solo actúa en modo standard con sharpen_amount > 0; la vista previa rápida no lo muestra (ver render_sharpness_loupe o HFP).",
-                    "note": "apply_tone_curve es la fuente tonal 'profile'; las fuentes de carta se activan con apply_chart_tone y la excluyen.",
+                    "sharpen_note": "Sharpening only acts in standard mode with sharpen_amount > 0; the fast preview does not show it (see render_sharpness_loupe or HFP).",
+                    "note": "apply_tone_curve is the 'profile' tone source; the chart sources are enabled with apply_chart_tone and exclude it.",
                 },
                 "allowed_domains": {
                     "mode": list(VALID_MODES),
@@ -464,55 +473,55 @@ class ScientificRawAgentController:
         device = clean.pop("compute_device", None)
         if device is not None:
             if device not in COMPUTE_DEVICES:
-                raise McpParameterError("compute_device inválido.", parameter="compute_device",
+                raise McpParameterError("Invalid compute_device.", parameter="compute_device",
                                         allowed=COMPUTE_DEVICES)
             status = device_report()
             if device == "gpu" and not status["gpu_available"]:
                 raise McpParameterError(
-                    f"GPU no disponible: {status['gpu_unavailable_reason']}",
+                    f"GPU not available: {status['gpu_unavailable_reason']}",
                     parameter="compute_device", allowed=("cpu",))
 
         unknown = set(clean) - set(asdict(p))
         if unknown:
             raise McpParameterError(
-                f"Parámetros desconocidos: {sorted(unknown)}",
+                f"Unknown parameters: {sorted(unknown)}",
                 stage="parameters",
                 parameter=sorted(unknown)[0],
                 allowed=sorted(asdict(p)),
             )
 
         if "mode" in clean and clean["mode"] not in VALID_MODES:
-            raise McpParameterError("Modo inválido.", parameter="mode", allowed=VALID_MODES)
+            raise McpParameterError("Invalid mode.", parameter="mode", allowed=VALID_MODES)
         if "color_source" in clean and clean["color_source"] not in ("auto", "cal", "dcp", "catalog"):
-            raise McpParameterError("Origen de color inválido.", parameter="color_source",
+            raise McpParameterError("Invalid color source.", parameter="color_source",
                                     allowed=("auto", "cal", "dcp", "catalog"))
         if "wb_mode" in clean and clean["wb_mode"] not in VALID_WB_MODES:
-            raise McpParameterError("wb_mode inválido.", parameter="wb_mode", allowed=VALID_WB_MODES)
+            raise McpParameterError("Invalid wb_mode.", parameter="wb_mode", allowed=VALID_WB_MODES)
         if "demosaicing" in clean and clean["demosaicing"] not in VALID_DEMOSAICING:
             raise McpParameterError(
-                "Algoritmo de demosaicing inválido.",
+                "Invalid demosaicing algorithm.",
                 parameter="demosaicing",
                 allowed=VALID_DEMOSAICING,
             )
         if "lca_domain" in clean and clean["lca_domain"] not in VALID_LCA_DOMAINS:
             raise McpParameterError(
-                "Dominio LCA inválido.", parameter="lca_domain", allowed=VALID_LCA_DOMAINS
+                "Invalid LCA domain.", parameter="lca_domain", allowed=VALID_LCA_DOMAINS
             )
         if "target_dtype" in clean and clean["target_dtype"] not in VALID_DTYPES:
             raise McpParameterError(
-                "target_dtype inválido.", parameter="target_dtype", allowed=VALID_DTYPES
+                "Invalid target_dtype.", parameter="target_dtype", allowed=VALID_DTYPES
             )
         if "output_format" in clean and clean["output_format"] not in VALID_OUTPUT_FORMATS:
             raise McpParameterError(
-                "output_format inválido.", parameter="output_format", allowed=VALID_OUTPUT_FORMATS
+                "Invalid output_format.", parameter="output_format", allowed=VALID_OUTPUT_FORMATS
             )
         if "color_space" in clean and clean["color_space"] not in VALID_COLOR_SPACES:
             raise McpParameterError(
-                "color_space inválido.", parameter="color_space", allowed=VALID_COLOR_SPACES
+                "Invalid color_space.", parameter="color_space", allowed=VALID_COLOR_SPACES
             )
         if "encoding" in clean and clean["encoding"] not in VALID_ENCODINGS:
             raise McpParameterError(
-                "encoding inválido.", parameter="encoding", allowed=VALID_ENCODINGS
+                "Invalid encoding.", parameter="encoding", allowed=VALID_ENCODINGS
             )
 
         new_fmt = clean.get("output_format", p.output_format)
@@ -523,7 +532,7 @@ class ScientificRawAgentController:
                 new_cs = "srgb"
             elif new_cs == "xyz_d50":
                 raise McpParameterError(
-                    "JPEG requiere un espacio RGB (no 'xyz_d50').",
+                    "JPEG requires an RGB space (not 'xyz_d50').",
                     stage="export",
                     parameter="color_space",
                     allowed=[cs for cs in VALID_COLOR_SPACES if cs != "xyz_d50"],
@@ -534,7 +543,7 @@ class ScientificRawAgentController:
             q = int(clean["jpeg_quality"])
             if not 1 <= q <= 100:
                 raise McpParameterError(
-                    "jpeg_quality debe estar entre 1 y 100.",
+                    "jpeg_quality must be between 1 and 100.",
                     parameter="jpeg_quality",
                 )
             clean["jpeg_quality"] = q
@@ -543,7 +552,7 @@ class ScientificRawAgentController:
             ev = float(clean["exposure_ev"])
             if not -4.0 <= ev <= 4.0:
                 raise McpParameterError(
-                    "exposure_ev debe estar entre -4.0 y 4.0 EV.",
+                    "exposure_ev must be between -4.0 and 4.0 EV.",
                     parameter="exposure_ev",
                 )
             clean["exposure_ev"] = ev
@@ -552,7 +561,7 @@ class ScientificRawAgentController:
             rad = clean["denoise_radius"]
             if type(rad) is not int or not 0 <= rad <= 18 or rad % 2:
                 raise McpParameterError(
-                    "denoise_radius debe ser par entre 0 y 18.", parameter="denoise_radius"
+                    "denoise_radius must be even and between 0 and 18.", parameter="denoise_radius"
                 )
             clean["denoise_radius"] = rad
 
@@ -560,7 +569,7 @@ class ScientificRawAgentController:
             st = float(clean["denoise_strength"])
             if not np.isfinite(st) or not 0 <= st <= 1:
                 raise McpParameterError(
-                    "denoise_strength debe estar entre 0 y 1.",
+                    "denoise_strength must be between 0 and 1.",
                     parameter="denoise_strength",
                 )
             clean["denoise_strength"] = st
@@ -570,55 +579,55 @@ class ScientificRawAgentController:
             if name in clean:
                 value = float(clean[name])
                 if not np.isfinite(value) or not low <= value <= high:
-                    raise McpParameterError(f"{name} debe estar entre {low} y {high}.", parameter=name)
+                    raise McpParameterError(f"{name} must be between {low} and {high}.", parameter=name)
                 clean[name] = value
         if "sharpen_method" in clean and clean["sharpen_method"] not in SHARPEN_METHODS:
-            raise McpParameterError("sharpen_method inválido.", parameter="sharpen_method")
+            raise McpParameterError("Invalid sharpen_method.", parameter="sharpen_method")
 
         if "lca_method" in clean and clean["lca_method"] not in ("auto", "manual"):
-            raise McpParameterError("lca_method inválido.", parameter="lca_method")
+            raise McpParameterError("Invalid lca_method.", parameter="lca_method")
         for key in (f"lca_{name}_{term}" for name in ("red", "blue") for term in (1, 3, 5)):
             if key in clean:
                 value = float(clean[key])
                 if not np.isfinite(value) or abs(value) > MANUAL_LIMIT_PX:
-                    raise McpParameterError(f"{key} fuera de rango.", parameter=key)
+                    raise McpParameterError(f"{key} out of range.", parameter=key)
                 clean[key] = value
         if "tca_source" in clean and clean["tca_source"] not in ("lens_source", "auto", "cal", "catalog"):
-            raise McpParameterError("tca_source inválido.", parameter="tca_source")
+            raise McpParameterError("Invalid tca_source.", parameter="tca_source")
         # Asking for a correction over MCP also switches optics on, unless said otherwise.
         if "optics_apply" not in clean and (clean.get("lca_enabled") or clean.get("lens_enabled")):
             clean["optics_apply"] = True
         if "lens_source" in clean and clean["lens_source"] not in ("auto", "cal", "catalog", "manual"):
-            raise McpParameterError("lens_source inválido.", parameter="lens_source")
+            raise McpParameterError("Invalid lens_source.", parameter="lens_source")
         for key, (_, low, high, _default) in MANUAL_PARAMS.items():
             if key in clean:
                 value = float(clean[key])
                 if not np.isfinite(value) or not low <= value <= high:
-                    raise McpParameterError(f"{key} fuera de rango.", parameter=key)
+                    raise McpParameterError(f"{key} out of range.", parameter=key)
                 clean[key] = value
         if "denoise_catalog" in clean and type(clean["denoise_catalog"]) is not bool:
-            raise McpParameterError("denoise_catalog debe ser booleano.", parameter="denoise_catalog")
+            raise McpParameterError("denoise_catalog must be boolean.", parameter="denoise_catalog")
         if "denoise_source" in clean and clean["denoise_source"] not in ("AUTO", "MANIFEST", "MANUAL", "EXTERNAL"):
-            raise McpParameterError("denoise_source inválido.", parameter="denoise_source")
+            raise McpParameterError("Invalid denoise_source.", parameter="denoise_source")
         if "denoise_h" in clean:
             value = float(clean["denoise_h"])
             if not np.isfinite(value) or not 0.1 <= value <= 4:
-                raise McpParameterError("denoise_h fuera de rango.", parameter="denoise_h")
+                raise McpParameterError("denoise_h out of range.", parameter="denoise_h")
             clean["denoise_h"] = value
         if "denoise_patch_size" in clean:
             value = clean["denoise_patch_size"]
             if type(value) is not int or not 1 <= value <= 31 or value % 2 != 1:
-                raise McpParameterError("denoise_patch_size debe ser impar entre 1 y 31.", parameter="denoise_patch_size")
+                raise McpParameterError("denoise_patch_size must be odd and between 1 and 31.", parameter="denoise_patch_size")
         for key in ("denoise_sigma_r", "denoise_sigma_g1", "denoise_sigma_g2", "denoise_sigma_b",
                     "denoise_signal_min", "denoise_signal_max"):
             if key in clean:
                 value = float(clean[key])
                 upper = 16.0 if key.startswith("denoise_signal_") else 1.0
                 if not np.isfinite(value) or not 0 <= value <= upper:
-                    raise McpParameterError(f"{key} fuera de rango.", parameter=key)
+                    raise McpParameterError(f"{key} out of range.", parameter=key)
                 clean[key] = value
         if clean.get("denoise_signal_min", p.denoise_signal_min) >= clean.get("denoise_signal_max", p.denoise_signal_max):
-            raise McpParameterError("El rango de señal debe ser creciente.", parameter="denoise_signal_min")
+            raise McpParameterError("The signal range must be increasing.", parameter="denoise_signal_min")
 
         if _validate_only:
             return clean
@@ -628,9 +637,11 @@ class ScientificRawAgentController:
                 and clean.get("wb_mode", p.wb_mode) in ("evaluator", "measured")):
             # Those sources have no neutral of their own, and the CAL's one belongs to the CAL.
             clean["wb_mode"] = "camera"
-            message = "Balance de blancos cambiado a «camera»: el origen elegido no tiene neutral propio."
+            message = "White balance changed to 'camera': the chosen source has no neutral of its own."
             if self._window() is not None:
-                self.session.warning_occurred.emit(message)
+                from scientific_raw.gui import agent_texts  # GUI session only: headless has no window
+
+                self.session.warning_occurred.emit(agent_texts.white_balance_reset())
             else:
                 self._record_log(message)
         if self._window() is None and any(key in clean and clean[key] != getattr(p, key)
@@ -669,11 +680,11 @@ class ScientificRawAgentController:
         if self._window() is None and refresh_preview and self.session.raw_path is not None:
             self.render_preview()
 
-        self._record_log(f"Parámetros actualizados: {changed}")
+        self._record_log(f"Parameters updated: {changed}")
         return self._envelope(
             action="update_parameters",
             stage="parameters",
-            summary=f"Actualizados {len(changed)} parámetros ({', '.join(changed)}).",
+            summary=f"Updated {len(changed)} parameters ({', '.join(changed)}).",
             data={"updated": changed, "parameters": asdict(p),
                   "compute": device_report(),
                   "validation_task_id": validation_task},
@@ -721,7 +732,7 @@ class ScientificRawAgentController:
             )
             if res.mode == "strict" and res.binding_status == "incompatible":
                 raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                         "Calibración incompatible con la cámara en modo strict")
+                                         "Calibration is incompatible with the camera in strict mode")
         except ScientificRawError as exc:
             self.session.calibration = None
             self.session.calibration_validation_pending = True
@@ -748,15 +759,15 @@ class ScientificRawAgentController:
         target = Path(raw_path) if raw_path else self.session.raw_path
         if target is None:
             raise McpPreconditionError(
-                "No hay ningún RAW cargado y no se ha indicado 'raw_path'.",
+                "No RAW is loaded and no 'raw_path' was given.",
                 stage="input",
                 missing_prerequisite="raw_path",
             )
         win = self._window()
         if win is not None:
-            task_id = win._start_mcp_read_task("Inspeccionando RAW",
+            task_id = win._start_mcp_read_task("Inspecting RAW",
                 lambda: {"raw_path": str(target), "inspection": inspect_raw_service(target).model_dump(mode="json")})
-            return self._envelope(action="inspect_raw", stage="input", summary="Inspección iniciada.",
+            return self._envelope(action="inspect_raw", stage="input", summary="Inspection started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_task_status"})
         try:
             report = inspect_raw_service(target)
@@ -765,7 +776,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="inspect_raw",
             stage="input",
-            summary=f"Inspección RAW de '{target.name}': {report.cfa_pattern_string or report.layout.value}.",
+            summary=f"RAW inspection of '{target.name}': {report.cfa_pattern_string or report.layout.value}.",
             data={"raw_path": str(target), "inspection": report.model_dump(mode="json")},
         )
 
@@ -790,7 +801,7 @@ class ScientificRawAgentController:
                                   lens_id=catalog_lens_id(lens), color=color, exposure=exposure,
                                   previous=recipe_catalog_snapshot(manifest_path))
         except (CatalogUnavailable, KeyError, TypeError) as exc:
-            raise ValueError(f"No se pueden incluir en la receta los datos de cámara: {exc}") from exc
+            raise ValueError(f"The camera data cannot be included in the recipe: {exc}") from exc
 
     def save_develop_recipe(self, recipe_path: str | None = None) -> dict[str, Any]:
         """Save the effective session settings with the CAL, or without one with a DCP or database color."""
@@ -806,15 +817,15 @@ class ScientificRawAgentController:
         )
 
         if self.session.inspection is None:
-            raise McpPreconditionError("Se necesita un RAW cargado.", stage="input",
+            raise McpPreconditionError("A loaded RAW is required.", stage="input",
                                        missing_prerequisite="raw")
         if recipe_path is None:
             if self.session.raw_path is None:
-                raise McpPreconditionError("Se necesita la ruta del RAW para proponer el nombre.",
+                raise McpPreconditionError("The RAW path is required to propose the name.",
                                            stage="input", missing_prerequisite="raw_path")
             recipe_path = str(self.session.raw_path.with_suffix(".recipe"))
             if Path(recipe_path).exists():
-                raise McpPreconditionError("La receta predeterminada ya existe; indique una ruta explícita.",
+                raise McpPreconditionError("The default recipe already exists; give an explicit path.",
                                            stage="calibration", missing_prerequisite="recipe_path")
         try:
             manifest_path = self.session.manifest_path
@@ -835,10 +846,10 @@ class ScientificRawAgentController:
                 if manifest_path.suffix.lower() != ".recipe":
                     require_manifest_capture(manifest, self.session.inspection.file_sha256)
                 if self.session.calibration is None or self.session.calibration.manifest_sha256 != manifest_hash:
-                    raise ValueError("El CAL debe estar validado y no haber cambiado desde su carga")
+                    raise ValueError("The CAL must be validated and unchanged since it was loaded")
             elif (self.session.calibration is None or self.session.calibration_validation_pending
                     or self.session.calibration.profile_source not in ("dcp_only", "catalog")):
-                raise ValueError("Sin CAL, elija como origen del color un DCP o la base de datos")
+                raise ValueError("Without a CAL, choose a DCP or the database as color source")
             # The recipe keeps the source that was actually used, never "auto".
             used = {"manifest": "cal", "dcp_only": "dcp", "catalog": "catalog"}[
                 self.session.calibration.profile_source]
@@ -846,7 +857,7 @@ class ScientificRawAgentController:
                 report = self.session.inspection
                 if source_capture is None:
                     if not report.camera_make or not report.camera_model:
-                        raise ValueError("El RAW no identifica la cámara; sin CAL no se puede guardar la receta")
+                        raise ValueError("The RAW does not identify the camera; without a CAL the recipe cannot be saved")
                     source_capture = {"sha256": report.file_sha256, "manufacturer": report.camera_make,
                                       "model": report.camera_model}
                 if used != "dcp":
@@ -873,7 +884,7 @@ class ScientificRawAgentController:
                 if value is not None and (not isinstance(evidence, dict)
                         or evidence.get("capture_sha256") != source_sha
                         or evidence.get("manifest_sha256") != manifest_hash):
-                    raise ValueError(f"La evidencia activa de {name} no coincide con la captura y el CAL")
+                    raise ValueError(f"The active {name} evidence does not match the capture and the CAL")
             recipe = create_recipe(manifest_bytes, {**asdict(self.session.params), "color_source": used},
                                    adjustments, dcp_bytes=dcp, source_capture=source_capture,
                                    catalog_snapshot=self._catalog_snapshot(manifest_path, color=used == "catalog"))
@@ -885,7 +896,7 @@ class ScientificRawAgentController:
         except (ScientificRawError, OSError, ValueError, TypeError) as exc:
             raise ScientificRawMcpError(str(exc), code="RECIPE_SAVE_ERROR", stage="calibration") from exc
         return self._envelope(action="save_develop_recipe", stage="calibration",
-                              summary="Receta guardada.", data={"recipe_path": recipe_path,
+                              summary="Recipe saved.", data={"recipe_path": recipe_path,
                               "payload_sha256": recipe.payload_sha256})
 
     def inspect_develop_recipe(self, recipe_path: str) -> dict[str, Any]:
@@ -896,7 +907,7 @@ class ScientificRawAgentController:
         except (ScientificRawError, OSError, ValueError, TypeError) as exc:
             raise ScientificRawMcpError(str(exc), code="RECIPE_READ_ERROR", stage="calibration") from exc
         return self._envelope(action="inspect_develop_recipe", stage="calibration",
-                              summary="Receta verificada; sin aplicar.",
+                              summary="Recipe verified; not applied.",
                               data=recipe.model_dump(mode="json", exclude={"manifest", "manifest_original_json", "external_dcp"}))
 
     def audit_develop_recipe(self, recipe_path: str) -> dict[str, Any]:
@@ -914,7 +925,7 @@ class ScientificRawAgentController:
         from scientific_raw.provenance.recipe_adjustments import validate_recipe_adjustments
 
         if self.session.inspection is None:
-            raise McpPreconditionError("Se necesita un RAW cargado.", stage="input",
+            raise McpPreconditionError("A loaded RAW is required.", stage="input",
                                        missing_prerequisite="raw")
         try:
             recipe, manifest_bytes, dcp_bytes = read_recipe(Path(recipe_path))
@@ -931,13 +942,13 @@ class ScientificRawAgentController:
                       "lca_blue_1": 0.0, "lca_blue_3": 0.0, "lca_blue_5": 0.0, **recipe.parameters}
             stored = upgrade_recipe_parameters(stored)
             if set(stored) != expected_params or any(v is None for v in stored.values()):
-                raise ValueError("La receta no contiene todos los parámetros de sesión")
+                raise ValueError("The recipe does not contain every session parameter")
             validated_params = _UpdateParametersArgs.model_validate(stored, strict=True).model_dump()
             clean_params = self.update_parameters(_validate_only=True, **validated_params)
             if clean_params != stored:
-                raise ValueError("Los parámetros de receta requieren una conversión implícita")
+                raise ValueError("The recipe parameters require an implicit conversion")
             if {"visible_pattern", "target_dtype", "memmap_path"} & set(clean_params["demosaicing_params"]):
-                raise ValueError("Los parámetros de demosaicing incluyen campos reservados")
+                raise ValueError("The demosaicing parameters include reserved fields")
             manifest, manifest_sha = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
                                       if manifest_bytes is not None else (None, None))
             current, current_sha = (load_manifest_json(self.session.manifest_path)
@@ -947,11 +958,11 @@ class ScientificRawAgentController:
             else:
                 report = self.session.inspection
                 if not recipe_accepts_camera(recipe, report.camera_make, report.camera_model):
-                    raise ValueError("La receta es de otro modelo de cámara")
+                    raise ValueError("The recipe belongs to another camera model")
                 result = audit_recipe_without_cal(recipe.source_capture, report)
             source_sha = recipe_binding(recipe, manifest).get("sha256")
             if not isinstance(source_sha, str) or not source_sha:
-                raise ValueError("El CAL de la receta no identifica su captura original")
+                raise ValueError("The recipe CAL does not identify its original capture")
             validate_recipe_adjustments(recipe.chart_adjustments, source_sha256=source_sha,
                                         manifest_sha256=manifest_sha)
             profile = recipe_profile(manifest, dcp_bytes, recipe_color_source(recipe), recipe.catalog_snapshot)
@@ -959,12 +970,12 @@ class ScientificRawAgentController:
             for name in ("wb_evidence", "tone_evidence"):
                 evidence = recipe.chart_adjustments[name]
                 if evidence is not None and evidence.get("profile_sha256") != profile.profile_sha256:
-                    raise ValueError(f"La evidencia {name} no coincide con el perfil")
+                    raise ValueError(f"The {name} evidence does not match the profile")
             tone_evidence = recipe.chart_adjustments["tone_evidence"]
             if tone_evidence is not None and "wb_mode" in tone_evidence:
                 if (tone_evidence["wb_mode"] != p["wb_mode"]
                         or tone_evidence.get("camera_neutral_override") != recipe.chart_adjustments["neutral"]):
-                    raise ValueError("El ajuste tonal no corresponde al balance de la receta")
+                    raise ValueError("The tone adjustment does not correspond to the recipe balance")
             external_reference = any(
                 isinstance(recipe.chart_adjustments[name], dict)
                 and recipe.chart_adjustments[name].get("reference_sha256") != manifest_sha
@@ -972,21 +983,21 @@ class ScientificRawAgentController:
             )
             if ((p["output_format"] == "jpeg" and p["encoding"] != "uint8")
                     or (p["output_format"] == "tiff" and p["encoding"] not in ("float32", "uint16"))):
-                raise ValueError("La codificación no corresponde al formato de salida")
+                raise ValueError("The encoding does not correspond to the output format")
             if p["exposure_ev"] != 0 and (recipe.chart_adjustments["tone_nodes"] is not None
                                             or recipe.chart_adjustments["exposure_gain"] is not None):
-                raise ValueError("La exposición manual no se combina con el ajuste tonal de carta")
+                raise ValueError("Manual exposure cannot be combined with the chart tone adjustment")
             if p["mode"] != "standard" and any(recipe.chart_adjustments.get(k) is not None
                     for k in ("neutral", "tone_nodes", "exposure_gain")):
-                raise ValueError("Los ajustes de carta requieren modo calibrated")
+                raise ValueError("Chart adjustments require standard (Fine Tuning) mode")
             if p["lca_enabled"] and p.get("optics_apply", True) and p["demosaicing"] not in ("bilinear", "malvar2004"):
-                raise ValueError("LCA requiere bilinear o Malvar")
+                raise ValueError("LCA requires bilinear or Malvar")
             if (p["mode"] == "standard" and p["denoise_strength"] and p["denoise_source"] == "MANIFEST"
                     and source_sha != self.session.inspection.file_sha256):
-                raise ValueError("El modelo de ruido del CAL está vinculado a otra captura")
+                raise ValueError("The noise model of the CAL is tied to another capture")
             look_on, tone_on = active_layers(profile, p["apply_look_table"], p["apply_tone_curve"])
             if (look_on or tone_on or p.get("apply_baseline_exposure")) and p["mode"] != "standard":
-                raise ValueError("BaselineExposure, LookTable y curva tonal requieren modo calibrated")
+                raise ValueError("BaselineExposure, LookTable and tone curve require standard (Fine Tuning) mode")
             result.update({"recipe_sha256": recipe.payload_sha256, "manifest_sha256": manifest_sha,
                            "chart_adjustments_status": "validated",
                            "parameters_status": "validated",
@@ -998,7 +1009,7 @@ class ScientificRawAgentController:
         except (ScientificRawError, OSError, ValueError, TypeError) as exc:
             raise ScientificRawMcpError(str(exc), code="RECIPE_AUDIT_ERROR", stage="calibration") from exc
         return self._envelope(action="audit_develop_recipe", stage="calibration",
-                              summary="Auditoría de receta; no se ha aplicado.", data=result)
+                              summary="Recipe audit; nothing applied.", data=result)
 
     def load_develop_recipe(self, recipe_path: str, *, accepted_recipe_sha256: str,
                             accepted_capture_sha256: str, accepted_current_manifest_sha256: str | None,
@@ -1014,23 +1025,23 @@ class ScientificRawAgentController:
         from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
 
         if not accept_deviations:
-            raise McpPreconditionError("Se requiere aceptación explícita de la auditoría.",
+            raise McpPreconditionError("Explicit acceptance of the audit is required.",
                                        stage="calibration", missing_prerequisite="accept_deviations")
         if self.session.raw_path is None or self.session.inspection is None:
-            raise McpPreconditionError("Se requiere un RAW cargado.", stage="input", missing_prerequisite="raw")
+            raise McpPreconditionError("A loaded RAW is required.", stage="input", missing_prerequisite="raw")
         try:
             audit = self.audit_develop_recipe(recipe_path)["data"]
             capture_sha = self.session.inspection.file_sha256
             if audit["recipe_sha256"] != accepted_recipe_sha256 or capture_sha != accepted_capture_sha256:
-                raise ValueError("La receta o la captura cambiaron desde la confirmación")
+                raise ValueError("The recipe or the capture changed since the confirmation")
             if audit["current_manifest_sha256"] != accepted_current_manifest_sha256:
-                raise ValueError("El CAL de sesión cambió desde la confirmación")
+                raise ValueError("The session CAL changed since the confirmation")
             with self.session.raw_path.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != capture_sha:
-                    raise ValueError("El RAW cambió desde su inspección")
+                    raise ValueError("The RAW changed since its inspection")
             recipe, manifest_bytes, _ = read_recipe(Path(recipe_path))
             if recipe.payload_sha256 != accepted_recipe_sha256:
-                raise ValueError("La receta cambió durante la carga")
+                raise ValueError("The recipe changed while loading")
             manifest, manifest_sha = (load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
                                       if manifest_bytes is not None else (None, None))
             source_sha = recipe_binding(recipe, manifest)["sha256"]
@@ -1043,17 +1054,17 @@ class ScientificRawAgentController:
             p = recipe.parameters
             if p["mode"] != "standard" and any(recipe.chart_adjustments.get(k) is not None
                     for k in ("neutral", "tone_nodes", "exposure_gain")):
-                raise ValueError("Los ajustes de carta requieren modo calibrated")
+                raise ValueError("Chart adjustments require standard (Fine Tuning) mode")
             if p["lca_enabled"] and p.get("optics_apply", True) and p["demosaicing"] not in ("bilinear", "malvar2004"):
-                raise ValueError("LCA requiere bilinear o Malvar")
+                raise ValueError("LCA requires bilinear or Malvar")
             sensor = self._sensor_metadata()
             _, _, profile, resolution, _ = resolve_authorized_recipe_inputs(
                 Path(recipe_path), capture_sha, approval, sensor=sensor, mode=p["mode"])
             if p["mode"] == "strict" and resolution.binding_status == "incompatible":
-                raise ValueError("El perfil es incompatible en modo estricto")
+                raise ValueError("The profile is incompatible in strict mode")
             look_on, tone_on = active_layers(profile, p["apply_look_table"], p["apply_tone_curve"])
             if (look_on or tone_on or p.get("apply_baseline_exposure")) and p["mode"] != "standard":
-                raise ValueError("BaselineExposure, LookTable y curva tonal requieren modo calibrated")
+                raise ValueError("BaselineExposure, LookTable and tone curve require standard (Fine Tuning) mode")
             params = type(self.session.params)(**deepcopy(p))
             a = recipe.chart_adjustments
             neutral = tuple(a["neutral"]) if a["neutral"] is not None else None
@@ -1084,7 +1095,7 @@ class ScientificRawAgentController:
         self._headless_cgats_path = None
         self._headless_cgats_table = None
         return self._envelope(action="load_develop_recipe", stage="calibration",
-            summary="Receta cargada para el RAW autorizado.", data={"audit": audit,
+            summary="Recipe loaded for the authorized RAW.", data={"audit": audit,
             "authorization": approval.model_dump(mode="json"), "parameters": asdict(params)})
 
     def audit_capture_conditions(self, manifest: dict[str, Any], raw_path: str | None = None) -> dict[str, Any]:
@@ -1093,27 +1104,27 @@ class ScientificRawAgentController:
 
         target = Path(raw_path) if raw_path else self.session.raw_path
         if target is None:
-            raise McpPreconditionError("No hay RAW cargado.", stage="input", missing_prerequisite="raw_path")
+            raise McpPreconditionError("No RAW is loaded.", stage="input", missing_prerequisite="raw_path")
         win = self._window()
         if win is not None:
             document = deepcopy(manifest)
-            task_id = win._start_mcp_read_task("Auditando captura",
+            task_id = win._start_mcp_read_task("Auditing capture",
                 lambda: audit_capture(document, inspect_raw_service(target)))
-            return self._envelope(action="audit_capture_conditions", stage="input", summary="Auditoría iniciada.",
+            return self._envelope(action="audit_capture_conditions", stage="input", summary="Audit started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_task_status"})
         try:
             result = audit_capture(manifest, inspect_raw_service(target))
         except (ScientificRawError, OSError, ValueError) as exc:
             raise ScientificRawMcpError(str(exc), code="CAPTURE_AUDIT_ERROR", stage="input") from exc
         return self._envelope(action="audit_capture_conditions", stage="input",
-                              summary="Auditoría de captura; no autoriza correcciones.", data=result)
+                              summary="Capture audit; it authorizes no correction.", data=result)
 
     def load_raw_file(self, raw_path: str, *, render_preview: bool = True) -> dict[str, Any]:
         """Load and inspect a RAW capture into the active session and GUI."""
         path = Path(raw_path)
         if not path.is_file():
             raise McpParameterError(
-                f"El archivo RAW no existe: '{path}'.",
+                f"The RAW file does not exist: '{path}'.",
                 stage="input",
                 parameter="raw_path",
             )
@@ -1121,10 +1132,10 @@ class ScientificRawAgentController:
         if win is not None:
             task_id = win.input_section.start_raw_path(path, render_preview=render_preview, origin="mcp")
             if task_id is None:
-                raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+                raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                             code="TASK_BUSY", stage="input",
                                             details={"active": self.session.tasks.snapshot()["active"]})
-            return self._envelope(action="load_raw_file", stage="input", summary="Carga RAW iniciada.",
+            return self._envelope(action="load_raw_file", stage="input", summary="RAW load started.",
                                   data={"status": "running", "task_id": task_id,
                                         "result_tool": "get_session_overview"})
         try:
@@ -1168,7 +1179,7 @@ class ScientificRawAgentController:
         try:
             res = self._revalidate_calibration()
             if res is not None and res.mode == "strict" and res.binding_status == "incompatible":
-                raise ScientificRawMcpError("Calibración incompatible con la cámara en modo strict", stage="calibration")
+                raise ScientificRawMcpError("Calibration is incompatible with the camera in strict mode", stage="calibration")
         except (ScientificRawMcpError, OSError, ValueError) as exc:
             validation_error = str(exc)
             self.session.calibration = None
@@ -1184,11 +1195,11 @@ class ScientificRawAgentController:
             preview_env = self.render_preview()
             preview_data = preview_env["data"]
 
-        self._record_log(f"RAW cargado: {path.name}")
+        self._record_log(f"RAW loaded: {path.name}")
         return self._envelope(
             action="load_raw_file",
             stage="input",
-            summary=f"RAW cargado: '{path.name}' ({report.geometry.visible_size[0]}×{report.geometry.visible_size[1]}).",
+            summary=f"RAW loaded: '{path.name}' ({report.geometry.visible_size[0]}×{report.geometry.visible_size[1]}).",
             data={
                 "raw_path": str(path),
                 "inspection": report.model_dump(mode="json"),
@@ -1218,7 +1229,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="get_scratch_settings",
             stage="session",
-            summary="Estado del directorio temporal",
+            summary="Temporary directory status",
             data=status,
             warnings=warnings_list,
         )
@@ -1231,7 +1242,7 @@ class ScientificRawAgentController:
             win = self._window()
             if win is not None:
                 if win._hfp_running:
-                    raise ValueError("Ya hay una High-Fidelity Preview en curso")
+                    raise ValueError("A High-Fidelity Preview is already running")
                 win._start_hfp()
                 result = self.get_high_fidelity_preview()
                 result["action"] = "render_high_fidelity_preview"
@@ -1274,7 +1285,7 @@ class ScientificRawAgentController:
                 image.save(output, format="PNG")
                 data["image"] = {"mime_type": "image/png", "width": image.width,
                                  "height": image.height, "base64": base64.b64encode(output.getvalue()).decode("ascii")}
-        return self._envelope(action="get_high_fidelity_preview", stage="preview", summary="Estado de HFP", data=data)
+        return self._envelope(action="get_high_fidelity_preview", stage="preview", summary="HFP status", data=data)
 
     def _discard_headless_loupe(self) -> None:
         if self._headless_loupe is not None:
@@ -1294,7 +1305,7 @@ class ScientificRawAgentController:
 
         def answer(status: str, data: dict[str, Any], warnings: tuple[str, ...] = ()) -> dict[str, Any]:
             return self._envelope(action="render_sharpness_loupe", stage="detail",
-                                  summary=f"Lupa de enfoque: {status}.",
+                                  summary=f"Sharpness loupe: {status}.",
                                   data={"status": status, **data}, warnings=warnings)
 
         try:
@@ -1357,7 +1368,7 @@ class ScientificRawAgentController:
             info = save_directory(Path(directory))
         except (OSError, ValueError) as exc:
             raise McpParameterError(str(exc), parameter="directory") from exc
-        return self._envelope(action="set_scratch_directory", stage="session", summary="Directorio temporal actualizado", data=dict(info))
+        return self._envelope(action="set_scratch_directory", stage="session", summary="Temporary directory updated", data=dict(info))
 
     def _discard_recipe_adjustments(self) -> None:
         if self.session.recipe_authorization is not None:
@@ -1373,7 +1384,7 @@ class ScientificRawAgentController:
         path = Path(manifest_path)
         if not path.is_file():
             raise McpParameterError(
-                f"El archivo JSON no existe: '{path}'.",
+                f"The JSON file does not exist: '{path}'.",
                 stage="calibration",
                 parameter="manifest_path",
             )
@@ -1390,20 +1401,20 @@ class ScientificRawAgentController:
         if win is not None:
             task_id = win.input_section._revalidate_calibration()
             if task_id is None:
-                raise ScientificRawMcpError("No se pudo iniciar la validación.", code="TASK_BUSY", stage="calibration")
+                raise ScientificRawMcpError("The validation could not be started.", code="TASK_BUSY", stage="calibration")
             return self._envelope(action="load_calibration_manifest", stage="calibration",
-                                  summary="Validación CAL iniciada.", data={"status": "running",
+                                  summary="CAL validation started.", data={"status": "running",
                                   "task_id": task_id, "manifest_path": str(path), "result_tool": "get_session_overview",
                                   "source_pairing": outcome})
         res = self._revalidate_calibration()
         assert res is not None
         if self._window() is None and self.session.raw_path is not None:
             self.render_preview()
-        self._record_log(f"Manifiesto JSON cargado: {path.name}")
+        self._record_log(f"JSON manifest loaded: {path.name}")
         return self._envelope(
             action="load_calibration_manifest",
             stage="calibration",
-            summary=f"Manifiesto '{path.name}' validado ({res.profile_source}, {res.binding_status}).",
+            summary=f"Manifest '{path.name}' validated ({res.profile_source}, {res.binding_status}).",
             data={
                 "manifest_path": str(path),
                 "calibration": res.model_dump(mode="json"),
@@ -1416,7 +1427,7 @@ class ScientificRawAgentController:
         path = Path(profile_path)
         if not path.is_file():
             raise McpParameterError(
-                f"El archivo DCP no existe: '{path}'.",
+                f"The DCP file does not exist: '{path}'.",
                 stage="calibration",
                 parameter="profile_path",
             )
@@ -1424,7 +1435,7 @@ class ScientificRawAgentController:
                 and dcp_relation(self.session.manifest_path, path) == "included"):
             return self._envelope(
                 action="load_dcp_profile", stage="calibration",
-                summary=f"'{path.name}' no se carga: el CAL ya lleva este perfil.",
+                summary=f"'{path.name}' is not loaded: the CAL already carries this profile.",
                 data={"profile_path": None, "source_pairing": "included"})
         self._discard_recipe_adjustments()
         outcome = add_profile(self.session, path)
@@ -1438,19 +1449,19 @@ class ScientificRawAgentController:
         if win is not None:
             task_id = win.input_section._revalidate_calibration()
             if task_id is None:
-                raise ScientificRawMcpError("No se pudo iniciar la validación.", code="TASK_BUSY", stage="calibration")
-            return self._envelope(action="load_dcp_profile", stage="calibration", summary="Validación DCP iniciada.",
+                raise ScientificRawMcpError("The validation could not be started.", code="TASK_BUSY", stage="calibration")
+            return self._envelope(action="load_dcp_profile", stage="calibration", summary="DCP validation started.",
                                   data={"status": "running", "task_id": task_id, "profile_path": str(path),
                                         "result_tool": "get_session_overview", "source_pairing": outcome})
         res = self._revalidate_calibration()
         assert res is not None
         if self._window() is None and self.session.raw_path is not None:
             self.render_preview()
-        self._record_log(f"Perfil DCP cargado: {path.name}")
+        self._record_log(f"DCP profile loaded: {path.name}")
         return self._envelope(
             action="load_dcp_profile",
             stage="calibration",
-            summary=f"Perfil DCP '{path.name}' validado ({res.profile_source}, {res.binding_status}).",
+            summary=f"DCP profile '{path.name}' validated ({res.profile_source}, {res.binding_status}).",
             data={
                 "profile_path": str(path),
                 "calibration": res.model_dump(mode="json"),
@@ -1484,7 +1495,7 @@ class ScientificRawAgentController:
         if win is not None:
             task_id = win.input_section._revalidate_calibration()
             return self._envelope(action="clear_calibration_sources", stage="calibration",
-                                  summary="Fuentes de calibración actualizadas.",
+                                  summary="Calibration sources updated.",
                                   data={"manifest_path": str(self.session.manifest_path) if self.session.manifest_path else None,
                                         "profile_path": str(self.session.profile_path) if self.session.profile_path else None,
                                         "calibration": None, "validation_task_id": task_id})
@@ -1492,7 +1503,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="clear_calibration_sources",
             stage="calibration",
-            summary="Fuentes de calibración actualizadas.",
+            summary="Calibration sources updated.",
             data={
                 "manifest_path": str(self.session.manifest_path) if self.session.manifest_path else None,
                 "profile_path": str(self.session.profile_path) if self.session.profile_path else None,
@@ -1516,17 +1527,17 @@ class ScientificRawAgentController:
         source = "auto" if manifest_path or profile_path else self._color_source()
         if mf is None and pf is None and source != "catalog":
             raise McpPreconditionError(
-                "Se requiere al menos un manifiesto JSON o un archivo DCP para validar.",
+                "At least a JSON manifest or a DCP file is required to validate.",
                 stage="calibration",
                 missing_prerequisite="manifest_path or profile_path",
             )
         win = self._window()
         if win is not None:
-            task_id = win._start_mcp_read_task("Validando calibración", lambda: {
+            task_id = win._start_mcp_read_task("Validating calibration", lambda: {
                 "calibration": validate_calibration_service(manifest_path=mf, profile_path=pf,
                                                                raw_path=rw, mode=md,
                                                                color_source=source).model_dump(mode="json")})
-            return self._envelope(action="validate_calibration", stage="calibration", summary="Validación iniciada.",
+            return self._envelope(action="validate_calibration", stage="calibration", summary="Validation started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_task_status"})
         try:
             res = validate_calibration_service(
@@ -1539,7 +1550,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="validate_calibration",
             stage="calibration",
-            summary=f"Validación ({md}): fuente={res.profile_source}, vinculación={res.binding_status}.",
+            summary=f"Validation ({md}): source={res.profile_source}, binding={res.binding_status}.",
             data={"calibration": res.model_dump(mode="json")},
         )
 
@@ -1547,11 +1558,11 @@ class ScientificRawAgentController:
         """Compute fast float32 superpixel preview and update GUI canvas & histogram."""
         raw_path = self.session.raw_path
         if self.session.calibration_validation_pending:
-            raise McpPreconditionError("La calibración está pendiente o ha fallado su validación.",
+            raise McpPreconditionError("The calibration is pending or failed its validation.",
                                        stage="preview", missing_prerequisite="validated_calibration")
         if raw_path is None:
             raise McpPreconditionError(
-                "No se puede generar vista previa: carga primero una imagen RAW.",
+                "The preview cannot be built: load a RAW image first.",
                 stage="preview",
                 missing_prerequisite="raw_path",
             )
@@ -1560,9 +1571,9 @@ class ScientificRawAgentController:
             win._preview_timer.stop()
             task_id = win._run_fast_preview(origin="mcp")
             if task_id is None:
-                raise McpPreconditionError("La vista previa no puede iniciarse todavía.", stage="preview",
+                raise McpPreconditionError("The preview cannot be started yet.", stage="preview",
                                            missing_prerequisite="preview_ready")
-            return self._envelope(action="render_preview", stage="preview", summary="Vista previa iniciada.",
+            return self._envelope(action="render_preview", stage="preview", summary="Preview started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_preview_data"})
         p = self.session.params
         try:
@@ -1593,7 +1604,7 @@ class ScientificRawAgentController:
             )
         except (ScientificRawError, OSError, ValueError) as exc:
             raise ScientificRawMcpError(
-                f"Error generando vista previa: {exc}", code="PREVIEW_ERROR", stage="preview"
+                f"Error building the preview: {exc}", code="PREVIEW_ERROR", stage="preview"
             ) from exc
 
         self._headless_preview = result if self._window() is None else None
@@ -1602,7 +1613,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="render_preview",
             stage="preview",
-            summary=f"Vista previa rápida generada ({w}×{h} px, calibrated_rgb={result.calibrated_rgb}).",
+            summary=f"Fast preview built ({w}×{h} px, calibrated_rgb={result.calibrated_rgb}).",
             data={
                 "width": w,
                 "height": h,
@@ -1616,16 +1627,16 @@ class ScientificRawAgentController:
 
     def get_preview_data(self, *, include_image: bool = False, max_dimension: int = 1024) -> dict[str, Any]:
         active = self.session.tasks.snapshot()["active"]
-        if active is not None and active["name"] == "Generando vista previa":
-            raise ScientificRawMcpError("La vista previa está en curso.", code="TASK_BUSY",
+        if active is not None and active["kind"] == PREVIEW:
+            raise ScientificRawMcpError("The preview is in progress.", code="TASK_BUSY",
                                         stage="preview", details={"active": active})
         """Return preview statistics, visible histogram curves and an optional bounded PNG."""
         if type(max_dimension) is not int or not 1 <= max_dimension <= 4096:
-            raise McpParameterError("max_dimension debe estar entre 1 y 4096.", parameter="max_dimension")
+            raise McpParameterError("max_dimension must be between 1 and 4096.", parameter="max_dimension")
         win = self._window()
         preview = win._latest_preview if win is not None else self._headless_preview
         if preview is None:
-            raise McpPreconditionError("No hay preview disponible.", stage="preview", missing_prerequisite="preview")
+            raise McpPreconditionError("No preview is available.", stage="preview", missing_prerequisite="preview")
         data: dict[str, Any] = {"shape": list(preview.display_rgb_u8.shape),
             "below_zero_fraction": float(preview.below_zero_fraction),
             "above_one_fraction": float(preview.above_one_fraction),
@@ -1656,35 +1667,35 @@ class ScientificRawAgentController:
             image.save(output, format="PNG")
             data["image"] = {"mime_type": "image/png", "width": image.width, "height": image.height,
                              "base64": base64.b64encode(output.getvalue()).decode("ascii")}
-        return self._envelope(action="get_preview_data", stage="preview", summary="Datos de preview.", data=data)
+        return self._envelope(action="get_preview_data", stage="preview", summary="Preview data.", data=data)
 
     def set_preview_view(self, *, histogram_channel: str | None = None, histogram_scale: str | None = None,
                          selected_patches: bool | None = None, histogram_scope: str | None = None, zoom_percent: float | None = None,
                          fit: bool = False, chart_hidden: bool | None = None) -> dict[str, Any]:
         win = self._window()
         if win is None:
-            raise McpPreconditionError("Los controles visuales requieren GUI.", stage="preview", missing_prerequisite="gui_session")
+            raise McpPreconditionError("The visual controls require the GUI.", stage="preview", missing_prerequisite="gui_session")
         hist = win.histogram
         channel_index = hist.channel_combo.findData(histogram_channel) if histogram_channel is not None else -1
         scale_index = hist.scale_combo.findData(histogram_scale) if histogram_scale is not None else -1
         if histogram_channel is not None and channel_index < 0:
-            raise McpParameterError("Canal de histograma inválido.", parameter="histogram_channel")
+            raise McpParameterError("Invalid histogram channel.", parameter="histogram_channel")
         if histogram_scale is not None and scale_index < 0:
-            raise McpParameterError("Escala de histograma inválida.", parameter="histogram_scale")
+            raise McpParameterError("Invalid histogram scale.", parameter="histogram_scale")
         if histogram_scope not in (None, "full", "selection", "hfp"):
-            raise McpParameterError("Ámbito de histograma inválido.", parameter="histogram_scope")
+            raise McpParameterError("Invalid histogram scope.", parameter="histogram_scope")
         if histogram_scope is not None and selected_patches is not None:
             raise McpParameterError("Usa histogram_scope o selected_patches, no ambos.", parameter="histogram_scope")
         if histogram_scope == "hfp" and hist._hfp_histogram is None:
-            raise McpPreconditionError("Primero genera HFP.", stage="preview", missing_prerequisite="hfp")
+            raise McpPreconditionError("Build the HFP first.", stage="preview", missing_prerequisite="hfp")
         selecting_patches = histogram_scope == "selection" or selected_patches is True
         if selecting_patches and not (hist._patch_means or (hist._patch_samples is not None and hist._patch_samples.size)):
-            raise McpPreconditionError("Primero mide los parches de la carta.", stage="preview", missing_prerequisite="chart_measurements")
+            raise McpPreconditionError("Measure the chart patches first.", stage="preview", missing_prerequisite="chart_measurements")
         target_hfp = histogram_scope == "hfp" or (histogram_scope is None and selected_patches is None and hist.hfp_button.isChecked())
         if target_hfp and histogram_scale is not None and histogram_scale != hist._hfp_histogram["space"]:
-            raise McpParameterError("La escala HFP está fijada al espacio de exportación utilizado.", parameter="histogram_scale")
+            raise McpParameterError("The HFP scale is fixed to the export space used.", parameter="histogram_scale")
         if zoom_percent is not None and (not np.isfinite(zoom_percent) or not 20 <= zoom_percent <= 300):
-            raise McpParameterError("El zoom debe estar entre 20 y 300 por ciento.", parameter="zoom_percent")
+            raise McpParameterError("The zoom must be between 20 and 300 percent.", parameter="zoom_percent")
         if fit and zoom_percent is not None:
             raise McpParameterError("Usa fit o zoom_percent, no ambos.", parameter="zoom_percent")
         if channel_index >= 0:
@@ -1701,7 +1712,7 @@ class ScientificRawAgentController:
             win.preview_canvas.fit_to_view()
         elif zoom_percent is not None:
             win.preview_canvas.set_zoom_percent(float(zoom_percent))
-        return self._envelope(action="set_preview_view", stage="preview", summary="Vista actualizada.", data={
+        return self._envelope(action="set_preview_view", stage="preview", summary="View updated.", data={
             "histogram_channel": hist.channel_combo.currentData(), "histogram_scale": hist.scale_combo.currentData(),
             "histogram_scope": "hfp" if hist.hfp_button.isChecked() else "selection" if hist.scope_button.isChecked() else "full",
             "selected_patches": hist.scope_button.isChecked(), "zoom_percent": win.preview_canvas.current_zoom_percent(),
@@ -1711,16 +1722,16 @@ class ScientificRawAgentController:
         """Measure one superpixel and its corresponding native 2×2 CFA support."""
         from scientific_raw.measurement.regions import Region
         if type(x) is not int or type(y) is not int or x < 0 or y < 0:
-            raise McpParameterError("Las coordenadas deben ser enteros no negativos.", parameter="x")
+            raise McpParameterError("The coordinates must be non-negative integers.", parameter="x")
         if color_space not in ("srgb", "adobe_rgb", "prophoto"):
-            raise McpParameterError("Espacio de color inválido.", parameter="color_space")
+            raise McpParameterError("Invalid color space.", parameter="color_space")
         win = self._window()
         preview = win._latest_preview if win is not None else self._headless_preview
         frame, pattern = self.preview_service._cached_frame, self.preview_service._cached_pattern
         if preview is None or frame is None or pattern is None:
-            raise McpPreconditionError("Se requiere RAW y preview actuales.", stage="preview", missing_prerequisite="preview")
+            raise McpPreconditionError("A current RAW and preview are required.", stage="preview", missing_prerequisite="preview")
         if y >= preview.linear_rgb.shape[0] or x >= preview.linear_rgb.shape[1]:
-            raise McpParameterError("El punto está fuera de la preview.", parameter="x")
+            raise McpParameterError("The point is outside the preview.", parameter="x")
         if win is not None:
             def measure_point() -> dict[str, Any]:
                 region = Region(x, y, x + 1, y + 1)
@@ -1732,9 +1743,9 @@ class ScientificRawAgentController:
                 return {"preview_xy": [x, y], "raw_bounds": [patch.raw.x0, patch.raw.y0, patch.raw.x1, patch.raw.y1],
                         "capture_sha256": frame.source_sha256, "cfa_statistics": raw,
                         "preview_color": {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in color.items()},
-                        "qualification": "Una celda superpixel; no constituye una medición de ruido."}
-            task_id = win._start_mcp_read_task("Midiendo punto", measure_point)
-            return self._envelope(action="measure_preview_point", stage="preview", summary="Medición iniciada.",
+                        "qualification": "One superpixel cell; it is not a noise measurement."}
+            task_id = win._start_mcp_read_task("Measuring point", measure_point)
+            return self._envelope(action="measure_preview_point", stage="preview", summary="Measurement started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_task_status"})
         region = Region(x, y, x + 1, y + 1)
         patch = PatchRegion("point", region, region.raw_support(), raw_selection=np.ones((2, 2), dtype=bool))
@@ -1743,16 +1754,16 @@ class ScientificRawAgentController:
         color = preview_patch_color(preview.linear_rgb, patch, calibrated_rgb=preview.calibrated_rgb,
                                     color_space=color_space, invalid_mask=invalid)
         result_color = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in color.items()}
-        return self._envelope(action="measure_preview_point", stage="preview", summary="Muestra de preview.", data={
+        return self._envelope(action="measure_preview_point", stage="preview", summary="Preview sample.", data={
             "preview_xy": [x, y], "raw_bounds": [patch.raw.x0, patch.raw.y0, patch.raw.x1, patch.raw.y1],
             "capture_sha256": frame.source_sha256, "cfa_statistics": raw, "preview_color": result_color,
-            "qualification": "Una celda superpixel; no constituye una medición de ruido."})
+            "qualification": "One superpixel cell; it is not a noise measurement."})
 
     def get_chart_analysis(self) -> dict[str, Any]:
         """Return structured current and baseline chart series used by OECF and WB."""
         active = self.session.tasks.snapshot()["active"]
-        if active is not None and active["name"] in {"Midiendo carta", "Calculando balance de blancos", "Calculando tono"}:
-            raise ScientificRawMcpError("El análisis de carta está en curso.", code="TASK_BUSY",
+        if active is not None and active["kind"] in {CHART_MEASURE, CHART_WB, CHART_TONE}:
+            raise ScientificRawMcpError("The chart analysis is in progress.", code="TASK_BUSY",
                                         stage="chart", details={"active": active})
         from scientific_raw.measurement.plot_data import graph_data, wb_calibration_plot_data
         def safe(value: Any) -> Any:
@@ -1772,7 +1783,7 @@ class ScientificRawAgentController:
             (self._headless_measurements, self._headless_reference, self._headless_neutral_ids)
             if self._headless_measurements is not None else None)
         if inputs is None:
-            raise McpPreconditionError("No hay mediciones de carta.", stage="chart", missing_prerequisite="chart_measurements")
+            raise McpPreconditionError("There are no chart measurements.", stage="chart", missing_prerequisite="chart_measurements")
         measurements, reference, neutral_ids = inputs
         bars, points = graph_data(measurements, reference, neutral_ids)
         for bar in bars:
@@ -1784,7 +1795,7 @@ class ScientificRawAgentController:
         baseline_wb = wb_calibration_plot_data(baseline, reference, neutral_ids) if baseline is not None and reference is not None else None
         if baseline_wb is not None:
             baseline_wb = {k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in baseline_wb.items()}
-        return self._envelope(action="get_chart_analysis", stage="chart", summary="Series de carta.", data={
+        return self._envelope(action="get_chart_analysis", stage="chart", summary="Chart series.", data={
             "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
             "manifest_sha256": self.session.calibration.manifest_sha256 if self.session.calibration else None,
             "chart_id": win.chart_controls.chart_combo.currentData() if win is not None else self._headless_chart_id,
@@ -1807,20 +1818,20 @@ class ScientificRawAgentController:
             "tone_applied": self.session.chart_tone_nodes is not None or self.session.chart_exposure_gain is not None,
             "chart_tone_nodes": deepcopy(self.session.chart_tone_nodes),
             "chart_exposure_gain": self.session.chart_exposure_gain,
-            "qualification": "preview_superpixel; ausencia de referencia se expresa como null"})
+            "qualification": "preview_superpixel; a missing reference is expressed as null"})
 
     def get_chart_regions(self, *, include_masks: bool = False) -> dict[str, Any]:
         """Return current chart geometry; masks are optional bounded packed bits."""
         win = self._window()
         regions = win._chart_patches if win is not None else self._headless_patches
         if not regions:
-            raise McpPreconditionError("No hay una carta situada.", stage="chart", missing_prerequisite="chart_roi")
+            raise McpPreconditionError("No chart is placed.", stage="chart", missing_prerequisite="chart_roi")
         chart_id = win.chart_controls.chart_combo.currentData() if win is not None else self._headless_chart_id
         chart = next((c for c in self._get_catalog().charts if c.id == chart_id), None)
         neutral_ids = frozenset(chart.neutral_sequence if chart is not None else ())
         total = sum(p.raw_selection.size for p in regions if p.raw_selection is not None)
         if include_masks and total > 4_000_000:
-            raise McpParameterError("Las máscaras superan el presupuesto de 4 millones de muestras.", parameter="include_masks")
+            raise McpParameterError("The masks exceed the budget of 4 million samples.", parameter="include_masks")
         items = []
         for p in regions:
             mask = p.raw_selection
@@ -1835,7 +1846,7 @@ class ScientificRawAgentController:
                 data["mask_packed_base64"] = base64.b64encode(np.packbits(mask.ravel(), bitorder="big").tobytes()).decode("ascii")
                 data["mask_encoding"] = "numpy.packbits_row_major_big"
             items.append(data)
-        return self._envelope(action="get_chart_regions", stage="chart", summary="Geometría de carta.", data={
+        return self._envelope(action="get_chart_regions", stage="chart", summary="Chart geometry.", data={
             "chart_id": chart_id,
             "orientation": self._chart_orientation(),
             "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None,
@@ -1854,15 +1865,15 @@ class ScientificRawAgentController:
             from scientific_raw.noise.chart_evaluation import evaluate_chart_frame
             frame, pattern = self.preview_service._cached_frame, self.preview_service._cached_pattern
             if self._headless_measurements is None or not self._headless_neutral_ids or frame is None or pattern is None:
-                raise McpPreconditionError("Primero sitúa y mide una carta con escala neutral.",
+                raise McpPreconditionError("First place and measure a chart with a neutral scale.",
                                            stage="noise", missing_prerequisite="neutral_chart_measurements")
             options = None if baseline_only else noise_options_from_parameters(self.session.params)
             if not baseline_only and options is None:
-                raise McpPreconditionError("La reducción de ruido solo se aplica en modo calibrated.",
+                raise McpPreconditionError("Noise reduction applies only in standard (Fine Tuning) mode.",
                                            stage="noise", missing_prerequisite="calibrated_mode")
-            task_id = self.session.tasks.begin("Evaluando ruido de carta", origin="mcp")
+            task_id = self.session.tasks.begin("Evaluating chart noise", origin="mcp")
             if task_id is None:
-                raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+                raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                             code="TASK_BUSY", stage="noise",
                                             details={"active": self.session.tasks.snapshot()["active"]})
             try:
@@ -1909,7 +1920,7 @@ class ScientificRawAgentController:
                     self.session.tasks.finish(
                         task_id,
                         status="cancelled" if cancelled else None,
-                        error=task_error or ("Cancelada" if cancelled else None),
+                        error=task_error or ("Cancelled" if cancelled else None),
                     )
             try:
                 threading.Thread(target=work, daemon=True, name="mcp-noise-chart").start()
@@ -1919,7 +1930,7 @@ class ScientificRawAgentController:
                 raise
             return self.get_noise_diagnostics()
         if not win._has_chart_measurements or not getattr(win, "_noise_neutral_ids", ()):
-            raise McpPreconditionError("Primero sitúa y mide una carta con escala neutral.",
+            raise McpPreconditionError("First place and measure a chart with a neutral scale.",
                                        stage="noise", missing_prerequisite="neutral_chart_measurements")
         win._evaluate_noise_chart(baseline_only=baseline_only, origin="mcp")
         return self.get_noise_diagnostics()
@@ -1932,7 +1943,7 @@ class ScientificRawAgentController:
             context = deepcopy(getattr(self.session, "noise_analysis_context", None))
             result = deepcopy(getattr(self.session, "noise_analysis", None))
         return self._envelope(action="get_noise_diagnostics", stage="noise",
-            summary=f"Evaluación de ruido: {status}.", data={
+            summary=f"Noise evaluation: {status}.", data={
                 "status": status, "error": error, "context": context, "result": result,
             })
 
@@ -1946,7 +1957,7 @@ class ScientificRawAgentController:
                     self._headless_noise_generation += 1
                     self.session.noise_analysis_status = "cancelled"
                     self.session.noise_analysis = None
-            return self._envelope(action="cancel_noise_chart", stage="noise", summary="Cancelación de ruido.",
+            return self._envelope(action="cancel_noise_chart", stage="noise", summary="Noise cancellation.",
                                   data={"cancelled": running, "status": self.session.noise_analysis_status})
         running = self.session.noise_analysis_status == "running"
         if running and win._noise_token is not None:
@@ -1954,8 +1965,8 @@ class ScientificRawAgentController:
             win._noise_generation += 1
             self.session.noise_analysis_status = "cancelled"
             self.session.noise_analysis = None
-            win.noise_tab.clear_noise("Evaluación de ruido cancelada.")
-        return self._envelope(action="cancel_noise_chart", stage="noise", summary="Cancelación de ruido.",
+            win.noise_tab.clear_noise("Noise evaluation cancelled.")
+        return self._envelope(action="cancel_noise_chart", stage="noise", summary="Noise cancellation.",
                               data={"cancelled": running, "status": self.session.noise_analysis_status})
 
     def analyze_detail(self, *, stage: str = "capture", window: int = 128) -> dict[str, Any]:
@@ -1971,7 +1982,7 @@ class ScientificRawAgentController:
                                        missing_prerequisite="raw_and_stage_settings") from exc
         active = self.session.tasks.snapshot()["active"]
         if active is not None:
-            raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+            raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                         code="TASK_BUSY", stage="detail", details={"active": active})
         win = self._window()
         if win is not None:
@@ -1982,9 +1993,9 @@ class ScientificRawAgentController:
         from scientific_raw.execution.cancellation import CancellationToken
 
         with self._detail_lock:
-            task_id = self.session.tasks.begin("Analizando detalle", origin="mcp")
+            task_id = self.session.tasks.begin("Analyzing detail", origin="mcp")
             if task_id is None:
-                raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+                raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                             code="TASK_BUSY", stage="detail")
             token = self._headless_detail_token = CancellationToken()
             self.session.detail_analysis = None
@@ -2012,7 +2023,7 @@ class ScientificRawAgentController:
                 cancelled = token.is_cancelled()
                 self.session.tasks.finish(
                     task_id, status="cancelled" if cancelled else None,
-                    error=error or ("Cancelada" if cancelled else None))
+                    error=error or ("Cancelled" if cancelled else None))
 
         try:
             threading.Thread(target=work, daemon=True, name="mcp-detail").start()
@@ -2056,7 +2067,7 @@ class ScientificRawAgentController:
         from scientific_raw.detail.render import MAP_UNITS, map_values, report
 
         if (window_row is None) != (window_column is None):
-            raise McpParameterError("Indique window_row y window_column juntos.",
+            raise McpParameterError("Give window_row and window_column together.",
                                     stage="detail", parameter="window_row")
         analysis, status, error = self._current_detail()
         data: dict[str, Any] = {"status": status, "error": error, "report": None,
@@ -2083,9 +2094,9 @@ class ScientificRawAgentController:
                                for row in values],
                 }
         if status == "stale":
-            warnings = (*warnings, "Resultado desfasado: cambió un ajuste de esta etapa.")
+            warnings = (*warnings, "Stale result: a setting of this stage changed.")
         return self._envelope(action="get_detail_analysis", stage="detail",
-                              summary=f"Análisis de detalle: {status}.", data=data,
+                              summary=f"Detail analysis: {status}.", data=data,
                               warnings=warnings)
 
     def cancel_detail_analysis(self) -> dict[str, Any]:
@@ -2099,7 +2110,7 @@ class ScientificRawAgentController:
                     self._headless_detail_token.cancel()
                 self.session.detail_status = "cancelled"
         return self._envelope(action="cancel_detail_analysis", stage="detail",
-                              summary="Cancelación del análisis de detalle.",
+                              summary="Cancellation of the detail analysis.",
                               data={"cancelled": running,
                                     "status": getattr(self.session, "detail_status", "unavailable")})
 
@@ -2111,10 +2122,10 @@ class ScientificRawAgentController:
 
         analysis, status, _ = self._current_detail()
         if analysis is None:
-            raise McpPreconditionError("No hay un análisis de detalle que exportar.",
+            raise McpPreconditionError("There is no detail analysis to export.",
                                        stage="detail", missing_prerequisite="detail_analysis")
         if (scale_low is None) != (scale_high is None):
-            raise McpParameterError("Indique scale_low y scale_high juntos.",
+            raise McpParameterError("Give scale_low and scale_high together.",
                                     stage="detail", parameter="scale_low")
         limits = None if scale_low is None else (float(scale_low), float(scale_high))
         try:
@@ -2125,9 +2136,9 @@ class ScientificRawAgentController:
         except (ScientificRawError, OSError, ValueError) as exc:
             raise McpParameterError(str(exc), stage="detail", parameter="output_path") from exc
         return self._envelope(
-            action="export_detail_analysis", stage="detail", summary="Análisis exportado.",
+            action="export_detail_analysis", stage="detail", summary="Analysis exported.",
             data={"status": status, "files": written},
-            warnings=("Resultado desfasado.",) if status == "stale" else ())
+            warnings=("Stale result.",) if status == "stale" else ())
 
     def get_export_status(self) -> dict[str, Any]:
         win = self._window()
@@ -2137,24 +2148,24 @@ class ScientificRawAgentController:
         current_hash = self.session.inspection.file_sha256 if self.session.inspection else None
         same_capture = (context.get("capture_sha256") == current_hash
                         if context and context.get("capture_sha256") and current_hash else None)
-        return self._envelope(action="get_export_status", stage="export", summary="Estado de exportación.", data={
+        return self._envelope(action="get_export_status", stage="export", summary="Export status.", data={
             "gui_export_running": running, "noise_cancellation_available": bool(token is not None and not token.is_cancelled()),
             "noise_cancellation_requested": bool(token is not None and token.is_cancelled()),
             "last_report": deepcopy(getattr(self.session, "last_export_report", self._last_export_report)),
             "last_report_context": deepcopy(context), "matches_current_capture": same_capture,
-            "progress": None, "progress_reason": "El pipeline no publica progreso cuantitativo.",
+            "progress": None, "progress_reason": "The pipeline publishes no quantitative progress.",
         })
 
     def cancel_export_noise(self) -> dict[str, Any]:
         win = self._window()
         if win is None:
-            raise McpPreconditionError("La cancelación requiere una exportación iniciada en la GUI.",
+            raise McpPreconditionError("Cancellation requires an export started in the GUI.",
                                        stage="export", missing_prerequisite="gui_session")
         token = win.export_section._noise_cancel_token
         available = token is not None and not token.is_cancelled()
         if available:
             win.export_section._cancel_noise()
-        return self._envelope(action="cancel_export_noise", stage="export", summary="Cancelación solicitada.",
+        return self._envelope(action="cancel_export_noise", stage="export", summary="Cancellation requested.",
                               data={"requested": available, "scope": "noise_stage_only"})
 
     def list_lens_profiles(self, search: str | None = None, only_exif_matches: bool = True,
@@ -2164,7 +2175,7 @@ class ScientificRawAgentController:
 
         report = self.session.inspection
         if report is None or not report.camera_make or not report.camera_model:
-            raise McpPreconditionError("Cargue primero un RAW con identidad de cámara.",
+            raise McpPreconditionError("First load a RAW with a camera identity.",
                                        stage="optics", missing_prerequisite="raw_loaded")
         block = lens_block_of_file(self.session.manifest_path)
         cal_lens = None if block is None else {"id": CAL_LENS_ID, "name": lens_name(block)}
@@ -2175,7 +2186,7 @@ class ScientificRawAgentController:
             lenses = [item for item in lenses if item["covers_focal"]]
         except LensCatalogUnavailable as exc:
             if cal_lens is None:
-                raise ScientificRawMcpError(f"Catálogo de objetivos no disponible: {exc}",
+                raise ScientificRawMcpError(f"Lens catalog not available: {exc}",
                                             code=str(exc), stage="optics") from exc
             lenses = []  # the lens of the CAL needs no catalogue
         if only_exif_matches and not search:
@@ -2188,7 +2199,7 @@ class ScientificRawAgentController:
     def _camera_identity(self) -> tuple[str, str]:
         report = self.session.inspection
         if report is None or not report.camera_make or not report.camera_model:
-            raise McpPreconditionError("Cargue primero un RAW con identidad de cámara.",
+            raise McpPreconditionError("First load a RAW with a camera identity.",
                                        stage="input", missing_prerequisite="raw_loaded")
         return report.camera_make, report.camera_model
 
@@ -2201,8 +2212,8 @@ class ScientificRawAgentController:
         status = {**client.camera_status(*identity), "color": catalog_color_status(*identity),
                   "color_source": self.session.params.color_source,
                   "active_color": calibration.profile_source if calibration else "none"}
-        summary = (f"Datos de cámara descargados el {status['downloaded_at'][:10]}."
-                   if status["cached"] else "Sin datos de cámara descargados.")
+        summary = (f"Camera data downloaded on {status['downloaded_at'][:10]}."
+                   if status["cached"] else "No downloaded camera data.")
         return self._envelope(action="get_camera_data_status", stage="input", summary=summary, data=status)
 
     def update_camera_data(self, lens_id: str | None = None) -> dict[str, Any]:
@@ -2213,11 +2224,11 @@ class ScientificRawAgentController:
         try:
             result = client.update_camera(*camera, lens_id=lens_id or self.session.params.lens_id or None)
         except client.CatalogUnavailable as exc:
-            raise ScientificRawMcpError(f"No se pudieron actualizar los datos de cámara: {exc}",
+            raise ScientificRawMcpError(f"The camera data could not be updated: {exc}",
                                         code=str(exc), stage="input") from exc
         self.preview_service.drop_lens_data()
         return self._envelope(action="update_camera_data", stage="input",
-                              summary="Datos de cámara actualizados.", data=result)
+                              summary="Camera data updated.", data=result)
 
     def set_catalog_offline(self, offline: bool) -> dict[str, Any]:
         """Forbid or allow connections to the profile service in this session."""
@@ -2228,7 +2239,7 @@ class ScientificRawAgentController:
         if win is not None:
             win.input_section.catalog_offline.setChecked(offline)
         return self._envelope(action="set_catalog_offline", stage="input",
-                              summary="Modo sin red activado." if offline else "Modo sin red desactivado.",
+                              summary="Offline mode enabled." if offline else "Offline mode disabled.",
                               data={"offline": offline})
 
     def estimate_manual_lca(self) -> dict[str, Any]:
@@ -2236,18 +2247,18 @@ class ScientificRawAgentController:
         from scientific_raw.gui.preview_service import estimate_lca
 
         if self.session.raw_path is None:
-            raise McpPreconditionError("Cargue primero un RAW.", stage="optics",
+            raise McpPreconditionError("Load a RAW first.", stage="optics",
                                        missing_prerequisite="raw_loaded")
         try:
             estimate = estimate_lca(self.session.raw_path, compute_device())
         except (ScientificRawError, OSError, ValueError) as exc:
-            raise ScientificRawMcpError(f"No se pudo estimar la LCA: {exc}",
+            raise ScientificRawMcpError(f"The LCA could not be estimated: {exc}",
                                         code="LCA_ESTIMATE_ERROR", stage="optics") from exc
         if estimate["coefficients"]:
             self.update_parameters(lca_enabled=True, lca_method="manual", lens_tca=False,
                                    **estimate["coefficients"])
-        summary = (f"LCA estimada ({estimate['status']})." if estimate["coefficients"]
-                   else f"Sin estimación válida ({estimate['status']}); no se cambia nada.")
+        summary = (f"LCA estimated ({estimate['status']})." if estimate["coefficients"]
+                   else f"No valid estimate ({estimate['status']}); nothing is changed.")
         return self._envelope(action="estimate_manual_lca", stage="optics", summary=summary, data=estimate)
 
     def copy_manual_lens(self, source: str, target: str = "distortion") -> dict[str, Any]:
@@ -2256,18 +2267,18 @@ class ScientificRawAgentController:
         from scientific_raw.gui.state import set_distortion_source
 
         if self.session.raw_path is None:
-            raise McpPreconditionError("Cargue primero un RAW.", stage="optics",
+            raise McpPreconditionError("Load a RAW first.", stage="optics",
                                        missing_prerequisite="raw_loaded")
         lens_id = "cal" if source == "cal" else self.session.params.lens_id
         if not lens_id:
-            raise McpPreconditionError("Elija primero un objetivo del catálogo.", stage="optics",
+            raise McpPreconditionError("First choose a lens from the catalog.", stage="optics",
                                        missing_prerequisite="lens_id")
         try:
             copy = copy_lca_terms if target == "aberration" else copy_lens_terms
             copied = copy(self.session.raw_path, self.session.manifest_path, lens_id,
                                      recipe_catalog_snapshot(self.session.manifest_path))
         except (ScientificRawError, OSError, ValueError) as exc:
-            raise ScientificRawMcpError(f"No se pudo copiar la lente: {exc}",
+            raise ScientificRawMcpError(f"The lens could not be copied: {exc}",
                                         code="LENS_COPY_ERROR", stage="optics") from exc
         if target == "aberration":
             self.update_parameters(lca_enabled=True, lca_method="manual", lens_tca=False,
@@ -2277,7 +2288,7 @@ class ScientificRawAgentController:
             self.update_parameters(lens_source="manual", tca_source=self.session.params.tca_source,
                                    **copied["parameters"])
         return self._envelope(action="copy_manual_lens", stage="optics",
-                              summary=f"Lente copiada a los controles manuales ({source}).", data=copied)
+                              summary=f"Lens copied to the manual controls ({source}).", data=copied)
 
     def get_lca_diagnostics(self) -> dict[str, Any]:
         """Return the most recently completed preview diagnostics."""
@@ -2286,12 +2297,12 @@ class ScientificRawAgentController:
         diagnostics = getattr(preview, "lca_diagnostics", None) if preview is not None else None
         if diagnostics is None:
             raise McpPreconditionError(
-                "No hay diagnóstico LCA en la última vista previa; active LCA y genere una vista previa.",
+                "There is no LCA diagnostic in the last preview; enable LCA and build a preview.",
                 stage="optics", missing_prerequisite="lca_preview",
             )
         return self._envelope(
             action="get_lca_diagnostics", stage="optics",
-            summary=f"Diagnóstico LCA de la última vista previa: {diagnostics['status']}.",
+            summary=f"LCA diagnostic of the last preview: {diagnostics['status']}.",
             data={"diagnostics": deepcopy(diagnostics), "source": "last_completed_preview", "dtype": "float32"},
             warnings=("LOW_RADIAL_COVERAGE",) if "LOW_RADIAL_COVERAGE" in diagnostics.get("statistics", {}).get("coverage_warnings", []) else (),
         )
@@ -2304,15 +2315,15 @@ class ScientificRawAgentController:
         """Independently analyze the loaded RAW without mutating session or exporting."""
         raw_path = self.session.raw_path
         if raw_path is None:
-            raise McpPreconditionError("Carga primero una imagen RAW.", stage="optics", missing_prerequisite="raw_path")
+            raise McpPreconditionError("Load a RAW image first.", stage="optics", missing_prerequisite="raw_path")
         win = self._window()
         if win is not None:
             isolated = ScientificRawAgentController(session=HeadlessSessionState(raw_path=raw_path))
             profile_snapshot, config_snapshot = deepcopy(profile), deepcopy(config)
-            task_id = win._start_mcp_read_task("Analizando LCA", lambda: isolated.analyze_lca(
+            task_id = win._start_mcp_read_task("Analyzing LCA", lambda: isolated.analyze_lca(
                 mode=mode, roi=roi, profile=profile_snapshot, config=config_snapshot,
                 interpolation=interpolation, dtype=dtype)["data"])
-            return self._envelope(action="analyze_lca", stage="optics", summary="Análisis LCA iniciado.",
+            return self._envelope(action="analyze_lca", stage="optics", summary="LCA analysis started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_task_status"})
         from scientific_raw.gui.preview_service import PreviewService
         from scientific_raw.optics.lca_adapter import analyze_lca
@@ -2328,10 +2339,10 @@ class ScientificRawAgentController:
                 interpolation=interpolation,
             )
         except (ScientificRawError, OSError, TypeError, ValueError, KeyError) as exc:
-            raise ScientificRawMcpError(f"Error analizando LCA: {exc}", code="LCA_ANALYSIS_ERROR", stage="optics") from exc
+            raise ScientificRawMcpError(f"Error analyzing LCA: {exc}", code="LCA_ANALYSIS_ERROR", stage="optics") from exc
         warnings = ("LOW_RADIAL_COVERAGE",) if "LOW_RADIAL_COVERAGE" in result.statistics.get("coverage_warnings", []) else ()
         return self._envelope(
-            action="analyze_lca", stage="optics", summary=f"Análisis LCA: {result.status}.",
+            action="analyze_lca", stage="optics", summary=f"LCA analysis: {result.status}.",
             data={"diagnostics": result.to_dict(), "dtype": dtype, "session_modified": False}, warnings=warnings,
         )
 
@@ -2354,7 +2365,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="list_chart_catalog",
             stage="chart",
-            summary=f"Catálogo de cartas cargado ({len(charts)} entradas).",
+            summary=f"Chart catalog loaded ({len(charts)} entries).",
             data={"version": catalog.version, "sha256": catalog.sha256, "charts": charts},
         )
 
@@ -2386,7 +2397,7 @@ class ScientificRawAgentController:
                 resolved_id = "classic"
             else:
                 raise McpPreconditionError(
-                    "Selecciona un 'chart_id' del catálogo antes de situar la carta.",
+                    "Select a 'chart_id' from the catalog before placing the chart.",
                     stage="chart",
                     missing_prerequisite="chart_id",
                 )
@@ -2394,14 +2405,14 @@ class ScientificRawAgentController:
         chart = next((c for c in catalog.charts if c.id == resolved_id), None)
         if chart is None:
             raise McpParameterError(
-                f"Carta desconocida '{resolved_id}'.",
+                f"Unknown chart '{resolved_id}'.",
                 stage="chart",
                 parameter="chart_id",
                 allowed=[c.id for c in catalog.charts],
             )
         if orientation is not None and orientation not in CHART_ORIENTATIONS:
             raise McpParameterError(
-                f"Orientación no válida '{orientation}'.", stage="chart", parameter="orientation",
+                f"Invalid orientation '{orientation}'.", stage="chart", parameter="orientation",
                 allowed=list(CHART_ORIENTATIONS),
             )
         previous_chart_id = (win.chart_controls.chart_combo.currentData()
@@ -2431,7 +2442,7 @@ class ScientificRawAgentController:
                 preview = win._latest_preview if win is not None else self._headless_preview
             if preview is None:
                 raise McpPreconditionError(
-                    "Se requiere una preview cargada antes de situar o detectar la carta.",
+                    "A loaded preview is required before placing or detecting the chart.",
                     stage="chart",
                     missing_prerequisite="preview",
                 )
@@ -2441,7 +2452,7 @@ class ScientificRawAgentController:
         if auto_detect:
             if resolved_id != "classic":
                 raise McpParameterError(
-                    "La detección automática solo está disponible para 'classic' (ColorChecker Classic).",
+                    "Automatic detection is only available for 'classic' (ColorChecker Classic).",
                     stage="chart",
                     parameter="chart_id",
                     allowed=["classic"],
@@ -2449,15 +2460,15 @@ class ScientificRawAgentController:
             if win is not None:
                 task_id = win._auto_detect_chart(origin="mcp", angle=angle)
                 if task_id is None:
-                    raise McpPreconditionError("No se pudo iniciar la detección de carta.", stage="chart",
+                    raise McpPreconditionError("The chart detection could not be started.", stage="chart",
                                                missing_prerequisite="preview_and_chart")
                 return self._envelope(action="select_chart_and_place_roi", stage="chart",
-                                      summary="Detección de carta iniciada.", data={"status": "running",
+                                      summary="Chart detection started.", data={"status": "running",
                                       "task_id": task_id, "result_tool": "get_chart_regions"})
             candidates = detect_colour_checker_classic(preview.display_rgb_u8, chart_id=resolved_id)
             if len(candidates) != 1:
                 raise McpPreconditionError(
-                    f"Detección automática encontró {len(candidates)} cartas (se esperaba 1).",
+                    f"Automatic detection found {len(candidates)} charts (1 expected).",
                     stage="chart",
                     missing_prerequisite="manual_roi_placement",
                 )
@@ -2511,7 +2522,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="select_chart_and_place_roi",
             stage="chart",
-            summary=f"Carta '{resolved_id}' situada con {len(patches)} parches.",
+            summary=f"Chart '{resolved_id}' placed with {len(patches)} patches.",
             data={
                 "chart_id": resolved_id,
                 "patch_count": len(patches),
@@ -2539,14 +2550,14 @@ class ScientificRawAgentController:
             return self._envelope(
                 action="load_cgats_reference",
                 stage="chart",
-                summary="Referencia configurada a JSON de calibración.",
+                summary="Reference set to the calibration JSON.",
                 data={"source": "manifest"},
             )
 
         path = Path(cgats_path)
         if not path.is_file():
             raise McpParameterError(
-                f"El archivo CGATS no existe: '{path}'.",
+                f"The CGATS file does not exist: '{path}'.",
                 stage="chart",
                 parameter="cgats_path",
             )
@@ -2554,7 +2565,7 @@ class ScientificRawAgentController:
             table = read_cgats(path)
         except (OSError, ValueError, UnicodeError) as exc:
             raise McpParameterError(
-                f"CGATS no válido: {exc}", stage="chart", parameter="cgats_path"
+                f"Invalid CGATS: {exc}", stage="chart", parameter="cgats_path"
             ) from exc
 
         self._headless_cgats_path = path
@@ -2573,7 +2584,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="load_cgats_reference",
             stage="chart",
-            summary=f"Referencia CGATS '{path.name}' cargada ({len(table.rows)} filas).",
+            summary=f"CGATS reference '{path.name}' loaded ({len(table.rows)} rows).",
             data={"source": "cgats", "cgats_path": str(path), "rows": len(table.rows)},
         )
 
@@ -2588,7 +2599,7 @@ class ScientificRawAgentController:
         if color_space is not None:
             if color_space not in ("srgb", "adobe_rgb", "prophoto"):
                 raise McpParameterError(
-                    "color_space de mediciones inválido.",
+                    "Invalid measurement color_space.",
                     stage="chart",
                     parameter="color_space",
                     allowed=["srgb", "adobe_rgb", "prophoto"],
@@ -2607,15 +2618,15 @@ class ScientificRawAgentController:
                 or win._latest_preview is None
             ):
                 raise McpPreconditionError(
-                    "Carga un RAW, genera preview y sitúa la carta antes de medir CFA.",
+                    "Load a RAW, build a preview and place the chart before measuring the CFA.",
                     stage="chart",
                     missing_prerequisite="chart_patches_and_preview",
                 )
             task_id = win._start_chart_measurement(switch_tab=switch_tab, origin="mcp")
             if task_id is None:
-                raise McpPreconditionError("No se pudo iniciar la medición.", stage="chart",
+                raise McpPreconditionError("The measurement could not be started.", stage="chart",
                                            missing_prerequisite="measurement_ready")
-            return self._envelope(action="measure_chart_cfa", stage="chart", summary="Medición iniciada.",
+            return self._envelope(action="measure_chart_cfa", stage="chart", summary="Measurement started.",
                                   data={"status": "running", "task_id": task_id,
                                         "result_tool": "get_chart_measurements"})
 
@@ -2626,7 +2637,7 @@ class ScientificRawAgentController:
         patches = self._headless_patches
         if not patches or frame is None or pattern is None or preview is None:
             raise McpPreconditionError(
-                "Carga un RAW, genera preview y sitúa la carta antes de medir CFA.",
+                "Load a RAW, build a preview and place the chart before measuring the CFA.",
                 stage="chart",
                 missing_prerequisite="chart_patches_and_preview",
             )
@@ -2675,15 +2686,15 @@ class ScientificRawAgentController:
     def get_chart_measurements(self) -> dict[str, Any]:
         """Return serialized chart CFA/Lab/Delta-E00 measurements from active session."""
         active = self.session.tasks.snapshot()["active"]
-        if active is not None and active["name"] == "Midiendo carta":
-            raise ScientificRawMcpError("La medición de carta está en curso.", code="TASK_BUSY",
+        if active is not None and active["kind"] == CHART_MEASURE:
+            raise ScientificRawMcpError("The chart measurement is in progress.", code="TASK_BUSY",
                                         stage="chart", details={"active": active})
         win = self._window()
         if win is not None:
             cal_inputs = win._calibration_inputs
             if cal_inputs is None:
                 raise McpPreconditionError(
-                    "No hay mediciones activas de carta; ejecuta measure_chart_cfa primero.",
+                    "There are no active chart measurements; run measure_chart_cfa first.",
                     stage="chart",
                     missing_prerequisite="chart_measurements",
                 )
@@ -2691,7 +2702,7 @@ class ScientificRawAgentController:
         else:
             if self._headless_measurements is None:
                 raise McpPreconditionError(
-                    "No hay mediciones activas de carta; ejecuta measure_chart_cfa primero.",
+                    "There are no active chart measurements; run measure_chart_cfa first.",
                     stage="chart",
                     missing_prerequisite="chart_measurements",
                 )
@@ -2752,7 +2763,7 @@ class ScientificRawAgentController:
             action="get_chart_measurements",
             stage="chart",
             summary=(
-                f"{len(rows)} parches medidos"
+                f"{len(rows)} patches measured"
                 + (f", ΔE00 medio={de_summary['mean']:.3f}" if de_summary else "")
                 + "."
             ),
@@ -2762,7 +2773,7 @@ class ScientificRawAgentController:
                 "manifest_sha256": self.session.calibration.manifest_sha256 if self.session.calibration else None,
                 "neutral_sequence": list(neutral_ids),
                 "reference_description": reference.description if reference is not None else None,
-                "cfa_statistics_note": "Muestras inválidas excluidas; saturación no contabilizada por esta medición.",
+                "cfa_statistics_note": "Invalid samples excluded; saturation is not counted by this measurement.",
                 "delta_e_summary": de_summary,
                 "patches": rows,
             },
@@ -2772,11 +2783,11 @@ class ScientificRawAgentController:
         """Return current chart candidates and their evidence after the worker finishes."""
         win = self._window()
         if win is None:
-            raise McpPreconditionError("Los diagnósticos requieren una sesión GUI.", stage="chart",
+            raise McpPreconditionError("The diagnostics require a GUI session.", stage="chart",
                                        missing_prerequisite="gui_session")
         active = self.session.tasks.snapshot()["active"]
         if active is not None:
-            return self._envelope(action="get_chart_diagnostics", stage="chart", summary="Tarea en curso.",
+            return self._envelope(action="get_chart_diagnostics", stage="chart", summary="Task in progress.",
                                   data={"status": "running", "task": active})
         tone = win._tone_candidate
         if isinstance(tone, ExposureDiagnostic):
@@ -2785,7 +2796,7 @@ class ScientificRawAgentController:
             tone_value = {"type": "pchip", "input_y": list(tone.input_y), "output_y": list(tone.output_y)}
         else:
             tone_value = None
-        return self._envelope(action="get_chart_diagnostics", stage="chart", summary="Diagnósticos de carta.",
+        return self._envelope(action="get_chart_diagnostics", stage="chart", summary="Chart diagnostics.",
                               data={"status": "ready", "wb": {"candidate_neutral": list(win._wb_candidate) if win._wb_candidate else None,
                                     "evidence": deepcopy(win._wb_evidence), "detail": win.wb_tab.detail_label.text()},
                                     "tone": {"candidate": tone_value, "evidence": deepcopy(win._tone_evidence),
@@ -2796,19 +2807,19 @@ class ScientificRawAgentController:
         win = self._window()
         if win is None:
             raise McpPreconditionError(
-                "El diagnóstico interactivo de WB sobre carta requiere la sesión GUI activa.",
+                "The interactive WB diagnostic on the chart requires the active GUI session.",
                 stage="color_wb",
                 missing_prerequisite="gui_session",
             )
         if win._calibration_inputs is None:
             raise McpPreconditionError(
-                "Primero mide la carta CFA con perfil y referencia compatibles.",
+                "First measure the chart CFA with a compatible profile and reference.",
                 stage="color_wb",
                 missing_prerequisite="chart_measurements",
             )
         task_id = win._start_chart_diagnostic("wb", origin="mcp")
         if task_id is not None:
-            return self._envelope(action="diagnose_chart_wb", stage="color_wb", summary="Diagnóstico WB iniciado.",
+            return self._envelope(action="diagnose_chart_wb", stage="color_wb", summary="WB diagnostic started.",
                                   data={"status": "running", "task_id": task_id,
                                         "result_tool": "get_chart_diagnostics"})
         return self._envelope(
@@ -2817,7 +2828,7 @@ class ScientificRawAgentController:
             summary=(
                 f"Candidato WB={list(win._wb_candidate)}"
                 if win._wb_candidate is not None
-                else "Candidato WB no disponible."
+                else "WB candidate not available."
             ),
             data={
                 "has_candidate": win._wb_candidate is not None,
@@ -2837,11 +2848,11 @@ class ScientificRawAgentController:
                 return self._envelope(
                     action="apply_chart_wb",
                     stage="color_wb",
-                    summary="WB de carta desactivado.",
+                    summary="Chart WB disabled.",
                     data={"applied": False},
                 )
             raise McpPreconditionError(
-                "Aplicar WB candidato requiere sesión GUI con medición previa.",
+                "Applying a candidate WB requires a GUI session with a previous measurement.",
                 stage="color_wb",
                 missing_prerequisite="gui_session",
             )
@@ -2850,14 +2861,14 @@ class ScientificRawAgentController:
         else:
             if apply and self.session.params.mode != "standard":
                 raise McpPreconditionError(
-                    "Modo 'strict' activo: cambia 'mode' a 'standard' antes de aplicar WB de carta.",
+                    "'strict' mode is active: change 'mode' to 'standard' before applying the chart WB.",
                     stage="color_wb",
                     missing_prerequisite="mode=standard",
                     error_code=ErrorCode.CORRECTION_NOT_AUTHORIZED,
                 )
             if apply and win._wb_candidate is None:
                 raise McpPreconditionError(
-                    "No hay candidato WB calculado; ejecuta diagnose_chart_wb primero.",
+                    "No WB candidate has been computed; run diagnose_chart_wb first.",
                     stage="color_wb",
                     missing_prerequisite="wb_candidate",
                 )
@@ -2865,7 +2876,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="apply_chart_wb",
             stage="color_wb",
-            summary=f"WB de carta {'aplicado' if self.session.chart_neutral else 'inactivo'}.",
+            summary=f"Chart WB {'applied' if self.session.chart_neutral else 'inactive'}.",
             data={
                 "applied": self.session.chart_neutral is not None,
                 "chart_neutral": (
@@ -2881,14 +2892,14 @@ class ScientificRawAgentController:
         win = self._window()
         if win is None:
             raise McpPreconditionError(
-                "El diagnóstico tonal interactivo requiere la sesión GUI activa.",
+                "The interactive tone diagnostic requires the active GUI session.",
                 stage="tone",
                 missing_prerequisite="gui_session",
             )
         if tone_model is not None:
             if tone_model not in ("pchip", "scalar_gain"):
                 raise McpParameterError(
-                    "tone_model inválido.",
+                    "Invalid tone_model.",
                     stage="tone",
                     parameter="tone_model",
                     allowed=["pchip", "scalar_gain"],
@@ -2899,13 +2910,13 @@ class ScientificRawAgentController:
             win.tone_section.set_source(chart_source)
         if win._calibration_inputs is None:
             raise McpPreconditionError(
-                "Primero mide la carta CFA con perfil y referencia compatibles.",
+                "First measure the chart CFA with a compatible profile and reference.",
                 stage="tone",
                 missing_prerequisite="chart_measurements",
             )
         task_id = win._start_chart_diagnostic("tone", origin="mcp")
         if task_id is not None:
-            return self._envelope(action="diagnose_chart_tone", stage="tone", summary="Diagnóstico tonal iniciado.",
+            return self._envelope(action="diagnose_chart_tone", stage="tone", summary="Tone diagnostic started.",
                                   data={"status": "running", "task_id": task_id,
                                         "result_tool": "get_chart_diagnostics"})
         cand = win._tone_candidate
@@ -2922,9 +2933,9 @@ class ScientificRawAgentController:
             action="diagnose_chart_tone",
             stage="tone",
             summary=(
-                f"Candidato tonal ({cand_info['type']}) calculado."
+                f"Tone candidate ({cand_info['type']}) computed."
                 if cand_info is not None
-                else "Candidato tonal no disponible."
+                else "Tone candidate not available."
             ),
             data={
                 "has_candidate": cand is not None,
@@ -2945,11 +2956,11 @@ class ScientificRawAgentController:
                 return self._envelope(
                     action="apply_chart_tone",
                     stage="tone",
-                    summary="Ajuste tonal de carta desactivado.",
+                    summary="Chart tone adjustment disabled.",
                     data={"applied": False},
                 )
             raise McpPreconditionError(
-                "Aplicar ajuste tonal requiere sesión GUI con medición previa.",
+                "Applying a tone adjustment requires a GUI session with a previous measurement.",
                 stage="tone",
                 missing_prerequisite="gui_session",
             )
@@ -2958,14 +2969,14 @@ class ScientificRawAgentController:
         else:
             if apply and self.session.params.mode != "standard":
                 raise McpPreconditionError(
-                    "Modo 'strict' activo: cambia 'mode' a 'standard' antes de aplicar ajuste tonal.",
+                    "'strict' mode is active: change 'mode' to 'standard' before applying the tone adjustment.",
                     stage="tone",
                     missing_prerequisite="mode=standard",
                     error_code=ErrorCode.CORRECTION_NOT_AUTHORIZED,
                 )
             if apply and win._tone_candidate is None:
                 raise McpPreconditionError(
-                    "No hay candidato tonal calculado; ejecuta diagnose_chart_tone primero.",
+                    "No tone candidate has been computed; run diagnose_chart_tone first.",
                     stage="tone",
                     missing_prerequisite="tone_candidate",
                 )
@@ -2977,7 +2988,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="apply_chart_tone",
             stage="tone",
-            summary=f"Ajuste tonal {'aplicado' if applied else 'inactivo'}.",
+            summary=f"Tone adjustment {'applied' if applied else 'inactive'}.",
             data={
                 "applied": applied,
                 "chart_exposure_gain": self.session.chart_exposure_gain,
@@ -3001,7 +3012,7 @@ class ScientificRawAgentController:
         raw_path = self.session.raw_path
         if raw_path is None:
             raise McpPreconditionError(
-                "No se puede exportar: carga primero una imagen RAW.",
+                "The export is not possible: load a RAW image first.",
                 stage="export",
                 missing_prerequisite="raw_path",
             )
@@ -3036,13 +3047,23 @@ class ScientificRawAgentController:
             )
             snapshot.noise_chart_regions = deepcopy(getattr(self.session, "noise_chart_regions", ()))
             snapshot.noise_chart_capture_sha256 = getattr(self.session, "noise_chart_capture_sha256", None)
-            isolated = ScientificRawAgentController(session=snapshot, preview_service=self.preview_service)
-            task_id = self.session.tasks.begin("Exportando imagen", origin="mcp")
+            # The export runs apart from the session; its completion notice is replayed here.
+            notice: dict[str, Any] = {}
+
+            def keep_notice(action: str, payload: dict[str, Any]) -> None:
+                if action == "export_completed":
+                    notice.update(payload)
+
+            isolated = ScientificRawAgentController(session=snapshot, preview_service=self.preview_service,
+                                                    ui_sync_callback=keep_notice)
+            task_id = self.session.tasks.begin("Exporting image", origin="mcp", kind=EXPORT)
             if task_id is None:
-                raise ScientificRawMcpError("Hay una tarea en curso; espere a que termine.",
+                raise ScientificRawMcpError("A task is in progress; wait for it to finish.",
                                             code="TASK_BUSY", stage="export",
                                             details={"active": self.session.tasks.snapshot()["active"]})
-            win._show_task(task_id, "Exportando imagen…")
+            from scientific_raw.gui import agent_texts
+
+            win._show_task(task_id, f"{agent_texts.task_name('Exporting image')}…")
             win.export_section.export_btn.setEnabled(False)
             worker = FunctionWorker(isolated.develop_and_export, output_path=output_path,
                                     report_path=report_path, save_report_json=save_report_json,
@@ -3057,9 +3078,8 @@ class ScientificRawAgentController:
                 win._finish_task(task_id, None, {"output_path": data["output_path"],
                                                 "report_path": data["report_path"],
                                                 "calibration": data["calibration"]})
-                self.session.status_message.emit(f"Exportación completada: {Path(output_path).name}")
-                for warning in result.get("warnings", []):
-                    self.session.warning_occurred.emit(warning)
+                # Same update as an export started from the window: steps, noise and warnings.
+                self._notify_ui("export_completed", notice)
 
             def failed(message: str) -> None:
                 win.export_section.export_btn.setEnabled(True)
@@ -3078,7 +3098,7 @@ class ScientificRawAgentController:
                 win.export_section.export_btn.setEnabled(True)
                 win._finish_task(task_id, str(exc))
                 raise
-            return self._envelope(action="develop_and_export", stage="export", summary="Exportación iniciada.",
+            return self._envelope(action="develop_and_export", stage="export", summary="Export started.",
                                   data={"status": "running", "task_id": task_id, "result_tool": "get_export_status"})
 
         p = self.session.params
@@ -3153,16 +3173,7 @@ class ScientificRawAgentController:
             ) from exc
 
         if resolved_report_path is not None:
-            # Artifact paths are relative to the sidecar's folder, which a custom path may change.
-            master = (report.artifacts or {}).get("master") if report_path else None
-            if master is not None:
-                try:
-                    relative = os.path.relpath(out_path, resolved_report_path.parent).replace("\\", "/")
-                except ValueError:  # another drive on Windows
-                    relative = str(out_path.resolve())
-                report = report.model_copy(update={"artifacts": {
-                    **report.artifacts, "master": {**master, "relative_path": relative}}})
-            atomic_write_text(resolved_report_path, report.model_dump_json(indent=2))
+            report = write_report_sidecar(report, out_path, resolved_report_path)
 
         report_dict = report.model_dump(mode="json")
         self._last_export_report = report_dict
@@ -3172,11 +3183,11 @@ class ScientificRawAgentController:
         self._notify_ui("export_completed", {"output_path": str(out_path), "report": report,
                                               "noise_revision": noise_revision,
                                               "capture_sha256": self.session.inspection.file_sha256 if self.session.inspection else None})
-        self._record_log(f"Exportación completada: {out_path.name}")
+        self._record_log(f"Export completed: {out_path.name}")
         return self._envelope(
             action="develop_and_export",
             stage="export",
-            summary=f"Revelado y exportado '{out_path.name}' ({p.output_format}, {p.color_space}, {p.target_dtype}).",
+            summary=f"Developed and exported '{out_path.name}' ({p.output_format}, {p.color_space}, {p.target_dtype}).",
             data={
                 "output_path": str(out_path),
                 "report_path": str(resolved_report_path) if resolved_report_path else None,
@@ -3199,7 +3210,7 @@ class ScientificRawAgentController:
             return self._envelope(
                 action="select_gui_tab",
                 stage="ui",
-                summary="Sin ventana GUI activa (modo headless).",
+                summary="No active GUI window (headless mode).",
                 data={"applied": False},
             )
         tab_map = {"preview": 0, "hfp": win.preview_tabs.indexOf(win.hfp_tab),
@@ -3213,20 +3224,20 @@ class ScientificRawAgentController:
         if preview_tab is not None:
             if preview_tab not in tab_map:
                 raise McpParameterError(
-                    "Pestaña de preview inválida.",
+                    "Invalid preview tab.",
                     stage="ui",
                     parameter="preview_tab",
                     allowed=list(tab_map),
                 )
             if tab_map[preview_tab] < 0:
-                raise McpPreconditionError("La pestaña HFP aún no se ha generado.", stage="ui", missing_prerequisite="hfp")
+                raise McpPreconditionError("The HFP tab has not been built yet.", stage="ui", missing_prerequisite="hfp")
             win.preview_tabs.setCurrentIndex(tab_map[preview_tab])
         if accordion_section is not None and hasattr(win, "agent_highlighter"):
             win.agent_highlighter.focus_section(accordion_section, force=True)
         return self._envelope(
             action="select_gui_tab",
             stage="ui",
-            summary="Vista GUI actualizada.",
+            summary="GUI view updated.",
             data={
                 "applied": True,
                 "preview_tab": preview_tab,
@@ -3246,7 +3257,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="get_console_logs",
             stage="ui",
-            summary=f"{len(logs)} líneas de registro y {len(warnings)} advertencias.",
+            summary=f"{len(logs)} log lines and {len(warnings)} warnings.",
             data={"logs": logs, "warnings": warnings},
         )
 
@@ -3276,7 +3287,7 @@ class ScientificRawAgentController:
             return self._envelope(
                 action="highlight_ui_elements",
                 stage="ui",
-                summary="Sin resaltador GUI activo.",
+                summary="No active GUI highlighter.",
                 data={"applied": False, "reason": "no_gui"},
             )
         if mode == "clear":
@@ -3296,7 +3307,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="highlight_ui_elements",
             stage="ui",
-            summary=f"Resaltado GUI aplicado ({mode}): {len(res.get('highlighted', []))} controles.",
+            summary=f"GUI highlight applied ({mode}): {len(res.get('highlighted', []))} controls.",
             data=res,
         )
 
@@ -3306,14 +3317,14 @@ class ScientificRawAgentController:
             return self._envelope(
                 action="clear_ui_highlights",
                 stage="ui",
-                summary="Sin resaltador GUI activo.",
+                summary="No active GUI highlighter.",
                 data={"applied": False},
             )
         res = self._ui_highlight_callback({"action": "clear", "element_ids": element_ids})
         return self._envelope(
             action="clear_ui_highlights",
             stage="ui",
-            summary="Resaltados del agente limpiados.",
+            summary="Agent highlights cleared.",
             data=res,
         )
 
@@ -3329,7 +3340,7 @@ class ScientificRawAgentController:
             return parse_batch_job_spec_json(raw_json)
         except (TypeError, ValueError, ValidationError) as exc:
             raise McpParameterError(
-                f"BatchJobSpec inválido: {exc}",
+                f"Invalid BatchJobSpec: {exc}",
                 stage="export",
                 parameter="job_spec",
             ) from exc
@@ -3353,8 +3364,7 @@ class ScientificRawAgentController:
             action="audit_batch_job",
             stage="export",
             summary=(
-                f"Auditoría batch: {report.total_files} archivo(s), "
-                f"{report.process_count} listos para procesar, {report.skip_count} omitidos."
+                f"Batch audit: {report.total_files} file(s), {report.process_count} ready to process, {report.skip_count} skipped."
             ),
             data=data,
             warnings=report.warnings,
@@ -3386,11 +3396,11 @@ class ScientificRawAgentController:
             raise ScientificRawMcpError(
                 str(exc), code=code, error_code=err_code, stage="export"
             ) from exc
-        self._record_log(f"Lote iniciado ({snap.batch_id[:8]}): {spec.input.directory}")
+        self._record_log(f"Batch started ({snap.batch_id[:8]}): {spec.input.directory}")
         return self._envelope(
             action="start_batch_job",
             stage="export",
-            summary=f"Proceso por lotes iniciado en segundo plano ({snap.batch_id[:8]}).",
+            summary=f"Batch processing started in the background ({snap.batch_id[:8]}).",
             data={
                 "status": snap.status,
                 "batch_id": snap.batch_id,
@@ -3408,7 +3418,7 @@ class ScientificRawAgentController:
         return self._envelope(
             action="get_batch_status",
             stage="export",
-            summary=f"Estado del lote: {state_str}.",
+            summary=f"Batch status: {state_str}.",
             data=status_payload,
         )
 
@@ -3419,9 +3429,9 @@ class ScientificRawAgentController:
             action="cancel_batch_job",
             stage="export",
             summary=(
-                f"Cancelación solicitada para lote {res.get('batch_id')}."
+                f"Cancellation requested for batch {res.get('batch_id')}."
                 if res.get("cancelled")
-                else "No hay ningún lote activo que cancelar."
+                else "There is no active batch to cancel."
             ),
             data=res,
         )

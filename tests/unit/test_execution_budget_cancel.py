@@ -195,6 +195,7 @@ def test_develop_frame_rejects_oversized_nlm_before_running(tmp_path: Path) -> N
             output_path=out_nlm,
             manifest_path=fixture,
             demosaicing="bilinear",
+            mode="standard",
             noise_options={
                 "enabled": True,
                 "authorized": True,

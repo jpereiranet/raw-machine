@@ -141,6 +141,9 @@ def test_gui_chart_measurement_runs_off_thread_and_updates_on_completion(monkeyp
         window._start_chart_measurement()
         assert started.wait(5)
         assert window.state.tasks.snapshot()["active"]["name"] == "Measuring chart"
+        assert window.state.tasks.snapshot()["active"]["kind"] == "chart_measure"
+        assert not window._task_dialog.isVisible()  # opens only if the task lasts
+        window._task_dialog_delay.timeout.emit()
         assert window._task_dialog.isVisible()
         active_id = window.state.tasks.snapshot()["active"]["id"]
         window.state.tasks.update(active_id, phase="Midiendo parches", completed=1, total=2, unit="parches")

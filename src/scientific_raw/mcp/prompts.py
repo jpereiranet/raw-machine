@@ -19,46 +19,51 @@ def register_default_prompts(
         color_space = str(args.get("color_space", "xyz_d50"))
         demosaicing = str(args.get("demosaicing", "malvar2004"))
         text = (
-            "Actúa como operador científico de Scientific RAW respetando estas reglas estrictas:\n"
-            "1. Llama a `get_session_overview` para comprobar RAW, manifiesto JSON / DCP y modo (`strict` o `standard`).\n"
-            "2. No cambies silenciosamente entre `strict` y `standard`, ni actives ganancia/WB/curva de carta "
-            "sin autorización explícita del usuario.\n"
-            "3. No apliques clipping ni balances implícitos: verifica `CalibrationResolution` con `validate_calibration`.\n"
-            f"4. Configura los parámetros con `update_parameters` (p. ej. `demosaicing='{demosaicing}'`, "
+            "Act as a scientific operator of Scientific RAW following these strict rules:\n"
+            "1. Call `get_session_overview` to check the RAW, the JSON manifest / DCP and the mode "
+            "(`strict` or `standard`).\n"
+            "2. Do not switch silently between `strict` and `standard`, nor enable chart gain/WB/curve "
+            "without explicit authorization from the user.\n"
+            "3. Do not apply implicit clipping or balances: check `CalibrationResolution` with "
+            "`validate_calibration`.\n"
+            f"4. Set the parameters with `update_parameters` (e.g. `demosaicing='{demosaicing}'`, "
             f"`color_space='{color_space}'`, `target_dtype='float64'`).\n"
-            f"5. Ejecuta `develop_and_export(output_path='{output_path}')` e informa hashes, advertencias y dominios.\n"
-            "6. Si consultas la base de conocimiento Metron CSK (`knowledge_*`), usa sus IDs internos "
-            "(DOC-*, OPR-*, ALG-*, VAR-*, PAR-*, CAP-*) solo internamente y no los expongas salvo auditoría."
+            f"5. Run `develop_and_export(output_path='{output_path}')` and report hashes, warnings "
+            "and domains.\n"
+            "6. If you query the Metron CSK knowledge base (`knowledge_*`), use its internal IDs "
+            "(DOC-*, OPR-*, ALG-*, VAR-*, PAR-*, CAP-*) only internally and do not expose them "
+            "unless auditing."
         )
         return [{"role": "user", "content": {"type": "text", "text": text}}]
 
     def _render_chart_diagnosis(_args: dict[str, Any]) -> list[dict[str, Any]]:
         overview = controller.get_session_overview()
         text = (
-            "Analiza la sesión actual de Scientific RAW (RAW, calibración, preview y carta de control). "
-            "Si hay carta situada, ejecuta o revisa `measure_chart_cfa`, evalúa ΔE00, OECF y equilibrio de blancos, "
-            "y consulta Metron CSK (`knowledge_*`) si necesitas fundamentos técnicos sin exponer IDs internos.\n\n"
-            f"Estado actual:\n{overview['summary']}"
+            "Analyze the current Scientific RAW session (RAW, calibration, preview and control chart). "
+            "If a chart is placed, run or review `measure_chart_cfa`, assess ΔE00, OECF and white "
+            "balance, and query Metron CSK (`knowledge_*`) if you need technical foundations without "
+            "exposing internal IDs.\n\n"
+            f"Current state:\n{overview['summary']}"
         )
         return [{"role": "user", "content": {"type": "text", "text": text}}]
 
     registry.register_prompt(
         name="scientific_raw_develop_workflow",
-        description="Guía paso a paso para validar calibración y revelar un RAW de forma reproducible.",
+        description="Step by step guide to validate the calibration and develop a RAW reproducibly.",
         arguments=(
             PromptArgument(
                 name="output_path",
-                description="Ruta de salida para TIFF/JPEG.",
+                description="Output path for TIFF/JPEG.",
                 required=False,
             ),
             PromptArgument(
                 name="color_space",
-                description="Espacio de color ('xyz_d50', 'srgb', 'adobe_rgb', 'prophoto', etc.).",
+                description="Color space ('xyz_d50', 'srgb', 'adobe_rgb', 'prophoto', etc.).",
                 required=False,
             ),
             PromptArgument(
                 name="demosaicing",
-                description="Algoritmo de demosaicing ('malvar2004', 'menon2007', 'mlri', etc.).",
+                description="Demosaicing algorithm ('malvar2004', 'menon2007', 'mlri', etc.).",
                 required=False,
             ),
         ),
@@ -67,7 +72,7 @@ def register_default_prompts(
 
     registry.register_prompt(
         name="diagnose_chart_and_profile",
-        description="Diagnostica mediciones de carta, ΔE00, OECF y WB sobre la sesión activa.",
+        description="Diagnoses chart measurements, ΔE00, OECF and WB on the active session.",
         arguments=(),
         renderer=_render_chart_diagnosis,
     )

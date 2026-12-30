@@ -33,7 +33,7 @@ def test_recipe_round_trip_and_tampering(tmp_path):
     data = json.loads(path.read_text(encoding="utf-8"))
     data["parameters"]["color_space"] = "prophoto"
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match="Hash de receta"):
+    with pytest.raises(ValueError, match="recipe hash"):
         read_recipe(path)
 
 
@@ -42,7 +42,7 @@ def test_recipe_rejects_nonfinite_and_wrong_extension(tmp_path):
     with pytest.raises(ValueError):
         create_recipe(manifest, {"value": float("nan")}, {})
     recipe = create_recipe(manifest, {}, {})
-    with pytest.raises(ValueError, match="extensión"):
+    with pytest.raises(ValueError, match="extension"):
         write_recipe(tmp_path / "recipe.json", recipe)
 
 
@@ -54,7 +54,7 @@ def test_manifest_object_and_original_must_agree(tmp_path):
     data["manifest"]["acquisition"]["iso"] = 999
     _rehash(data)
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match="no coincide"):
+    with pytest.raises(ValueError, match="does not match"):
         read_recipe(path)
 
 

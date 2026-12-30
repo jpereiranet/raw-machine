@@ -71,7 +71,7 @@ def test_baseline_exposure_scales_the_export_only_in_calibrated_mode(monkeypatch
     np.testing.assert_allclose(tifffile.imread(tmp_path / "on.tif"),
                                2.0 * tifffile.imread(tmp_path / "off.tif"), rtol=1e-6)
     assert any("BASELINE_EXPOSURE_APPLIED_EV=+1.0000" in w for w in report.warnings)
-    with pytest.raises(ScientificRawError, match="calibrated"):
+    with pytest.raises(ScientificRawError, match="standard"):
         develop_raw_service(raw, output_path=tmp_path / "no.tif", apply_baseline_exposure=True, **options)
 
 
@@ -94,7 +94,7 @@ def test_database_baseline_needs_one_value_and_travels_in_the_recipe(tmp_path, m
     monkeypatch.setenv(client.CACHE_VARIABLE, str(tmp_path / "empty"))
     assert catalog_baseline_exposure("Make", "Model", snapshot=snapshot)[1] == "recipe"
     _download(tmp_path, monkeypatch, [0.35, 0.5])
-    with pytest.raises(ScientificRawError, match="único"):
+    with pytest.raises(ScientificRawError, match="no single"):
         catalog_baseline_exposure("Make", "Model")
 
 

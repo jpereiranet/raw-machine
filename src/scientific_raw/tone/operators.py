@@ -41,7 +41,7 @@ class ChartToneCurveOperator:
             return report
         if context.mode != "standard" or params.get("authorized") is not True:
             return ValidationReport(valid=False, errors=(ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                "La curva de carta requiere modo standard y autorización explícita"),))
+                "The chart curve requires standard mode and explicit authorization"),))
         try:
             candidate = build_tone_candidate(params.get("input_y", []), params.get("output_y", []))
             if list(candidate.input_y) != list(params["input_y"]) or list(candidate.output_y) != list(params["output_y"]):

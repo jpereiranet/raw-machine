@@ -71,11 +71,11 @@ def test_pipeline_binds_a_recipe_without_cal_to_capture_and_camera(monkeypatch, 
     _, report, resolution = develop_raw_service(
         in_dir / "img_02.nef", output_path=tmp_path / "own.tif", manifest_path=recipe, **options)
     assert resolution.profile_source == "dcp_only" and report is not None
-    with pytest.raises(ScientificRawError, match="requiere autorización"):
+    with pytest.raises(ScientificRawError, match="requires authorization"):
         develop_raw_service(in_dir / "img_01.nef", output_path=tmp_path / "x.tif",
                             manifest_path=recipe, **options)
     other = _recipe(tmp_path / "other.recipe", "dcp", camera=("NIKON CORPORATION", "NIKON D610"))
-    with pytest.raises(ScientificRawError, match="otro modelo de cámara"):
+    with pytest.raises(ScientificRawError, match="another camera model"):
         develop_raw_service(in_dir / "img_02.nef", output_path=tmp_path / "y.tif",
                             manifest_path=other, **options)
 
@@ -91,7 +91,7 @@ def test_save_and_transfer_without_cal_through_mcp(monkeypatch, tmp_path):
     controller = ScientificRawAgentController()
     controller.load_raw_file(str(in_dir / "img_01.nef"), render_preview=False)
     path = tmp_path / "saved.recipe"
-    with pytest.raises(ScientificRawMcpError, match="Sin CAL"):
+    with pytest.raises(ScientificRawMcpError, match="Without a CAL"):
         controller.save_develop_recipe(str(path))
     controller.load_dcp_profile(str(dcp))
     controller.session.params.wb_mode = "evaluator"  # choosing the DCP has to replace it
@@ -121,7 +121,7 @@ def test_save_and_transfer_without_cal_through_mcp(monkeypatch, tmp_path):
     write_recipe(other, create_recipe(
         None, saved.parameters, NO_ADJUSTMENTS, dcp_bytes=_dcp(),
         source_capture={**saved.source_capture, "model": "NIKON D610"}))
-    with pytest.raises(ScientificRawMcpError, match="otro modelo"):
+    with pytest.raises(ScientificRawMcpError, match="another camera model"):
         controller.audit_develop_recipe(str(other))
 
 
@@ -140,5 +140,5 @@ def test_tampered_camera_is_detected(tmp_path):
     data = json.loads(path.read_text(encoding="utf-8"))
     data["source_capture"]["model"] = "NIKON D610"
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match="Hash de receta"):
+    with pytest.raises(ValueError, match="recipe hash"):
         read_recipe(path)

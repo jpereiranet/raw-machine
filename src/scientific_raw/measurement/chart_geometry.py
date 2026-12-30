@@ -30,10 +30,10 @@ def orient_corners(corners: tuple, orientation: int = 0) -> np.ndarray:
     chart's canonical top-left changes, so patch IDs stay physically invariant.
     """
     if orientation not in CHART_ORIENTATIONS:
-        raise ValueError("Orientación de carta no válida (0, 90, 180 o 270)")
+        raise ValueError("Invalid chart orientation (0, 90, 180 or 270)")
     points = np.asarray(corners, dtype=np.float64)
     if points.shape != (3, 2):
-        raise ValueError("Esquinas de carta no válidas")
+        raise ValueError("Invalid chart corners")
     origin, horizontal, vertical = points
     ring = (origin, horizontal, horizontal + vertical - origin, vertical)
     shift = orientation // 90
@@ -63,7 +63,7 @@ def transpose_corners(corners: tuple) -> np.ndarray:
     u, v = horizontal - origin, vertical - origin
     width, height = np.linalg.norm(u), np.linalg.norm(v)
     if width <= 0 or height <= 0:
-        raise ValueError("ROI degenerada")
+        raise ValueError("Degenerate ROI")
     new_u, new_v = u * (height / width), v * (width / height)
     start = origin + (u + v) / 2 - (new_u + new_v) / 2
     return np.array([start, start + new_u, start + new_v])
@@ -78,18 +78,18 @@ def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, f
     perspective chart requires a separate validated transform.
     """
     if pattern.get("kind") != "rectangular_grid":
-        raise ValueError("Este patrón necesita geometría aún no implementada")
+        raise ValueError("This pattern needs a geometry not implemented yet")
     columns, rows, inset = pattern.get("columns"), pattern.get("rows"), pattern.get("inset")
     if type(columns) is not int or type(rows) is not int or columns < 1 or rows < 1 or columns * rows > 10000:
-        raise ValueError("Dimensiones de cuadrícula no válidas")
+        raise ValueError("Invalid grid dimensions")
     if not isinstance(inset, (float, int)) or not 0 <= inset < 0.5:
-        raise ValueError("Margen de parche no válido")
+        raise ValueError("Invalid patch margin")
     if len(bounds) != 4 or not all(math.isfinite(x) for x in bounds):
-        raise ValueError("ROI no válida")
+        raise ValueError("Invalid ROI")
     x0, y0, x1, y1 = bounds
     height, width = image_shape
     if x0 < 0 or y0 < 0 or x1 > width or y1 > height or x0 >= x1 or y0 >= y1:
-        raise ValueError("La ROI debe estar dentro de la preview")
+        raise ValueError("The ROI must be inside the preview")
     dx, dy = (x1 - x0) / columns, (y1 - y0) / rows
     result = []
     for row in range(rows):
@@ -99,7 +99,7 @@ def rectangular_grid_regions(pattern: dict, bounds: tuple[float, float, float, f
             top = math.ceil(y0 + (row + inset) * dy)
             bottom = math.floor(y0 + (row + 1 - inset) * dy)
             if left >= right or top >= bottom:
-                raise ValueError("La ROI es demasiado pequeña para todos los parches")
+                raise ValueError("The ROI is too small for all the patches")
             region = Region(left, top, right, bottom)
             result.append(PatchRegion(f"{row * columns + col + 1:03d}", region, region.raw_support()))
     return tuple(result)
@@ -110,31 +110,31 @@ def _samples(pattern: dict) -> list[tuple[str, float, float, float, float]]:
     if kind == "composite":
         groups = pattern.get("groups")
         if not isinstance(groups, list) or not groups:
-            raise ValueError("Grupos de carta no válidos")
+            raise ValueError("Invalid chart groups")
         return [sample for group in groups for sample in _samples(group)]
     if kind == "explicit":
         out = []
         for sample in pattern.get("samples", []):
             if sample.get("shape") != "rect":
-                raise ValueError("Solo se admiten muestras rectangulares")
+                raise ValueError("Only rectangular samples are supported")
             out.append((sample["id"], sample["center_x"], sample["center_y"], sample["width"], sample["height"]))
         return out
     if kind not in {"rectangular_grid", "affine_grid"}:
-        raise ValueError("Patrón de carta no implementado")
+        raise ValueError("Chart pattern not implemented")
     cols, rows = pattern.get("columns"), pattern.get("rows")
     if type(cols) is not int or type(rows) is not int or cols <= 0 or rows <= 0 or cols * rows > 10000:
-        raise ValueError("Cuadrícula no válida")
+        raise ValueError("Invalid grid")
     if kind == "rectangular_grid":
         inset = pattern.get("inset", 0)
         if not isinstance(inset, (float, int)) or not 0 <= inset < .5:
-            raise ValueError("Margen no válido")
+            raise ValueError("Invalid margin")
         xs, ys = [(i+.5)/cols for i in range(cols)], [(i+.5)/rows for i in range(rows)]
         w, h = (1-2*inset)/cols, (1-2*inset)/rows
     else:
         xs, ys = pattern.get("x_centers"), pattern.get("y_centers")
         w, h = pattern.get("width"), pattern.get("height")
         if not isinstance(xs, list) or not isinstance(ys, list) or len(xs) != cols or len(ys) != rows:
-            raise ValueError("Centros de cuadrícula no válidos")
+            raise ValueError("Invalid grid centres")
     omitted = {tuple(p) for p in pattern.get("omitted", [])}
     prefix = pattern.get("id_prefix")
     return [(f"{prefix}-{r*cols+c+1:03d}" if prefix else f"{r*cols+c+1:03d}", xs[c], ys[r], w, h)
@@ -153,18 +153,18 @@ def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int,
     """
     points = np.asarray(corners, dtype=np.float64)
     if not math.isfinite(sampling_fraction) or not 0 < sampling_fraction <= 1:
-        raise ValueError("Fracción de muestreo no válida")
+        raise ValueError("Invalid sampling fraction")
     if points.shape != (3, 2) or not np.isfinite(points).all():
-        raise ValueError("Esquinas de carta no válidas")
+        raise ValueError("Invalid chart corners")
     points = orient_corners(points, orientation)
     origin = points[0]
     matrix = np.column_stack((points[1] - origin, points[2] - origin))
     if abs(np.linalg.det(matrix)) < 1e-8:
-        raise ValueError("ROI degenerada")
+        raise ValueError("Degenerate ROI")
     height, width = image_shape
     chart_corners = np.array([origin, points[1], points[2], points[1] + points[2] - origin])
     if np.any(chart_corners < 0) or np.any(chart_corners[:, 0] > width) or np.any(chart_corners[:, 1] > height):
-        raise ValueError("La carta debe estar completamente dentro de la preview")
+        raise ValueError("The chart must be completely inside the preview")
     samples = _samples(pattern)
     if not samples or len(samples) > 10000 or len({s[0] for s in samples}) != len(samples):
         raise ValueError("Muestras ausentes o IDs duplicados")
@@ -175,10 +175,10 @@ def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int,
     for ident, cx, cy, pw, ph in samples:
         v = np.asarray([cx, cy, pw, ph], dtype=np.float64)
         if not isinstance(ident, str) or not ident or not np.isfinite(v).all() or pw <= 0 or ph <= 0:
-            raise ValueError("Muestra no válida")
+            raise ValueError("Invalid sample")
         lo = np.array([cx-pw/2, cy-ph/2]); hi = np.array([cx+pw/2, cy+ph/2])
         if (np.asarray([cx, cy]) < 0).any() or (np.asarray([cx, cy]) > 1).any():
-            raise ValueError("Centro de muestra fuera de la carta")
+            raise ValueError("Sample centre outside the chart")
         lo = np.maximum(lo, 0.0)
         hi = np.minimum(hi, 1.0)
         poly = np.array([lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]]) @ matrix.T + origin
@@ -191,15 +191,15 @@ def rotated_chart_regions(pattern: dict, corners: tuple, image_shape: tuple[int,
         x1, y1 = np.ceil(sample_poly.max(axis=0)).astype(int)
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(width, x1), min(height, y1)
         if x1 <= x0 or y1 <= y0:
-            raise ValueError("Parche sin área")
+            raise ValueError("Patch without area")
         total_cells += int((x1-x0) * (y1-y0))
         if total_cells > 24_000_000:
-            raise ValueError("ROI supera el presupuesto de memoria de muestreo")
+            raise ValueError("The ROI exceeds the sampling memory budget")
         yy, xx = np.mgrid[y0:y1, x0:x1]
         uv = np.stack((xx + .5 - origin[0], yy + .5 - origin[1]), axis=-1) @ inverse.T
         selected = ((uv >= sample_lo + margin - 1e-12) & (uv <= sample_hi - margin + 1e-12)).all(axis=-1)
         if not selected.any():
-            raise ValueError("La ROI es demasiado pequeña para todos los parches")
+            raise ValueError("The ROI is too small for all the patches")
         region = Region(int(x0), int(y0), int(x1), int(y1))
         patches.append(PatchRegion(ident, region, region.raw_support(), tuple(map(tuple, poly)),
                                    np.repeat(np.repeat(selected, 2, axis=0), 2, axis=1),

@@ -77,9 +77,9 @@ def _bytes(blob: RecipeBlob) -> bytes:
     try:
         value = base64.b64decode(blob.base64, validate=True)
     except (ValueError, binascii.Error) as exc:
-        raise ValueError("Contenido base64 de receta inválido") from exc
+        raise ValueError("Invalid base64 content in the recipe") from exc
     if hashlib.sha256(value).hexdigest() != blob.sha256:
-        raise ValueError("Hash de recurso de receta incorrecto")
+        raise ValueError("Wrong hash of a recipe resource")
     return value
 
 
@@ -93,7 +93,7 @@ def recipe_color_source(recipe: DevelopRecipe) -> str:
     """Color source stored with the recipe; ``auto`` for recipes written before the selector."""
     value = recipe.parameters.get("color_source") or "auto"
     if value not in ("auto", "cal", "dcp", "catalog"):
-        raise ValueError("Origen de color de la receta no válido")
+        raise ValueError("Invalid color source in the recipe")
     return value
 
 
@@ -139,17 +139,17 @@ def _check_without_cal(color_source: str, parameters: dict[str, Any], chart_adju
                        source_capture: dict[str, str] | None, catalog_snapshot: dict[str, Any] | None) -> None:
     if (set(source_capture or {}) != {"sha256", "manufacturer", "model"}
             or not all(isinstance(v, str) and v.strip() for v in source_capture.values())):
-        raise ValueError("Una receta sin CAL necesita identificar su captura y su cámara")
+        raise ValueError("A recipe without CAL must identify its capture and camera")
     if color_source not in ("dcp", "catalog"):
-        raise ValueError("Sin CAL, el color de la receta debe ser un DCP o la base de datos")
+        raise ValueError("Without a CAL, the recipe color must be a DCP or the database")
     if (parameters.get("mode") == "standard" and parameters.get("denoise_strength")
             and parameters.get("denoise_source") == "MANIFEST"):
-        raise ValueError("El ruido del CAL no está disponible en una receta sin CAL")
+        raise ValueError("The CAL noise is not available in a recipe without CAL")
     if parameters.get("wb_mode") in ("evaluator", "measured") and chart_adjustments.get("neutral") is None:
-        raise ValueError("Sin CAL, el balance de blancos debe ser el de cámara o el de carta")
+        raise ValueError("Without a CAL, the white balance must be the camera or the chart one")
     if (color_source == "catalog" and catalog_snapshot is not None
             and not same_camera(catalog_snapshot, source_capture["manufacturer"], source_capture["model"])):
-        raise ValueError("El color de catálogo de la receta es de otra cámara")
+        raise ValueError("The catalog color of the recipe belongs to another camera")
 
 
 def recipe_profile(manifest: dict[str, Any] | None, dcp_bytes: bytes | None, color_source: str,
@@ -157,14 +157,14 @@ def recipe_profile(manifest: dict[str, Any] | None, dcp_bytes: bytes | None, col
     """The color profile a recipe develops with, checked against its stored resources."""
     if color_source == "dcp":
         if dcp_bytes is None:
-            raise ValueError("La receta usa un DCP y no lo incluye")
+            raise ValueError("The recipe uses a DCP and does not include it")
         if manifest is not None:
             ManifestProfileAdapter.from_manifest(manifest)
         return BinaryDcpAdapter.to_profile_definition(dcp_bytes)
     if color_source == "catalog":
         section = (catalog_snapshot or {}).get("color")
         if section is None:
-            raise ValueError("La receta usa el color de la base de datos y no lo incluye")
+            raise ValueError("The recipe uses the database color and does not include it")
         if manifest is not None:
             ManifestProfileAdapter.from_manifest(manifest, external_dcp_bytes=dcp_bytes)
         camera = catalog_snapshot["camera"]
@@ -184,13 +184,13 @@ def create_recipe(manifest_bytes: bytes | None, parameters: dict[str, Any],
     if catalog_snapshot is not None:
         validate_snapshot(catalog_snapshot)
     if (manifest_bytes is not None and len(manifest_bytes) > 32 * 1024 * 1024) or (dcp_bytes is not None and len(dcp_bytes) > 16 * 1024 * 1024):
-        raise ValueError("Recursos de calibración demasiado grandes")
+        raise ValueError("Calibration resources are too large")
     color_source = parameters.get("color_source") or "auto"
     manifest = None
     if manifest_bytes is None:
         _check_without_cal(color_source, parameters, chart_adjustments, source_capture, catalog_snapshot)
     elif source_capture is not None:
-        raise ValueError("Con CAL, la captura original es la que declara el CAL")
+        raise ValueError("With a CAL, the original capture is the one the CAL declares")
     else:
         manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     recipe_profile(manifest, dcp_bytes, color_source, catalog_snapshot)
@@ -209,44 +209,44 @@ def create_recipe(manifest_bytes: bytes | None, parameters: dict[str, Any],
 
 def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
     if path.stat().st_size > _LIMIT:
-        raise ValueError("Receta demasiado grande")
+        raise ValueError("Recipe too large")
     def reject_constant(value: str) -> None:
-        raise ValueError(f"Constante JSON no válida: {value}")
+        raise ValueError(f"Invalid JSON constant: {value}")
     data = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_constant)
     if not isinstance(data, dict):
-        raise ValueError("La receta debe ser un objeto JSON")
+        raise ValueError("The recipe must be a JSON object")
     expected = data.get("payload_sha256")
     if expected != _digest({key: value for key, value in data.items() if key != "payload_sha256"}):
-        raise ValueError("Hash de receta incorrecto")
+        raise ValueError("Wrong recipe hash")
     recipe = DevelopRecipe.model_validate(data)
     if recipe.catalog_snapshot is not None:
         if recipe.schema_version not in ("1.2.0", "1.3.0", "1.4.0"):
-            raise ValueError("Esta versión de receta no admite datos de catálogo")
+            raise ValueError("This recipe version does not accept catalog data")
         validate_snapshot(recipe.catalog_snapshot)
     dcp_bytes = _bytes(recipe.external_dcp) if recipe.external_dcp is not None else None
     if recipe.manifest is None:
         if (recipe.schema_version not in ("1.2.0", "1.3.0", "1.4.0") or recipe.manifest_original_json is not None
                 or recipe.manifest_sha256 is not None):
-            raise ValueError("Receta sin CAL mal formada")
+            raise ValueError("Malformed recipe without CAL")
         color_source = recipe_color_source(recipe)
         _check_without_cal(color_source, recipe.parameters, recipe.chart_adjustments,
                            recipe.source_capture, recipe.catalog_snapshot)
         recipe_profile(None, dcp_bytes, color_source, recipe.catalog_snapshot)
         return recipe, None, dcp_bytes
     if recipe.source_capture is not None:
-        raise ValueError("La receta con CAL no puede declarar otra captura original")
+        raise ValueError("A recipe with CAL cannot declare another original capture")
     if recipe.schema_version == "1.0.0":
         legacy = RecipeBlob.model_validate(recipe.manifest)
         manifest_bytes = _bytes(legacy)
     else:
         if not isinstance(recipe.manifest, dict) or recipe.manifest_original_json is None:
-            raise ValueError("La receta no contiene el CAL JSON y su original")
+            raise ValueError("The recipe does not contain the CAL JSON and its original")
         manifest_bytes = recipe.manifest_original_json.encode("utf-8")
         if hashlib.sha256(manifest_bytes).hexdigest() != recipe.manifest_sha256:
-            raise ValueError("Hash del CAL original incorrecto")
+            raise ValueError("Wrong hash of the original CAL")
     manifest, _ = load_manifest_json(raw_text=manifest_bytes.decode("utf-8"))
     if recipe.schema_version != "1.0.0" and _digest(manifest) != _digest(recipe.manifest):
-        raise ValueError("El CAL JSON no coincide con el original")
+        raise ValueError("The CAL JSON does not match the original")
     recipe_profile(manifest, dcp_bytes, recipe_color_source(recipe), recipe.catalog_snapshot)
     return recipe, manifest_bytes, dcp_bytes
 
@@ -277,10 +277,10 @@ def recipe_catalog_snapshot(manifest_path: Path | None) -> dict[str, Any] | None
 
 def write_recipe(path: Path, recipe: DevelopRecipe) -> None:
     if path.suffix.lower() != ".recipe":
-        raise ValueError("La receta debe tener extensión .recipe")
+        raise ValueError("The recipe must have the .recipe extension")
     text = json.dumps(recipe.model_dump(mode="json", exclude_unset=True), indent=2, ensure_ascii=False, allow_nan=False)
     if len(text.encode("utf-8")) > _LIMIT:
-        raise ValueError("Receta demasiado grande")
+        raise ValueError("Recipe too large")
     name = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,

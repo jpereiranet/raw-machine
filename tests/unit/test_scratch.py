@@ -446,7 +446,7 @@ def test_corrupt_preferences_fall_back_to_default_with_warning_and_repair(
     monkeypatch.setattr(scratch, "settings_path", lambda: settings)
 
     expected_default = scratch.default_directory()
-    with pytest.warns(RuntimeWarning, match="Preferencias temporales"):
+    with pytest.warns(RuntimeWarning, match="temporary preferences"):
         assert scratch.configured_directory() == expected_default
 
     assert scratch.recover_abandoned_sessions() == []
@@ -454,7 +454,7 @@ def test_corrupt_preferences_fall_back_to_default_with_warning_and_repair(
 
     session = scratch.ScratchSession()
     try:
-        with pytest.warns(RuntimeWarning, match="Preferencias temporales"):
+        with pytest.warns(RuntimeWarning, match="temporary preferences"):
             with session.lease() as work:
                 assert work.is_relative_to(expected_default)
         status = session.status()
@@ -505,7 +505,7 @@ def test_missing_configured_directory_falls_back_to_default_for_sessions_and_gui
 
     session = scratch.ScratchSession()
     try:
-        with pytest.warns(RuntimeWarning, match="no está disponible"):
+        with pytest.warns(RuntimeWarning, match="is not available"):
             with session.lease() as work:
                 assert work.is_relative_to(expected_default)
                 assert work.is_dir()
@@ -513,7 +513,7 @@ def test_missing_configured_directory_falls_back_to_default_for_sessions_and_gui
         assert status["directory"] == str(configured.resolve(strict=False))
         assert status["effective_directory"] == str(expected_default)
         assert isinstance(status["fallback_warning"], str)
-        assert "no está disponible" in status["fallback_warning"]
+        assert "is not available" in status["fallback_warning"]
 
         ctrl = ScientificRawAgentController()
         ctrl.session.scratch = session
@@ -526,7 +526,7 @@ def test_missing_configured_directory_falls_back_to_default_for_sessions_and_gui
     finally:
         session.close()
 
-    with pytest.warns(RuntimeWarning, match="no está disponible"):
+    with pytest.warns(RuntimeWarning, match="is not available"):
         win = ScientificRawMainWindow()
     try:
         log_text = win.log_view.toPlainText()

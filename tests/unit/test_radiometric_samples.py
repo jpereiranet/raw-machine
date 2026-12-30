@@ -19,10 +19,10 @@ def test_unknown_linearization_and_saturation_are_rejected():
     black = dict.fromkeys(("R", "G1", "G2", "B"), 0.)
     white = dict.fromkeys(("R", "G1", "G2", "B"), 10.)
     data = np.ones((4, 4))
-    with pytest.raises(ValueError, match="linealización"):
+    with pytest.raises(ValueError, match="linearization"):
         normalized_patch(data, pattern, Region(0, 0, 4, 4), np.ones((4, 4), bool), black, white, already_linear=False)
     data[0, 0] = 10
-    with pytest.raises(ValueError, match="saturado"):
+    with pytest.raises(ValueError, match="saturated"):
         normalized_patch(data, pattern, Region(0, 0, 4, 4), np.ones((4, 4), bool), black, white, already_linear=True)
 
 

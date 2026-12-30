@@ -81,7 +81,7 @@ class LcaCfaOperator:
                               (*out.applied_operations, "optics.lca_cfa@2.0.0"), out.warnings)
         warnings = () if result.applied else (f"LCA: {result.status}; no correction applied",)
         if "LOW_RADIAL_COVERAGE" in result.statistics.get("coverage_warnings", []):
-            warnings += ("LCA: cobertura radial limitada; extrapolación global con evidencia local.",)
+            warnings += ("LCA: limited radial coverage; global extrapolation with local evidence.",)
         return OperatorResult(
             buffer=out, diagnostics=result.to_dict(),
             warnings=warnings,

@@ -20,33 +20,33 @@ class _EmptyArgs(BaseModel):
 
 
 class _GetTaskStatusArgs(BaseModel):
-    task_id: str | None = Field(default=None, description="ID opcional de tarea reciente")
+    task_id: str | None = Field(default=None, description="Optional ID of a recent task")
 
 
 class _ScratchDirectoryArgs(BaseModel):
-    directory: str = Field(description="Directorio temporal existente y escribible")
+    directory: str = Field(description="Existing, writable temporary directory")
 
 
 class _ListLensArgs(BaseModel):
-    search: str | None = Field(default=None, max_length=100, description="Palabras que debe contener el nombre.")
-    only_exif_matches: bool = Field(default=True, description="Solo los compatibles con el nombre EXIF.")
+    search: str | None = Field(default=None, max_length=100, description="Words the name must contain.")
+    only_exif_matches: bool = Field(default=True, description="Only the ones compatible with the EXIF name.")
     limit: int = Field(default=50, ge=1, le=200)
 
 
 class _CatalogOfflineArgs(BaseModel):
-    offline: bool = Field(description="true: usar solo datos ya descargados, sin conexiones.")
+    offline: bool = Field(description="true: use only data already downloaded, without connections.")
 
 
 class _UpdateCameraDataArgs(BaseModel):
     lens_id: str | None = Field(default=None, max_length=64,
-                                description="Objetivo a descargar además de los ya descargados.")
+                                description="Lens to download in addition to those already downloaded.")
 
 
 class _AnalyzeLcaArgs(BaseModel):
     mode: Literal["auto", "auto_roi", "manual", "profile"] = "auto"
     roi: tuple[int, int, int, int] | None = Field(default=None, description="ROI CFA (x0,y0,x1,y1), extremos finales exclusivos.")
-    profile: dict[str, Any] | None = Field(default=None, description="Perfil LCA completo y geometría explícita para manual/profile.")
-    config: dict[str, Any] | None = Field(default=None, description="Configuración explícita Config; extrapolación ROI requiere autorización en allow_roi_extrapolation.")
+    profile: dict[str, Any] | None = Field(default=None, description="Complete LCA profile and explicit geometry for manual/profile.")
+    config: dict[str, Any] | None = Field(default=None, description="Explicit Config settings; ROI extrapolation requires authorization in allow_roi_extrapolation.")
     interpolation: Literal["bilinear", "catmull_rom", "lanczos3"] = "catmull_rom"
     dtype: Literal["float64", "float32"] = "float64"
 
@@ -54,67 +54,67 @@ class _AnalyzeLcaArgs(BaseModel):
 class _InspectRawArgs(BaseModel):
     raw_path: str | None = Field(
         default=None,
-        description="Ruta al archivo RAW a inspeccionar (si se omite, usa el RAW cargado).",
+        description="Path of the RAW file to inspect (the loaded RAW if omitted).",
     )
 
 
 class _AuditCaptureArgs(BaseModel):
-    manifest: dict[str, Any] = Field(description="Manifiesto CAL con device y acquisition")
-    raw_path: str | None = Field(default=None, description="RAW de destino; por defecto el cargado")
+    manifest: dict[str, Any] = Field(description="CAL manifest with device and acquisition")
+    raw_path: str | None = Field(default=None, description="Target RAW; the loaded one by default")
 
 
 class _RecipePathArgs(BaseModel):
-    recipe_path: str = Field(description="Ruta del documento .recipe")
+    recipe_path: str = Field(description="Path of the .recipe document")
 
 
 class _SaveRecipeArgs(BaseModel):
-    recipe_path: str | None = Field(default=None, description="Ruta .recipe; por defecto, nombre y carpeta del RAW")
+    recipe_path: str | None = Field(default=None, description=".recipe path; by default, the name and folder of the RAW")
 
 
 class _LoadRecipeArgs(_RecipePathArgs):
-    accepted_recipe_sha256: str = Field(description="Hash de receta mostrado por la auditoría aceptada")
-    accepted_capture_sha256: str = Field(description="Hash del RAW mostrado por la auditoría aceptada")
-    accepted_current_manifest_sha256: str | None = Field(description="Hash del CAL de sesión revisado, o null")
-    accept_deviations: bool = Field(default=False, description="Aceptación explícita de condiciones y discrepancias")
+    accepted_recipe_sha256: str = Field(description="Recipe hash shown by the accepted audit")
+    accepted_capture_sha256: str = Field(description="RAW hash shown by the accepted audit")
+    accepted_current_manifest_sha256: str | None = Field(description="Hash of the reviewed session CAL, or null")
+    accept_deviations: bool = Field(default=False, description="Explicit acceptance of conditions and discrepancies")
 
 
 class _LoadRawArgs(BaseModel):
-    raw_path: str = Field(description="Ruta al archivo RAW/DNG a cargar en la sesión.")
+    raw_path: str = Field(description="Path of the RAW/DNG file to load into the session.")
     render_preview: bool = Field(
         default=True,
-        description="Si es True, genera inmediatamente la vista previa rápida tras cargar.",
+        description="If True, builds the fast preview right after loading.",
     )
 
 
 class _LoadManifestArgs(BaseModel):
-    manifest_path: str = Field(description="Ruta al archivo JSON de calibración (*.cal).")
+    manifest_path: str = Field(description="Path of the calibration JSON file (*.cal).")
 
 
 class _LoadDcpArgs(BaseModel):
-    profile_path: str = Field(description="Ruta al archivo DCP externo (*.dcp).")
+    profile_path: str = Field(description="Path of the external DCP file (*.dcp).")
 
 
 class _ClearCalibrationArgs(BaseModel):
-    clear_manifest: bool = Field(default=True, description="Limpiar el JSON de calibración.")
-    clear_profile: bool = Field(default=True, description="Limpiar el DCP externo.")
+    clear_manifest: bool = Field(default=True, description="Clear the calibration JSON.")
+    clear_profile: bool = Field(default=True, description="Clear the external DCP.")
 
 
 class _ValidateCalibrationArgs(BaseModel):
-    manifest_path: str | None = Field(default=None, description="Ruta opcional a JSON.")
-    profile_path: str | None = Field(default=None, description="Ruta opcional a DCP.")
-    raw_path: str | None = Field(default=None, description="Ruta opcional a RAW.")
+    manifest_path: str | None = Field(default=None, description="Optional JSON path.")
+    profile_path: str | None = Field(default=None, description="Optional DCP path.")
+    raw_path: str | None = Field(default=None, description="Optional RAW path.")
     mode: Literal["strict", "standard"] | None = Field(
-        default=None, description="Modo de validación ('strict' o 'standard')."
+        default=None, description="Validation mode ('strict' or 'standard')."
     )
 
 
 class _EvaluateNoiseArgs(BaseModel):
-    baseline_only: bool = Field(default=False, description="Medir la carta sin aplicar reducción.")
+    baseline_only: bool = Field(default=False, description="Measure the chart without applying noise reduction.")
 
 
 class _GetPreviewDataArgs(BaseModel):
-    include_image: bool = Field(default=False, description="Incluir PNG de preview codificado en base64.")
-    max_dimension: int = Field(default=1024, ge=1, le=4096, description="Dimensión máxima de la imagen devuelta.")
+    include_image: bool = Field(default=False, description="Include the preview PNG encoded in base64.")
+    max_dimension: int = Field(default=1024, ge=1, le=4096, description="Maximum dimension of the returned image.")
 
 
 class _GetHfpArgs(BaseModel):
@@ -123,20 +123,20 @@ class _GetHfpArgs(BaseModel):
 
 
 class _SharpnessLoupeArgs(BaseModel):
-    x: int | None = Field(default=None, ge=0, description="Columna del centro del recorte; por defecto, el centro de la imagen.")
-    y: int | None = Field(default=None, ge=0, description="Fila del centro del recorte.")
-    size: int = Field(default=512, ge=16, le=2048, description="Lado del recorte en píxeles de imagen.")
-    original: bool = Field(default=False, description="Devolver el recorte sin enfoque para comparar.")
+    x: int | None = Field(default=None, ge=0, description="Column of the crop centre; the image centre by default.")
+    y: int | None = Field(default=None, ge=0, description="Row of the crop centre.")
+    size: int = Field(default=512, ge=16, le=2048, description="Side of the crop in image pixels.")
+    original: bool = Field(default=False, description="Return the crop without sharpening for comparison.")
     include_image: bool = True
 
 
 class _GetChartRegionsArgs(BaseModel):
-    include_masks: bool = Field(default=False, description="Incluir máscaras binarias empaquetadas en base64.")
+    include_masks: bool = Field(default=False, description="Include binary masks packed as base64.")
 
 
 class _MeasurePreviewPointArgs(BaseModel):
-    x: int = Field(ge=0, description="Coordenada X en la preview superpixel.")
-    y: int = Field(ge=0, description="Coordenada Y en la preview superpixel.")
+    x: int = Field(ge=0, description="X coordinate in the superpixel preview.")
+    y: int = Field(ge=0, description="Y coordinate in the superpixel preview.")
     color_space: Literal["srgb", "adobe_rgb", "prophoto"] = "srgb"
 
 
@@ -152,79 +152,79 @@ class _SetPreviewViewArgs(BaseModel):
 
 class _UpdateParametersArgs(BaseModel):
     mode: Literal["strict", "standard"] | None = Field(
-        default=None, description="Modo de ejecución ('strict' o 'standard')."
+        default=None, description="Execution mode ('strict' or 'standard')."
     )
     wb_mode: Literal["evaluator", "measured", "camera"] | None = Field(
-        default=None, description="Origen del balance de blancos."
+        default=None, description="White balance source."
     )
-    color_source: Literal["auto", "cal", "dcp", "catalog"] | None = Field(default=None, description="Origen del color: auto (CAL, después DCP; sin ellos y fuera de strict, la base de datos descargada), cal, dcp o catalog (datos de cámara ya descargados).")
-    apply_hue_sat_map: bool | None = Field(default=None, description="Aplicar HueSatMap del perfil.")
-    apply_look_table: bool | None = Field(default=None, description="Aplicar LookTable DCP.")
-    apply_tone_curve: bool | None = Field(default=None, description="Fuente tonal 'profile': curva del perfil (.cal/DCP). Excluye el ajuste tonal de carta.")
+    color_source: Literal["auto", "cal", "dcp", "catalog"] | None = Field(default=None, description="Color source: auto (CAL, then DCP; without them and outside strict mode, the downloaded database), cal, dcp or catalog (camera data already downloaded).")
+    apply_hue_sat_map: bool | None = Field(default=None, description="Apply the profile HueSatMap.")
+    apply_look_table: bool | None = Field(default=None, description="Apply the DCP LookTable.")
+    apply_tone_curve: bool | None = Field(default=None, description="'profile' tone source: profile curve (.cal/DCP). Excludes the chart tone adjustment.")
     apply_baseline_exposure: bool | None = Field(
-        default=None, description="Aplicar BaselineExposure (DNG o base de datos) y el offset del perfil; modo standard.")
+        default=None, description="Apply BaselineExposure (DNG or database) and the profile offset; standard mode.")
     demosaicing: str | None = Field(
         default=None,
-        description="Algoritmo de demosaicing ('malvar2004', 'bilinear', 'superpixel', 'menon2007', 'mlri', 'dlmmse2005', 'ari', 'dcb', 'ahd', 'vng4').",
+        description="Demosaicing algorithm ('malvar2004', 'bilinear', 'superpixel', 'menon2007', 'mlri', 'dlmmse2005', 'ari', 'dcb', 'ahd', 'vng4').",
     )
     demosaicing_params: dict[str, Any] | None = Field(
-        default=None, description="Parámetros específicos del algoritmo de demosaicing."
+        default=None, description="Parameters specific to the demosaicing algorithm."
     )
-    denoise_radius: int | None = Field(default=None, ge=0, le=18, description="Radio RAW par de búsqueda [0..18].")
+    denoise_radius: int | None = Field(default=None, ge=0, le=18, description="Even RAW search radius [0..18].")
     denoise_strength: float | None = Field(
-        default=None, ge=0.0, le=1.0, description="Intensidad de mezcla [0..1]."
+        default=None, ge=0.0, le=1.0, description="Blend strength [0..1]."
     )
     denoise_h: float | None = Field(default=None, ge=0.1, le=4, description="Selectividad CFA-NLM.")
-    denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Tamaño RAW impar del bloque.")
-    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Fuente del ruido: AUTO (CAL compatible y luego base de datos ya descargada), MANIFEST (solo CAL), EXTERNAL (solo base de datos) o MANUAL.")
-    denoise_catalog: bool | None = Field(default=None, description="En AUTO, permite además descargar los datos de cámara si faltan (envía solo marca y modelo al servicio).")
+    denoise_patch_size: int | None = Field(default=None, ge=1, le=31, description="Odd RAW patch size.")
+    denoise_source: Literal["AUTO", "MANIFEST", "MANUAL", "EXTERNAL"] | None = Field(default=None, description="Noise source: AUTO (compatible CAL, then the database already downloaded), MANIFEST (CAL only), EXTERNAL (database only) or MANUAL.")
+    denoise_catalog: bool | None = Field(default=None, description="In AUTO, also allows downloading missing camera data (only make and model are sent to the service).")
     denoise_sigma_r: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_g1: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_g2: float | None = Field(default=None, ge=0, le=1)
     denoise_sigma_b: float | None = Field(default=None, ge=0, le=1)
     denoise_signal_min: float | None = Field(default=None, ge=0, le=16)
     denoise_signal_max: float | None = Field(default=None, ge=0, le=16)
-    sharpen_amount: float | None = Field(default=None, ge=0, le=1, description="Enfoque multiescala: intensidad; 0 no toca la imagen. Solo modo standard; no se ve en la vista previa rápida.")
-    sharpen_method: Literal["multiscale"] | None = Field(default=None, description="Método de enfoque.")
-    sharpen_radius: float | None = Field(default=None, ge=0.5, le=2, description="Radio del detalle a reforzar (px).")
-    sharpen_noise_threshold: float | None = Field(default=None, ge=0, le=5, description="Deja intacto el detalle por debajo de este múltiplo del ruido.")
-    sharpen_halo_limit: float | None = Field(default=None, ge=0, le=1, description="Contención del sobreimpulso en bordes; 1 no permite ninguno.")
-    compute_device: Literal["gpu", "cpu"] | None = Field(default=None, description="Dispositivo de cálculo de todos los procesos en esta sesión: GPU (NVIDIA CUDA, por defecto) o CPU. No se guarda en recetas ni cambia la preferencia guardada del usuario. En GPU: vista previa, reducción de ruido CFA y aberración cromática; demosaico bilineal/Malvar y color solo con target_dtype=float32.")
-    lca_enabled: bool | None = Field(default=None, description="Activar corrección LCA.")
+    sharpen_amount: float | None = Field(default=None, ge=0, le=1, description="Multiscale sharpening: amount; 0 leaves the image untouched. Standard mode only; not shown in the fast preview.")
+    sharpen_method: Literal["multiscale"] | None = Field(default=None, description="Sharpening method.")
+    sharpen_radius: float | None = Field(default=None, ge=0.5, le=2, description="Radius of the detail to reinforce (px).")
+    sharpen_noise_threshold: float | None = Field(default=None, ge=0, le=5, description="Leaves untouched any detail below this multiple of the noise.")
+    sharpen_halo_limit: float | None = Field(default=None, ge=0, le=1, description="Overshoot control at edges; 1 allows none.")
+    compute_device: Literal["gpu", "cpu"] | None = Field(default=None, description="Compute device for every process in this session: GPU (NVIDIA CUDA, default) or CPU. Not saved in recipes and does not change the user's saved preference. On the GPU: preview, CFA noise reduction and chromatic aberration; bilinear/Malvar demosaicing and color only with target_dtype=float32.")
+    lca_enabled: bool | None = Field(default=None, description="Enable LCA correction.")
     lca_domain: Literal["cfa"] | None = Field(default=None, description="Dominio LCA CFA.")
-    lca_method: Literal["auto", "manual"] | None = Field(default=None, description="LCA estimada de la imagen o con los coeficientes manuales.")
-    lca_red_1: float | None = Field(default=None, ge=-20, le=20, description="LCA manual del rojo: desplazamiento en la esquina, término r (px).")
-    lca_red_3: float | None = Field(default=None, ge=-20, le=20, description="Rojo, término r^3 (px en la esquina).")
-    lca_red_5: float | None = Field(default=None, ge=-20, le=20, description="Rojo, término r^5 (px en la esquina).")
-    lca_blue_1: float | None = Field(default=None, ge=-20, le=20, description="LCA manual del azul: término r (px en la esquina).")
-    lca_blue_3: float | None = Field(default=None, ge=-20, le=20, description="Azul, término r^3 (px en la esquina).")
-    lca_blue_5: float | None = Field(default=None, ge=-20, le=20, description="Azul, término r^5 (px en la esquina).")
-    lens_enabled: bool | None = Field(default=None, description="Autorizar la corrección de objetivo (desactivada hasta pedirla).")
-    lens_source: Literal["auto", "cal", "catalog", "manual"] | None = Field(default=None, description="Origen de la lente: auto (CAL por componente y el resto del objetivo elegido), cal (solo CAL) o catalog (solo la base de datos).")
-    lens_id: str | None = Field(default=None, max_length=64, description="Id de catálogo (ver list_lens_profiles), o 'cal' para la lente del CAL cargado.")
-    lens_k1: float | None = Field(default=None, ge=-0.5, le=0.5, description="Lente manual: Distorsión radial r^2 (radio normalizado por la semidiagonal; <0 corrige barril).")
-    lens_k2: float | None = Field(default=None, ge=-0.5, le=0.5, description="Lente manual: Distorsión radial r^4.")
-    lens_k3: float | None = Field(default=None, ge=-0.5, le=0.5, description="Lente manual: Distorsión radial r^6.")
-    lens_p1: float | None = Field(default=None, ge=-0.1, le=0.1, description="Lente manual: Descentrado tangencial p1.")
-    lens_p2: float | None = Field(default=None, ge=-0.1, le=0.1, description="Lente manual: Descentrado tangencial p2.")
-    lens_center_x: float | None = Field(default=None, ge=-0.2, le=0.2, description="Lente manual: Desplazamiento horizontal del centro óptico (semidiagonales).")
-    lens_center_y: float | None = Field(default=None, ge=-0.2, le=0.2, description="Lente manual: Desplazamiento vertical del centro óptico (semidiagonales).")
-    lens_scale: float | None = Field(default=None, ge=0.7, le=1.3, description="Lente manual: Escala de la imagen corregida (>1 amplía).")
-    lens_vig_1: float | None = Field(default=None, ge=-0.45, le=0.45, description="Lente manual: Viñeteado r^2 de la caída de luz (<0 aclara las esquinas).")
-    lens_vig_2: float | None = Field(default=None, ge=-0.45, le=0.45, description="Lente manual: Viñeteado r^4 de la caída de luz.")
-    lens_distortion: bool | None = Field(default=None, description="Corregir distorsión.")
-    lens_tca: bool | None = Field(default=None, description="Corregir aberración cromática lateral.")
-    tca_source: Literal["lens_source", "auto", "cal", "catalog"] | None = Field(default=None, description="Origen de la aberración del perfil; lens_source sigue a la geometría.")
-    optics_apply: bool | None = Field(default=None, description="Interruptor general de las correcciones ópticas, LCA incluida.")
-    lens_vignetting: bool | None = Field(default=None, description="Corregir viñeteado.")
+    lca_method: Literal["auto", "manual"] | None = Field(default=None, description="LCA estimated from the image or with the manual coefficients.")
+    lca_red_1: float | None = Field(default=None, ge=-20, le=20, description="Manual LCA of red: displacement at the corner, r term (px).")
+    lca_red_3: float | None = Field(default=None, ge=-20, le=20, description="Red, r^3 term (px at the corner).")
+    lca_red_5: float | None = Field(default=None, ge=-20, le=20, description="Red, r^5 term (px at the corner).")
+    lca_blue_1: float | None = Field(default=None, ge=-20, le=20, description="Manual LCA of blue: r term (px at the corner).")
+    lca_blue_3: float | None = Field(default=None, ge=-20, le=20, description="Blue, r^3 term (px at the corner).")
+    lca_blue_5: float | None = Field(default=None, ge=-20, le=20, description="Blue, r^5 term (px at the corner).")
+    lens_enabled: bool | None = Field(default=None, description="Authorize the lens correction (disabled until requested).")
+    lens_source: Literal["auto", "cal", "catalog", "manual"] | None = Field(default=None, description="Lens source: auto (CAL per component and the rest from the chosen lens), cal (CAL only) or catalog (database only).")
+    lens_id: str | None = Field(default=None, max_length=64, description="Catalog ID (see list_lens_profiles), or 'cal' for the lens of the loaded CAL.")
+    lens_k1: float | None = Field(default=None, ge=-0.5, le=0.5, description="Manual lens: r^2 radial distortion (radius normalized by the half diagonal; <0 corrects barrel).")
+    lens_k2: float | None = Field(default=None, ge=-0.5, le=0.5, description="Manual lens: r^4 radial distortion.")
+    lens_k3: float | None = Field(default=None, ge=-0.5, le=0.5, description="Manual lens: r^6 radial distortion.")
+    lens_p1: float | None = Field(default=None, ge=-0.1, le=0.1, description="Manual lens: tangential decentring p1.")
+    lens_p2: float | None = Field(default=None, ge=-0.1, le=0.1, description="Manual lens: tangential decentring p2.")
+    lens_center_x: float | None = Field(default=None, ge=-0.2, le=0.2, description="Manual lens: horizontal shift of the optical centre (half diagonals).")
+    lens_center_y: float | None = Field(default=None, ge=-0.2, le=0.2, description="Manual lens: vertical shift of the optical centre (half diagonals).")
+    lens_scale: float | None = Field(default=None, ge=0.7, le=1.3, description="Manual lens: scale of the corrected image (>1 magnifies).")
+    lens_vig_1: float | None = Field(default=None, ge=-0.45, le=0.45, description="Manual lens: r^2 vignetting of the light falloff (<0 brightens the corners).")
+    lens_vig_2: float | None = Field(default=None, ge=-0.45, le=0.45, description="Manual lens: r^4 vignetting of the light falloff.")
+    lens_distortion: bool | None = Field(default=None, description="Correct distortion.")
+    lens_tca: bool | None = Field(default=None, description="Correct lateral chromatic aberration.")
+    tca_source: Literal["lens_source", "auto", "cal", "catalog"] | None = Field(default=None, description="Source of the profile aberration; lens_source follows the geometry.")
+    optics_apply: bool | None = Field(default=None, description="Master switch of the optical corrections, LCA included.")
+    lens_vignetting: bool | None = Field(default=None, description="Correct vignetting.")
     exposure_ev: float | None = Field(
-        default=None, ge=-4.0, le=4.0, description="Exposición [-4..4 EV]: ganancia lineal 2^EV en vista previa y exportación."
+        default=None, ge=-4.0, le=4.0, description="Exposure [-4..4 EV]: linear gain 2^EV in preview and export."
     )
     target_dtype: Literal["float64", "float32"] | None = Field(
-        default=None, description="Precisión interna ('float64' o 'float32')."
+        default=None, description="Internal precision ('float64' or 'float32')."
     )
     output_format: Literal["tiff", "jpeg"] | None = Field(
-        default=None, description="Formato de exportación ('tiff' o 'jpeg')."
+        default=None, description="Export format ('tiff' or 'jpeg')."
     )
     color_space: Literal[
         "xyz_d50",
@@ -234,67 +234,68 @@ class _UpdateParametersArgs(BaseModel):
         "adobe_rgb",
         "prophoto_linear",
         "prophoto",
-    ] | None = Field(default=None, description="Espacio de color de salida.")
+    ] | None = Field(default=None, description="Output color space.")
     encoding: Literal["float32", "uint16", "uint8"] | None = Field(
-        default=None, description="Codificación de bits de salida."
+        default=None, description="Output bit encoding."
     )
     jpeg_quality: int | None = Field(
         default=None, ge=1, le=100, description="Calidad JPEG [1..100]."
     )
     export_report_json: bool | None = Field(
         default=None,
-        description="Obsoleto, se acepta por compatibilidad y no tiene efecto: el sidecar se escribe siempre.",
+        description="Obsolete, accepted for compatibility and has no effect: the sidecar is always written.",
     )
 
 
 class _SelectChartRoiArgs(BaseModel):
     chart_id: str | None = Field(
         default=None,
-        description="ID de la carta en el catálogo (p. ej. 'classic', 'colorchecker_sg', 'gs').",
+        description="Chart ID in the catalog (e.g. 'classic', 'colorchecker_sg', 'gs').",
     )
     auto_detect: bool = Field(
         default=False,
-        description="Si es True, intenta detectar automáticamente ColorChecker Classic.",
+        description="If True, tries to detect a ColorChecker Classic automatically.",
     )
     corners: list[list[float]] | None = Field(
         default=None,
-        description="Lista opcional de 4 esquinas [[x,y], ...] (TL, TR, BR, BL) en coordenadas preview.",
+        description="Optional list of 4 corners [[x,y], ...] (TL, TR, BR, BL) in preview coordinates.",
     )
     angle: float | None = Field(
         default=None,
-        description="Ángulo de rotación opcional en grados para el ROI.",
+        description="Optional rotation angle of the ROI in degrees.",
     )
     orientation: Literal[0, 90, 180, 270] | None = Field(
         default=None,
         description=(
-            "Orientación horaria de la carta dentro del ROI (reasigna parches). Omitido: se conserva "
-            "la actual. Si es el único cambio, gira el ROI existente sin volver a situarlo."
+            "Clockwise orientation of the chart inside the ROI (reassigns patches). If omitted, the "
+            "current one is kept. If it is the only change, the existing ROI is rotated without placing "
+            "it again."
         ),
     )
 
 
 class _LoadCgatsArgs(BaseModel):
     cgats_path: str | None = Field(
-        default=None, description="Ruta al archivo CGATS (*.txt, *.cgats, *.ti3, *.it8)."
+        default=None, description="Path of the CGATS file (*.txt, *.cgats, *.ti3, *.it8)."
     )
     use_manifest: bool = Field(
         default=False,
-        description="Si es True, vuelve a usar las referencias Lab del JSON de calibración.",
+        description="If True, goes back to the Lab references of the calibration JSON.",
     )
 
 
 class _MeasureChartArgs(BaseModel):
     color_space: Literal["srgb", "adobe_rgb", "prophoto"] | None = Field(
-        default=None, description="Espacio RGB lineal provisional para la tabla de mediciones."
+        default=None, description="Provisional linear RGB space for the measurement table."
     )
     switch_tab: bool = Field(
-        default=True, description="Cambiar automáticamente a la pestaña Mediciones en la GUI."
+        default=True, description="Switch to the Measurements tab in the GUI automatically."
     )
 
 
 class _ApplyToggleArgs(BaseModel):
-    apply: bool = Field(default=True, description="Activar (True) o desactivar (False) el ajuste.")
-    reset: bool = Field(default=False, description="Si es True, descarta candidato y restablece.")
+    apply: bool = Field(default=True, description="Enable (True) or disable (False) the adjustment.")
+    reset: bool = Field(default=False, description="If True, discards the candidate and resets.")
 
 
 class _DiagnoseToneArgs(BaseModel):
@@ -304,29 +305,29 @@ class _DiagnoseToneArgs(BaseModel):
 
 
 class _DevelopExportArgs(BaseModel):
-    output_path: str = Field(description="Ruta de salida del archivo TIFF o JPEG.")
+    output_path: str = Field(description="Output path of the TIFF or JPEG file.")
     report_path: str | None = Field(
-        default=None, description="Ruta opcional para el informe JSON (*.report.json)."
+        default=None, description="Optional path of the JSON report (*.report.json)."
     )
     save_report_json: bool | None = Field(
         default=None,
-        description="El sidecar (*.report.json) se escribe siempre; solo False lo omite en esta llamada.",
+        description="The sidecar (*.report.json) is always written; only False skips it in this call.",
     )
     lca_options: dict[str, Any] | None = Field(
-        default=None, description="Opciones LCA explícitas para esta exportación: mode, roi, profile, config e interpolation; activa LCA sin alterar la sesión."
+        default=None, description="Explicit LCA options for this export: mode, roi, profile, config and interpolation; enables LCA without changing the session."
     )
 
 
 class _BatchSpecArgs(BaseModel):
     job_spec: dict[str, Any] = Field(
-        description="Especificación declarativa BatchJobSpec (recipe_path, input, output, resample, proxy, policy, execution)."
+        description="Declarative BatchJobSpec (recipe_path, input, output, resample, proxy, policy, execution)."
     )
 
 
 class _BatchIdArgs(BaseModel):
     batch_id: str | None = Field(
         default=None,
-        description="Identificador opcional del lote; si se omite consulta/cancela el lote activo o más reciente.",
+        description="Optional batch identifier; if omitted, queries or cancels the active or most recent batch.",
     )
 
 
@@ -337,60 +338,60 @@ _DetailMap = Literal["fine_band_energy", "very_fine", "fine", "medium", "coarse"
 class _AnalyzeDetailArgs(BaseModel):
     stage: Literal["capture", "developed"] = Field(
         default="capture",
-        description="capture: verde de cámara tras el demosaico, sin reducción de ruido, óptica ni perfil. developed: luminancia lineal tras todos los ajustes actuales. Sus valores no son comparables.",
+        description="capture: camera green after demosaicing, without noise reduction, optics or profile. developed: linear luminance after all current adjustments. Their values are not comparable.",
     )
-    window: Literal[64, 128, 256] = Field(default=128, description="Lado de la ventana en píxeles; paso de media ventana.")
+    window: Literal[64, 128, 256] = Field(default=128, description="Window side in pixels; step of half a window.")
 
 
 class _GetDetailArgs(BaseModel):
-    window_row: int | None = Field(default=None, ge=0, description="Fila de la ventana a detallar (junto con window_column).")
-    window_column: int | None = Field(default=None, ge=0, description="Columna de la ventana a detallar.")
-    map_name: _DetailMap | None = Field(default=None, description="Mapa numérico a devolver; los valores no evaluables son null.")
+    window_row: int | None = Field(default=None, ge=0, description="Row of the window to detail (together with window_column).")
+    window_column: int | None = Field(default=None, ge=0, description="Column of the window to detail.")
+    map_name: _DetailMap | None = Field(default=None, description="Numeric map to return; values that cannot be assessed are null.")
 
 
 class _ExportDetailArgs(BaseModel):
-    output_path: str = Field(description="Ruta del informe .json; junto a él se escriben .npz y .png.")
-    map_name: _DetailMap = Field(default="fine_band_energy", description="Mapa dibujado en el PNG.")
-    scale_low: float | None = Field(default=None, description="Límite inferior de escala fija (con scale_high); si se omiten la escala es relativa a la imagen.")
-    scale_high: float | None = Field(default=None, description="Límite superior de escala fija.")
-    opacity: float = Field(default=0.65, ge=0.0, le=1.0, description="Opacidad del mapa sobre la imagen.")
+    output_path: str = Field(description="Path of the .json report; the .npz and .png are written next to it.")
+    map_name: _DetailMap = Field(default="fine_band_energy", description="Map drawn in the PNG.")
+    scale_low: float | None = Field(default=None, description="Lower limit of a fixed scale (with scale_high); if omitted, the scale is relative to the image.")
+    scale_high: float | None = Field(default=None, description="Upper limit of a fixed scale.")
+    opacity: float = Field(default=0.65, ge=0.0, le=1.0, description="Opacity of the map over the image.")
     overwrite: bool = Field(default=False, description="Permitir sustituir ficheros existentes.")
 
 
 class _SelectGuiTabArgs(BaseModel):
     preview_tab: Literal["preview", "hfp", "measurements", "delta_e", "oecf", "wb", "lca", "noise", "detail"] | None = Field(
-        default=None, description="Pestaña principal del área de previsualización/análisis."
+        default=None, description="Main tab of the preview/analysis area."
     )
     accordion_section: str | None = Field(
         default=None,
-        description="Clave de sección lateral a expandir ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'precision', 'export').",
+        description="Key of the sidebar section to expand ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'precision', 'export').",
     )
 
 
 class _GetConsoleLogsArgs(BaseModel):
-    max_lines: int = Field(default=80, ge=1, le=500, description="Número máximo de líneas.")
+    max_lines: int = Field(default=80, ge=1, le=500, description="Maximum number of lines.")
 
 
 class _HighlightUiElementsArgs(BaseModel):
     element_ids: list[str] = Field(
         default_factory=list,
-        description="Lista de element_id semánticos (ver recurso raw-machine://ui/elements).",
+        description="List of semantic element_id values (see the raw-machine://ui/elements resource).",
     )
     mode: str = Field(
         default="review",
-        description="Estilo de resaltado: 'review' (ámbar), 'warning' (rojo), 'active' (cian), 'ok' (verde) o 'clear'.",
+        description="Highlight style: 'review' (amber), 'warning' (red), 'active' (cyan), 'ok' (green) or 'clear'.",
     )
     section_key: str | None = Field(
-        default=None, description="Sección del acordeón a expandir si 'Seguir al agente' está activo."
+        default=None, description="Accordion section to expand if 'Follow agent' is enabled."
     )
-    note: str | None = Field(default=None, description="Nota añadida al tooltip del control.")
+    note: str | None = Field(default=None, description="Note added to the control tooltip.")
     clear_previous: bool = Field(default=False, description="Limpiar resaltados previos.")
-    pulse: bool = Field(default=True, description="Mostrar halo animado sobre el control.")
+    pulse: bool = Field(default=True, description="Show an animated halo on the control.")
 
 
 class _ClearUiHighlightsArgs(BaseModel):
     element_ids: list[str] | None = Field(
-        default=None, description="Lista opcional de element_id a limpiar (None = todos)."
+        default=None, description="Optional list of element_id to clear (None = all)."
     )
 
 
@@ -400,41 +401,41 @@ def register_default_tools(
 ) -> None:
     """Register all Scientific RAW tools on the MCP capability registry."""
 
-    registry.register_tool(name="get_task_status", description="Consulta la tarea supervisada activa y la última terminada.",
+    registry.register_tool(name="get_task_status", description="Returns the active supervised task and the last finished one.",
                            args_model=_GetTaskStatusArgs,
                            handler=lambda args: controller._envelope(action="get_task_status", stage="session",
-                               summary="Estado de tarea", data=controller.session.tasks.snapshot(args.get("task_id"))),
+                               summary="Task status", data=controller.session.tasks.snapshot(args.get("task_id"))),
                            stage="session", read_only=True, tags=("session", "task"))
-    registry.register_tool(name="get_chart_diagnostics", description="Consulta candidatos y evidencia WB y tonal de carta.",
+    registry.register_tool(name="get_chart_diagnostics", description="Returns the WB and tone candidates and evidence of the chart.",
                            args_model=_EmptyArgs, handler=lambda _args: controller.get_chart_diagnostics(),
                            stage="chart", read_only=True, tags=("chart", "diagnostics"))
 
-    registry.register_tool(name="render_high_fidelity_preview", description="Genera HFP con los parámetros de exportación.",
+    registry.register_tool(name="render_high_fidelity_preview", description="Builds the HFP with the export parameters.",
                            args_model=_EmptyArgs, handler=lambda _args: controller.render_high_fidelity_preview(),
                            stage="preview", read_only=False, tags=("preview", "hfp"))
-    registry.register_tool(name="get_high_fidelity_preview", description="Consulta estado, datos y PNG opcional de HFP.",
+    registry.register_tool(name="get_high_fidelity_preview", description="Returns the HFP status, data and optional PNG.",
                            args_model=_GetHfpArgs, handler=lambda args: controller.get_high_fidelity_preview(**args),
                            stage="preview", read_only=True, tags=("preview", "hfp"))
 
     registry.register_tool(
         name="render_sharpness_loupe",
-        description="Recorte al 100 % del revelado de exportación con el enfoque de la sesión (sharpen_*). La primera llamada revela la imagen completa; con la interfaz abierta puede responder 'running' y hay que repetirla. Requiere modo standard y perfil.",
+        description="100 % crop of the export development with the session sharpening (sharpen_*). The first call develops the whole image; with the window open it may answer 'running' and must be repeated. Requires standard mode and a profile.",
         args_model=_SharpnessLoupeArgs, handler=lambda args: controller.render_sharpness_loupe(**args),
         stage="detail", read_only=False, tags=("detail", "sharpen", "preview"),
     )
 
-    registry.register_tool(name="get_scratch_settings", description="Consulta directorio temporal y trabajos activos.",
+    registry.register_tool(name="get_scratch_settings", description="Returns the temporary directory and the active jobs.",
                            args_model=_EmptyArgs, handler=lambda _args: controller.get_scratch_settings(),
                            stage="session", read_only=True, tags=("scratch",))
-    registry.register_tool(name="set_scratch_directory", description="Configura el directorio temporal persistente.",
+    registry.register_tool(name="set_scratch_directory", description="Sets the persistent temporary directory.",
                            args_model=_ScratchDirectoryArgs, handler=lambda args: controller.set_scratch_directory(**args),
                            stage="session", read_only=False, tags=("scratch",))
 
     registry.register_tool(
         name="get_session_overview",
         description=(
-            "Obtiene el estado completo de la sesión actual de Scientific RAW: archivo RAW, "
-            "manifiesto/DCP, resolución de calibración, parámetros, preview, carta y Metron CSK."
+            "Returns the complete state of the current Scientific RAW session: RAW file, manifest/DCP, "
+            "calibration resolution, parameters, preview, chart and Metron CSK."
         ),
         args_model=_EmptyArgs,
         handler=lambda _args: controller.get_session_overview(),
@@ -445,7 +446,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="get_parameters",
-        description="Lee los parámetros activos de procesado/exportación y sus dominios válidos.",
+        description="Reads the active processing/export parameters and their valid domains.",
         args_model=_EmptyArgs,
         handler=lambda _args: controller.get_parameters(),
         stage="parameters",
@@ -456,9 +457,9 @@ def register_default_tools(
     registry.register_tool(
         name="update_parameters",
         description=(
-            "Actualiza parámetros de procesado y exportación (modo strict/standard, wb_mode, "
-            "capas DCP, demosaicing, ruido, LCA, exposición, precisión float64/float32, formato "
-            "TIFF/JPEG, espacio de color) sincronizando la GUI."
+            "Updates processing and export parameters (strict/standard mode, wb_mode, DCP layers, "
+            "demosaicing, noise, LCA, exposure, float64/float32 precision, TIFF/JPEG format, color "
+            "space) and synchronizes the GUI."
         ),
         args_model=_UpdateParametersArgs,
         handler=lambda args: controller.update_parameters(**args),
@@ -469,7 +470,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="list_operators",
-        description="Lista todos los operadores científicos registrados, sus dominios y parámetros.",
+        description="Lists every registered scientific operator, with its domains and parameters.",
         args_model=_EmptyArgs,
         handler=lambda _args: {"operators": inspect_operator_catalog()},
         stage="catalog",
@@ -480,7 +481,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="inspect_raw",
-        description="Inspecciona metadatos y layout CFA de un archivo RAW sin alterar la sesión.",
+        description="Inspects the metadata and CFA layout of a RAW file without changing the session.",
         args_model=_InspectRawArgs,
         handler=lambda args: controller.inspect_raw(**args),
         stage="input",
@@ -490,7 +491,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="audit_capture_conditions",
-        description="Compara las condiciones de un CAL con un RAW sin autorizar correcciones.",
+        description="Compares the conditions of a CAL with a RAW without authorizing corrections.",
         args_model=_AuditCaptureArgs,
         handler=lambda args: controller.audit_capture_conditions(**args),
         stage="input",
@@ -499,31 +500,31 @@ def register_default_tools(
     )
 
     registry.register_tool(
-        name="save_develop_recipe", description="Guarda los ajustes en un .recipe, con el CAL o sin él (color de un DCP o de la base de datos).",
+        name="save_develop_recipe", description="Saves the adjustments in a .recipe, with the CAL or without it (color from a DCP or from the database).",
         args_model=_SaveRecipeArgs, handler=lambda args: controller.save_develop_recipe(**args),
         stage="calibration", read_only=False, tags=("recipe", "calibration"),
     )
     registry.register_tool(
-        name="inspect_develop_recipe", description="Verifica y describe una receta sin aplicarla.",
+        name="inspect_develop_recipe", description="Verifies and describes a recipe without applying it.",
         args_model=_RecipePathArgs, handler=lambda args: controller.inspect_develop_recipe(**args),
         stage="calibration", read_only=True, tags=("recipe", "calibration"),
     )
     registry.register_tool(
         name="audit_develop_recipe",
-        description="Compara una receta verificada con el RAW y el CAL actuales sin aplicarla.",
+        description="Compares a verified recipe with the current RAW and CAL without applying it.",
         args_model=_RecipePathArgs, handler=lambda args: controller.audit_develop_recipe(**args),
         stage="calibration", read_only=True, tags=("recipe", "calibration", "audit"),
     )
 
     registry.register_tool(
-        name="load_develop_recipe", description="Carga una receta tras aceptar expresamente la auditoría y sus hashes.",
+        name="load_develop_recipe", description="Loads a recipe after the audit and its hashes are explicitly accepted.",
         args_model=_LoadRecipeArgs, handler=lambda args: controller.load_develop_recipe(**args),
         stage="calibration", read_only=False, tags=("recipe", "calibration"),
     )
 
     registry.register_tool(
         name="load_raw_file",
-        description="Carga RAW/DNG, busca y valida el CAL homónimo y genera la vista previa si es posible.",
+        description="Loads a RAW/DNG, finds and validates the CAL of the same name and builds the preview if possible.",
         args_model=_LoadRawArgs,
         handler=lambda args: controller.load_raw_file(**args),
         stage="input",
@@ -533,7 +534,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_calibration_manifest",
-        description="Carga y valida un manifiesto de calibración JSON (*.cal). Retira el DCP cargado, salvo el que un .cal sin perfil incrustado necesita.",
+        description="Loads and validates a calibration JSON manifest (*.cal). Removes the loaded DCP, except the one a .cal without an embedded profile needs.",
         args_model=_LoadManifestArgs,
         handler=lambda args: controller.load_calibration_manifest(**args),
         stage="calibration",
@@ -543,8 +544,9 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_dcp_profile",
-        description=("Carga y valida un perfil binario DCP (*.dcp). Retira el CAL cargado, salvo si es un .cal sin perfil "
-                     "incrustado hecho con este DCP. No se carga si el CAL ya lleva ese mismo perfil."),
+        description=("Loads and validates a binary DCP profile (*.dcp). Removes the loaded CAL, unless it is a "
+                     ".cal without an embedded profile made with this DCP. Not loaded if the CAL already carries "
+                     "that same profile."),
         args_model=_LoadDcpArgs,
         handler=lambda args: controller.load_dcp_profile(**args),
         stage="calibration",
@@ -554,7 +556,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="clear_calibration_sources",
-        description="Limpia el manifiesto JSON y/o el perfil DCP de la sesión activa.",
+        description="Clears the JSON manifest and/or the DCP profile of the active session.",
         args_model=_ClearCalibrationArgs,
         handler=lambda args: controller.clear_calibration_sources(**args),
         stage="calibration",
@@ -564,7 +566,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="validate_calibration",
-        description="Ejecuta la validación formal de compatibilidad JSON/DCP/RAW sin exportar.",
+        description="Runs the formal JSON/DCP/RAW compatibility validation without exporting.",
         args_model=_ValidateCalibrationArgs,
         handler=lambda args: controller.validate_calibration(**args),
         stage="calibration",
@@ -574,7 +576,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="render_preview",
-        description="Genera o refresca la vista previa rápida (superpixel float32) y el histograma.",
+        description="Builds or refreshes the fast preview (superpixel float32) and the histogram.",
         args_model=_EmptyArgs,
         handler=lambda _args: controller.render_preview(),
         stage="preview",
@@ -583,72 +585,72 @@ def register_default_tools(
     )
 
     registry.register_tool(
-        name="measure_preview_point", description="Mide un punto de preview y su celda CFA nativa.",
+        name="measure_preview_point", description="Measures a preview point and its native CFA cell.",
         args_model=_MeasurePreviewPointArgs, handler=lambda args: controller.measure_preview_point(**args),
         stage="preview", read_only=True, tags=("preview", "measurement"),
     )
     registry.register_tool(
-        name="set_preview_view", description="Configura histograma, zoom y visibilidad de carta en la GUI.",
+        name="set_preview_view", description="Sets the histogram, zoom and chart visibility in the GUI.",
         args_model=_SetPreviewViewArgs, handler=lambda args: controller.set_preview_view(**args),
         stage="preview", read_only=False, tags=("preview", "histogram", "ui"),
     )
     registry.register_tool(
-        name="get_preview_data", description="Consulta las estadísticas, histograma y PNG opcional de preview.",
+        name="get_preview_data", description="Returns the preview statistics, histogram and optional PNG.",
         args_model=_GetPreviewDataArgs, handler=lambda args: controller.get_preview_data(**args),
         stage="preview", read_only=True, tags=("preview", "histogram"),
     )
     registry.register_tool(
-        name="get_chart_regions", description="Consulta ROI, polígonos y máscaras opcionales de la carta.",
+        name="get_chart_regions", description="Returns the chart ROI, polygons and optional masks.",
         args_model=_GetChartRegionsArgs, handler=lambda args: controller.get_chart_regions(**args),
         stage="chart", read_only=True, tags=("chart", "roi", "masks"),
     )
     registry.register_tool(
-        name="get_chart_analysis", description="Consulta las series OECF, WB y ΔE de la carta medida.",
+        name="get_chart_analysis", description="Returns the OECF, WB and ΔE series of the measured chart.",
         args_model=_EmptyArgs, handler=lambda _args: controller.get_chart_analysis(),
         stage="chart", read_only=True, tags=("chart", "oecf", "wb"),
     )
     registry.register_tool(
-        name="evaluate_noise_chart", description="Inicia el ensayo local de ruido sobre la carta neutral.",
+        name="evaluate_noise_chart", description="Starts the local noise test on the neutral chart.",
         args_model=_EvaluateNoiseArgs, handler=lambda args: controller.evaluate_noise_chart(**args),
         stage="noise", read_only=False, tags=("noise", "chart", "analysis"),
     )
     registry.register_tool(
-        name="get_noise_diagnostics", description="Obtiene el estado y los resultados completos del ensayo de ruido.",
+        name="get_noise_diagnostics", description="Returns the status and full results of the noise test.",
         args_model=_EmptyArgs, handler=lambda _args: controller.get_noise_diagnostics(),
         stage="noise", read_only=True, tags=("noise", "diagnostics"),
     )
     registry.register_tool(
-        name="cancel_noise_chart", description="Cancela el ensayo local de ruido en curso.",
+        name="cancel_noise_chart", description="Cancels the running local noise test.",
         args_model=_EmptyArgs, handler=lambda _args: controller.cancel_noise_chart(),
         stage="noise", read_only=False, tags=("noise", "cancellation"),
     )
     registry.register_tool(
         name="analyze_detail",
-        description="Inicia el análisis espectral de detalle (energía por bandas en ventanas, con estados de validez) del RAW cargado. No mide enfoque ni modifica la imagen.",
+        description="Starts the spectral detail analysis (energy per band in windows, with validity states) of the loaded RAW. It does not measure focus or modify the image.",
         args_model=_AnalyzeDetailArgs, handler=lambda args: controller.analyze_detail(**args),
         stage="detail", read_only=False, tags=("detail", "analysis"),
     )
     registry.register_tool(
         name="get_detail_analysis",
-        description="Obtiene el estado (incluido 'stale'), el informe versionado y, si se pide, una ventana o un mapa numérico del análisis de detalle.",
+        description="Returns the status (including 'stale'), the versioned report and, if requested, a window or a numeric map of the detail analysis.",
         args_model=_GetDetailArgs, handler=lambda args: controller.get_detail_analysis(**args),
         stage="detail", read_only=True, tags=("detail", "diagnostics"),
     )
     registry.register_tool(
-        name="cancel_detail_analysis", description="Cancela el análisis de detalle en curso.",
+        name="cancel_detail_analysis", description="Cancels the running detail analysis.",
         args_model=_EmptyArgs, handler=lambda _args: controller.cancel_detail_analysis(),
         stage="detail", read_only=False, tags=("detail", "cancellation"),
     )
     registry.register_tool(
         name="export_detail_analysis",
-        description="Exporta el análisis de detalle a JSON, NPZ y PNG sin sobrescribir salvo que se pida.",
+        description="Exports the detail analysis to JSON, NPZ and PNG without overwriting unless requested.",
         args_model=_ExportDetailArgs, handler=lambda args: controller.export_detail_analysis(**args),
         stage="detail", read_only=False, tags=("detail", "export"),
     )
 
     registry.register_tool(
         name="list_lens_profiles",
-        description="Lista los objetivos del catálogo para la cámara del RAW cargado (envía solo marca y modelo). La elección se aplica con lens_id y lens_enabled.",
+        description="Lists the catalog lenses for the camera of the loaded RAW (only make and model are sent). The choice is applied with lens_id and lens_enabled.",
         args_model=_ListLensArgs, handler=lambda args: controller.list_lens_profiles(**args),
         stage="optics", read_only=True, tags=("optics", "lens", "catalog"),
         run_on_main_thread=False,
@@ -656,48 +658,48 @@ def register_default_tools(
 
     registry.register_tool(
         name="get_camera_data_status",
-        description="Indica qué datos de cámara hay descargados para el RAW cargado, su fecha y si el modo sin red está activo. No conecta.",
+        description="Reports which camera data are downloaded for the loaded RAW, their date and whether offline mode is on. Does not connect.",
         args_model=_EmptyArgs, handler=lambda _args: controller.get_camera_data_status(),
         stage="input", read_only=True, tags=("catalog", "cache"),
     )
     registry.register_tool(
         name="update_camera_data",
-        description="Vuelve a descargar los datos de cámara y de los objetivos en uso (envía solo marca, modelo e id de objetivo). No aplica nada; una receta cargada conserva sus datos.",
+        description="Downloads again the camera data and the lenses in use (only make, model and lens ID are sent). Applies nothing; a loaded recipe keeps its data.",
         args_model=_UpdateCameraDataArgs, handler=lambda args: controller.update_camera_data(**args),
         stage="input", read_only=False, tags=("catalog", "cache"),
         run_on_main_thread=False,
     )
     registry.register_tool(
         name="set_catalog_offline",
-        description="Activa o desactiva el modo sin red de los datos de cámara para esta sesión.",
+        description="Turns the offline mode of the camera data on or off for this session.",
         args_model=_CatalogOfflineArgs, handler=lambda args: controller.set_catalog_offline(**args),
         stage="input", read_only=False, tags=("catalog", "cache"),
     )
 
     registry.register_tool(
         name="copy_manual_lens",
-        description="Copia a los controles manuales, desde la lente del CAL o el objetivo de catálogo elegido, la geometría y el viñeteado (los perfiles que no son Adobe rectilíneos se ajustan de forma aproximada) o la aberración cromática (aproximada).",
+        description="Copies to the manual controls, from the CAL lens or the chosen catalog lens, the geometry and vignetting (profiles other than Adobe rectilinear are fitted approximately) or the chromatic aberration (approximate).",
         args_model=_CopyLensArgs, handler=lambda args: controller.copy_manual_lens(**args),
         stage="optics", read_only=False, tags=("optics", "lens"),
     )
 
     registry.register_tool(
         name="estimate_manual_lca",
-        description="Estima la LCA del RAW cargado y, si es válida, la escribe en los coeficientes manuales.",
+        description="Estimates the LCA of the loaded RAW and, if valid, writes it into the manual coefficients.",
         args_model=_EmptyArgs, handler=lambda _args: controller.estimate_manual_lca(),
         stage="optics", read_only=False, tags=("optics", "lca"),
     )
 
     registry.register_tool(
         name="get_lca_diagnostics",
-        description="Lee el diagnóstico completo LCA de la última vista previa disponible, incluidos perfil y observaciones.",
+        description="Reads the full LCA diagnostics of the last available preview, including profile and observations.",
         args_model=_EmptyArgs, handler=lambda _args: controller.get_lca_diagnostics(),
         stage="optics", read_only=True, tags=("optics", "lca", "diagnostics"),
     )
 
     registry.register_tool(
         name="analyze_lca",
-        description="Analiza el RAW cargado sin modificar la sesión ni exportar: modos auto, auto_roi, manual o profile; devuelve observaciones, perfil y verificación.",
+        description="Analyzes the loaded RAW without changing the session or exporting: auto, auto_roi, manual or profile modes; returns observations, profile and verification.",
         args_model=_AnalyzeLcaArgs, handler=lambda args: controller.analyze_lca(**args),
         stage="optics", read_only=True, tags=("optics", "lca", "analysis"),
         run_on_main_thread=False,
@@ -705,7 +707,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="list_chart_catalog",
-        description="Lista las cartas disponibles en el catálogo interno de medición.",
+        description="Lists the charts available in the internal measurement catalog.",
         args_model=_EmptyArgs,
         handler=lambda _args: controller.list_chart_catalog(),
         stage="chart",
@@ -716,7 +718,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="select_chart_and_place_roi",
-        description="Selecciona una carta del catálogo y sitúa, rota o autodetecta su ROI sobre la preview.",
+        description="Selects a chart from the catalog and places, rotates or autodetects its ROI on the preview.",
         args_model=_SelectChartRoiArgs,
         handler=lambda args: controller.select_chart_and_place_roi(**args),
         stage="chart",
@@ -726,7 +728,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="load_cgats_reference",
-        description="Carga un archivo CGATS como referencia o restablece la referencia del manifiesto JSON.",
+        description="Loads a CGATS file as reference or restores the reference of the JSON manifest.",
         args_model=_LoadCgatsArgs,
         handler=lambda args: controller.load_cgats_reference(**args),
         stage="chart",
@@ -736,7 +738,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="measure_chart_cfa",
-        description="Mide los DN CFA y RGB/Lab/ΔE00 provisionales de todos los parches de la carta.",
+        description="Measures the CFA DN and provisional RGB/Lab/ΔE00 of every patch of the chart.",
         args_model=_MeasureChartArgs,
         handler=lambda args: controller.measure_chart_cfa(**args),
         stage="chart",
@@ -746,7 +748,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="get_chart_measurements",
-        description="Devuelve las mediciones actuales por parche y el resumen estadístico de ΔE00.",
+        description="Returns the current measurements per patch and the ΔE00 statistics summary.",
         args_model=_EmptyArgs,
         handler=lambda _args: controller.get_chart_measurements(),
         stage="chart",
@@ -756,7 +758,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="diagnose_chart_wb",
-        description="Estima una propuesta experimental de neutral WB a partir de la carta medida.",
+        description="Estimates an experimental neutral WB proposal from the measured chart.",
         args_model=_EmptyArgs,
         handler=lambda _args: controller.diagnose_chart_wb(),
         stage="color_wb",
@@ -766,7 +768,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="apply_chart_wb",
-        description="Aplica, desactiva o restablece el candidato WB de carta (requiere modo 'standard').",
+        description="Applies, disables or resets the chart WB candidate (requires 'standard' mode).",
         args_model=_ApplyToggleArgs,
         handler=lambda args: controller.apply_chart_wb(**args),
         stage="color_wb",
@@ -776,7 +778,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="diagnose_chart_tone",
-        description="Estima una curva PCHIP o ganancia tonal escalar experimental sobre la carta medida.",
+        description="Estimates a PCHIP curve or an experimental scalar tone gain on the measured chart.",
         args_model=_DiagnoseToneArgs,
         handler=lambda args: controller.diagnose_chart_tone(**args),
         stage="tone",
@@ -786,7 +788,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="apply_chart_tone",
-        description="Aplica, desactiva o restablece el ajuste tonal de carta (requiere modo 'standard').",
+        description="Applies, disables or resets the chart tone adjustment (requires 'standard' mode).",
         args_model=_ApplyToggleArgs,
         handler=lambda args: controller.apply_chart_tone(**args),
         stage="tone",
@@ -795,20 +797,20 @@ def register_default_tools(
     )
 
     registry.register_tool(
-        name="get_export_status", description="Consulta estado e informe de la última exportación de GUI o MCP.",
+        name="get_export_status", description="Returns the status and report of the last GUI or MCP export.",
         args_model=_EmptyArgs, handler=lambda _args: controller.get_export_status(),
         stage="export", read_only=True, tags=("export", "status"),
     )
     registry.register_tool(
-        name="cancel_export_noise", description="Solicita cancelar la etapa de ruido de una exportación GUI.",
+        name="cancel_export_noise", description="Requests cancellation of the noise stage of a GUI export.",
         args_model=_EmptyArgs, handler=lambda _args: controller.cancel_export_noise(),
         stage="export", read_only=False, tags=("export", "noise", "cancellation"),
     )
     registry.register_tool(
         name="develop_and_export",
         description=(
-            "Ejecuta el pipeline científico completo (linearize → subtract_black → normalize → "
-            "demosaicing → DCP → working RGB → exportación TIFF/JPEG + informe JSON)."
+            "Runs the complete scientific pipeline (linearize → subtract_black → normalize → "
+            "demosaicing → DCP → working RGB → TIFF/JPEG export + JSON report)."
         ),
         args_model=_DevelopExportArgs,
         handler=lambda args: controller.develop_and_export(**args),
@@ -819,7 +821,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="audit_batch_job",
-        description="Audita un lote BatchJobSpec contra los RAW del directorio sin decodificar píxeles.",
+        description="Audits a BatchJobSpec batch against the RAW files of the directory without decoding pixels.",
         args_model=_BatchSpecArgs,
         handler=lambda args: controller.audit_batch_job(**args),
         stage="export",
@@ -829,7 +831,7 @@ def register_default_tools(
     )
     registry.register_tool(
         name="start_batch_job",
-        description="Inicia un proceso por lotes BatchJobSpec en segundo plano sin bloquear la sesión GUI.",
+        description="Starts a BatchJobSpec batch in the background without blocking the GUI session.",
         args_model=_BatchSpecArgs,
         handler=lambda args: controller.start_batch_job(**args),
         stage="export",
@@ -839,7 +841,7 @@ def register_default_tools(
     )
     registry.register_tool(
         name="get_batch_status",
-        description="Consulta el progreso del lote activo o del último lote ejecutado y sus conteos.",
+        description="Returns the progress and counts of the active batch or the last one run.",
         args_model=_BatchIdArgs,
         handler=lambda args: controller.get_batch_status(**args),
         stage="export",
@@ -849,7 +851,7 @@ def register_default_tools(
     )
     registry.register_tool(
         name="cancel_batch_job",
-        description="Solicita la cancelación cooperativa del proceso por lotes en curso.",
+        description="Requests cooperative cancellation of the running batch.",
         args_model=_BatchIdArgs,
         handler=lambda args: controller.cancel_batch_job(**args),
         stage="export",
@@ -860,7 +862,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="select_gui_tab",
-        description="Cambia la pestaña de análisis/preview o expande una sección del acordeón en la GUI.",
+        description="Switches the analysis/preview tab or expands an accordion section in the GUI.",
         args_model=_SelectGuiTabArgs,
         handler=lambda args: controller.select_gui_tab(**args),
         stage="ui",
@@ -870,7 +872,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="get_console_logs",
-        description="Lee las últimas líneas del registro de ejecución y advertencias científicas de la consola.",
+        description="Reads the last lines of the execution log and the scientific warnings of the console.",
         args_model=_GetConsoleLogsArgs,
         handler=lambda args: controller.get_console_logs(**args),
         stage="ui",
@@ -881,8 +883,8 @@ def register_default_tools(
     registry.register_tool(
         name="highlight_ui_elements",
         description=(
-            "Resalta controles específicos en la GUI PySide6 (borde, tooltip y pulso) para guiar "
-            "al usuario sin alterar datos científicos."
+            "Highlights specific controls in the PySide6 GUI (border, tooltip and pulse) to guide the "
+            "user without changing scientific data."
         ),
         args_model=_HighlightUiElementsArgs,
         handler=lambda args: controller.highlight_ui_elements(**args),
@@ -893,7 +895,7 @@ def register_default_tools(
 
     registry.register_tool(
         name="clear_ui_highlights",
-        description="Limpia los resaltados visuales aplicados por el agente en la GUI.",
+        description="Clears the visual highlights applied by the agent in the GUI.",
         args_model=_ClearUiHighlightsArgs,
         handler=lambda args: controller.clear_ui_highlights(**args),
         stage="ui",

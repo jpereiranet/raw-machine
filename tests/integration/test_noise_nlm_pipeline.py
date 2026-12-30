@@ -41,14 +41,14 @@ def frame() -> RawFrame:
 
 def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     raw = frame()
-    baseline, _, _ = develop_frame_service(raw, "GBRG", output_path=tmp_path/"base.tif", manifest_path=FIXTURE)
+    baseline, _, _ = develop_frame_service(raw, "GBRG", output_path=tmp_path/"base.tif", manifest_path=FIXTURE, mode="standard")
     off, report_off, _ = develop_frame_service(
-        raw, "GBRG", output_path=tmp_path/"off.tif", manifest_path=FIXTURE,
+        raw, "GBRG", output_path=tmp_path/"off.tif", manifest_path=FIXTURE, mode="standard",
         noise_options={"enabled": True, "authorized": True, "strength": 0.0})
     np.testing.assert_array_equal(off.data, baseline.data)
     assert not any(step.operator_id == "noise.cfa_nlm" for step in report_off.steps)
     auto, report_auto, _ = develop_frame_service(
-        raw, "GBRG", output_path=tmp_path/"auto.tif", manifest_path=FIXTURE,
+        raw, "GBRG", output_path=tmp_path/"auto.tif", manifest_path=FIXTURE, mode="standard",
         noise_options={"enabled": True, "authorized": True, "strength": 0.3})
     np.testing.assert_array_equal(auto.data, baseline.data)
     auto_step = next(step for step in report_auto.steps if step.operator_id == "noise.cfa_nlm")
@@ -59,7 +59,7 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     patch = PatchRegion("P1", Region(4, 4, 28, 28), Region(8, 8, 56, 56),
                         raw_selection=np.ones((48, 48), dtype=bool))
     _, chart_report, _ = develop_frame_service(
-        raw, "GBRG", output_path=tmp_path/"chart-auto.tif", manifest_path=FIXTURE,
+        raw, "GBRG", output_path=tmp_path/"chart-auto.tif", manifest_path=FIXTURE, mode="standard",
         noise_options={"enabled": True, "authorized": True, "source": "CHART"},
         noise_chart_regions=(patch,), noise_chart_capture_sha256=raw.source_sha256)
     chart_step = next(s for s in chart_report.steps if s.operator_id == "noise.cfa_nlm")
@@ -67,7 +67,7 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     assert chart_step.diagnostics["source_attempts"][0]["source"] == "chart_current"
     assert "R" in chart_step.diagnostics["source_attempts"][0]["diagnostic"]["channels"]
     out, report, _ = develop_frame_service(
-        raw, "GBRG", output_path=tmp_path/"manual.tif", manifest_path=FIXTURE,
+        raw, "GBRG", output_path=tmp_path/"manual.tif", manifest_path=FIXTURE, mode="standard",
         noise_chart_regions=(patch,), noise_chart_capture_sha256=raw.source_sha256,
         noise_options={"enabled": True, "authorized": True, "source": "MANUAL", "manual_model": manual,
                        "strength": 0.5, "search_radius_raw": 4})
@@ -82,7 +82,7 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     assert "cfa_denoising" in report.applied_corrections
     assert not np.array_equal(out.data, baseline.data)
     tiled, tile_report, _ = develop_frame_service(
-        raw, "GBRG", output_path=tmp_path/"tiled.tif", manifest_path=FIXTURE,
+        raw, "GBRG", output_path=tmp_path/"tiled.tif", manifest_path=FIXTURE, mode="standard",
         noise_options={"enabled": True, "authorized": True, "source": "MANUAL", "manual_model": manual,
                        "strength": 0.5, "search_radius_raw": 4, "force_tiles": True,
                        "tile_size_raw": (16, 18)})
@@ -91,22 +91,34 @@ def test_pipeline_zero_auto_bypass_and_manual_noise(tmp_path):
     assert tile_step.diagnostics["tiling"]["tile_count"] > 1
 
 
+def test_strict_mode_never_denoises(tmp_path):
+    output = tmp_path / "strict.tif"
+    with pytest.raises(ScientificRawError, match="requires standard"):
+        develop_frame_service(frame(), "GBRG", output_path=output, manifest_path=FIXTURE,
+                              noise_options={"enabled": True, "authorized": True})
+    assert not output.exists()
+    _, report, _ = develop_frame_service(
+        frame(), "GBRG", output_path=output, manifest_path=FIXTURE,
+        noise_options={"enabled": True, "authorized": True, "strength": 0.0})
+    assert not any(step.operator_id == "noise.cfa_nlm" for step in report.steps)
+
+
 def test_pipeline_denoise_requires_explicit_authorization_and_float64(tmp_path):
     raw = frame()
     with pytest.raises(ScientificRawError, match="explicit authorization"):
-        develop_frame_service(raw, "GBRG", output_path=tmp_path/"x.tif", manifest_path=FIXTURE,
+        develop_frame_service(raw, "GBRG", output_path=tmp_path/"x.tif", manifest_path=FIXTURE, mode="standard",
                               noise_options={"enabled": True})
     with pytest.raises(ScientificRawError, match="requires float64"):
-        develop_frame_service(raw, "GBRG", output_path=tmp_path/"y.tif", manifest_path=FIXTURE,
+        develop_frame_service(raw, "GBRG", output_path=tmp_path/"y.tif", manifest_path=FIXTURE, mode="standard",
                               target_dtype="float32", noise_options={"enabled": True, "authorized": True})
     with pytest.raises(ScientificRawError, match="strength"):
-        develop_frame_service(raw, "GBRG", output_path=tmp_path/"z.tif", manifest_path=FIXTURE,
+        develop_frame_service(raw, "GBRG", output_path=tmp_path/"z.tif", manifest_path=FIXTURE, mode="standard",
                               noise_options={"enabled": True, "strength": False})
     manual = {"model_type": "gaussian_constant", "channels": {
         p: {"variance": 0.0004, "usable_range": [0.01, 0.9]} for p in ("R", "G1", "G2", "B")}}
     output = tmp_path / "over-budget.tif"
     with pytest.raises(ScientificRawError, match="budget"):
-        develop_frame_service(raw, "GBRG", output_path=output, manifest_path=FIXTURE,
+        develop_frame_service(raw, "GBRG", output_path=output, manifest_path=FIXTURE, mode="standard",
                               noise_options={"enabled": True, "authorized": True, "source": "MANUAL",
                                              "manual_model": manual, "max_pixels": 1})
     assert not output.exists()
@@ -114,7 +126,7 @@ def test_pipeline_denoise_requires_explicit_authorization_and_float64(tmp_path):
     token.cancel()
     cancelled = tmp_path / "cancelled.tif"
     with pytest.raises(ScientificRawError, match="cancelled"):
-        develop_frame_service(raw, "GBRG", output_path=cancelled, manifest_path=FIXTURE,
+        develop_frame_service(raw, "GBRG", output_path=cancelled, manifest_path=FIXTURE, mode="standard",
                               noise_options={"enabled": True, "authorized": True, "source": "MANUAL",
                                              "manual_model": manual}, noise_cancellation_token=token)
     assert not cancelled.exists()

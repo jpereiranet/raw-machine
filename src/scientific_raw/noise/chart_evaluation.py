@@ -33,14 +33,14 @@ def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, can
         from scientific_raw.workflows.pipeline import resolve_authorized_recipe_inputs
 
         if recipe_authorization is None or frame.source_sha256 is None:
-            raise ValueError("La receta requiere autorización para esta captura")
+            raise ValueError("The recipe requires authorization for this capture")
         manifest, _, _, _, _ = resolve_authorized_recipe_inputs(
             manifest_path, frame.source_sha256, recipe_authorization, sensor=frame.sensor, mode="standard")
     else:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path else None
         require_manifest_capture(manifest, frame.source_sha256)
     selected = resolve_noise_model(raw, manifest=manifest, options=ResolveOptions(source="MANIFEST")) if manifest else {
-        "status": "bypass", "reason": "Sin manifiesto de ruido", "source": None, "model": None}
+        "status": "bypass", "reason": "No noise manifest", "source": None, "model": None}
     catalog = None
     if options is not None:
         external = None
@@ -66,7 +66,7 @@ def evaluate_chart_frame(frame, pattern, regions, manifest_path, options, *, can
 def crop_neutral_frame(frame, regions, config: NlmConfig):
     """Crop native RAW around the ordered neutral regions, preserving CFA phase."""
     if not regions:
-        raise ValueError("La carta no contiene parches neutrales")
+        raise ValueError("The chart contains no neutral patches")
     halo = config.search_radius_raw + config.patch_size_raw // 2 + 2
     halo += halo % 2
     height, width = frame.buffer.data.shape
@@ -75,11 +75,11 @@ def crop_neutral_frame(frame, regions, config: NlmConfig):
     x1 = min(width, max(p.raw.x1 for p in regions) + halo)
     y1 = min(height, max(p.raw.y1 for p in regions) + halo)
     if (x1-x0)*(y1-y0) > config.max_pixels:
-        raise ValueError("La región de carta supera el presupuesto de píxeles")
+        raise ValueError("The chart region exceeds the pixel budget")
     sl = np.s_[y0:y1, x0:x1]
     geometry = frame.buffer.descriptor.geometry
     if geometry is None:
-        raise ValueError("Falta la geometría RAW")
+        raise ValueError("The RAW geometry is missing")
     geometry = geometry.model_copy(update={"visible_size": (x1-x0, y1-y0),
         "visible_origin": (geometry.visible_origin[0]+x0, geometry.visible_origin[1]+y0)})
     masks = frame.buffer.masks

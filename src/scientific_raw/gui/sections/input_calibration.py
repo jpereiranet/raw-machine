@@ -22,6 +22,7 @@ from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.calibration.source_pairing import accept_discovered_cal, add_manifest, add_profile
 from scientific_raw.catalog import client as catalog_client
 from scientific_raw.catalog.snapshot import catalog_color_status
+from scientific_raw.core.output_guard import COMMON_RAW_EXTENSIONS
 from scientific_raw.provenance.develop_recipe import has_cal
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.gui.resources.icons import lucide_icon
@@ -333,7 +334,7 @@ class InputCalibrationSection(QWidget):
             self,
             tr_ui(_CTX, "input.dlg_select_raw", "Select RAW image"),
             "",
-            "RAW files (*.dng *.nef *.cr2 *.cr3 *.arw *.raf *.orf *.rw2);;All files (*.*)",
+            f"RAW files ({' '.join(f'*{ext}' for ext in COMMON_RAW_EXTENSIONS)});;All files (*.*)",
         )
         if not path_str:
             return

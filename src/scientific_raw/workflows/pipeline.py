@@ -36,6 +36,7 @@ from scientific_raw.color import (
     ProfileDefinition,
     XyzToWorkingRgbOperator,
 )
+from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.buffers import (
     ImageBuffer,
     RawFrame,
@@ -58,7 +59,6 @@ from scientific_raw.execution.memory_budget import (
 )
 from scientific_raw.execution.parallel import run_tiles, tile_threads
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
-from scientific_raw.decoders.cfa import classify_bayer_pattern
 from scientific_raw.detail.noise_model import (
     developed_noise_floor,
     normalized_cfa,
@@ -87,7 +87,6 @@ from scientific_raw.radiometry import (
 )
 from scientific_raw.reconstruction import PixelShiftOperator
 from scientific_raw.reconstruction.demosaicing import (
-    BAYER_PATTERNS,
     register_all_demosaicing,
     resolve_bayer_pattern,
 )
@@ -164,7 +163,7 @@ def require_manifest_capture(manifest: dict[str, Any] | None, capture_sha256: st
             return
     if not expected or not capture_sha256 or expected != capture_sha256:
         raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                 "El manifiesto no está vinculado a esta captura RAW por SHA-256")
+                                 "The manifest is not tied to this RAW capture by SHA-256")
 
 
 def require_capture(manifest_path: Path | None, manifest: dict[str, Any] | None,
@@ -176,7 +175,7 @@ def require_capture(manifest_path: Path | None, manifest: dict[str, Any] | None,
         source = read_recipe(manifest_path)[0].source_capture
         if not capture_sha256 or source["sha256"] != capture_sha256:
             raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                     "La receta es de otra captura y requiere autorización")
+                                     "The recipe belongs to another capture and requires authorization")
         return
     require_manifest_capture(manifest, capture_sha256)
 
@@ -269,7 +268,7 @@ def _resolve_profile_inputs(
         ):
             raise ScientificRawError(
                 ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                "La receta es de otro modelo de cámara",
+                "The recipe belongs to another camera model",
             )
         snapshot = recipe.catalog_snapshot
         stored = recipe_color_source(recipe)
@@ -280,7 +279,7 @@ def _resolve_profile_inputs(
         if recipe_dcp is not None:
             if color_source == "auto" and ext_bytes is not None and ext_bytes != recipe_dcp:
                 raise ScientificRawError(
-                    ErrorCode.PROFILE_HASH_MISMATCH, "DCP externo distinto al de la receta"
+                    ErrorCode.PROFILE_HASH_MISMATCH, "External DCP differs from the recipe one"
                 )
             if color_source != "dcp" or ext_bytes is None:
                 ext_bytes = recipe_dcp
@@ -299,7 +298,7 @@ def _resolve_profile_inputs(
             if manifest_bytes is None and sensor is not None and not recipe_accepts_camera(
                     recipe, sensor.camera_make, sensor.camera_model):
                 raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                         "La receta es de otro modelo de cámara")
+                                         "The recipe belongs to another camera model")
             snapshot = recipe.catalog_snapshot
             stored = recipe_color_source(recipe)
             replayed_catalog = stored == "catalog" and color_source in ("auto", "catalog")
@@ -307,7 +306,7 @@ def _resolve_profile_inputs(
                 color_source = stored
             if recipe_dcp is not None:
                 if color_source == "auto" and ext_bytes is not None and ext_bytes != recipe_dcp:
-                    raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "DCP externo distinto al de la receta")
+                    raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "External DCP differs from the recipe one")
                 if color_source != "dcp" or ext_bytes is None:
                     ext_bytes = recipe_dcp
             if manifest_bytes is not None:
@@ -328,19 +327,19 @@ def _resolve_profile_inputs(
         profile = preloaded_profile
     elif color_source == "cal":
         if manifest is None:
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El origen CAL requiere un CAL cargado")
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "The CAL source requires a loaded CAL")
         profile, external_dcp_warnings = _cal_profile(manifest, ext_bytes)
     elif color_source == "dcp":
         if ext_bytes is None:
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El origen DCP requiere un DCP cargado")
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "The DCP source requires a loaded DCP")
         profile = BinaryDcpAdapter.to_profile_definition(ext_bytes)
     elif color_source == "catalog":
         if not make or not model:
             raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                     "El color de la base de datos requiere un RAW que identifique la cámara")
+                                     "The database color requires a RAW that identifies the camera")
         if replayed_catalog and color_section(snapshot, make, model) is None:
             raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                     "El color guardado en la receta es de otra cámara")
+                                     "The color saved in the recipe belongs to another camera")
         profile, info = catalog_color_profile(make, model, snapshot=snapshot, cached_only=True)
         warnings = info["warnings"]
     elif color_source == "auto":
@@ -421,7 +420,7 @@ def resolve_authorized_recipe_inputs(
     # recipe must not be silently accepted by this recipe-specific entry point.
     if manifest is None and sensor is None:
         raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT,
-                                 "Una receta sin CAL necesita identificar la cámara del RAW")
+                                 "A recipe without CAL must identify the camera of the RAW")
     source_sha = recipe_binding(loaded.recipe, manifest).get("sha256")
     if (not isinstance(authorization, RecipeCaptureAuthorization)
             or not authorization.accepted_deviations
@@ -431,7 +430,7 @@ def resolve_authorized_recipe_inputs(
             or authorization.source_capture_sha256 != source_sha
             or authorization.target_capture_sha256 != target_capture_sha256):
         raise ScientificRawError(ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                                 "La autorización no corresponde a esta receta y captura")
+                                 "The authorization does not correspond to this recipe and capture")
     require_manifest_capture(manifest, target_capture_sha256, authorization=authorization,
                              manifest_sha256=manifest_sha, recipe_sha256=recipe_sha)
     return resolved
@@ -469,7 +468,7 @@ def validate_calibration_service(
     if raw_path is not None:
         if recipe_authorization is not None:
             if manifest_path is None:
-                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Falta la receta autorizada")
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The authorized recipe is missing")
             resolve_authorized_recipe_inputs(
                 manifest_path, insp.file_sha256, recipe_authorization,
                 sensor=sensor, mode=mode, resolved_recipe=preloaded_recipe,
@@ -1288,6 +1287,27 @@ def _sharpen_noise_floor(
     return floor, None
 
 
+def write_report_sidecar(
+    report: ProcessingReport, output_path: Path | str, report_path: Path | str
+) -> ProcessingReport:
+    """Write the report of ``output_path`` and return it as written.
+
+    Artifact paths are relative to the sidecar's folder, which a custom path may change.
+    """
+    output, target = Path(output_path), Path(report_path)
+    if target.resolve().parent != output.resolve().parent:
+        master = (report.artifacts or {}).get("master")
+        if master is not None:
+            try:
+                relative = os.path.relpath(output, target.parent).replace("\\", "/")
+            except ValueError:  # another drive on Windows
+                relative = str(output.resolve())
+            report = report.model_copy(update={"artifacts": {
+                **report.artifacts, "master": {**master, "relative_path": relative}}})
+    atomic_write_text(target, report.model_dump_json(indent=2))
+    return report
+
+
 def _proxy_output_path(proxy_options: Any) -> str | None:
     if isinstance(proxy_options, dict) and proxy_options.get("enabled") is True:
         return proxy_options.get("output_path") or None
@@ -1400,7 +1420,7 @@ def develop_frame_service(
     evidence_capture_sha = frame.source_sha256
     if recipe_authorization is not None:
         if manifest_path is None or manifest_path.suffix.lower() != ".recipe" or frame.source_sha256 is None:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La autorización requiere receta y RAW identificados")
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The authorization requires an identified recipe and RAW")
         authorized = resolve_authorized_recipe_inputs(
             manifest_path,
             frame.source_sha256,
@@ -1413,63 +1433,68 @@ def develop_frame_service(
             active_recipe_bundle is not None
             and authorized[4] != active_recipe_bundle.recipe.payload_sha256
         ):
-            raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "La receta ha cambiado durante su lectura")
+            raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "The recipe changed while it was being read")
         evidence_capture_sha = recipe_authorization.source_capture_sha256
     else:
         require_capture(manifest_path, manifest, frame.source_sha256)
     if chart_tone_nodes is not None and chart_exposure_gain is not None:
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER,
-            "No se puede combinar curva tonal y ganancia escalar de carta",
+            "A tone curve cannot be combined with a chart scalar gain",
         )
     if not np.isfinite(exposure_ev) or not -4.0 <= exposure_ev <= 4.0:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Exposición fuera de rango")
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Exposure out of range")
     if exposure_ev != 0 and (chart_tone_nodes is not None or chart_exposure_gain is not None):
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La exposición no se puede combinar con el ajuste tonal de carta")
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Exposure cannot be combined with the chart tone adjustment")
     if chart_evidence is not None:
         for key in ("wb", "tone"):
             evidence = chart_evidence.get(key)
             if evidence is None:
                 continue
             if evidence.get("capture_sha256") != evidence_capture_sha or evidence_capture_sha is None:
-                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La captura ha cambiado desde la calibración de carta")
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The capture changed since the chart calibration")
             if profile is None or evidence.get("profile_sha256") != profile.profile_sha256:
-                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "El perfil ha cambiado desde la calibración de carta")
+                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "The profile changed since the chart calibration")
             if evidence.get("manifest_sha256") != resolution.manifest_sha256:
-                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "El manifiesto ha cambiado desde la calibración de carta")
+                raise ScientificRawError(ErrorCode.PROFILE_HASH_MISMATCH, "The manifest changed since the chart calibration")
             if key == "wb" and (camera_neutral_override is None or tuple(evidence.get("neutral", ())) != tuple(camera_neutral_override)):
-                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El neutral no coincide con la evidencia de carta")
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The neutral does not match the chart evidence")
             if key == "tone":
                 if evidence.get("model") == "scalar_gain":
                     if chart_exposure_gain is None or abs(float(evidence.get("gain", -1.0)) - float(chart_exposure_gain)) > 1e-12:
-                        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La ganancia tonal no coincide con la evidencia de carta")
+                        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The tone gain does not match the chart evidence")
                 elif chart_tone_nodes is None or evidence.get("nodes") != [list(chart_tone_nodes[0]), list(chart_tone_nodes[1])]:
-                    raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La curva no coincide con la evidencia de carta")
+                    raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The curve does not match the chart evidence")
                 if "wb_mode" in evidence:
                     current_override = list(camera_neutral_override) if camera_neutral_override is not None else None
                     if evidence["wb_mode"] != wb_mode or evidence.get("camera_neutral_override") != current_override:
-                        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El balance ha cambiado desde el ajuste tonal")
+                        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The balance changed since the tone adjustment")
     look_on, tone_on = active_layers(profile, apply_look_table, apply_tone_curve)
     baseline_ev, baseline_source = 0.0, None
     if apply_baseline_exposure:
         if profile is None:
-            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "BaselineExposure requiere un perfil")
+            raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "BaselineExposure requires a profile")
         camera_ev, baseline_source = camera_baseline or camera_baseline_exposure(
             None, frame.sensor.camera_make, frame.sensor.camera_model, catalog_snapshot)
         baseline_ev = camera_ev + profile.baseline_exposure_offset_ev
     if (look_on or tone_on or apply_baseline_exposure) and mode != "standard":
         raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
-                                 "BaselineExposure, LookTable y curva tonal requieren modo calibrated")
+                                 "BaselineExposure, LookTable and tone curve require standard (Fine Tuning) mode")
     if (tone_on or apply_baseline_exposure) and (chart_tone_nodes is not None or chart_exposure_gain is not None):
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER,
-            "La curva del perfil y BaselineExposure no se combinan con el ajuste tonal de carta")
+            "The profile curve and BaselineExposure cannot be combined with the chart tone adjustment")
     if mode == "strict" and resolution.binding_status == "incompatible":
         raise ScientificRawError(
             ErrorCode.PROFILE_SEMANTIC_MISMATCH,
             "Calibration binding is incompatible in strict mode",
             details={"checks": [c.model_dump() for c in resolution.checks]},
         )
+
+    if (noise_options is not None and noise_options.get("enabled") is True
+            and noise_options.get("strength", 0.3) != 0 and mode != "standard"):
+        raise ScientificRawError(ErrorCode.CORRECTION_NOT_AUTHORIZED,
+                                 "CFA denoising requires standard (Fine Tuning) mode")
 
     if sharpen_options is not None:
         if set(sharpen_options) - {"amount", "method", "radius", "noise_threshold", "halo_limit",
@@ -1499,7 +1524,7 @@ def develop_frame_service(
     }
     extra_demosaicing = dict(demosaicing_params or {})
     if {"visible_pattern", "target_dtype", "memmap_path"} & extra_demosaicing.keys():
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Los parámetros de demosaicing no pueden sustituir fase, precisión o ruta temporal")
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "Demosaicing parameters cannot replace the phase, precision or temporary path")
     demosaic_params.update(extra_demosaicing)
     mmap_temp: Path | None = None
     use_malvar_memmap = (
@@ -1581,7 +1606,7 @@ def develop_frame_service(
     if lca_enabled:
         options = dict(lca_options or {})
         if "visible_pattern" in options:
-            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "La fase CFA se obtiene de la captura")
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The CFA phase comes from the capture")
         options = resolve_lca_options(options, frame.buffer.descriptor.geometry.visible_size, pattern)
         options.setdefault("mode", "auto")
         steps.insert(-1, RecipeStep(
@@ -1589,7 +1614,7 @@ def develop_frame_service(
             params={"visible_pattern": pattern, **options},
         ))
     elif lca_options is not None:
-        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lca_options requiere lca_enabled=True")
+        raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "lca_options requires lca_enabled=True")
     if lens_options is not None:
         lens_step = _lens_step(frame, lens_options, catalog_snapshot, manifest)
         if lens_step is not None:
@@ -1604,7 +1629,7 @@ def develop_frame_service(
         if camera_neutral_override is not None:
             neutral = np.asarray(camera_neutral_override, dtype=np.float64)
             if neutral.shape != (3,) or not np.isfinite(neutral).all() or np.any(neutral <= 0):
-                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "El neutral de cámara debe contener tres valores finitos positivos")
+                raise ScientificRawError(ErrorCode.INVALID_PARAMETER, "The camera neutral must contain three finite positive values")
             resolved_neutral = tuple(float(v) for v in neutral)
         dcp_params: dict[str, Any] = {
             "profile": profile,
@@ -1634,7 +1659,7 @@ def develop_frame_service(
                 "profile": profile, "look_table": look_on, "tone_curve": tone_on, "authorized": True,
             }))
     elif camera_neutral_override is not None or chart_tone_nodes is not None or chart_exposure_gain is not None or exposure_ev != 0:
-        raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "El ajuste de carta requiere un perfil")
+        raise ScientificRawError(ErrorCode.MISSING_CALIBRATION_CONTEXT, "The chart adjustment requires a profile")
     elif color_space != "xyz_d50":
         raise ScientificRawError(
             ErrorCode.MISSING_CALIBRATION_CONTEXT,
@@ -2143,7 +2168,7 @@ def develop_raw_service(
         (output_path, _proxy_output_path(proxy_options)), (raw_path, manifest_path, profile_path))
     inspected_here = inspection is None
     insp = inspection if inspection is not None else inspect_raw_service(raw_path)
-    if insp.cfa_pattern_string not in BAYER_PATTERNS and insp.cfa_pattern_visible is None:
+    if insp.cfa_pattern_visible is None:
         raise ScientificRawError(
             ErrorCode.UNSUPPORTED_INPUT,
             f"Unsupported RAW layout {insp.layout.value} for H07 Bayer pipeline",
@@ -2170,17 +2195,9 @@ def develop_raw_service(
         report=insp,
         verify_hash=(verify_inspection and not inspected_here),
     )
-    pattern = (
-        insp.cfa_pattern_visible
-        if insp.cfa_pattern_visible is not None
-        else classify_bayer_pattern(
-            [[0, 1], [1, 2]],  # pragma: no cover - unreachable when cfa_pattern_visible set
-            b"RGBG",
-        )
-    )
     return develop_frame_service(
         frame,
-        pattern,
+        insp.cfa_pattern_visible,
         output_path=output_path,
         scratch_directory=scratch_directory,
         manifest_path=manifest_path,

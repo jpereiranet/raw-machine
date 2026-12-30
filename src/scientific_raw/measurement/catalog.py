@@ -42,47 +42,47 @@ def neutral_patch_ids(chart: Chart, patch_ids: tuple[str, ...]) -> tuple[str, ..
 def load_catalog(path: Path) -> Catalog:
     """Load only entries eligible for colour or OECF analysis."""
     if path.stat().st_size > 4_000_000:
-        raise ValueError("El catálogo supera el límite de tamaño")
+        raise ValueError("The catalog exceeds the size limit")
     data = path.read_bytes()
     if len(data) > 4_000_000:
-        raise ValueError("El catálogo supera el límite de tamaño")
+        raise ValueError("The catalog exceeds the size limit")
     document = json.loads(data.decode("utf-8-sig"))
     if not isinstance(document, dict) or not isinstance(document.get("version"), int):
-        raise ValueError("Versión de catálogo no válida")
+        raise ValueError("Invalid catalog version")
     cards = document.get("cards")
     if not isinstance(cards, list):
-        raise ValueError("Lista de cartas ausente")
+        raise ValueError("Missing chart list")
     charts = []
     seen = set()
     for card in cards:
         if not isinstance(card, dict):
-            raise ValueError("Entrada de carta no válida")
+            raise ValueError("Invalid chart entry")
         analyses = card.get("eligible_analyses", [])
         if not isinstance(analyses, list) or not all(isinstance(a, str) for a in analyses):
-            raise ValueError("Análisis de carta no válidos")
+            raise ValueError("Invalid chart analyses")
         if not {a.lower() for a in analyses}.intersection({"delta_e", "oecf"}):
             continue
         ident, label, revision = card.get("id"), card.get("label"), card.get("revision")
         if not isinstance(ident, str) or not ident or not isinstance(label, str) or not isinstance(revision, int):
-            raise ValueError("Identidad de carta no válida")
+            raise ValueError("Invalid chart identity")
         if ident in seen:
-            raise ValueError("ID de carta duplicado")
+            raise ValueError("Duplicate chart ID")
         seen.add(ident)
         pattern = card.get("sample_pattern", {})
         if not isinstance(pattern, dict):
-            raise ValueError("Patrón de carta no válido")
+            raise ValueError("Invalid chart pattern")
         roi = card.get("roi", {})
         if not isinstance(roi, dict) or not isinstance(roi.get("restrictions", {}), dict):
-            raise ValueError("Restricciones de ROI no válidas")
+            raise ValueError("Invalid ROI constraints")
         ratio = roi.get("aspect_ratio")
         if ratio is not None and (isinstance(ratio, bool) or not isinstance(ratio, (float, int)) or not 0 < ratio < 1000):
-            raise ValueError("Proporción de carta no válida")
+            raise ValueError("Invalid chart aspect ratio")
         rotation = roi.get("rotation_allowed", False)
         fixed = roi.get("restrictions", {}).get("fixed_aspect_ratio", False)
         if type(rotation) is not bool or type(fixed) is not bool or (fixed and ratio is None):
-            raise ValueError("Restricciones de ROI no válidas")
+            raise ValueError("Invalid ROI constraints")
         neutral = card.get("neutral_sequence", [])
         if not isinstance(neutral, list) or not all(isinstance(p, str) and p for p in neutral) or len(set(neutral)) != len(neutral):
-            raise ValueError("Secuencia neutral no válida")
+            raise ValueError("Invalid neutral sequence")
         charts.append(Chart(ident, label, revision, tuple(analyses), pattern, ratio, rotation, fixed, tuple(neutral)))
     return Catalog(document["version"], hashlib.sha256(data).hexdigest(), tuple(charts))

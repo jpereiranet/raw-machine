@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.execution.cancellation import CancellationToken
+from scientific_raw.execution.tasks import EXPORT
 from scientific_raw.gui.resources.icons import lucide_icon
 from scientific_raw.execution.device import compute_device
 from scientific_raw.gui.state import GuiSessionState, lca_active, lca_options_from_parameters, lens_options_from_parameters, noise_options_from_parameters, sharpen_options_from_parameters
@@ -230,7 +231,7 @@ class ExportOutputSection(QWidget):
         if not out_str:
             return
         task_id = self._state.tasks.begin(
-            tr_ui(_CTX, "export.task_exporting", "Exporting image")
+            tr_ui(_CTX, "export.task_exporting", "Exporting image"), kind=EXPORT
         )
         if task_id is None:
             self._state.warning_occurred.emit(

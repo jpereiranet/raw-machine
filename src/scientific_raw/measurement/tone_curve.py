@@ -26,15 +26,15 @@ def build_tone_candidate(measured_y: ArrayLike, reference_y: ArrayLike) -> ToneC
     measured = np.asarray(measured_y, dtype=np.float64)
     reference = np.asarray(reference_y, dtype=np.float64)
     if measured.ndim != 1 or reference.shape != measured.shape or measured.size < 3:
-        raise ValueError("Se necesitan al menos tres pares tonales")
+        raise ValueError("At least three tone pairs are needed")
     if not np.isfinite(measured).all() or not np.isfinite(reference).all():
-        raise ValueError("Los valores tonales deben ser finitos")
+        raise ValueError("The tone values must be finite")
     order = np.argsort(measured, kind="stable")
     measured, reference = measured[order], reference[order]
     if np.any(measured <= 0) or np.any(reference < 0) or np.any(np.diff(measured) <= 0):
-        raise ValueError("La luminancia medida debe ser positiva y tener niveles distintos")
+        raise ValueError("The measured luminance must be positive and have distinct levels")
     if np.any(np.diff(reference) < 0):
-        raise ValueError("La referencia no es monótona respecto a la señal medida")
+        raise ValueError("The reference is not monotonic with respect to the measured signal")
     return ToneCurve(tuple(float(x) for x in measured), tuple(float(x) for x in reference))
 
 
@@ -46,17 +46,17 @@ def evaluate_tone_candidate(curve: ToneCurve, xyz: ArrayLike) -> NDArray[np.floa
     """
     values = np.asarray(xyz, dtype=np.float64)
     if values.ndim == 0 or values.shape[-1] != 3 or not np.isfinite(values).all():
-        raise ValueError("XYZ debe ser finito y tener tres componentes")
+        raise ValueError("XYZ must be finite and have three components")
     x = np.asarray(curve.input_y, dtype=np.float64)
     y = np.asarray(curve.output_y, dtype=np.float64)
     if curve.interpolation != "pchip" or curve.extrapolation != "forbidden":
-        raise ValueError("Política de curva no soportada")
+        raise ValueError("Unsupported curve policy")
     checked = build_tone_candidate(x, y)
     if checked.input_y != curve.input_y or checked.output_y != curve.output_y:
-        raise ValueError("Nodos de curva no ordenados")
+        raise ValueError("Curve nodes are not sorted")
     luminance = values[..., 1]
     if np.any(luminance < x[0]) or np.any(luminance > x[-1]):
-        raise ValueError("Luminancia fuera del intervalo observado; extrapolación prohibida")
+        raise ValueError("Luminance outside the observed interval; extrapolation is forbidden")
     target = PchipInterpolator(x, y, extrapolate=False)(luminance)
     return values * (target / luminance)[..., None]
 
@@ -69,10 +69,10 @@ def apply_proportional_tail_curve(curve: ToneCurve, xyz: ArrayLike) -> NDArray[n
     """
     values = np.asarray(xyz, dtype=np.float64)
     if values.ndim == 0 or values.shape[-1] != 3 or not np.isfinite(values).all():
-        raise ValueError("XYZ debe ser finito y tener tres componentes")
+        raise ValueError("XYZ must be finite and have three components")
     checked = build_tone_candidate(curve.input_y, curve.output_y)
     if checked.input_y != curve.input_y or checked.output_y != curve.output_y:
-        raise ValueError("Nodos de curva no ordenados")
+        raise ValueError("Curve nodes are not sorted")
     x, y = np.asarray(curve.input_y), np.asarray(curve.output_y)
     luminance = values[..., 1]
     gains = np.full(luminance.shape, y[0] / x[0], dtype=np.float64)

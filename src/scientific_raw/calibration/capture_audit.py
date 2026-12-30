@@ -23,7 +23,7 @@ def audit_camera(source_capture: dict[str, str], inspection: RawInspectionReport
             "unverified" if "unverified" in statuses else "match",
             "checks": checks, "capture_sha256": inspection.file_sha256,
             "requires_confirmation": True,
-            "confirmation_reason": "Sin CAL no se comparan las condiciones de toma ni la unidad",
+            "confirmation_reason": "Without a CAL, the shooting conditions and the unit are not compared",
             "illumination_verified": False,
             "unit_identity_verified": False}
 
@@ -32,7 +32,7 @@ def audit_capture(manifest: dict[str, Any], inspection: RawInspectionReport) -> 
     acquisition = manifest.get("acquisition")
     device = manifest.get("device")
     if not isinstance(acquisition, dict) or not isinstance(device, dict):
-        raise ValueError("El manifiesto debe contener device y acquisition")
+        raise ValueError("The manifest must contain device and acquisition")
     checks = []
     comparisons = [
         ("camera_make", device.get("manufacturer"), inspection.camera_make),
@@ -56,6 +56,6 @@ def audit_capture(manifest: dict[str, Any], inspection: RawInspectionReport) -> 
             "unverified" if "unverified" in statuses else "match",
             "checks": checks, "capture_sha256": inspection.file_sha256,
             "requires_confirmation": True,
-            "confirmation_reason": "La identidad de la unidad y la iluminación no están verificadas",
+            "confirmation_reason": "The identity of the unit and the illumination are not verified",
             "illumination_verified": False,
             "unit_identity_verified": False}

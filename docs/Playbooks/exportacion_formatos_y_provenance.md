@@ -75,7 +75,7 @@ Para comprobar que varias tomas comparten condiciones, comparar `camera_model`, 
 4. **Ejecución del exportador derivado JPEG (`export_derived_jpeg`):**
    - Exige búfer RGB de 3 canales `(H, W, 3)` y `quality` en `[1..100]`, y rechaza explícitamente muestras no finitas (`NaN`/`Inf`) con `INVALID_NUMERICAL_DOMAIN` antes de cuantizar o escribir en disco.
    - Calcula fracciones `< 0.0` y `> 1.0` previas, cuantiza `arr * 255.0` con `np.rint` y recorte `[0, 255]` a `uint8`, y guarda de forma atómica (temporal en el mismo directorio + `os.replace`) mediante `Pillow` con `subsampling=0` registrando `derived_display_export: true` y `non_finite_fraction: 0.0`.
-5. **Escritura del sidecar `.report.json`:** siempre en la GUI; serializa el `ProcessingReport` completo con sangría de 2 espacios y lo escribe atómicamente. Un sidecar anterior con el mismo nombre se sobrescribe (también si dos exportaciones solo difieren en la extensión; `artifacts.master` indica a qué imagen corresponde).
+5. **Escritura del sidecar `.report.json`:** siempre en la GUI y en la CLI `develop`; serializa el `ProcessingReport` completo con sangría de 2 espacios y lo escribe atómicamente. Un sidecar anterior con el mismo nombre se sobrescribe (también si dos exportaciones solo difieren en la extensión; `artifacts.master` indica a qué imagen corresponde).
 6. **Protección de las entradas** *(GUI, MCP, CLI y lote)*: el máster, el proxy y el informe se rechazan con `INVALID_PARAMETER`, antes de revelar, si apuntan al RAW, al `.cal`, a la receta o al DCP del revelado (también a través de un enlace), si dos salidas comparten ruta o si la salida tiene extensión de RAW (`.dng`, `.nef`, `.cr2`, `.cr3`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`, `.srw`, `.3fr`, `.fff`, `.iiq`), de modo que tampoco se escribe sobre otra captura.
 
 ## 5. Resultados y visualizaciones {#outputs_and_visualizations}
@@ -106,8 +106,8 @@ Para comprobar que varias tomas comparten condiciones, comparar `camera_model`, 
 
 ### Automatización disponible {#automation_scope}
 
-- **CLI:** `scientific-raw develop <raw> --output <ruta> [--manifest ... --profile ... --demosaicing ... --encoding float32|uint16 --precision float64|float32 --wb evaluator|measured|camera --color-space ... --mode strict|standard --report <report.json>]`. El informe se imprime siempre por la salida estándar, pero solo se guarda en disco con `--report`.
-- **MCP:** `develop_and_export(output_path=..., report_path=..., save_report_json=...)` ejecuta la cadena completa y devuelve rutas, calibración e informe completo en JSON. El sidecar se escribe salvo que la llamada pida `save_report_json=false`; `export_report_json` de `update_parameters` se acepta por compatibilidad y no tiene efecto. Con `report_path` en otra carpeta, `artifacts.master.relative_path` se calcula respecto a ella.
+- **CLI:** `scientific-raw develop <raw> --output <ruta> [--manifest ... --profile ... --demosaicing ... --encoding float32|uint16 --precision float64|float32 --wb evaluator|measured|camera --color-space ... --mode strict|standard --report <report.json>]`. El informe se imprime por la salida estándar y se guarda siempre: en `<salida>.report.json` o en la ruta de `--report`. Con otra carpeta, `artifacts.master.relative_path` se calcula respecto a ella.
+- **MCP:** `develop_and_export(output_path=..., report_path=..., save_report_json=...)` ejecuta la cadena completa y devuelve rutas, calibración e informe completo en JSON. El sidecar se escribe salvo que la llamada pida `save_report_json=false`; `export_report_json` de `update_parameters` se acepta por compatibilidad y no tiene efecto. Con `report_path` en otra carpeta, `artifacts.master.relative_path` se calcula respecto a ella. Con la GUI abierta, al terminar se actualizan los pasos, avisos, diagnóstico de ruido y estado igual que tras una exportación manual.
 
 ### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
 

@@ -20,7 +20,7 @@ def test_catalog_filters_and_rejects_duplicate_ids(tmp_path):
     assert [card.id for card in load_catalog(path).charts] == ["classic", "gs"]
     document["cards"].append(document["cards"][0])
     path.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(ValueError, match="duplicado"):
+    with pytest.raises(ValueError, match="Duplicate"):
         load_catalog(path)
 
 
