@@ -15,7 +15,7 @@ En la GUI, el modo `strict` se presenta como `Calibrated (scientific)` y el modo
 
 1. Archivo RAW cargado con su vista previa rápida ya generada en la pestaña `Preview`.
 2. Para convertir las mediciones CFA a `XYZ D50`, `Lab` y `ΔE00` o estimar candidatos WB/tonales, disponer de una fuente de calibración cargada (manifiesto JSON o `.dcp`) y de una referencia `Lab` asociada (incluida en el manifiesto bajo `D50 / CIE 1931 2°`, o cargada desde un archivo CGATS compatible).
-3. Para el diagnóstico (`Estimar WB` / `Estimar Tonal`), el control visual de exposición `EV` en `3. Tono` debe encontrarse exactamente en `0.00 EV`.
+3. Para el diagnóstico (`Estimar WB` / `Estimar Tonal`), el control visual de exposición `EV` en `3. Tono-OECF` debe encontrarse exactamente en `0.00 EV`.
 4. Para aplicar a la sesión los candidatos calculados (`Aplicar WB a sesión` / `Aplicar Tonal a sesión`), el modo de ejecución debe cambiarse explícitamente a `standard`; en `strict` permanece bloqueado.
 
 ## 3. Referencia de controles y parámetros {#ui_controls_reference}
@@ -62,8 +62,8 @@ En la GUI, el modo `strict` se presenta como `Calibrated (scientific)` y el modo
 | Sección | Control | Opciones / estado | Función |
 |---|---|---|---|
 | `2. Balance de Blancos y Color` | `Estimar WB` / `Aplicar WB a sesión` | Botón de dos fases + `Reset WB` | Calcula un neutral candidato desde los parches neutros válidos y permite aplicarlo en modo `standard` |
-| `3. Tono` | `Origen tonal:` | `Carta: curva PCHIP monótona` (`pchip`) / `Carta: ganancia escalar (1 parám.)` (`scalar_gain`) | Activa el ajuste tonal de carta, con curva monótona nodal o factor escalar único; excluye la curva del perfil |
-| `3. Tono` | `Estimar Tonal` / `Aplicar Tonal a sesión` | Botón de dos fases + `Reset Tonal` | Estima la relación tonal frente a `Y` de referencia y permite activarla en modo `standard` |
+| `3. Tono-OECF` | `Origen tonal:` | `Carta: curva PCHIP monótona` (`pchip`) / `Carta: ganancia escalar (1 parám.)` (`scalar_gain`) | Activa el ajuste tonal de carta, con curva monótona nodal o factor escalar único; excluye la curva del perfil |
+| `3. Tono-OECF` | `Estimar Tonal` / `Aplicar Tonal a sesión` | Botón de dos fases + `Reset Tonal` | Estima la relación tonal frente a `Y` de referencia y permite activarla en modo `standard` |
 
 #### Orientación de la carta {#chart_orientation}
 
@@ -90,7 +90,7 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
    - Confirmar que `EV == 0.00` y pulsar `Estimar WB`. La optimización (`least_squares` con pérdida `soft_l1` sobre residuos `(a*, b*)` ponderados por `clip(ref_Y / 0.18, 0.1, 1.0)`) requiere al menos `2` parches neutros válidos no saturados.
    - Inspeccionar el gráfico resultante en la pestaña `WB` (cambio de ganancias `R/G` y `B/G` en porcentaje, RMS de cromaticidad antes/después y predicción de impacto global `ΔE00` medio y máximo sobre toda la carta).
    - Solo si el análisis justifica su uso y se trabaja en modo `standard`, pulsar `Aplicar WB a sesión`.
-5. **Diagnosticar y aplicar candidato tonal experimental (en `3. Tono`):**
+5. **Diagnosticar y aplicar candidato tonal experimental (en `3. Tono-OECF`):**
    - Confirmar `EV == 0.00`, elegir en `Origen tonal:` `Carta: curva PCHIP monótona` (`pchip`) o `Carta: ganancia escalar` (`scalar_gain`) y pulsar `Estimar Tonal`.
    - Los botones de estimación y reinicio reservan altura según la fuente de interfaz; el mismo control se comparte con el ajuste WB. Si el panel no cabe en la ventana, desplácese por la barra lateral.
    - El modelo `scalar_gain` ajusta ganancia escalar en `CIE L*` con pérdida robusta `Cauchy` ponderada uniforme; el modelo `pchip` requiere al menos `6` niveles neutros crecientes válidos para construir el interpolador monótono sobre el intervalo observado `[Y_min, Y_max]`.
@@ -129,7 +129,7 @@ Para examinar la escena, active `Muestra` y pulse sobre la imagen: cada clic mid
 | `La detección automática solo está disponible para 'classic'` o encuentra `0` o `>1` cartas | Se intentó usar `Auto` con otra carta distinta de Classic, o el encuadre contiene reflejos, fuerte perspectiva o varias cartas | Seleccionar manualmente `Situar`, alinear las 4 esquinas sobre la carta real y volver a medir |
 | `The CGATS must declare ILLUMINATION_NAME D50 and OBSERVER_ANGLE 2` | El archivo CGATS cargado corresponde a otro iluminante (`D65`, `A`) u observador (`10°`), o supera `8 MB` | Exportar o convertir la tabla CGATS a `D50` con observador `2°` y columnas `LAB_L`, `LAB_A`, `LAB_B` |
 | `Modo «Calibrated (científico)» activo` al intentar pulsar `Aplicar WB` o `Aplicar Tonal` | Protección científica activa impidiendo mutar la calibración base del perfil | Si se desea probar el ajuste experimental de carta, seleccionar `Fine Tuning` en `1. Entrada y Calibración` |
-| `Pon la exposición en 0.00 EV antes de diagnosticar` | Se movió el deslizador `EV` de la vista previa antes de lanzar `Estimar WB` o `Estimar Tonal` | Restablecer `EV = 0.00` en `3. Tono` antes de estimar cualquier candidato |
+| `Pon la exposición en 0.00 EV antes de diagnosticar` | Se movió el deslizador `EV` de la vista previa antes de lanzar `Estimar WB` o `Estimar Tonal` | Restablecer `EV = 0.00` en `3. Tono-OECF` antes de estimar cualquier candidato |
 | `The WB adjustment reached a search limit` o `Fewer than two valid neutral patches` | La secuencia neutra presenta saturación en los parches claros o derivas extremas fuera de los límites de razón permitidos | Comprobar exposición sin saturación en la captura, revisar la posición exacta del ROI y verificar las referencias cargadas |
 
 ## 8. Automatización, alcance y limitaciones {#automation_and_limitations}

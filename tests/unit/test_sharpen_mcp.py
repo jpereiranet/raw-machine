@@ -63,7 +63,7 @@ def test_loupe_matches_the_export_and_the_recipe_keeps_the_settings(
     recipe = tmp_path / "s.recipe"
     controller.save_develop_recipe(str(recipe))
     stored = read_recipe(recipe)[0]
-    assert stored.schema_version == "1.4.0" and stored.parameters["sharpen_amount"] == 0.8
+    assert stored.schema_version == "1.5.0" and stored.parameters["sharpen_amount"] == 0.8
     controller.update_parameters(sharpen_amount=0.0)
     audit = controller.audit_develop_recipe(str(recipe))["data"]
     controller.load_develop_recipe(

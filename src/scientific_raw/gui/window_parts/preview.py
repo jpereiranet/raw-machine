@@ -23,7 +23,7 @@ from scientific_raw.gui.state import (
     manual_lca_request,
 )
 from scientific_raw.gui.window_parts.attributes import WindowAttributes
-from scientific_raw.gui.workers import FunctionWorker
+from scientific_raw.gui.workers import CANCELLED_PREFIX, FunctionWorker
 from scientific_raw.i18n import (
     tr_ui,
 )
@@ -361,9 +361,15 @@ class PreviewActions(WindowAttributes):
             camera_neutral_override=self.state.chart_neutral,
             chart_tone_nodes=self.state.chart_tone_nodes,
             chart_exposure_gain=self.state.chart_exposure_gain,
-            lca_enabled=p.lca_enabled,
+            # Automatic is analyzed once estimated or applied, never just by choosing it.
+            lca_enabled=p.lca_enabled
+            and (
+                p.lca_method == "manual"
+                or p.aberration_apply
+                or self.state.lca_estimate_for == self.state.raw_path
+            ),
             lca_options=manual_lca_request(p),
-            lca_apply=p.optics_apply,
+            lca_apply=p.aberration_apply,
             apply_hue_sat_map=p.apply_hue_sat_map,
             apply_look_table=p.apply_look_table,
             apply_tone_curve=p.apply_tone_curve,
@@ -384,6 +390,9 @@ class PreviewActions(WindowAttributes):
 
     def _on_preview_error(self, generation: int, baseline_requested: bool, message: str) -> None:
         if generation != self._preview_generation:
+            return
+        if message.startswith(CANCELLED_PREFIX):
+            self.state.error_occurred.emit(message)
             return
         first_line = message.splitlines()[0] if message else ""
         missing_baseline = first_line.startswith(
@@ -418,7 +427,7 @@ class PreviewActions(WindowAttributes):
         p = self.state.params
         if path != self.state.raw_path or request != manual_lca_request(p):
             return
-        shown = {**diagnostics, "in_image": bool(p.optics_apply and diagnostics.get("applied"))}
+        shown = {**diagnostics, "in_image": bool(p.aberration_apply and diagnostics.get("applied"))}
         self.lca_tab.show_diagnostics(shown)
         self.optics_section.lca.show_analysis(shown)
         if self._latest_preview is not None:

@@ -47,6 +47,7 @@ from scientific_raw.detail.sharpen import SharpenOperator
 from scientific_raw.execution.backend import PROCESSING_BACKENDS, load_cupy
 from scientific_raw.execution.cancellation import (
     active_cancellation_token,
+    current_cancellation_token,
 )
 from scientific_raw.execution.memory_budget import (
     MemoryBudget,
@@ -644,7 +645,9 @@ def develop_frame_service(
     colour matrices and curves only with float32. CFA noise reduction takes its own
     ``noise_options["backend"]``. Everything else runs on the CPU.
     """
-    effective_cancel_token = cancellation_token or noise_cancellation_token
+    effective_cancel_token = (
+        cancellation_token or noise_cancellation_token or current_cancellation_token()
+    )
     if effective_cancel_token is not None and hasattr(effective_cancel_token, "check"):
         effective_cancel_token.check()
     require_export_backend(backend)
@@ -1646,7 +1649,9 @@ def develop_raw_service(
     verify_inspection: bool = True,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Decode a real RAW file and execute the full H07 pipeline."""
-    effective_cancel_token = cancellation_token or noise_cancellation_token
+    effective_cancel_token = (
+        cancellation_token or noise_cancellation_token or current_cancellation_token()
+    )
     if effective_cancel_token is not None and hasattr(effective_cancel_token, "check"):
         effective_cancel_token.check()
     require_export_backend(backend)

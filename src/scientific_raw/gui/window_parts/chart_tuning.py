@@ -6,7 +6,8 @@ from dataclasses import asdict
 
 import numpy as np
 
-from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.cancellation import check_cancelled
 from scientific_raw.execution.tasks import (
     CHART_TONE,
     CHART_WB,
@@ -280,6 +281,7 @@ class ChartTuningActions(WindowAttributes):
                     initial = profile.effective_camera_neutral
                 if initial is None:
                     raise ValueError("missing explicit effective neutral")
+                check_cancelled()
                 masks = frame.buffer.masks
                 invalid = masks.invalid if masks is not None else None
                 saturated = masks.saturated if masks is not None else None
@@ -317,6 +319,7 @@ class ChartTuningActions(WindowAttributes):
                         invalid_mask=invalid,
                         saturated_mask=saturated,
                     )
+                    check_cancelled()
                     impact = predict_wb_delta_e_impact(
                         frame.buffer.data,
                         pattern,
@@ -332,6 +335,7 @@ class ChartTuningActions(WindowAttributes):
                         saturated_mask=saturated,
                     )
                     value = (candidate, used, rejected, impact)
+                check_cancelled()
                 return (manifest_sha, profile.profile_sha256, value, None)
             except (
                 ScientificRawError,
@@ -341,6 +345,8 @@ class ChartTuningActions(WindowAttributes):
                 KeyError,
                 np.linalg.LinAlgError,
             ) as exc:
+                if isinstance(exc, ScientificRawError) and exc.code == ErrorCode.CANCELLED:
+                    raise
                 return (None, None, None, exc)
 
         worker = FunctionWorker(calculate, signals_parent=self)

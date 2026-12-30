@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from scientific_raw.execution.cancellation import check_cancelled
 from scientific_raw.execution.tasks import (
     CHART_MEASURE,
 )
@@ -388,8 +389,9 @@ class ChartActions(WindowAttributes):
         invalid = frame.buffer.masks.invalid if frame.buffer.masks is not None else None
 
         def measure() -> list:
-            return [
-                (
+            def patch(p):  # type: ignore[no-untyped-def]
+                check_cancelled()
+                return (
                     p.patch_id,
                     measure_cfa(frame.buffer.data, pattern, p.raw, invalid, p.raw_selection),
                     preview_patch_color(
@@ -400,8 +402,8 @@ class ChartActions(WindowAttributes):
                         invalid_mask=invalid,
                     ),
                 )
-                for p in patches
-            ]
+
+            return [patch(p) for p in patches]
 
         worker = FunctionWorker(measure, signals_parent=self)
 

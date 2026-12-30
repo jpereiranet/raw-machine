@@ -68,14 +68,17 @@ class LensManualControls(QWidget):
 
         row = len(MANUAL_PARAMS)
         self.grid = bind_ui_id(QCheckBox(), "optics.manual_grid")
-        self.reset = bind_ui_id(QPushButton(), "optics.manual_reset")
         self.copy_cal = bind_ui_id(QPushButton(), "optics.manual_copy_cal")
         self.copy_catalog = bind_ui_id(QPushButton(), "optics.manual_copy_catalog")
         buttons = QGridLayout()
         buttons.setSpacing(6)
-        for place, widget in enumerate((self.grid, self.reset, self.copy_catalog, self.copy_cal)):
+        for widget, place in (
+            (self.grid, (0, 0)),
+            (self.copy_catalog, (1, 0)),
+            (self.copy_cal, (1, 1)),
+        ):
             widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            buttons.addWidget(widget, place // 2, place % 2)
+            buttons.addWidget(widget, *place)
         layout.addLayout(buttons, row, 0, 1, 4)
         self.status = bind_ui_id(QLabel(), "optics.manual_status")
         self.chart_notice = bind_ui_id(QLabel(), "optics.manual_chart_notice")
@@ -87,7 +90,6 @@ class LensManualControls(QWidget):
 
         self.retranslate_ui()
         self.grid.toggled.connect(lambda: self._update_grid())
-        self.reset.clicked.connect(self._reset)
         self.copy_cal.clicked.connect(lambda: self._copy("cal"))
         self.copy_catalog.clicked.connect(lambda: self._copy(self._state.params.lens_id))
         state.raw_loaded.connect(lambda _report: self._set_status(""))
@@ -120,7 +122,6 @@ class LensManualControls(QWidget):
         for widget in (*self.spins.values(), *self.sliders.values()):
             widget.setToolTip(tooltip)
         self.grid.setText(tr_ui(_CTX, "optics.manual_grid", "Show grid"))
-        self.reset.setText(tr_ui(_CTX, "optics.manual_reset", "Reset"))
         self.copy_cal.setText(tr_ui(_CTX, "optics.manual_copy_cal", "Load .cal"))
         self.copy_catalog.setText(tr_ui(_CTX, "optics.manual_copy_catalog", "Load profile"))
         self.chart_notice.setText(
@@ -180,12 +181,18 @@ class LensManualControls(QWidget):
         if not dragging:  # redraw at full quality
             self._state.notify_params_changed()
 
-    def _reset(self) -> None:
+    @property
+    def changed_from_default(self) -> bool:
+        return any(
+            getattr(self._state.params, name) != spec[3] for name, spec in MANUAL_PARAMS.items()
+        )
+
+    def restore_defaults(self) -> None:
+        """Neutral values; the caller notifies the change."""
         for name, (_, _, _, default) in MANUAL_PARAMS.items():
             setattr(self._state.params, name, default)
         self._set_status("")
         self.sync_from_state()
-        self._state.notify_params_changed()
 
     def _set_status(self, text: str) -> None:
         self.status.setText(text)

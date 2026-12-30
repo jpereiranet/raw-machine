@@ -288,11 +288,11 @@ class _UpdateParametersArgs(BaseModel):
     )
     aberration_source: Literal["off", "auto", "profile", "cal", "manual"] | None = Field(
         default=None,
-        description="Chromatic aberration source, as the selector of the Optics panel. Does not apply it: set optics_apply.",
+        description="Chromatic aberration source, as the selector of the Optics panel. Changing it turns that correction off unless aberration_apply is given.",
     )
     distortion_source: Literal["off", "profile", "cal", "manual"] | None = Field(
         default=None,
-        description="Distortion and vignetting source, as the selector of the Optics panel. Does not apply it: set optics_apply.",
+        description="Distortion and vignetting source, as the selector of the Optics panel. Changing it turns that correction off unless distortion_apply is given.",
     )
     lens_enabled: bool | None = Field(
         default=None, description="Authorize the lens correction (disabled until requested)."
@@ -361,7 +361,14 @@ class _UpdateParametersArgs(BaseModel):
         description="Source of the profile aberration; lens_source follows the geometry.",
     )
     optics_apply: bool | None = Field(
-        default=None, description="Master switch of the optical corrections, LCA included."
+        default=None,
+        description="Shortcut that sets aberration_apply and distortion_apply together.",
+    )
+    aberration_apply: bool | None = Field(
+        default=None, description="Apply the aberration source (Aberration tab), LCA included."
+    )
+    distortion_apply: bool | None = Field(
+        default=None, description="Apply distortion and vignetting (Distortion tab)."
     )
     lens_vignetting: bool | None = Field(default=None, description="Correct vignetting.")
     exposure_ev: float | None = Field(
@@ -1115,6 +1122,19 @@ def register_default_tools(
         stage="export",
         read_only=True,
         tags=("export", "status"),
+    )
+    registry.register_tool(
+        name="cancel_task",
+        description=(
+            "Asks the running task to stop. Cancellation is cooperative: the task ends at its "
+            "next checkpoint, and one that has already published its output completes."
+        ),
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.cancel_task(),
+        stage="session",
+        read_only=False,
+        tags=("task", "cancellation"),
+        run_on_main_thread=False,
     )
     registry.register_tool(
         name="cancel_export_noise",

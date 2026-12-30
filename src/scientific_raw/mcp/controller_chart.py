@@ -271,6 +271,7 @@ class ChartTools(ControllerAttributes):
                 self._invalidate_headless_noise()
                 generation = self._headless_noise_generation
                 token = self._headless_noise_token = CancellationToken()
+                self.session.tasks.bind(task_id, token)
                 by_id = {p.patch_id: p for p in self._headless_patches}
                 regions = tuple(
                     deepcopy(by_id[i]) for i in self._headless_neutral_ids if i in by_id

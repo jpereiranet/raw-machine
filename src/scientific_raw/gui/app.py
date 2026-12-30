@@ -8,6 +8,7 @@ from collections.abc import Sequence
 import pyqtgraph as pg  # type: ignore[import-untyped]
 from PySide6.QtWidgets import QApplication
 
+from scientific_raw.gui.error_hook import UnhandledErrorReporter
 from scientific_raw.gui.main_window import ScientificRawMainWindow
 from scientific_raw.gui.resources.theme import apply_dark_fusion_theme
 from scientific_raw.i18n import get_translation_manager
@@ -42,5 +43,10 @@ def launch_gui(
     window = ScientificRawMainWindow(mcp_config=mcp_cfg, start_mcp=start_mcp)
     window.show()
     if created:
-        return int(app.exec())
+        reporter = UnhandledErrorReporter(window._on_error)
+        reporter.install()
+        try:
+            return int(app.exec())
+        finally:
+            reporter.uninstall()
     return 0

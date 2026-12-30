@@ -256,7 +256,8 @@ class RecipeTools(ControllerAttributes):
                 "apply_baseline_exposure": False,
                 "lens_source": "auto",
                 "tca_source": "lens_source",
-                "optics_apply": True,
+                "aberration_apply": True,
+                "distortion_apply": True,
                 **{name: spec[3] for name, spec in MANUAL_PARAMS.items()},
                 "sharpen_amount": 0.0,
                 "sharpen_method": "multiscale",
@@ -352,7 +353,7 @@ class RecipeTools(ControllerAttributes):
                 raise ValueError("Chart adjustments require standard (Fine Tuning) mode")
             if (
                 p["lca_enabled"]
-                and p.get("optics_apply", True)
+                and p.get("aberration_apply", True)
                 and p["demosaicing"] not in ("bilinear", "malvar2004")
             ):
                 raise ValueError("LCA requires bilinear or Malvar")
@@ -465,7 +466,7 @@ class RecipeTools(ControllerAttributes):
                 raise ValueError("Chart adjustments require standard (Fine Tuning) mode")
             if (
                 p["lca_enabled"]
-                and p.get("optics_apply", True)
+                and p.get("aberration_apply", True)
                 and p["demosaicing"] not in ("bilinear", "malvar2004")
             ):
                 raise ValueError("LCA requires bilinear or Malvar")

@@ -106,3 +106,33 @@ def test_chart_tone_buttons_reserve_height_after_font_and_source_changes():
                     assert button.height() >= button.sizeHint().height()
     finally:
         window.close()
+
+
+def test_tone_buttons_keep_their_height_below_a_wrapped_status():
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    from scientific_raw.gui.main_window import ScientificRawMainWindow
+    from scientific_raw.gui.resources.theme import apply_dark_fusion_theme
+
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    previous = app.style().name(), app.palette(), app.styleSheet()
+    apply_dark_fusion_theme(app)  # the clipping depends on the real style metrics
+    window = ScientificRawMainWindow()
+    try:
+        window.resize(1400, 900)
+        window.show()
+        for name, other in window._accordion_sections.items():
+            other.toggle_btn.setChecked(name == "tone")
+        section = window.tone_section
+        section.set_source("pchip")
+        for _ in range(5):
+            app.processEvents()
+        section.source_status.setText("Profile curve not usable: it has no tone curve")
+        section.source_status.setVisible(True)
+        for _ in range(5):
+            app.processEvents()
+        assert section.fine_tuning.height() >= section.fine_tuning.sizeHint().height()
+    finally:
+        window.close()
+        app.setStyle(previous[0])
+        app.setPalette(previous[1])
+        app.setStyleSheet(previous[2])

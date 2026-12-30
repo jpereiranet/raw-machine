@@ -480,6 +480,8 @@ class PreviewService:
             else:
                 corrected, _, _, _ = correct_lens(cam_rgb, plan)
         except ScientificRawError as exc:
+            if exc.code == ErrorCode.CANCELLED:
+                raise
             return cam_rgb, {"error": str(exc)}
         corrected = corrected.astype(np.float32, copy=False)
         corrected.setflags(write=False)

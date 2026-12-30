@@ -77,6 +77,7 @@ from scientific_raw.gui.window_parts.menus import MenuActions
 from scientific_raw.gui.window_parts.preview import PreviewActions
 from scientific_raw.gui.window_parts.recipes import RecipeActions
 from scientific_raw.gui.window_parts.tasks import TaskActions
+from scientific_raw.gui.workers import CANCELLED_PREFIX
 from scientific_raw.i18n import (
     LANGUAGE_LABELS,
     SUPPORTED_LANGS,
@@ -122,6 +123,8 @@ class ScientificRawMainWindow(
         from scientific_raw.gui.task_dialog import TaskDialog
 
         self._task_dialog = TaskDialog(self)
+        self._task_dialog.cancel_requested.connect(self._cancel_active_task)
+        self._task_dialog.quit_requested.connect(self._force_quit_requested)
         self._task_progress_timer = QTimer(self)
         self._task_progress_timer.setInterval(100)
         self._task_progress_timer.timeout.connect(self._refresh_task_progress)
@@ -524,7 +527,7 @@ class ScientificRawMainWindow(
 
         self.tone_section = ToneSection(self.state)
         sec_tone = AccordionSection(
-            tr_ui(_CTX, "section.tone.title", "3. Tone"),
+            tr_ui(_CTX, "section.tone.title", "3. Tone-OECF"),
             icon_name="sun-medium",
             expanded=False,
         )
@@ -682,7 +685,7 @@ class ScientificRawMainWindow(
         self._accordion_sections["color_wb"].set_title(
             tr_ui(_CTX, "section.color_wb.title", "2. White Balance & Color")
         )
-        self._accordion_sections["tone"].set_title(tr_ui(_CTX, "section.tone.title", "3. Tone"))
+        self._accordion_sections["tone"].set_title(tr_ui(_CTX, "section.tone.title", "3. Tone-OECF"))
         self._accordion_sections["demosaicing"].set_title(
             tr_ui(_CTX, "section.demosaicing.title", "4. Demosaicing")
         )
@@ -914,6 +917,11 @@ class ScientificRawMainWindow(
 
     def _on_error(self, message: str) -> None:
         if self._closed:
+            return
+        if message.startswith(CANCELLED_PREFIX):
+            text = tr_ui(_CTX, "task.cancelled", "Task cancelled.")
+            self._log(f"{text} {message.removeprefix(CANCELLED_PREFIX).strip()}")
+            self.statusBar().showMessage(text)
             return
         self._warning(tr_ui(_CTX, "error.log_prefix", "Error: {message}").format(message=message))
         first_line = (

@@ -44,7 +44,7 @@ def test_live_language_switch_en_es_preserves_item_data() -> None:
         assert win.view_menu.title() == "View"
         assert win.preview_tabs.tabText(1) == "Measurements"
         assert (
-            win._accordion_sections["input"].toggle_btn.text().strip() == "1. Input & Calibration"
+            win._accordion_sections["input"].toggle_btn.text().strip() == "1. Input && Calibration"
         )
 
         wb_data_before = [

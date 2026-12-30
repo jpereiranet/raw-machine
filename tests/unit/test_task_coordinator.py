@@ -346,3 +346,29 @@ def test_function_worker_marks_cancelled_on_cancelled_error():
     worker2 = FunctionWorker(_raise_fail)
     worker2.run()
     assert worker2.cancelled is False
+
+
+def test_function_worker_reports_disk_full_without_traceback():
+    import errno
+
+    from PySide6.QtCore import QCoreApplication
+
+    from scientific_raw.gui.workers import FunctionWorker
+
+    _ = QCoreApplication.instance() or QCoreApplication([])
+
+    def _raise_full():
+        try:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        except OSError:
+            # numpy.memmap raises a second ENOSPC while handling the first one.
+            raise OSError(errno.ENOSPC, "No space left on device") from None
+
+    worker = FunctionWorker(_raise_full)
+    seen_errors: list[str] = []
+    worker.signals.error.connect(seen_errors.append)
+    worker.run()
+    assert len(seen_errors) == 1
+    assert "disk space" in seen_errors[0]
+    assert "Traceback" not in seen_errors[0]
+    assert len(seen_errors[0].splitlines()) == 1

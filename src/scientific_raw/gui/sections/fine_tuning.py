@@ -73,6 +73,11 @@ class FineTuningControls(QWidget):
         self._has_candidate = False
         self._is_applied = False
         self._is_standard = False
+        self._estimate_on_click = False
+        # Sections without a chart measurement may narrow what the two buttons allow.
+        self._can_act: bool | None = None
+        self._can_reset: bool | None = None
+        self._tooltips: tuple[str, str] | None = None  # (action disabled, reset)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 6, 0, 0)
@@ -92,6 +97,7 @@ class FineTuningControls(QWidget):
         row.addWidget(self.reset_button, 0)
         layout.addLayout(row)
 
+        self.action_button.pressed.connect(self._on_action_pressed)
         self.action_button.clicked.connect(self._on_action_clicked)
         self.action_button.toggled.connect(self._on_action_toggled)
         self.reset_button.clicked.connect(lambda _checked=False: self.reset_requested.emit())
@@ -134,10 +140,18 @@ class FineTuningControls(QWidget):
             has_candidate=self._has_candidate,
             is_applied=self._is_applied,
             is_standard=self._is_standard,
+            can_act=self._can_act,
+            can_reset=self._can_reset,
+            tooltips=self._tooltips,
         )
 
+    def _on_action_pressed(self) -> None:
+        # What the button said when pressed: turning a change off may leave no candidate,
+        # and that same click must not estimate again.
+        self._estimate_on_click = not self._has_candidate
+
     def _on_action_clicked(self, _checked: bool = False) -> None:
-        if not self._has_candidate:
+        if self._estimate_on_click:
             self.estimate_requested.emit()
         elif not self._is_standard:
             self.strict_blocked.emit()
@@ -153,8 +167,16 @@ class FineTuningControls(QWidget):
         has_candidate: bool,
         is_applied: bool,
         is_standard: bool,
+        can_act: bool | None = None,
+        can_reset: bool | None = None,
+        tooltips: tuple[str, str] | None = None,
     ) -> None:
-        """Update button text, checkable state, enabled state, and tooltips."""
+        """Update button text, checkable state, enabled state, and tooltips.
+
+        ``can_act`` and ``can_reset`` override what follows from the state, and ``tooltips``
+        (disabled action, reset) replace the ones that speak of the chart measurement.
+        """
+        self._can_act, self._can_reset, self._tooltips = can_act, can_reset, tooltips
         self._has_measurement = has_measurement
         self._has_candidate = has_candidate
         self._is_applied = is_applied
@@ -207,5 +229,13 @@ class FineTuningControls(QWidget):
                         "Clear the change and reset the image",
                     )
                 )
+            if can_act is not None:
+                self.action_button.setEnabled(can_act)
+            if can_reset is not None:
+                self.reset_button.setEnabled(can_reset)
+            if tooltips is not None:
+                if not self.action_button.isEnabled():
+                    self.action_button.setToolTip(tooltips[0])
+                self.reset_button.setToolTip(tooltips[1])
         finally:
             self.action_button.blockSignals(False)

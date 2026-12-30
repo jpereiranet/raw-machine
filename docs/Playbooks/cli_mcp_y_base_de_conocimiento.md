@@ -106,7 +106,7 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 |---|---|---|---|
 | Sesión y estado | `get_session_overview` | Lectura | Devuelve resumen completo de RAW, calibración, parámetros, preview, carta y Metron CSK |
 | Sesión y estado | `get_parameters` | Lectura | Devuelve parámetros activos y por defecto (`defaults`), dominios válidos, disponibilidad y motivo de cada origen (`color_sources`, `tone_sources`, `noise_sources`, `lens_sources`), `optics_selection` y opciones de demosaicing |
-| Sesión y estado | `update_parameters` | Escritura | Actualiza cualquier parámetro de la sesión (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `sharpen_*`, `aberration_source`, `distortion_source`, `lca_*`, `lens_*`, `tca_source`, `optics_apply`, `exposure_ev`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `compute_device`) sincronizando la GUI; `export_report_json` se acepta sin efecto |
+| Sesión y estado | `update_parameters` | Escritura | Actualiza cualquier parámetro de la sesión (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `sharpen_*`, `aberration_source`, `distortion_source`, `lca_*`, `lens_*`, `tca_source`, `aberration_apply`, `distortion_apply`, `optics_apply`, `exposure_ev`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `compute_device`) sincronizando la GUI; `export_report_json` se acepta sin efecto |
 | Sesión y estado | `list_operators` | Lectura | Lista operadores científicos registrados, versiones, dominios y parámetros |
 | Entrada y calibración | `inspect_raw` | Lectura | Inspecciona un RAW sin alterar la sesión |
 | Entrada y calibración | `load_raw_file` | Escritura | Carga RAW/DNG, revalida calibración y opcionalmente genera preview (`render_preview=True`) |
@@ -136,6 +136,7 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 | Enfoque | `render_sharpness_loupe` | Lectura/UI | Recorte al 100 % del revelado de exportación con el enfoque de la sesión; puede responder `running` con la interfaz abierta. Véase [enfoque](enfoque_sharpness.md#mcp) |
 | Exportación | `develop_and_export` | Escritura | Ejecuta pipeline científico completo (`TIFF` o `JPEG`) y escribe el sidecar `.report.json` (solo `save_report_json=false` lo omite) |
 | Exportación | `get_export_status` / `cancel_export_noise` | Lectura/escritura | Consulta informe y estado GUI; solicita cancelar únicamente la etapa de ruido de una exportación iniciada en GUI |
+| Sesión | `cancel_task` | Escritura | Pide parar la tarea en curso, como **Cancelar** del diálogo de espera; no se bloquea con `TASK_BUSY`. Cooperativa: la tarea acaba en su siguiente punto de parada. El cierre forzado no se expone a agentes |
 | Lotes (Batch) | `audit_batch_job` | Lectura | Audita un `BatchJobSpec` sobre el directorio de entrada sin decodificar píxeles |
 | Lotes (Batch) | `start_batch_job` | Escritura | Inicia un lote `BatchJobSpec` en segundo plano (`BatchJobManager`, independiente de `TaskCoordinator`), resolviendo el directorio temporal (`warnings` si recurre al directorio por defecto o de salida) |
 | Lotes (Batch) | `get_batch_status` | Lectura | Consulta el progreso del lote activo o último lote y conteos de `batch_manifest.json` |

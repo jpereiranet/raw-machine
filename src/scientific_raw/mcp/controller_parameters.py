@@ -43,6 +43,7 @@ from scientific_raw.optics.selection import (
     aberration_source_parameters,
     distortion_source_parameters,
     optics_selection,
+    set_optics_apply,
 )
 from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import (
@@ -69,7 +70,8 @@ _OPTICS_PARAMS = {
     "lens_tca",
     "lens_vignetting",
     "tca_source",
-    "optics_apply",
+    "aberration_apply",
+    "distortion_apply",
 }
 
 
@@ -266,7 +268,8 @@ class ParameterTools(ControllerAttributes):
                             "lens_tca",
                             "lens_vignetting",
                             "tca_source",
-                            "optics_apply",
+                            "aberration_apply",
+                            "distortion_apply",
                             *MANUAL_PARAMS,
                         )
                     },
@@ -309,6 +312,10 @@ class ParameterTools(ControllerAttributes):
         aberration = clean.pop("aberration_source", None)
         distortion = clean.pop("distortion_source", None)
         self._check_source_choices(aberration, distortion, clean)
+        master = clean.pop("optics_apply", None)
+        if master is not None:
+            clean.setdefault("aberration_apply", master)
+            clean.setdefault("distortion_apply", master)
         if device is not None:
             if device not in COMPUTE_DEVICES:
                 raise McpParameterError(
@@ -450,9 +457,12 @@ class ParameterTools(ControllerAttributes):
             "catalog",
         ):
             raise McpParameterError("Invalid tca_source.", parameter="tca_source")
-        # Asking for a correction over MCP also switches optics on, unless said otherwise.
-        if "optics_apply" not in clean and (clean.get("lca_enabled") or clean.get("lens_enabled")):
-            clean["optics_apply"] = True
+        # Asking for a correction over MCP also applies it, unless said otherwise.
+        if clean.get("lca_enabled"):
+            clean.setdefault("aberration_apply", True)
+        if clean.get("lens_enabled"):
+            clean.setdefault("aberration_apply", True)
+            clean.setdefault("distortion_apply", True)
         if "lens_source" in clean and clean["lens_source"] not in (
             "auto",
             "cal",
@@ -528,15 +538,30 @@ class ParameterTools(ControllerAttributes):
             kept = p.demosaicing_params if algorithm == p.demosaicing else {}
             merged = {**kept, **(clean.get("demosaicing_params") or {})}
             clean["demosaicing_params"] = {k: v for k, v in merged.items() if v is not None}
-        # As the buttons of the panel: choosing a source applies nothing, and Apply is one switch.
+        # As the panel: choosing another source applies nothing until that tab is applied.
         if aberration is not None:
-            clean.update(aberration_source_parameters(aberration))
+            chosen_values = aberration_source_parameters(aberration)
+            if any(getattr(p, k) != v for k, v in chosen_values.items()):
+                clean.setdefault("aberration_apply", False)
+            clean.update(chosen_values)
         if distortion is not None:
             chosen = replace(p, **{k: v for k, v in clean.items() if k == "tca_source"})
             values = distortion_source_parameters(chosen, distortion)
+            if any(getattr(p, k) != v for k, v in values.items() if k != "tca_source"):
+                clean.setdefault("distortion_apply", False)
             clean.update({k: v for k, v in values.items() if k not in clean or k == "tca_source"})
-        if "optics_apply" in clean:
-            clean.setdefault("lens_enabled", clean["optics_apply"])
+        if "aberration_apply" in clean or "distortion_apply" in clean:
+            clean.setdefault(
+                "lens_enabled",
+                bool(
+                    clean.get("aberration_apply", p.aberration_apply)
+                    or clean.get("distortion_apply", p.distortion_apply)
+                ),
+            )
+        # An agent asking for the automatic correction also asks the window to estimate it.
+        if aberration == "auto" or clean.get("lca_method") == "auto" or clean.get("lca_enabled"):
+            if hasattr(self.session, "lca_estimate_for"):
+                self.session.lca_estimate_for = self.session.raw_path
 
         source_changed = "color_source" in clean and clean["color_source"] != p.color_source
         if (
@@ -594,9 +619,13 @@ class ParameterTools(ControllerAttributes):
                     recipe_catalog_snapshot(self.session.manifest_path),
                 ),
             )
-            if (aberration or distortion) and p.optics_apply and not selection["can_apply"]:
-                p.optics_apply = p.lens_enabled = False
-                selection["applied"] = False
+            for tab, wanted in (("aberration", aberration), ("distortion", distortion)):
+                if wanted is not None and selection[tab] == "off":
+                    set_optics_apply(p, tab, False)
+            if aberration is not None or distortion is not None:
+                selection["applied"] = (
+                    selection["aberration_applied"] or selection["distortion_applied"]
+                )
             unavailable = [
                 f"SOURCE_NOT_AVAILABLE:{name}_source={wanted}"
                 for name, wanted in (("aberration", aberration), ("distortion", distortion))

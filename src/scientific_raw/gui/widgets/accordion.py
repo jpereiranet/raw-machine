@@ -38,7 +38,7 @@ class AccordionSection(QWidget):
         root.setSpacing(0)
 
         self.toggle_btn = QToolButton()
-        self.toggle_btn.setText(f"  {title}")
+        self.set_title(title)
         self.toggle_btn.setIcon(lucide_icon(icon_name, size=15))
         self.toggle_btn.setIconSize(QSize(15, 15))
         self.toggle_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -96,7 +96,8 @@ class AccordionSection(QWidget):
 
     def set_title(self, title: str) -> None:
         """Update the collapsible section header title."""
-        self.toggle_btn.setText(f"  {title}")
+        # "&&" shows a literal ampersand; a single "&" would become a keyboard mnemonic.
+        self.toggle_btn.setText("  " + title.replace("&", "&&"))
 
     def set_content_widget(self, widget: QWidget) -> None:
         """Add a child widget inside the collapsible body."""

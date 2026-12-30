@@ -65,6 +65,18 @@ class ExportTools(ControllerAttributes):
             },
         )
 
+    def cancel_task(self) -> dict[str, Any]:
+        """Ask the running task to stop, like the Cancel button of the waiting dialog."""
+        win = self._window()
+        tasks = win.state.tasks if win is not None else self.session.tasks
+        requested = tasks.cancel()
+        return self._envelope(
+            action="cancel_task",
+            stage="session",
+            summary="Cancellation requested." if requested else "No task is running.",
+            data={"requested": requested, "active": tasks.snapshot()["active"]},
+        )
+
     def cancel_export_noise(self) -> dict[str, Any]:
         win = self._window()
         if win is None:
@@ -172,6 +184,7 @@ class ExportTools(ControllerAttributes):
                 lca_options=deepcopy(lca_options),
                 signals_parent=win,
             )
+            worker.token = self.session.tasks.token(task_id)
 
             def done(result: dict[str, Any]) -> None:
                 data = result["data"]

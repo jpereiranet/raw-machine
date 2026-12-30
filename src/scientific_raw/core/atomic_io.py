@@ -8,6 +8,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from scientific_raw.execution.cancellation import check_cancelled, current_cancellation_token
+
 
 @contextmanager
 def atomic_write_target(target: Path, *, suffix: str = ".tmp") -> Iterator[Path]:
@@ -29,7 +31,11 @@ def atomic_write_target(target: Path, *, suffix: str = ".tmp") -> Iterator[Path]
         with tmp_path.open("r+b") as stream:
             stream.flush()
             os.fsync(stream.fileno())
+        check_cancelled()
         os.replace(tmp_path, target)
+        token = current_cancellation_token()
+        if token is not None and hasattr(token, "published"):
+            token.published()
     finally:
         if tmp_path.exists():
             try:

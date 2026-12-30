@@ -40,6 +40,7 @@ verificado su integración con datos sintéticos, no su fidelidad física.
 
 **Opciones → Preferencias…** permite seleccionar un directorio temporal existente
 y escribible. Se guarda como preferencia de usuario. Si el archivo de preferencias está corrupto o el directorio configurado dejó de existir, `ScratchSession`, la recuperación al inicio y los flujos de previsualización/exportación recurren automáticamente al directorio temporal por defecto del sistema emitiendo un aviso (sin bloquear la aplicación), y guardar una nueva preferencia repara el archivo. La aplicación crea carpetas aisladas por sesión, captura y trabajo; al cambiar de captura aplaza la limpieza de trabajos activos hasta su finalización. Si un bloqueo del sistema de ficheros impide eliminar una carpeta retirada o temporal al finalizar un trabajo, el error se registra en `cleanup_errors` sin enmascarar la operación en curso y el borrado se reintenta en ciclos posteriores. No borra otros archivos del directorio.
+Si el disco se llena durante un trabajo, la ventana muestra solo el aviso de espacio insuficiente, sin la traza del código. Hay que liberar espacio o elegir otro directorio temporal y repetir la operación.
 No se cambia la ubicación mientras haya trabajos de cálculo activos. Una preview
 visible puede seguir usando la ubicación anterior hasta que se libere. La ruta y el espacio
 libre pueden consultarse por MCP con `get_scratch_settings`; se configura con
@@ -112,6 +113,15 @@ La ventana principal presenta un tamaño inicial de `1360 × 860` píxeles divid
 - **Cierre:** con una exportación o un lote en curso se pide confirmación (`No` por defecto). Al cerrar, el lote se cancela; la exportación puede quedar sin terminar.
 - **Se recuerda entre sesiones**, solo en las preferencias locales del equipo: el tamaño y posición de la ventana y las rutas de los RAW recientes.
 
+### Cancelar una tarea en curso {#cancel_task}
+
+El diálogo de espera tiene dos botones:
+
+- **Cancelar** (o `Esc`): pide la parada. El diálogo indica que está cancelando y se cierra cuando la tarea llega a un punto donde puede parar. Una llamada larga de decodificación, cálculo o GPU no se interrumpe hasta que vuelve, y una tarea sin más puntos de parada termina normalmente. Una exportación cancelada antes de publicar el fichero no lo escribe; si el fichero ya está en su sitio, termina.
+- **Cerrar la aplicación:** para una tarea colgada. Pide confirmación (`No` por defecto), guarda las pilas de todos los hilos en `logs/force-quit-<fecha>.txt`, en la carpeta de preferencias que muestra la confirmación, y termina el proceso. Se pierden los ajustes sin guardar y pueden quedar ficheros `.tmp`. Enviar ese registro al informar del cuelgue.
+
+`Esc` nunca cierra la aplicación. Si la propia ventana no responde (no se puede mover el diálogo), ninguno de los dos botones funcionará y hay que terminar el proceso desde el sistema. Los diálogos de lupa y detalle y el lote conservan sus propios botones de cancelación.
+
 ### Histograma superior y barra de zoom {#histogram_and_zoom}
 
 Los controles de zoom de Preview y HFP tienen un margen vertical simétrico
@@ -165,7 +175,7 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Pestaña tras `Ruido` | `Detalle` | Mapa en falso color y estadísticas de energía de detalle; véase [análisis de detalle](analisis_de_detalle.md) |
 | Sección 1 | `1. Entrada y Calibración` | Carga de RAW, manifiesto JSON y perfil DCP; modo `strict` / `standard`; datos de cámara (fila `BD:`); validación e inspección |
 | Sección 2 | `2. Balance de Blancos y Color` | Origen del color, selección de origen WB (`Evaluador del manifiesto`, `WB medido de carta`, `WB de cámara`), capas DCP y ajuste fino WB de carta |
-| Sección 3 | `3. Tono` | Compensación visual de exposición (`EV`) y `Origen tonal:` (ninguno, curva del perfil o ajuste desde la carta), véase `#tone_source` |
+| Sección 3 | `3. Tono-OECF` | Compensación visual de exposición (`EV`) y `Origen tonal:` (ninguno, curva del perfil o ajuste desde la carta), véase `#tone_source` |
 | Sección 4 | `4. Demosaicing` | Selección del algoritmo de interpolación Bayer entre 10 métodos y sus parámetros avanzados dinámicos |
 | Sección 5 | `5. Óptica` | Controles de activación y dominio (`CFA` / `RGB`) para aberración cromática lateral (véase alcance en la sección de limitaciones) |
 | Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
@@ -213,6 +223,9 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | El botón `Imagen completa` del histograma está deshabilitado con el mensaje de realizar medición CFA primero | Todavía no se ha ejecutado `Medir CFA` sobre una carta posicionada en la vista previa | Situar o detectar una carta de control y pulsar `Medir CFA` antes de cambiar el alcance del histograma |
 | El visor muestra ruido o color verdoso/sin calibrar pese a haber cargado un RAW | No hay manifiesto JSON ni DCP cargado, por lo que la vista previa muestra RGB de cámara normalizado sin transformación colorimétrica | Cargar el manifiesto `*.calibration.json` o el perfil `.dcp` correspondiente en `1. Entrada y Calibración` |
 | La ventana bloquea o retrasa brevemente la vista previa al mover el control `EV` | Cada cambio reinicia un temporizador anti-rebote de `120 ms` y recalcula el superpíxel en hilo secundario | Esperar `~0.2 s` a que finalice la tarea en segundo plano tras soltar el control |
+| Aparece `Scientific RAW Error` con `ModuleNotFoundError: No module named 'optics_core'` al usar Óptica | El entorno no tiene instalado el paquete local `optics-core` | Desde la raíz del repositorio: `python -m pip install -e packages/optics-core` y reiniciar la aplicación |
+
+Un error inesperado al accionar un control se muestra en un diálogo, en la barra de estado y en la consola (con la traza); la terminal lo conserva también. Antes solo aparecía en la terminal.
 
 ## 8. Automatización, alcance y limitaciones {#automation_and_limitations}
 
@@ -284,7 +297,7 @@ sensores mayores y memoria de vídeo insuficiente.
 
 ## Origen tonal {#tone_source}
 
-`3. Tono` → `Origen tonal:` decide de dónde sale el único ajuste tonal del revelado. Las opciones se excluyen entre sí.
+`3. Tono-OECF` → `Origen tonal:` decide de dónde sale el único ajuste tonal del revelado. Las opciones se excluyen entre sí.
 
 | Opción | Valor | Comportamiento |
 |---|---|---|

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import (
     QEvent,
+    QObject,
     QRegularExpression,
     QSignalBlocker,
     QSortFilterProxyModel,
@@ -20,11 +21,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QStyle,
     QTabWidget,
     QWidget,
 )
 
 from scientific_raw.gui.resources.icons import lucide_icon
+from scientific_raw.gui.sections.fine_tuning import FineTuningControls
 from scientific_raw.gui.sections.lca_controls import LcaControls
 from scientific_raw.gui.sections.lens_manual_controls import LensManualControls
 from scientific_raw.gui.state import (
@@ -41,6 +44,7 @@ from scientific_raw.optics.selection import (
     distortion_source_parameters,
     lens_offers,
     optics_selection,
+    set_optics_apply,
 )
 from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
@@ -102,7 +106,6 @@ class OpticsSection(QWidget):
         self.tabs = bind_ui_id(QTabWidget(), "optics.tabs")
         self.lca = LcaControls(state)
         self.lca_mode = self.lca.mode
-        self.lca_estimate = self.lca.estimate
         self.tabs.addTab(self.lca, "")
 
         distortion = QWidget()
@@ -124,24 +127,28 @@ class OpticsSection(QWidget):
         page.addRow(checks)
         self.lens_manual = LensManualControls(state)
         page.addRow(self.lens_manual)
+        self.distortion_actions = FineTuningControls(
+            estimate_label="",
+            apply_label="",
+            applied_label="",
+            estimate_tooltip="",
+            apply_tooltip="",
+        )
+        self.distortion_action = bind_ui_id(
+            self.distortion_actions.action_button, "optics.distortion_apply"
+        )
+        self.distortion_reset = bind_ui_id(
+            self.distortion_actions.reset_button, "optics.distortion_reset"
+        )
+        page.addRow(self.distortion_actions)
         self.tabs.addTab(distortion, "")
         layout.addRow(self.tabs)
 
-        # Both tabs at a glance, right above the switch that applies them.
+        # Both tabs at a glance: the button of the hidden one is out of sight.
         self.summary = bind_ui_id(WrappedLabel(), "optics.summary")
         self.summary.setWordWrap(True)
         self.summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addRow(self.summary)
-        self.apply = bind_ui_id(QPushButton(), "optics.apply")
-        self.apply.setCheckable(True)
-        self.apply.setMinimumHeight(38)
-        self.apply.setStyleSheet(
-            "QPushButton { font-weight: bold; font-size: 13px; border: 2px solid #2563eb;"
-            " border-radius: 6px; padding: 6px; }"
-            "QPushButton:checked { background: #2563eb; color: white; }"
-            "QPushButton:disabled { border-color: #4b5563; color: #6b7280; }"
-        )
-        layout.addRow(self.apply)
         self.lens_status = bind_ui_id(WrappedLabel(), "optics.lens_status")
         self.lens_status.setWordWrap(True)
         layout.addRow(self.lens_status)
@@ -152,13 +159,16 @@ class OpticsSection(QWidget):
 
         self.retranslate_ui()
         self.sync_lens_from_state()
+        for index in range(self.tabs.count()):
+            self.tabs.widget(index).installEventFilter(self)  # a text appeared or grew
         self.tabs.currentChanged.connect(lambda: self._fit_tabs())
         self.lens_load.clicked.connect(self._load_lenses)
         self.lens_combo.currentIndexChanged.connect(lambda: self._lens_chosen())
         self.distortion_source.currentIndexChanged.connect(lambda: self._distortion_chosen())
         for check in (self.lens_distortion, self.lens_vignetting):
             check.toggled.connect(lambda: self._sync_lens(refresh=True))
-        self.apply.toggled.connect(lambda: self._apply_toggled())
+        self.distortion_actions.apply_toggled.connect(self._apply_distortion)
+        self.distortion_actions.reset_requested.connect(self._reset_distortion)
         self.lens_focal.toggled.connect(lambda: self._fill_combo())
         self.lca.changed.connect(self._selection_changed)
         self._state.params_changed.connect(self._refresh_summary)
@@ -176,7 +186,36 @@ class OpticsSection(QWidget):
             )
             page = self.tabs.widget(index)
             page.setSizePolicy(QSizePolicy.Policy.Preferred, policy)
+        self._reserve_tabs_height()
         self.tabs.updateGeometry()
+
+    def _reserve_tabs_height(self) -> None:
+        """Keep room for the source, three lines of text and the buttons, even while empty.
+
+        The texts below the tabs would otherwise squeeze them and cut the buttons. A page that
+        needs more (the manual values) still grows.
+        """
+        page = self.tabs.currentWidget()
+        if page is None:
+            return
+        margins = page.layout().contentsMargins()
+        reserved = (
+            margins.top()
+            + margins.bottom()
+            + self.lca.mode.sizeHint().height()
+            + 3 * self.fontMetrics().lineSpacing()
+            + self.lca.actions.sizeHint().height()
+            + 2 * page.layout().verticalSpacing()
+        )
+        # What the tab widget adds around its page: the tab bar and the frame.
+        frame = self.tabs.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth, None, self)
+        chrome = self.tabs.tabBar().sizeHint().height() + 2 * frame
+        self.tabs.setMinimumHeight(chrome + max(reserved, page.minimumSizeHint().height()))
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.LayoutRequest and watched is self.tabs.currentWidget():
+            self._reserve_tabs_height()
+        return super().eventFilter(watched, event)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -198,8 +237,19 @@ class OpticsSection(QWidget):
         )
 
     def retranslate_ui(self) -> None:
-        self.tabs.setTabText(0, tr_ui(_CTX, "optics.tab_aberration", "Aberration"))
-        self.tabs.setTabText(1, tr_ui(_CTX, "optics.tab_distortion", "Distortion"))
+        self._set_tab_titles()
+        self.distortion_actions.set_texts(
+            estimate_label=tr_ui(_CTX, "optics.distortion_apply.apply", "Apply distortion"),
+            apply_label=tr_ui(_CTX, "optics.distortion_apply.apply", "Apply distortion"),
+            applied_label=tr_ui(_CTX, "optics.distortion_apply.applied", "Distortion applied ✓"),
+            estimate_tooltip="",
+            apply_tooltip=tr_ui(
+                _CTX,
+                "optics.distortion_apply.tooltip_apply",
+                "Apply distortion and vignetting to preview and export; click again to turn it "
+                "off. While a chart is placed the preview keeps the captured geometry.",
+            ),
+        )
         self.distortion_source_lbl.setText(tr_ui(_CTX, "optics.distortion_source_lbl", "Source:"))
         with QSignalBlocker(self.distortion_source):
             for index, text in enumerate(
@@ -351,7 +401,6 @@ class OpticsSection(QWidget):
         for check, value in (
             (self.lens_distortion, p.lens_distortion),
             (self.lens_vignetting, p.lens_vignetting),
-            (self.apply, p.optics_apply),
         ):
             check.blockSignals(True)
             check.setChecked(value)
@@ -418,15 +467,25 @@ class OpticsSection(QWidget):
         self.lens_status.setStyleSheet("color: #d9a441; font-weight: bold;" if warning else "")
         self.lens_status.setText(text)
 
+    def _set_tab_titles(self, selection: dict | None = None) -> None:
+        """A check mark on the tab whose correction is applied, so it shows from the other one."""
+        for index, (tab, title) in enumerate(
+            (
+                ("aberration", tr_ui(_CTX, "optics.tab_aberration", "Aberration")),
+                ("distortion", tr_ui(_CTX, "optics.tab_distortion", "Distortion")),
+            )
+        ):
+            applied = bool(selection and selection[f"{tab}_applied"])
+            self.tabs.setTabText(index, f"{title} ✓" if applied else title)
+
     def _refresh_summary(self) -> None:
-        """What each tab selects, whether it is applied, and the switch that matches it."""
+        """What each tab selects and whether it is applied, with the buttons that match it."""
         if not self._sources:
             return
         selection = optics_selection(self._state.params, self._sources)
-        with QSignalBlocker(self.apply):
-            self.apply.setEnabled(selection["can_apply"])
-            self.apply.setChecked(selection["applied"])
-        self._apply_text(selection["can_apply"])
+        self._set_tab_titles(selection)
+        self.lca.sync_from_state()
+        self._sync_distortion_actions(selection)
         if not selection["can_apply"]:
             self.summary.setText(
                 tr_ui(
@@ -440,10 +499,13 @@ class OpticsSection(QWidget):
         distortion = self.distortion_source.itemText(
             self.distortion_source.findData(selection["distortion"])
         )
+        applied = tr_ui(_CTX, "optics.summary.state_applied", "applied")
+        pending = tr_ui(_CTX, "optics.summary.state_pending", "not applied yet")
+        if selection["aberration"] != "off":
+            aberration += f" — {applied if selection['aberration_applied'] else pending}"
+        if selection["distortion"] != "off":
+            distortion += f" — {applied if selection['distortion_applied'] else pending}"
         lines = [
-            tr_ui(_CTX, "optics.summary.applied", "In the preview and export:")
-            if selection["applied"]
-            else tr_ui(_CTX, "optics.summary.selected", "Selected, not applied yet:"),
             tr_ui(_CTX, "optics.summary.aberration", "• Aberration: {source}").format(
                 source=aberration
             ),
@@ -471,36 +533,51 @@ class OpticsSection(QWidget):
         lines += [warnings[code] for code in selection["warnings"]]
         self.summary.setText("\n".join(lines))
 
-    def _apply_text(self, can_apply: bool) -> None:
-        if not can_apply:
-            text = tr_ui(_CTX, "optics.apply.nothing", "Nothing to apply")
-        elif self.apply.isChecked():
-            text = tr_ui(_CTX, "optics.apply.on", "Optics corrections ON · click to turn off")
-        else:
-            text = tr_ui(_CTX, "optics.apply.off", "Apply optics corrections")
-        self.apply.setText(text)
-        self.apply.setToolTip(
-            tr_ui(
-                _CTX,
-                "optics.apply.tooltip",
-                "Applies what both tabs select, automatic aberration included. While a chart is placed "
-                "the preview keeps the captured geometry.",
-            )
+    def _sync_distortion_actions(self, selection: dict) -> None:
+        offered = selection["distortion"] != "off"
+        applied = selection["distortion_applied"]
+        self.distortion_actions.sync_state(
+            has_measurement=offered,
+            has_candidate=offered,  # nothing to estimate: the source is the whole correction
+            is_applied=applied,
+            is_standard=True,
+            can_reset=applied or self.lens_manual.changed_from_default,
+            tooltips=(
+                tr_ui(
+                    _CTX, "optics.distortion_apply.tooltip_unavailable", "Choose a source first."
+                ),
+                tr_ui(
+                    _CTX,
+                    "optics.distortion_reset.tooltip",
+                    "Turn distortion and vignetting off and restore the manual values.",
+                ),
+            ),
         )
 
-    def _apply_toggled(self) -> None:
-        p = self._state.params
-        p.optics_apply = p.lens_enabled = self.apply.isChecked()
-        if not p.optics_apply:
+    def _apply_distortion(self, checked: bool) -> None:
+        set_optics_apply(self._state.params, "distortion", checked)
+        self._applied_changed()
+
+    def _reset_distortion(self) -> None:
+        set_optics_apply(self._state.params, "distortion", False)
+        self.lens_manual.restore_defaults()
+        self._applied_changed()
+
+    def _applied_changed(self) -> None:
+        if not self._state.params.lens_enabled:
             self._set_status("")
         self._refresh_summary()
         self._state.notify_params_changed()
 
     def _selection_changed(self) -> None:
-        """Choosing Off in both tabs also turns the switch off."""
+        """A tab left without a source is turned off."""
         p = self._state.params
-        if p.optics_apply and not optics_selection(p, self._sources)["can_apply"]:
-            p.optics_apply = p.lens_enabled = False
+        if self._sources:
+            selection = optics_selection(p, self._sources)
+            for tab in ("aberration", "distortion"):
+                if getattr(p, f"{tab}_apply") and selection[tab] == "off":
+                    set_optics_apply(p, tab, False)
+        if not p.lens_enabled:
             self._set_status("")
         self._refresh_summary()
 
@@ -521,6 +598,8 @@ class OpticsSection(QWidget):
         values = distortion_source_parameters(p, mode)
         for name, value in values.items():
             setattr(p, name, value)
+        # What was applied was the other source.
+        set_optics_apply(p, "distortion", False)
         for check, name in (
             (self.lens_distortion, "lens_distortion"),
             (self.lens_vignetting, "lens_vignetting"),

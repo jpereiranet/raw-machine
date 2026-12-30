@@ -48,18 +48,17 @@ MCP_ACCESS = {
     "optics.distortion_source": UPDATE,
     "optics.lens_distortion": UPDATE,
     "optics.lens_vignetting": UPDATE,
-    "optics.manual_reset": UPDATE,  # "defaults" of get_parameters
+    "optics.distortion_reset": UPDATE,  # "defaults" of get_parameters
     "optics.manual_copy_catalog": ("copy_manual_lens",),
     "optics.manual_copy_cal": ("copy_manual_lens",),
     "optics.lca_mode": UPDATE,
-    "optics.lca_estimate": ("estimate_manual_lca",),
+    "optics.aberration_apply": ("update_parameters", "estimate_manual_lca"),
     "optics.lca_analyze": ("analyze_manual_lca",),
     "optics.lca_copy_profile": ("copy_manual_lens",),
     "optics.lca_copy_cal": ("copy_manual_lens",),
-    "optics.lca_reset": UPDATE,
-    "optics.lca_adjust": ("estimate_manual_lca",),
+    "optics.aberration_reset": UPDATE,
     "optics.lca_view": ("select_gui_tab", "get_lca_diagnostics"),
-    "optics.apply": UPDATE,
+    "optics.distortion_apply": UPDATE,
     "noise.source": UPDATE,
     "noise.denoise_radius": UPDATE,
     "noise.denoise_strength": UPDATE,
@@ -204,16 +203,17 @@ def test_optics_sources_are_chosen_as_in_the_panel():
     params = controller.session.params
 
     result = controller.update_parameters(aberration_source="auto")
-    assert (params.lca_enabled, params.lca_method, params.optics_apply) == (True, "auto", False)
+    assert (params.lca_enabled, params.lca_method, params.aberration_apply) == (True, "auto", False)
     assert result["data"]["optics_selection"]["can_apply"]
     controller.update_parameters(optics_apply=True)
-    assert params.optics_apply and params.lens_enabled
+    assert params.aberration_apply and params.distortion_apply and params.lens_enabled
     controller.update_parameters(distortion_source="manual", lens_k1=-0.1)
     assert (params.lens_source, params.lens_distortion) == ("manual", True)
     missing = controller.update_parameters(aberration_source="profile")
     assert missing["warnings"] == ["SOURCE_NOT_AVAILABLE:aberration_source=profile"]
     controller.update_parameters(aberration_source="off", distortion_source="off")
-    assert not params.optics_apply and not params.lens_enabled
+    assert not params.aberration_apply and not params.distortion_apply
+    assert not params.lens_enabled
     with pytest.raises(McpParameterError, match="not both"):
         controller.update_parameters(aberration_source="auto", lca_enabled=True)
 

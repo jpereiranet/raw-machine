@@ -84,7 +84,7 @@ QPushButton[agentHighlight="ok"] {
 # Mapping from MCP tool name -> (accordion section_key, optional semantic element_id to pulse)
 TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "list_lens_profiles": ("optics", "optics.lens_load"),
-    "estimate_manual_lca": ("optics", "optics.lca_estimate"),
+    "estimate_manual_lca": ("optics", "optics.aberration_apply"),
     "analyze_manual_lca": ("optics", "optics.lca_analyze"),
     "copy_manual_lens": ("optics", "optics.manual_copy_cal"),
     "get_camera_data_status": ("input", "input.catalog_status"),
@@ -110,6 +110,7 @@ TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "analyze_detail": ("detail", "detail.analyze_btn"),
     "get_detail_analysis": ("detail", "detail.map_combo"),
     "cancel_detail_analysis": ("detail", "detail.cancel_btn"),
+    "cancel_task": ("export", "task_dialog.cancel"),
     "export_detail_analysis": ("detail", "detail.export_btn"),
     "render_sharpness_loupe": ("sharpness", "sharpen.loupe_button"),
 }
@@ -602,11 +603,19 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             "combo",
         )
         _reg(
-            sec,
-            "lca_estimate",
-            "optics.lca_estimate",
+            sec.lca,
+            "action",
+            "optics.aberration_apply",
             "optics",
-            tr_ui(_CTX, "highlighter.optics.lca_estimate", "Estimate LCA"),
+            tr_ui(_CTX, "highlighter.optics.aberration_apply", "Estimate or apply aberration"),
+            "button",
+        )
+        _reg(
+            sec,
+            "distortion_action",
+            "optics.distortion_apply",
+            "optics",
+            tr_ui(_CTX, "highlighter.optics.distortion_apply", "Apply distortion"),
             "button",
         )
         _reg(
@@ -869,6 +878,17 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             "detail.export_btn",
             "detail",
             tr_ui(_CTX, "highlighter.detail.export_btn", "Export detail analysis"),
+            "button",
+        )
+
+    dialog = getattr(window, "_task_dialog", None)
+    if dialog is not None:
+        _reg(
+            dialog,
+            "cancel_button",
+            "task_dialog.cancel",
+            "export",
+            tr_ui(_CTX, "highlighter.task.cancel", "Cancel running task"),
             "button",
         )
 

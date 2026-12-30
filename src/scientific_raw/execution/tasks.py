@@ -7,6 +7,8 @@ from threading import Lock
 from typing import Any, Literal
 from uuid import uuid4
 
+from scientific_raw.execution.cancellation import CancellationToken
+
 TaskFinalStatus = Literal["completed", "failed", "cancelled"]
 _VALID_FINAL_STATUSES: tuple[str, ...] = ("completed", "failed", "cancelled")
 
@@ -24,12 +26,14 @@ class TaskCoordinator:
         self._active: dict[str, Any] | None = None
         self._last: dict[str, Any] | None = None
         self._history: list[dict[str, Any]] = []
+        self._token: CancellationToken | None = None  # of the active task
 
     def begin(self, name: str, *, origin: str = "gui", kind: str | None = None) -> str | None:
         with self._lock:
             if self._active is not None:
                 return None
             ident = uuid4().hex
+            self._token = CancellationToken(commit_on_publish=True)
             self._active = {
                 "id": ident,
                 "name": name,
@@ -41,8 +45,33 @@ class TaskCoordinator:
                 "phase": None,
                 "progress": None,
                 "error": None,
+                "cancel_requested": False,
             }
             return ident
+
+    def token(self, ident: str) -> CancellationToken | None:
+        """Cancellation token of the running task ``ident``."""
+        with self._lock:
+            if self._active is None or self._active["id"] != ident:
+                return None
+            return self._token
+
+    def bind(self, ident: str, token: CancellationToken) -> None:
+        """Let a task that already has its own token be cancelled through the coordinator."""
+        with self._lock:
+            if self._active is not None and self._active["id"] == ident:
+                self._token = token
+
+    def cancel(self, ident: str | None = None) -> bool:
+        """Ask the running task to stop. It ends when it reaches a point where it can."""
+        with self._lock:
+            if self._active is None or self._token is None:
+                return False
+            if ident is not None and self._active["id"] != ident:
+                return False
+            self._active["cancel_requested"] = True
+            self._token.cancel()
+            return True
 
     def active_name(self) -> str | None:
         """Name of the running task, or ``None``."""
@@ -104,6 +133,7 @@ class TaskCoordinator:
             self._history.append(self._last)
             self._history = self._history[-32:]
             self._active = None
+            self._token = None
             return True
 
     def snapshot(self, task_id: str | None = None) -> dict[str, Any]:

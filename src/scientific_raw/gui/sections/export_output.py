@@ -255,7 +255,10 @@ class ExportOutputSection(QWidget):
         raw_path = self._state.raw_path
         arguments = session_develop_arguments(self._state, p)
         self.export_btn.setEnabled(False)
-        self._noise_cancel_token = CancellationToken() if noise_options else None
+        # An export cancelled after its file is in place finishes instead of stopping halfway.
+        self._noise_cancel_token = (
+            CancellationToken(commit_on_publish=True) if noise_options else None
+        )
         self.noise_cancellation_available.emit(self._noise_cancel_token is not None)
         noise_cancel_token = self._noise_cancel_token
         self._state.noise_diagnostics_ready.emit(None)
@@ -293,14 +296,15 @@ class ExportOutputSection(QWidget):
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)
+        worker.token = self._state.tasks.token(task_id)
+        if self._noise_cancel_token is not None:
+            self._state.tasks.bind(task_id, self._noise_cancel_token)
+            worker.token = self._noise_cancel_token
 
         def finish_task(error: str | None) -> None:
-            is_cancelled = worker.cancelled or (
-                noise_cancel_token is not None and noise_cancel_token.is_cancelled()
-            )
             self._state.tasks.finish(
                 task_id,
-                status="cancelled" if is_cancelled else None,
+                status="cancelled" if worker.cancelled else None,
                 error=error,
             )
             self.task_finished.emit(task_id, error)

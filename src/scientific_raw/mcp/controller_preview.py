@@ -283,7 +283,7 @@ class PreviewTools(ControllerAttributes):
                 chart_exposure_gain=self.session.chart_exposure_gain,
                 lca_enabled=p.lca_enabled,
                 lca_options=manual_lca_request(p),
-                lca_apply=p.optics_apply,
+                lca_apply=p.aberration_apply,
                 apply_hue_sat_map=p.apply_hue_sat_map,
                 apply_look_table=p.apply_look_table,
                 apply_tone_curve=p.apply_tone_curve,

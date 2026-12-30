@@ -42,6 +42,7 @@ from scientific_raw.execution.memory_budget import MemoryBudget
 from scientific_raw.execution.parallel import limit_tile_threads, tile_threads
 from scientific_raw.optics.lens_catalog import lens_request
 from scientific_raw.optics.lens_manual import manual_values
+from scientific_raw.optics.selection import applied_lens_components
 from scientific_raw.provenance.develop_recipe import (
     DevelopRecipe,
     LoadedRecipe,
@@ -112,7 +113,8 @@ class _StrictRecipeParams(BaseModel):
     lca_blue_5: float = 0.0
     lens_enabled: bool = False
     tca_source: Literal["lens_source", "auto", "cal", "catalog"] = "lens_source"
-    optics_apply: bool = True
+    aberration_apply: bool = True
+    distortion_apply: bool = True
     lens_source: Literal["auto", "cal", "catalog", "manual"] = "auto"
     lens_k1: float = 0.0
     lens_k2: float = 0.0
@@ -800,7 +802,7 @@ def _build_authorization(
 
 
 def _lca_active(p: dict[str, Any]) -> bool:
-    return bool(p["lca_enabled"] and p.get("optics_apply", True))
+    return bool(p["lca_enabled"] and p.get("aberration_apply", True))
 
 
 def _lca_options(p: dict[str, Any]) -> dict[str, Any] | None:
@@ -816,17 +818,15 @@ def _lca_options(p: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _lens_options(p: dict[str, Any]) -> dict[str, Any] | None:
-    components = [
-        name
-        for name, key in (
-            ("distortion", "lens_distortion"),
-            ("chromatic", "lens_tca"),
-            ("vignetting", "lens_vignetting"),
-        )
-        if p.get(key, True)
-    ]
-    if not p.get("lens_enabled") or not p.get("optics_apply", True):
+    if not p.get("lens_enabled"):
         return None
+    components = applied_lens_components(
+        distortion=p.get("lens_distortion", True),
+        chromatic=p.get("lens_tca", True),
+        vignetting=p.get("lens_vignetting", True),
+        aberration_apply=p.get("aberration_apply", True),
+        distortion_apply=p.get("distortion_apply", True),
+    )
     return lens_request(
         p.get("lens_source", "auto"),
         p.get("lens_id", ""),

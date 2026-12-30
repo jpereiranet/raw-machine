@@ -30,9 +30,12 @@ class RecipeBlob(StrictModel):
     base64: str
 
 
+_CATALOG_VERSIONS = ("1.2.0", "1.3.0", "1.4.0", "1.5.0")
+
+
 class DevelopRecipe(StrictModel):
     document_type: Literal["scientific_raw.develop_recipe"] = "scientific_raw.develop_recipe"
-    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"] = "1.4.0"
+    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"] = "1.5.0"
     created_utc: datetime
     producer: str = "scientific-raw"
     manifest: dict[str, Any] | RecipeBlob | None = None  # None: developed without a CAL
@@ -139,6 +142,10 @@ def upgrade_recipe_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
     # Recipes with the old noise switch off must not start denoising.
     if upgraded.pop("denoise_enabled", None) is False:
         upgraded["denoise_strength"] = 0.0
+    # Up to 1.4.0 one switch applied every optical correction.
+    master = upgraded.pop("optics_apply", None)
+    if master is not None:
+        upgraded["aberration_apply"] = upgraded["distortion_apply"] = master
     return upgraded
 
 
@@ -240,7 +247,7 @@ def create_recipe(
     recipe_profile(manifest, dcp_bytes, color_source, catalog_snapshot)
     data = {
         "document_type": "scientific_raw.develop_recipe",
-        "schema_version": "1.4.0",
+        "schema_version": "1.5.0",
         "created_utc": datetime.now(UTC).isoformat(),
         "producer": "scientific-raw",
         "manifest": manifest,
@@ -276,13 +283,13 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
         raise ValueError("Wrong recipe hash")
     recipe = DevelopRecipe.model_validate(data)
     if recipe.catalog_snapshot is not None:
-        if recipe.schema_version not in ("1.2.0", "1.3.0", "1.4.0"):
+        if recipe.schema_version not in _CATALOG_VERSIONS:
             raise ValueError("This recipe version does not accept catalog data")
         validate_snapshot(recipe.catalog_snapshot)
     dcp_bytes = _bytes(recipe.external_dcp) if recipe.external_dcp is not None else None
     if recipe.manifest is None:
         if (
-            recipe.schema_version not in ("1.2.0", "1.3.0", "1.4.0")
+            recipe.schema_version not in _CATALOG_VERSIONS
             or recipe.manifest_original_json is not None
             or recipe.manifest_sha256 is not None
         ):

@@ -82,7 +82,9 @@ def test_nothing_is_applied_until_it_is_switched_on():
 
 
 def test_each_source_asks_the_engine_for_its_own_data():
-    params = DevelopParameters(lens_enabled=True, optics_apply=True, lens_id=LENS)
+    params = DevelopParameters(
+        lens_enabled=True, aberration_apply=True, distortion_apply=True, lens_id=LENS
+    )
     assert lens_options_from_parameters(params)["lens_id"] == LENS
     assert "use_cal" not in lens_options_from_parameters(params)
     params.lens_source = "cal"
@@ -175,8 +177,9 @@ def test_the_panel_offers_the_sources_and_components(tmp_path, monkeypatch):
             "manual": True,
         }
         assert section.distortion_source.currentData() == "cal"
-        assert not section.apply.isChecked() and lens_options_from_parameters(state.params) is None
-        section.apply.click()
+        assert not section.distortion_action.isChecked()
+        assert lens_options_from_parameters(state.params) is None
+        section.distortion_action.click()
         assert section.lens_distortion.isEnabled() and not section.lens_vignetting.isEnabled()
         assert lens_options_from_parameters(state.params)["components"]
         section.distortion_source.setCurrentIndex(section.distortion_source.findData("off"))

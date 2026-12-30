@@ -31,7 +31,7 @@ configurar su tamaño al arrancar. La selección y valores conservan su contrato
 
 Observabilidad MCP: `src/scientific_raw/mcp/{controller,tools,resources,qt_bridge}.py`, `src/scientific_raw/gui/{state,main_window}.py`, `src/scientific_raw/noise/chart_evaluation.py` y `src/scientific_raw/gui/sections/export_output.py` conectan resultados, procedencia, ROI, preview e informes de exportación. Los contornos de neutros del catálogo y `catalog_neutral` se trazan mediante `gui/widgets/preview_canvas.py`, `gui/main_window.py`, `mcp/controller.py`, `tests/unit/test_gui_skeleton.py` y `tests/unit/test_mcp_observability.py`; la validación visual con capturas reales está pendiente. Ver [playbook de cartas](../docs/Playbooks/medicion_cartas_cgats_y_ajuste_experimental.md) y [playbook MCP](../docs/Playbooks/cli_mcp_y_base_de_conocimiento.md).
 
-Maquetación de ajuste fino tonal y WB: `src/scientific_raw/gui/sections/fine_tuning.py` y `tests/unit/test_tone_source.py`; altura dependiente de la fuente, verificada con Qt sin pantalla. La inspección visual en pantallas y escalados reales queda pendiente.
+Maquetación de ajuste fino tonal y WB: `src/scientific_raw/gui/sections/fine_tuning.py` y `tests/unit/test_tone_source.py`; altura dependiente de la fuente, verificada con Qt sin pantalla. La inspección visual en pantallas y escalados reales queda pendiente. En `gui/sections/tone.py` el aviso de fuente y los botones quedan fuera del `QFormLayout` para que un aviso de varias líneas no los recorte; el rótulo de la sección pasa a `3. Tone-OECF`.
 
 Recuperación ante exposición base de catálogo ambigua: `src/scientific_raw/gui/main_window.py`, `src/scientific_raw/catalog/snapshot.py`, `tests/unit/test_gui_skeleton.py` y `tests/unit/test_rendering_layers.py`; estado efectivo consultable mediante MCP. Ver [calibración y color](../docs/Playbooks/calibracion_json_dcp_y_color.md). Pendiente comprobación con la captura afectada.
 
@@ -571,3 +571,36 @@ comparar numéricamente GPU y CPU en este flujo.
 - Valores por defecto de demosaicing iguales en ventana y motor (`mlri`/`ari` `regularization` 1e-10; `dlmmse2005` ruido estimado, control `demosaicing.noise_auto`).
 - Solo vista, sin MCP: pestañas de Óptica, filtro de lentes por focal, términos avanzados de LCA y cuadrícula manual.
 - Pendiente: el modelo de ruido resuelto (sigmas en AUTO) solo se ve en el informe de exportación; sin probar con un cliente MCP externo.
+
+## 2026-12-30 — Óptica: Estimar/Aplicar por pestaña
+
+- Playbook: `optica_ruido_y_ejecucion_por_tiles.md#lca_manual`. Decisión: `docs/adr/ADR-011-aplicar-optica-por-pestana.md`.
+- Controles nuevos: `optics.aberration_apply`, `optics.aberration_reset`, `optics.distortion_apply`, `optics.distortion_reset`. Retirados: `optics.apply`, `optics.lca_estimate`, `optics.lca_adjust`, `optics.lca_reset`, `optics.manual_reset`.
+- Parámetros: `aberration_apply`, `distortion_apply` (`optics_apply` queda como atajo MCP). Receta 1.5.0.
+- Código: `optics/selection.py`, `gui/state.py`, `gui/sections/{optics,lca_controls,lens_manual_controls,fine_tuning}.py`, `batch/runner.py`, `provenance/develop_recipe.py`, `mcp/`.
+- Pruebas: `tests/unit/test_optics_flow.py`, `tests/unit/test_mcp_parity.py`; capturas sin pantalla del panel.
+- Pendiente: sin revisión con un RAW real en la ventana.
+
+## 2026-12-30 — Aviso de disco lleno sin traza
+
+- Playbook: `espacio_de_trabajo_y_previsualizacion.md`.
+- Código: `gui/workers.py` (`ENOSPC` y errores Windows 39/112); texto `worker.err_disk_full`.
+- MCP: en modo ventana el estado de la tarea recibe el mismo texto; sin interfaz se mantiene `PREVIEW_ERROR` con el mensaje del sistema.
+- Pruebas: `tests/unit/test_task_coordinator.py`.
+- Pendiente: sin reproducir con un disco lleno real.
+
+## 2026-12-30 — Errores no capturados visibles en la ventana
+
+- Playbook: `espacio_de_trabajo_y_previsualizacion.md#troubleshooting`.
+- Código: `gui/error_hook.py`, `gui/app.py`. Sin textos ni controles nuevos.
+- MCP: sin herramientas nuevas; el error queda en la consola que lee `get_console_logs` (sin probar con un cliente MCP).
+- Pruebas: `tests/unit/test_gui_error_hook.py`; suite 839 superadas (Conda `raw-machine`, `QT_QPA_PLATFORM=offscreen`).
+- Pendiente: sin comprobar el diálogo en una ventana real.
+
+## 2026-12-30 — Cancelar tareas y cierre forzado
+
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#cancel_task`, `cli_mcp_y_base_de_conocimiento.md#mcp_local_tools`.
+- Controles: `task_dialog.cancel`, `task_dialog.force_quit`. MCP: `cancel_task`; el cierre forzado no se expone.
+- Código: `execution/{cancellation,tasks}.py`, `core/atomic_io.py`, `gui/{task_dialog,force_quit,workers,hfp_service}.py`, `gui/window_parts/`, `workflows/pipeline.py`, `mcp/`.
+- Pruebas: `tests/unit/test_task_cancellation.py` (incluye cierre forzado en un subproceso con un hilo colgado y cancelación desde la ventana); suite 846 superadas antes de añadir la última.
+- Pendiente: sin probar en una ventana real ni con un cuelgue real; inspección RAW, validación de CAL y detección de carta no tienen puntos de parada intermedios.

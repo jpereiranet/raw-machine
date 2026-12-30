@@ -17,12 +17,13 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.execution.device import compute_device
+from scientific_raw.gui.sections.fine_tuning import FineTuningControls
 from scientific_raw.gui.state import GuiSessionState, manual_lca_request
 from scientific_raw.gui.widgets.wrapped_label import WrappedLabel
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.optics.lca_manual import MANUAL_LIMIT_PX, terms_of_profile
-from scientific_raw.optics.selection import aberration_source_parameters
+from scientific_raw.optics.selection import aberration_source_parameters, set_optics_apply
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
 
 _CTX = "LcaControls"
@@ -82,30 +83,35 @@ class LcaControls(QWidget):
         self.unit.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.unit.setStyleSheet("color: #9ca3af; font-size: 11px;")
         layout.addWidget(self.unit, 2, 2, 1, 2)
-        self.estimate = bind_ui_id(QPushButton(), "optics.lca_estimate")
-        self.reset = bind_ui_id(QPushButton(), "optics.lca_reset")
         self.copy_profile = bind_ui_id(QPushButton(), "optics.lca_copy_profile")
         self.copy_cal = bind_ui_id(QPushButton(), "optics.lca_copy_cal")
         self.analyze = bind_ui_id(QPushButton(), "optics.lca_analyze")
-        self.adjust = bind_ui_id(QPushButton(), "optics.lca_adjust")
         self.view = bind_ui_id(QPushButton(), "optics.lca_view")
         for button, row, column in (
-            (self.estimate, 5, 0),
-            (self.analyze, 5, 2),
-            (self.copy_profile, 6, 0),
-            (self.copy_cal, 6, 2),
-            (self.reset, 7, 0),
-            (self.adjust, 7, 0),  # never shown together with Reset
-            (self.view, 7, 2),
+            (self.copy_profile, 5, 0),
+            (self.copy_cal, 5, 2),
+            (self.analyze, 6, 0),
+            (self.view, 6, 2),
         ):
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             layout.addWidget(button, row, column, 1, 2)
         self.result = bind_ui_id(WrappedLabel(), "optics.lca_result")
         self.status = bind_ui_id(WrappedLabel(), "optics.lca_status")
-        for row, label in ((8, self.result), (9, self.status)):
+        for row, label in ((7, self.result), (8, self.status)):
             label.setWordWrap(True)
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             layout.addWidget(label, row, 0, 1, 4)
+        # Estimate, then Apply, and Reset: the same pair as White balance and Tone.
+        self.actions = FineTuningControls(
+            estimate_label="",
+            apply_label="",
+            applied_label="",
+            estimate_tooltip="",
+            apply_tooltip="",
+        )
+        self.action = bind_ui_id(self.actions.action_button, "optics.aberration_apply")
+        self.reset = bind_ui_id(self.actions.reset_button, "optics.aberration_reset")
+        layout.addWidget(self.actions, 9, 0, 1, 4)
         layout.setRowStretch(10, 1)
 
         self.retranslate_ui()
@@ -114,10 +120,10 @@ class LcaControls(QWidget):
         for name, spin in self.spins.items():
             spin.valueChanged.connect(lambda value, key=name: self._set_term(key, value))
         self.advanced.toggled.connect(lambda: self._show_rows())
-        self.reset.clicked.connect(self._reset)
-        self.estimate.clicked.connect(self._estimate)
+        self.actions.estimate_requested.connect(self._estimate_clicked)
+        self.actions.apply_toggled.connect(self._apply_toggled)
+        self.actions.reset_requested.connect(self._reset)
         self.analyze.clicked.connect(self.analyze_values)
-        self.adjust.clicked.connect(self._adjust)
         self.view.clicked.connect(lambda: self.view_requested.emit())
         self.copy_profile.clicked.connect(lambda: self._copy(self._state.params.lens_id))
         self.copy_cal.clicked.connect(lambda: self._copy("cal"))
@@ -167,13 +173,20 @@ class LcaControls(QWidget):
             )
         self.advanced.setText(tr_ui(_CTX, "optics.lca_advanced", "Advanced terms"))
         self.unit.setText(tr_ui(_CTX, "optics.lca_unit", "px at the corner"))
-        self.estimate.setText(tr_ui(_CTX, "optics.lca_estimate", "Estimate"))
-        self.estimate.setToolTip(
-            tr_ui(
+        self.actions.set_texts(
+            estimate_label=tr_ui(_CTX, "optics.aberration_apply.estimate", "Estimate aberration"),
+            apply_label=tr_ui(_CTX, "optics.aberration_apply.apply", "Apply aberration"),
+            applied_label=tr_ui(_CTX, "optics.aberration_apply.applied", "Aberration applied ✓"),
+            estimate_tooltip=tr_ui(
                 _CTX,
-                "optics.lca_estimate.tooltip",
-                "Estimate from the image and write the values here; replaces what is set.",
-            )
+                "optics.aberration_apply.tooltip_est",
+                "Estimate the aberration from the image; nothing is applied yet.",
+            ),
+            apply_tooltip=tr_ui(
+                _CTX,
+                "optics.aberration_apply.tooltip_apply",
+                "Apply the aberration correction to preview and export; click again to turn it off.",
+            ),
         )
         self.analyze.setText(tr_ui(_CTX, "optics.lca_analyze", "Analyze values"))
         self.analyze.setToolTip(
@@ -183,18 +196,9 @@ class LcaControls(QWidget):
                 "Measure the edges of the image before and after these values.",
             )
         )
-        self.adjust.setText(tr_ui(_CTX, "optics.lca_adjust", "Adjust by hand"))
-        self.adjust.setToolTip(
-            tr_ui(
-                _CTX,
-                "optics.lca_adjust.tooltip",
-                "Switch to Manual starting from the estimated values.",
-            )
-        )
         self.view.setText(tr_ui(_CTX, "optics.lca_view", "Show analysis"))
         self.copy_profile.setText(tr_ui(_CTX, "optics.lca_copy_profile", "Load profile"))
         self.copy_cal.setText(tr_ui(_CTX, "optics.lca_copy_cal", "Load .cal"))
-        self.reset.setText(tr_ui(_CTX, "optics.lca_reset", "Reset"))
         self._show_rows()
 
     def set_context(self, profile: bool, cal: bool) -> None:
@@ -237,26 +241,60 @@ class LcaControls(QWidget):
         for widget in (
             self.advanced,
             self.unit,
-            self.estimate,
             self.analyze,
             self.copy_profile,
             self.copy_cal,
-            self.reset,
         ):
             widget.setVisible(manual)
-        self.adjust.setVisible(mode == "auto")
         self.view.setVisible(mode in ("auto", "manual"))
         idle = self._worker is None
         loaded = self._state.raw_path is not None
         self.copy_profile.setEnabled(self._available["profile"] and idle)
         self.copy_cal.setEnabled(self._available["cal"] and idle)
-        self.estimate.setEnabled(idle)
         self.analyze.setEnabled(idle and loaded)
-        self.adjust.setEnabled(idle and self._estimated_terms() is not None)
         self.view.setEnabled(self._analysis is not None)
         self.result.setText(self._result_text())
         self.result.setVisible(bool(self.result.text()))
         self.status.setVisible(bool(self.status.text()))
+        self._sync_actions()
+
+    def _sync_actions(self) -> None:
+        p = self._state.params
+        mode = self.mode.currentData()
+        applied = bool(p.aberration_apply and mode != "off")
+        has_terms = any(getattr(p, name) for name in _TERMS)
+        found = self._analysis or {}
+        requested = (
+            self._state.raw_path is not None
+            and self._state.lca_estimate_for == self._state.raw_path
+        )
+        ready = {
+            "off": False,
+            "auto": bool(found.get("applied") and found.get("profile")),
+            "manual": has_terms,
+        }.get(mode, True)
+        busy = self._worker is not None or (mode == "auto" and requested and self._analysis is None)
+        candidate = applied or ready
+        self.actions.sync_state(
+            has_measurement=True,
+            has_candidate=candidate or mode == "off",  # Off reads as a disabled Apply
+            is_applied=applied,
+            is_standard=True,  # optics is not restricted to Fine Tuning
+            can_act=candidate or (mode != "off" and not busy and self._state.raw_path is not None),
+            can_reset=applied or has_terms or (mode == "auto" and (requested or bool(found))),
+            tooltips=(
+                tr_ui(
+                    _CTX,
+                    "optics.aberration_apply.tooltip_unavailable",
+                    "Load a RAW file and choose a source first.",
+                ),
+                tr_ui(
+                    _CTX,
+                    "optics.aberration_reset.tooltip",
+                    "Turn the aberration correction off and clear its values and estimate.",
+                ),
+            ),
+        )
 
     def show_analysis(self, diagnostics: dict[str, Any] | None) -> None:
         """What the last preview or analysis says about the current source."""
@@ -271,7 +309,7 @@ class LcaControls(QWidget):
     def _estimated_terms(self) -> dict[str, Any] | None:
         from scientific_raw.gui.preview_service import manual_terms_of
 
-        if self.mode.currentData() != "auto" or self._analysis is None:
+        if self._analysis is None:
             return None
         return manual_terms_of(self._analysis)
 
@@ -316,6 +354,15 @@ class LcaControls(QWidget):
         )
 
     def _automatic_text(self, found: dict[str, Any] | None) -> str:
+        p = self._state.params
+        if found is None and not (
+            p.aberration_apply or self._state.lca_estimate_for == self._state.raw_path
+        ):
+            return tr_ui(
+                _CTX,
+                "optics.lca.result.not_estimated",
+                "Not estimated yet: press Estimate aberration.",
+            )
         if found is None:
             return tr_ui(_CTX, "optics.lca.result.analyzing", "Analyzing the image…")
         if found.get("status") == "ANALYSIS_ERROR":
@@ -344,12 +391,50 @@ class LcaControls(QWidget):
     def _mode_chosen(self) -> None:
         p = self._state.params
         mode = self.mode.currentData()
+        # Manual starts from the automatic estimate, unless values were already set.
+        seed = None
+        if (
+            mode == "manual"
+            and p.lca_enabled
+            and p.lca_method == "auto"
+            and not any(getattr(p, name) for name in _TERMS)
+        ):
+            seed = self._estimated_terms()
+        found = self._analysis
         for name, value in aberration_source_parameters(mode).items():
             setattr(p, name, value)
+        # What was applied was the other source.
+        set_optics_apply(p, "aberration", False)
+        self._state.lca_estimate_for = None
         self._analysis = None
         self._set_status("")
+        if seed is not None:
+            self._use_terms(
+                seed,
+                found,
+                tr_ui(_CTX, "optics.lca.adjusting", "Estimated values; edit them from here."),
+            )
+            return
         self.changed.emit()
         self._state.notify_params_changed()
+
+    def _estimate_clicked(self) -> None:
+        if self.mode.currentData() != "auto":
+            self._estimate()  # writes the estimate into the manual values
+            return
+        # The preview measures once and keeps the result for when it is applied.
+        self._state.lca_estimate_for = self._state.raw_path
+        self._analysis = None
+        self._set_status("")
+        self._state.notify_params_changed()
+
+    def _apply_toggled(self, checked: bool) -> None:
+        set_optics_apply(self._state.params, "aberration", checked)
+        if self.mode.currentData() == "auto":
+            self._state.lca_estimate_for = self._state.raw_path  # turned off, still estimated
+        self.changed.emit()
+        self._state.notify_params_changed()
+        self.sync_from_state()
 
     def _set_term(self, name: str, value: float) -> None:
         setattr(self._state.params, name, float(value))
@@ -360,9 +445,12 @@ class LcaControls(QWidget):
     def _reset(self) -> None:
         for name in _TERMS:
             setattr(self._state.params, name, 0.0)
+        set_optics_apply(self._state.params, "aberration", False)
+        self._state.lca_estimate_for = None
         self._analysis = None
         self._set_status("")
         self.sync_from_state()
+        self.changed.emit()
         self._state.notify_params_changed()
 
     def _set_status(self, text: str) -> None:
@@ -456,17 +544,8 @@ class LcaControls(QWidget):
     def _report(self, path: object, request: dict[str, Any], diagnostics: dict[str, Any]) -> None:
         self.analysis_made.emit(path, request, diagnostics)
         if path == self._state.raw_path and request == manual_lca_request(self._state.params):
-            in_image = bool(self._state.params.optics_apply and diagnostics.get("applied"))
+            in_image = bool(self._state.params.aberration_apply and diagnostics.get("applied"))
             self.show_analysis({**diagnostics, "in_image": in_image})
-
-    def _adjust(self) -> None:
-        terms = self._estimated_terms()
-        if terms is not None:
-            self._use_terms(
-                terms,
-                self._analysis,
-                tr_ui(_CTX, "optics.lca.adjusting", "Estimated values; edit them from here."),
-            )
 
     def analyze_values(self) -> None:
         """Measure the edges before and after the manual values, applied or not."""

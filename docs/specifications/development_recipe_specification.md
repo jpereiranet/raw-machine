@@ -83,7 +83,14 @@ la esquina. Las recetas anteriores cargan como `auto` con los coeficientes a cer
 `lens_scale`, `lens_vig_1` y `lens_vig_2`. El paso de lente guarda el plan con todos los números.
 
 `tca_source` (`lens_source`, `auto`, `cal`, `catalog`) elige el origen de la aberración del perfil y
-`optics_apply` activa todas las correcciones ópticas. Las recetas anteriores cargan con `lens_source` y `true`.
+`optics_apply` activaba todas las correcciones ópticas; las recetas anteriores a él cargan con `lens_source` y `true`.
+
+## Receta 1.5.0: aplicar por pestaña (ADR-011)
+
+`aberration_apply` y `distortion_apply` sustituyen a `optics_apply`. `aberration_apply` cubre la corrección LCA
+(automática o manual) y la aberración de los datos de lente; `distortion_apply`, la distorsión y el viñeteado.
+`lens_enabled` sigue autorizando los datos de lente. Al leer una receta 1.4.0 o anterior, `optics_apply` pasa
+a los dos con su mismo valor, así que revela igual. Una versión anterior del programa no lee recetas 1.5.0.
 
 ## Receta 1.2.0: datos de catálogo (ADR-008)
 

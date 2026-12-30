@@ -1286,15 +1286,15 @@ def test_fixed_base_scales_half_width_plots_and_two_by_two_buttons() -> None:
             for i in range(acc_layout.count() - 1)
         ]
         assert section_titles == [
-            "1. Input & Calibration",
-            "2. White Balance & Color",
-            "3. Tone",
+            "1. Input && Calibration",
+            "2. White Balance && Color",
+            "3. Tone-OECF",
             "4. Demosaicing",
             "5. Optics",
             "6. Noise",
             "7. Sharpness",
-            "8. Precision & Execution",
-            "9. Output & Export",
+            "8. Precision && Execution",
+            "9. Output && Export",
         ]
         # Verify Fine Tuning buttons start disabled with CFA measurement tooltip
         wb_ft = win.color_section.fine_tuning

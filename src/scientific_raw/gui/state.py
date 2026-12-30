@@ -74,7 +74,9 @@ class DevelopParameters:
     lens_id: str = ""
     # Where the profile aberration comes from; "lens_source" follows the geometry.
     tca_source: Literal["lens_source", "auto", "cal", "catalog"] = "lens_source"
-    optics_apply: bool = False  # master switch of every optical correction, LCA included
+    # One switch per tab of the Optics panel.
+    aberration_apply: bool = False
+    distortion_apply: bool = False
     lens_distortion: bool = True
     lens_tca: bool = True
     lens_vignetting: bool = True
@@ -105,7 +107,7 @@ class DevelopParameters:
 
 
 def lca_active(params: DevelopParameters) -> bool:
-    return bool(params.lca_enabled and params.optics_apply)
+    return bool(params.lca_enabled and params.aberration_apply)
 
 
 def lca_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
@@ -130,18 +132,17 @@ def lens_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | 
     """Lens correction request; ``None`` unless authorized with a component and something to apply."""
     from scientific_raw.optics.lens_catalog import lens_request
     from scientific_raw.optics.lens_manual import manual_values
+    from scientific_raw.optics.selection import applied_lens_components
 
-    components = [
-        name
-        for name, wanted in (
-            ("distortion", params.lens_distortion),
-            ("chromatic", params.lens_tca),
-            ("vignetting", params.lens_vignetting),
-        )
-        if wanted
-    ]
-    if not (params.lens_enabled and params.optics_apply):
+    if not params.lens_enabled:
         return None
+    components = applied_lens_components(
+        distortion=params.lens_distortion,
+        chromatic=params.lens_tca,
+        vignetting=params.lens_vignetting,
+        aberration_apply=params.aberration_apply,
+        distortion_apply=params.distortion_apply,
+    )
     return lens_request(
         params.lens_source, params.lens_id, components, manual_values(params), params.tca_source
     )
@@ -400,6 +401,8 @@ class GuiSessionState(QObject):
         self.detail_error: str | None = None
         self.params = DevelopParameters()
         self.lens_draft = False  # a slider is being dragged: the preview may be coarse
+        # RAW whose automatic aberration estimate was asked for and is not applied yet.
+        self.lca_estimate_for: Path | None = None
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""

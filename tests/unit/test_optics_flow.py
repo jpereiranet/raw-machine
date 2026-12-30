@@ -36,7 +36,7 @@ def test_nothing_is_selected_on_a_new_session():
     assert selection["aberration"] == selection["distortion"] == "off"
     assert not selection["can_apply"] and not selection["applied"]
     # A switch left on without a source applies nothing.
-    assert not optics_selection(DevelopParameters(optics_apply=True), NO_SOURCES)["applied"]
+    assert not optics_selection(DevelopParameters(aberration_apply=True), NO_SOURCES)["applied"]
 
 
 def test_the_selection_warns_about_neutral_values_and_the_demosaicing():
@@ -71,45 +71,95 @@ def _choose(combo, mode):
     combo.setCurrentIndex(combo.findData(mode))
 
 
-def test_apply_needs_a_source_and_follows_it(panel):
+def test_each_tab_applies_on_its_own(panel):
     state, section = panel
-    assert not section.apply.isEnabled() and section.apply.text() == "Nothing to apply"
+    p = state.params
+    lca, apply_distortion = section.lca, section.distortion_action
+    assert not lca.action.isEnabled() and not apply_distortion.isEnabled()
     assert "No correction selected" in section.summary.text()
 
-    _choose(section.lca_mode, "auto")
-    assert section.apply.isEnabled() and not state.params.optics_apply
-    assert "not applied yet" in section.summary.text()
-    section.apply.click()
-    assert state.params.optics_apply and "Automatic" in section.summary.text()
-
-    _choose(section.lca_mode, "off")  # the last source: the switch goes off with it
-    assert not state.params.optics_apply and not section.apply.isEnabled()
-
     _choose(section.distortion_source, "manual")
-    assert section.apply.isEnabled() and "neutral" in section.summary.text()
+    assert apply_distortion.text() == "Apply distortion" and not p.distortion_apply
+    apply_distortion.click()
+    assert p.distortion_apply and p.lens_enabled and not p.aberration_apply
+    assert apply_distortion.isChecked() and section.tabs.tabText(1) == "Distortion ✓"
+
+    state.raw_path = Path("synthetic.raw")
+    _choose(section.lca_mode, "manual")
+    lca.spins["lca_red_1"].setValue(1.0)
+    assert lca.action.text() == "Apply aberration"
+    lca.action.click()
+    assert p.aberration_apply and section.tabs.tabText(0) == "Aberration ✓"
+
+    section.distortion_reset.click()
+    assert not p.distortion_apply and p.aberration_apply and p.lens_enabled
+
+    _choose(section.lca_mode, "off")  # another source: nothing stays applied
+    assert not p.aberration_apply and not p.lens_enabled and not lca.action.isEnabled()
 
 
-def test_the_panel_reports_the_automatic_analysis(panel):
+def test_turning_off_empty_manual_values_does_not_estimate(panel, monkeypatch):
+    state, section = panel
+    state.raw_path = Path("synthetic.raw")
+    lca = section.lca
+    estimated = []
+    monkeypatch.setattr(lca, "_estimate", lambda: estimated.append(1))
+    _choose(section.lca_mode, "manual")
+    lca.spins["lca_red_1"].setValue(1.0)
+    lca.action.click()
+    lca.spins["lca_red_1"].setValue(0.0)
+    lca.action.click()  # turns it off; the same click must not start an estimate
+    assert not state.params.aberration_apply and not estimated
+    assert lca.action.text() == "Estimate aberration"
+    lca.action.click()
+    assert estimated == [1]
+
+
+def test_automatic_is_estimated_then_applied(panel):
     state, section = panel
     state.raw_path = Path("synthetic.raw")
     lca = section.lca
     _choose(section.lca_mode, "auto")
+    assert lca.action.text() == "Estimate aberration" and state.lca_estimate_for is None
+    assert "Not estimated yet" in lca.result.text() and not lca.reset.isEnabled()
+
+    lca.action.click()
+    assert state.lca_estimate_for == state.raw_path and not lca.action.isEnabled()
     assert lca.result.text() == "Analyzing the image…"
-    assert not lca.adjust.isEnabled() and not lca.view.isEnabled()
 
     lca.show_analysis(_found(in_image=False))
     assert "red +" in lca.result.text() and "Not applied yet." in lca.result.text()
-    assert lca.adjust.isEnabled() and lca.view.isEnabled()
+    assert lca.action.text() == "Apply aberration" and lca.view.isEnabled()
+    lca.action.click()
+    assert state.params.aberration_apply and lca.action.isChecked()
 
+    lca.reset.click()
+    assert not state.params.aberration_apply and state.lca_estimate_for is None
+    assert lca.action.text() == "Estimate aberration" and state.params.lca_method == "auto"
+
+
+def test_manual_starts_from_the_automatic_estimate(panel):
+    state, section = panel
+    state.raw_path = Path("synthetic.raw")
+    lca = section.lca
+    _choose(section.lca_mode, "auto")
+    lca.action.click()
+    lca.show_analysis(_found(in_image=False))
     reported = []
     lca.analysis_made.connect(lambda *args: reported.append(args))
-    lca.adjust.click()  # the estimated values become the manual ones, with their analysis
-    assert (state.params.lca_method, state.params.lca_red_1 > 0) == ("manual", True)
+    _choose(section.lca_mode, "manual")
+    assert state.params.lca_red_1 > 0 and not state.params.aberration_apply
     assert reported[0][1] == manual_lca_request(state.params)
     assert "no before and after" in lca.result.text()
 
     lca.spins["lca_red_1"].setValue(0.5)  # the analysis belonged to other values
     assert "press Analyze values" in lca.result.text()
+
+    _choose(section.lca_mode, "auto")
+    lca.action.click()
+    lca.show_analysis(_found(in_image=False))
+    _choose(section.lca_mode, "manual")
+    assert state.params.lca_red_1 == 0.5  # values already set are kept
 
 
 def test_the_manual_values_are_analyzed_on_request(panel, monkeypatch):
@@ -246,3 +296,46 @@ def test_mcp_reports_the_selection_and_analyzes_manual_values(monkeypatch):
     assert controller.get_parameters()["data"]["optics_selection"]["aberration"] == "manual"
     monkeypatch.setattr(preview_service, "analyze_manual_lca", lambda *a: _found())
     assert controller.analyze_manual_lca()["data"]["status"] == "completed"
+
+
+def test_one_switch_becomes_two_in_old_recipes_and_over_mcp():
+    from scientific_raw.gui.state import lens_options_from_parameters
+    from scientific_raw.mcp.controller import ScientificRawAgentController
+    from scientific_raw.mcp.session_state import HeadlessSessionState
+    from scientific_raw.provenance.develop_recipe import upgrade_recipe_parameters
+
+    old = upgrade_recipe_parameters({"optics_apply": False, "aberration_apply": True})
+    assert old == {"aberration_apply": False, "distortion_apply": False}
+
+    params = DevelopParameters(lens_enabled=True, lens_id="x", distortion_apply=True)
+    assert lens_options_from_parameters(params)["components"] == ["distortion", "vignetting"]
+    params.distortion_apply, params.aberration_apply = False, True
+    assert lens_options_from_parameters(params)["components"] == ["chromatic"]
+
+    controller = ScientificRawAgentController(session=HeadlessSessionState())
+    state = controller.session.params
+    controller.update_parameters(optics_apply=True)
+    assert state.aberration_apply and state.distortion_apply and state.lens_enabled
+    controller.update_parameters(distortion_source="manual")  # another source: off again
+    assert state.aberration_apply and not state.distortion_apply
+
+
+def test_the_tabs_keep_room_for_their_texts_and_buttons(panel):
+    from PySide6.QtWidgets import QApplication
+
+    _state, section = panel
+    section.resize(340, 250)  # less height than the whole section asks for
+    section.show()
+    QApplication.processEvents()
+    empty = section.tabs.minimumHeight()  # reserved before any text exists
+
+    section.summary.setText("\n".join(["line"] * 8))
+    section.lens_status.setText("\n".join(["line"] * 8))
+    QApplication.processEvents()
+    assert section.tabs.height() >= empty > 0
+    assert section.tabs.widget(0).height() >= section.lca.minimumSizeHint().height()
+
+    _choose(section.lca_mode, "manual")  # more rows than the reserve: the block grows
+    QApplication.processEvents()
+    assert section.tabs.minimumHeight() > empty
+    assert section.tabs.widget(0).height() >= section.lca.minimumSizeHint().height()

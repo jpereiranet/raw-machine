@@ -36,6 +36,7 @@ class TaskActions(WindowAttributes):
 
     def _show_task(self, task_id: str, message: str) -> None:
         self._task_dialog.label.setText(message)
+        self._task_dialog.set_cancelling(False)
         self._task_dialog.show_progress(None)
         self._task_progress_timer.start()
         if not self._task_dialog.isVisible():
@@ -48,10 +49,23 @@ class TaskActions(WindowAttributes):
     def _refresh_task_progress(self) -> None:
         active = self.state.tasks.snapshot()["active"]
         if active is not None:
+            if active.get("cancel_requested"):
+                self._task_dialog.set_cancelling(True)
+                return
             self._task_dialog.label.setText(
                 active.get("phase") or f"{agent_texts.task_name(active['name'])}…"
             )
             self._task_dialog.show_progress(active.get("progress"))
+
+    def _cancel_active_task(self) -> None:
+        if self.state.tasks.cancel():
+            self._task_dialog.set_cancelling(True)
+
+    def _force_quit_requested(self) -> None:
+        from scientific_raw.gui import force_quit
+
+        if force_quit.confirm(self._task_dialog):
+            force_quit.force_quit(self)
 
     def _track_task_worker(
         self,
@@ -63,6 +77,7 @@ class TaskActions(WindowAttributes):
         def _cancelled() -> bool:
             return worker.cancelled or (callable(is_cancelled) and bool(is_cancelled()))
 
+        worker.token = self.state.tasks.token(task_id)
         worker.signals.finished.connect(
             lambda result: self._finish_task(
                 task_id,
@@ -98,6 +113,7 @@ class TaskActions(WindowAttributes):
             )
         self._show_task(task_id, f"{agent_texts.task_name(name)}…")
         worker = FunctionWorker(fn, signals_parent=self)
+        worker.token = self.state.tasks.token(task_id)
         worker.signals.finished.connect(lambda result: self._finish_task(task_id, None, result))
         worker.signals.error.connect(
             lambda message: self._finish_task(
@@ -129,6 +145,9 @@ class TaskActions(WindowAttributes):
             self._task_dialog_delay.stop()
             self._task_dialog.hide()
             self._task_progress_timer.stop()
+            last = snapshot["last"]
+            if last and last["id"] == task_id and last["status"] == "cancelled":
+                self._preview_deferred = False  # do not start again what was just stopped
             if self._preview_deferred:
                 self._preview_deferred = False
                 self._preview_timer.start()

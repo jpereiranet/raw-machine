@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.cancellation import active_cancellation_token
 from scientific_raw.execution.tasks import CHART_MEASURE, CHART_TONE, CHART_WB, PREVIEW
 
 # Headless tasks are named after their tool; readers look for the kind.
@@ -291,6 +292,7 @@ class McpCapabilityRegistry:
         exempt = name in {
             "cancel_noise_chart",
             "cancel_export_noise",
+            "cancel_task",
             "start_batch_job",
             "cancel_batch_job",
         }
@@ -332,7 +334,8 @@ class McpCapabilityRegistry:
                 details={"active": self.headless_tasks.snapshot()["active"]},
             )
         try:
-            result = tool.handler(dict(arguments or {}))
+            with active_cancellation_token(self.headless_tasks.token(task_id)):
+                result = tool.handler(dict(arguments or {}))
         except BaseException as exc:
             cancelled = isinstance(exc, ScientificRawError) and exc.code == ErrorCode.CANCELLED
             self.headless_tasks.finish(

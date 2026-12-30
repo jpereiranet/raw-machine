@@ -159,13 +159,22 @@ class AnalysisActions(WindowAttributes):
             )
 
         worker = FunctionWorker(evaluate, signals_parent=self)
+        self.state.tasks.bind(task_id, token)
         self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
+
+        def stopped() -> bool:
+            """Show the evaluation as cancelled if it was and is still the current one."""
+            current = revision == self.state.noise_revision and generation == self._noise_generation
+            if current and token.is_cancelled():
+                self.state.noise_analysis_status = "cancelled"
+                self.noise_tab.clear_noise(tr_ui(_CTX, "task.cancelled", "Task cancelled."))
+            return token.is_cancelled()
 
         def finished(result: dict) -> None:
             if (
-                revision != self.state.noise_revision
+                stopped()
+                or revision != self.state.noise_revision
                 or generation != self._noise_generation
-                or token.is_cancelled()
             ):
                 return
             self.state.noise_analysis = result
@@ -174,9 +183,9 @@ class AnalysisActions(WindowAttributes):
 
         def failed(error: str) -> None:
             if (
-                revision != self.state.noise_revision
+                stopped()
+                or revision != self.state.noise_revision
                 or generation != self._noise_generation
-                or token.is_cancelled()
             ):
                 return
             self.state.noise_analysis_status = "error"
@@ -235,11 +244,14 @@ class AnalysisActions(WindowAttributes):
         worker = FunctionWorker(
             lambda: build_loupe_base(request, scratch, token.is_cancelled), signals_parent=self
         )
+        self.state.tasks.bind(task_id, token)
         self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
 
         def finished(base: object) -> None:
             if token is not self._loupe_token or token.is_cancelled():
                 base.close()
+                if token is self._loupe_token:
+                    dialog.set_status("cancelled")
                 return
             dialog.set_base(base)
             self._log(
@@ -250,7 +262,11 @@ class AnalysisActions(WindowAttributes):
             self._check_loupe()
 
         def failed(error: str) -> None:
-            if token is self._loupe_token and not token.is_cancelled():
+            if token is not self._loupe_token:
+                return
+            if token.is_cancelled():
+                dialog.set_status("cancelled")
+            else:
                 self._loupe_failed(error.splitlines()[0])
 
         worker.signals.finished.connect(finished)
@@ -313,10 +329,17 @@ class AnalysisActions(WindowAttributes):
             lambda: run_detail_analysis(request, scratch=scratch, cancelled=token.is_cancelled),
             signals_parent=self,
         )
+        self.state.tasks.bind(task_id, token)
         self._track_task_worker(worker, task_id, is_cancelled=token.is_cancelled)
+
+        def stopped() -> None:
+            if token is self._detail_token and token.is_cancelled():
+                self.state.detail_status = "cancelled"
+                self.detail_tab.set_status("cancelled")
 
         def finished(analysis: object) -> None:
             if token is not self._detail_token or token.is_cancelled():
+                stopped()
                 return
             self.state.detail_analysis = analysis
             self.state.detail_status = "completed"
@@ -324,6 +347,7 @@ class AnalysisActions(WindowAttributes):
             self._check_detail_outdated()
 
         def failed(error: str) -> None:
+            stopped()
             if token is self._detail_token and not token.is_cancelled():
                 self._detail_failed(error.splitlines()[0])
 

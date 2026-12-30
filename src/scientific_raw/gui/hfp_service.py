@@ -13,6 +13,7 @@ import numpy as np
 
 from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.execution.cancellation import current_cancellation_token
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
 from scientific_raw.gui.state import (
     engine_color_source,
@@ -153,7 +154,11 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
                     name: np.zeros(256, dtype=np.int64) for name in ("r", "g", "b", "luminance")
                 }
                 below = above = total = 0
+                token = current_cancellation_token()
                 for y in range(0, data.shape[0], 128):
+                    # The develop published its temporary file: ask the token directly.
+                    if token is not None and token.is_cancelled():
+                        raise InterruptedError("HFP cancelled")
                     block = np.asarray(data[y : y + 128])
                     below += int(np.count_nonzero(block < 0))
                     above += int(np.count_nonzero(block > 1))

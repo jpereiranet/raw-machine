@@ -18,7 +18,9 @@ def _scene(x, y):
 
 
 def test_the_settings_ask_for_a_correction_only_when_something_changes():
-    params = DevelopParameters(lens_enabled=True, optics_apply=True, lens_source="manual")
+    params = DevelopParameters(
+        lens_enabled=True, aberration_apply=True, distortion_apply=True, lens_source="manual"
+    )
     assert lens_options_from_parameters(params) is None
     params.lens_center_x = 0.05  # a centre alone moves nothing
     assert lens_options_from_parameters(params) is None
@@ -110,7 +112,12 @@ def test_the_recipe_step_carries_the_numbers_and_needs_no_catalogue():
         ),
     )
     params = DevelopParameters(
-        lens_enabled=True, optics_apply=True, lens_source="manual", lens_k1=-0.05, lens_vig_1=-0.2
+        lens_enabled=True,
+        aberration_apply=True,
+        distortion_apply=True,
+        lens_source="manual",
+        lens_k1=-0.05,
+        lens_vig_1=-0.2,
     )
     step = _lens_step(frame, lens_options_from_parameters(params))
     plan = step.params["plan"]
@@ -140,7 +147,7 @@ def test_the_panel_sets_the_terms_and_the_grid():
         assert manual.spins["lens_k1"].value() == pytest.approx(-0.1)
         manual.grid.setChecked(True)
         assert canvas._grid_lines
-        manual.reset.click()
+        section.distortion_reset.click()
         assert state.params.lens_k1 == 0 and manual.sliders["lens_k1"].value() == 500
         source.setCurrentIndex(source.findData("off"))
         assert not canvas._grid_lines
@@ -152,12 +159,17 @@ def test_the_panel_sets_the_terms_and_the_grid():
 
 def test_the_aberration_may_come_from_another_source_than_the_geometry():
     params = DevelopParameters(
-        lens_enabled=True, optics_apply=True, lens_source="manual", lens_k1=-0.05, tca_source="cal"
+        lens_enabled=True,
+        aberration_apply=True,
+        distortion_apply=True,
+        lens_source="manual",
+        lens_k1=-0.05,
+        tca_source="cal",
     )
     options = lens_options_from_parameters(params)
     assert options["lens_id"] == "manual" and options["components"] == ["distortion"]
     assert options["tca"] == {"lens_id": "cal"}
-    params.optics_apply = False
+    params.aberration_apply = params.distortion_apply = False
     assert lens_options_from_parameters(params) is None
 
 

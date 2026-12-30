@@ -72,6 +72,7 @@ class AnalysisTools(ControllerAttributes):
                     stage="detail",
                 )
             token = self._headless_detail_token = CancellationToken()
+            self.session.tasks.bind(task_id, token)
             self.session.detail_analysis = None
             self.session.detail_status, self.session.detail_error = "running", None
             scratch = self.session.scratch
@@ -437,8 +438,12 @@ class AnalysisTools(ControllerAttributes):
         if estimate["coefficients"]:
             from scientific_raw.gui.state import manual_lca_request
 
-            self.update_parameters(
-                lca_enabled=True, lca_method="manual", lens_tca=False, **estimate["coefficients"]
+            self.update_parameters(  # as the Estimate button: writing values applies nothing
+                lca_enabled=True,
+                lca_method="manual",
+                lens_tca=False,
+                aberration_apply=self.session.params.aberration_apply,
+                **estimate["coefficients"],
             )
             request = manual_lca_request(self.session.params)
             assert request is not None
@@ -482,7 +487,11 @@ class AnalysisTools(ControllerAttributes):
             ) from exc
         if target == "aberration":
             self.update_parameters(
-                lca_enabled=True, lca_method="manual", lens_tca=False, **copied["coefficients"]
+                lca_enabled=True,
+                lca_method="manual",
+                lens_tca=False,
+                aberration_apply=self.session.params.aberration_apply,
+                **copied["coefficients"],
             )
         else:
             set_distortion_source(self.session.params, "manual")

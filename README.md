@@ -75,6 +75,12 @@ Versión 0.3.1 — 2026-12-03. Documentación prescriptiva e infraestructura bas
 
 Las mismas que ejecuta la CI (`.github/workflows/ci.yml`, de arranque manual), desde la raíz y con el entorno `raw-machine`:
 
+La óptica y el ruido necesitan los paquetes locales; sin `optics-core`, las correcciones de lente fallan con `No module named 'optics_core'`:
+
+```powershell
+python -m pip install -e packages/sensor-noise-core -e packages/optics-core -e ".[gui,dev]"
+```
+
 ```powershell
 ruff check .
 ruff format --check .

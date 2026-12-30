@@ -616,6 +616,7 @@ class InputCalibrationSection(QWidget):
             )
             self.task_finished.emit(task_id, error)
 
+        worker.token = self._state.tasks.token(task_id)
         worker.signals.finished.connect(lambda _result: finish(None))
         worker.signals.error.connect(lambda message: finish(message.splitlines()[0]))
 

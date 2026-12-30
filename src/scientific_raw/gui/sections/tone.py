@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QLabel,
     QSizePolicy,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -34,9 +35,15 @@ class ToneSection(QWidget):
         super().__init__(parent)
         self._state = state
 
-        layout = QFormLayout(self)
+        # The word-wrapped status and the buttons stay outside the form: QFormLayout
+        # underestimates the height of a wrapped spanning row and squashes what follows.
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(6)
+        layout = QFormLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
+        root.addLayout(layout)
 
         self.ev_lbl = QLabel()
         self.ev_spin = bind_ui_id(QDoubleSpinBox(), "tone.ev_spin")
@@ -55,7 +62,7 @@ class ToneSection(QWidget):
 
         self.source_status = QLabel()
         self.source_status.setWordWrap(True)
-        layout.addRow(self.source_status)
+        root.addWidget(self.source_status)
         self._chart_model = "pchip"  # last chart model chosen
 
         self.fine_tuning = FineTuningControls(
@@ -65,7 +72,7 @@ class ToneSection(QWidget):
             estimate_tooltip="",
             apply_tooltip="",
         )
-        layout.addRow(self.fine_tuning)
+        root.addWidget(self.fine_tuning)
 
         self.retranslate_ui()
         self.ev_spin.valueChanged.connect(self._sync_to_state)

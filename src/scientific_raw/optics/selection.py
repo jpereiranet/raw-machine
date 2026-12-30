@@ -57,6 +57,32 @@ def distortion_source_parameters(params: Any, source: str) -> dict[str, Any]:
     return values
 
 
+def set_optics_apply(params: Any, tab: str, value: bool) -> None:
+    """Turn one tab (``aberration`` or ``distortion``) on or off; the other keeps its state."""
+    setattr(params, f"{tab}_apply", bool(value))
+    params.lens_enabled = bool(params.aberration_apply or params.distortion_apply)
+
+
+def applied_lens_components(
+    *,
+    distortion: bool,
+    chromatic: bool,
+    vignetting: bool,
+    aberration_apply: bool,
+    distortion_apply: bool,
+) -> list[str]:
+    """Lens-data components to correct: chosen in their tab and applied there."""
+    return [
+        name
+        for name, wanted in (
+            ("distortion", distortion and distortion_apply),
+            ("chromatic", chromatic and aberration_apply),
+            ("vignetting", vignetting and distortion_apply),
+        )
+        if wanted
+    ]
+
+
 def carries(source: dict[str, Any], name: str) -> bool:
     """True if this source has the component; unknown components count as present."""
     return bool(source["available"]) and (
@@ -120,10 +146,14 @@ def optics_selection(params: Any, status: dict[str, Any]) -> dict[str, Any]:
         warnings.append("MANUAL_DISTORTION_ALL_ZERO")
     if aberration in ("auto", "manual") and params.demosaicing not in LCA_DEMOSAICING:
         warnings.append("ABERRATION_NEEDS_BILINEAR_OR_MALVAR")
+    aberration_applied = bool(params.aberration_apply and aberration != "off")
+    distortion_applied = bool(params.distortion_apply and distortion != "off")
     return {
         "aberration": aberration,
         "distortion": distortion,
         "can_apply": can_apply,
-        "applied": bool(params.optics_apply and can_apply),
+        "aberration_applied": aberration_applied,
+        "distortion_applied": distortion_applied,
+        "applied": aberration_applied or distortion_applied,
         "warnings": warnings,
     }

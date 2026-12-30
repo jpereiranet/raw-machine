@@ -1,3 +1,33 @@
+# Óptica: el botón ya no queda cortado
+
+- El bloque de las pestañas reserva su alto aunque esté vacío; los textos de debajo no tapan **Apply aberration**.
+
+---
+
+# Cancelar tareas largas o colgadas
+
+- El diálogo de espera tiene **Cancelar** (también `Esc`) y **Cerrar la aplicación**, que guarda un registro de dónde estaba cada hilo.
+- MCP: herramienta `cancel_task`.
+- Una exportación cancelada no publica el fichero.
+
+---
+
+# Errores de la ventana visibles
+
+- Una excepción al accionar un control solo salía en la terminal; ahora aparece en un diálogo y en la consola.
+- README: instalación de `optics-core`, sin el que las correcciones de lente fallan.
+
+---
+
+# Óptica: Estimar/Aplicar y Reset en cada pestaña
+
+- **Aberration** y **Distortion** tienen su propio botón (verde al aplicar, ✓ en la pestaña) y **Reset**; desaparecen **Apply optics corrections**, **Estimate**, **Adjust by hand** y los Reset internos.
+- La aberración automática se calcula al pulsar **Estimate aberration**. Pasar a Manual con los valores a cero parte de la estimación. Cambiar de origen apaga esa corrección.
+- **Cambia el contrato:** `optics_apply` se separa en `aberration_apply` y `distortion_apply` (receta 1.5.0, ADR-011). Las recetas anteriores revelan igual.
+- MCP: `estimate_manual_lca` y `copy_manual_lens` ya no aplican la corrección por sí solos.
+
+---
+
 # MCP: paridad con los paneles
 
 - Corregido: cambiar de demosaicing por MCP conservaba las opciones del método anterior y el revelado fallaba. Ahora las opciones se validan y se pueden consultar (`demosaicing_options`).
