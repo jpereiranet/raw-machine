@@ -11,7 +11,6 @@ from PySide6.QtCore import (
     QThreadPool,
     Signal,
 )
-from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -31,31 +30,22 @@ from scientific_raw.gui.sections.lens_manual_controls import LensManualControls
 from scientific_raw.gui.state import (
     GuiSessionState,
     lens_options_from_parameters,
-    set_distortion_source,
 )
+from scientific_raw.gui.widgets.wrapped_label import WrappedLabel
 from scientific_raw.gui.workers import FunctionWorker
 from scientific_raw.i18n import bind_ui_id, tr_ui
 from scientific_raw.optics.cal_lens import CAL_LENS_ID
 from scientific_raw.optics.lens_catalog import list_lenses
+from scientific_raw.optics.selection import (
+    carries,
+    distortion_source_parameters,
+    lens_offers,
+    optics_selection,
+)
 from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import recipe_catalog_snapshot
 
 _CTX = "OpticsSection"
-
-
-class _WrappedLabel(QLabel):
-    """A word-wrapped label that keeps the height its text needs inside the accordion."""
-
-    def setText(self, text: str) -> None:
-        super().setText(text)
-        self._fit()
-
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self) -> None:
-        self.setMinimumHeight(max(0, self.heightForWidth(self.width())) if self.text() else 0)
 
 
 class OpticsSection(QWidget):
@@ -102,7 +92,7 @@ class OpticsSection(QWidget):
         layout.addRow(lens_row)
         layout.addRow(self.lens_focal)
         self._lenses: list = []
-        self.source_status = bind_ui_id(_WrappedLabel(), "optics.source_status")
+        self.source_status = bind_ui_id(WrappedLabel(), "optics.source_status")
         self.source_status.setWordWrap(True)
         # A reason code with no spaces must not widen the sidebar.
         self.source_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -137,6 +127,11 @@ class OpticsSection(QWidget):
         self.tabs.addTab(distortion, "")
         layout.addRow(self.tabs)
 
+        # Both tabs at a glance, right above the switch that applies them.
+        self.summary = bind_ui_id(WrappedLabel(), "optics.summary")
+        self.summary.setWordWrap(True)
+        self.summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        layout.addRow(self.summary)
         self.apply = bind_ui_id(QPushButton(), "optics.apply")
         self.apply.setCheckable(True)
         self.apply.setMinimumHeight(38)
@@ -144,12 +139,15 @@ class OpticsSection(QWidget):
             "QPushButton { font-weight: bold; font-size: 13px; border: 2px solid #2563eb;"
             " border-radius: 6px; padding: 6px; }"
             "QPushButton:checked { background: #2563eb; color: white; }"
+            "QPushButton:disabled { border-color: #4b5563; color: #6b7280; }"
         )
         layout.addRow(self.apply)
-        self.lens_status = bind_ui_id(_WrappedLabel(), "optics.lens_status")
+        self.lens_status = bind_ui_id(WrappedLabel(), "optics.lens_status")
         self.lens_status.setWordWrap(True)
         layout.addRow(self.lens_status)
         self._lens_worker: FunctionWorker | None = None
+        self._showing_diagnostics = False
+        self._sources: dict = {}
         self._profile_offers = {"distortion": False, "cal": False}
 
         self.retranslate_ui()
@@ -162,6 +160,8 @@ class OpticsSection(QWidget):
             check.toggled.connect(lambda: self._sync_lens(refresh=True))
         self.apply.toggled.connect(lambda: self._apply_toggled())
         self.lens_focal.toggled.connect(lambda: self._fill_combo())
+        self.lca.changed.connect(self._selection_changed)
+        self._state.params_changed.connect(self._refresh_summary)
         self._state.raw_loaded.connect(lambda _report: self._capture_changed())
         self._state.calibration_updated.connect(lambda _resolution: self._cal_changed())
         self._fit_tabs()
@@ -232,7 +232,6 @@ class OpticsSection(QWidget):
         )
         self.lens_distortion.setText(tr_ui(_CTX, "optics.lens.distortion", "Distortion"))
         self.lens_vignetting.setText(tr_ui(_CTX, "optics.lens.vignetting", "Vignetting"))
-        self._apply_text()
         self.sync_sources()
 
     def _capture_changed(self) -> None:
@@ -254,13 +253,8 @@ class OpticsSection(QWidget):
             self._lenses or None,
         )
         cal, database = status["cal"], status["catalog"]
-
-        def carries(source: dict, name: str) -> bool:
-            return source["available"] and (
-                source["components"] is None or name in source["components"]
-            )
-
-        profile = database if p.lens_id and p.lens_id != CAL_LENS_ID else {"available": False}
+        self._sources = status
+        profile, _ = lens_offers(status, p.lens_id)
         geometry = {
             name: any(carries(source, part) for part in ("distortion", "vignetting"))
             for name, source in (("profile", profile), ("cal", cal))
@@ -268,14 +262,7 @@ class OpticsSection(QWidget):
         self.lca.set_context(carries(profile, "chromatic"), carries(cal, "chromatic"))
         self.lens_manual.set_context(geometry["cal"], geometry["profile"])
 
-        shown = "off"
-        if p.lens_distortion or p.lens_vignetting:
-            wanted = {"catalog": ("profile",), "cal": ("cal",), "auto": ("cal", "profile")}
-            shown = (
-                "manual"
-                if p.lens_source == "manual"
-                else next((mode for mode in wanted[p.lens_source] if geometry[mode]), "off")
-            )
+        shown = optics_selection(p, status)["distortion"]
         with QSignalBlocker(self.distortion_source):
             for mode, offered in geometry.items():
                 index = self.distortion_source.findData(mode)
@@ -320,6 +307,7 @@ class OpticsSection(QWidget):
                 )
         self.source_status.setText("\n".join(lines))
         self.source_status.setVisible(bool(lines))
+        self._refresh_summary()
         self._fit_tabs()
 
     @staticmethod
@@ -369,7 +357,6 @@ class OpticsSection(QWidget):
             check.setChecked(value)
             check.blockSignals(False)
         self.lens_manual.sync_from_state()
-        self._apply_text()
         self.lens_combo.blockSignals(True)
         lens_id = "" if p.lens_id == CAL_LENS_ID else p.lens_id  # the CAL is a source, not a lens
         index = self.lens_combo.findData(lens_id) if lens_id else -1
@@ -427,15 +414,71 @@ class OpticsSection(QWidget):
         self.lens_combo.setEditText(self.lens_combo.itemText(index) if index >= 0 else "")
 
     def _set_status(self, text: str, *, warning: bool = False) -> None:
+        self._showing_diagnostics = False
         self.lens_status.setStyleSheet("color: #d9a441; font-weight: bold;" if warning else "")
         self.lens_status.setText(text)
 
-    def _apply_text(self) -> None:
-        self.apply.setText(
-            tr_ui(_CTX, "optics.apply.on", "Optics corrections ON")
-            if self.apply.isChecked()
-            else tr_ui(_CTX, "optics.apply.off", "Apply optics corrections")
+    def _refresh_summary(self) -> None:
+        """What each tab selects, whether it is applied, and the switch that matches it."""
+        if not self._sources:
+            return
+        selection = optics_selection(self._state.params, self._sources)
+        with QSignalBlocker(self.apply):
+            self.apply.setEnabled(selection["can_apply"])
+            self.apply.setChecked(selection["applied"])
+        self._apply_text(selection["can_apply"])
+        if not selection["can_apply"]:
+            self.summary.setText(
+                tr_ui(
+                    _CTX,
+                    "optics.summary.nothing",
+                    "No correction selected: choose a source in Aberration or Distortion.",
+                )
+            )
+            return
+        aberration = self.lca_mode.itemText(self.lca_mode.findData(selection["aberration"]))
+        distortion = self.distortion_source.itemText(
+            self.distortion_source.findData(selection["distortion"])
         )
+        lines = [
+            tr_ui(_CTX, "optics.summary.applied", "In the preview and export:")
+            if selection["applied"]
+            else tr_ui(_CTX, "optics.summary.selected", "Selected, not applied yet:"),
+            tr_ui(_CTX, "optics.summary.aberration", "• Aberration: {source}").format(
+                source=aberration
+            ),
+            tr_ui(
+                _CTX, "optics.summary.distortion", "• Distortion and vignetting: {source}"
+            ).format(source=distortion),
+        ]
+        warnings = {
+            "MANUAL_ABERRATION_ALL_ZERO": tr_ui(
+                _CTX,
+                "optics.summary.aberration_zero",
+                "Manual aberration is all zero: it changes nothing yet.",
+            ),
+            "MANUAL_DISTORTION_ALL_ZERO": tr_ui(
+                _CTX,
+                "optics.summary.distortion_zero",
+                "Manual distortion is neutral: it changes nothing yet.",
+            ),
+            "ABERRATION_NEEDS_BILINEAR_OR_MALVAR": tr_ui(
+                _CTX,
+                "optics.summary.demosaicing",
+                "Export needs Bilinear or Malvar demosaicing for this aberration correction.",
+            ),
+        }
+        lines += [warnings[code] for code in selection["warnings"]]
+        self.summary.setText("\n".join(lines))
+
+    def _apply_text(self, can_apply: bool) -> None:
+        if not can_apply:
+            text = tr_ui(_CTX, "optics.apply.nothing", "Nothing to apply")
+        elif self.apply.isChecked():
+            text = tr_ui(_CTX, "optics.apply.on", "Optics corrections ON · click to turn off")
+        else:
+            text = tr_ui(_CTX, "optics.apply.off", "Apply optics corrections")
+        self.apply.setText(text)
         self.apply.setToolTip(
             tr_ui(
                 _CTX,
@@ -448,10 +491,18 @@ class OpticsSection(QWidget):
     def _apply_toggled(self) -> None:
         p = self._state.params
         p.optics_apply = p.lens_enabled = self.apply.isChecked()
-        self._apply_text()
         if not p.optics_apply:
             self._set_status("")
+        self._refresh_summary()
         self._state.notify_params_changed()
+
+    def _selection_changed(self) -> None:
+        """Choosing Off in both tabs also turns the switch off."""
+        p = self._state.params
+        if p.optics_apply and not optics_selection(p, self._sources)["can_apply"]:
+            p.optics_apply = p.lens_enabled = False
+            self._set_status("")
+        self._refresh_summary()
 
     def _lens_chosen(self) -> None:
         p = self._state.params
@@ -467,11 +518,15 @@ class OpticsSection(QWidget):
     def _distortion_chosen(self) -> None:
         p = self._state.params
         mode = self.distortion_source.currentData()
-        if mode != "off":
-            set_distortion_source(p, "catalog" if mode == "profile" else mode)
-        for check in (self.lens_distortion, self.lens_vignetting):
+        values = distortion_source_parameters(p, mode)
+        for name, value in values.items():
+            setattr(p, name, value)
+        for check, name in (
+            (self.lens_distortion, "lens_distortion"),
+            (self.lens_vignetting, "lens_vignetting"),
+        ):
             with QSignalBlocker(check):
-                check.setChecked(mode != "off")
+                check.setChecked(values[name])
         self._sync_lens(refresh=True)
 
     def _sync_lens(self, *, refresh: bool) -> None:
@@ -481,6 +536,7 @@ class OpticsSection(QWidget):
         p.lens_distortion = self.lens_distortion.isChecked()
         p.lens_vignetting = self.lens_vignetting.isChecked()
         self._update_controls()
+        self._selection_changed()
         if lens_options_from_parameters(p) is None:
             self._set_status("")
         self._state.notify_params_changed(refresh_preview=refresh)
@@ -534,6 +590,8 @@ class OpticsSection(QWidget):
 
     def show_lens_diagnostics(self, diagnostics: dict | None) -> None:
         if diagnostics is None:
+            if self._showing_diagnostics:
+                self._set_status("")
             return
         if "error" in diagnostics:
             self._set_status(
@@ -542,6 +600,7 @@ class OpticsSection(QWidget):
                 ),
                 warning=True,
             )
+            self._showing_diagnostics = True
             return
         names = {
             "distortion": tr_ui(_CTX, "optics.lens.distortion", "Distortion"),
@@ -572,3 +631,4 @@ class OpticsSection(QWidget):
                 )
             )
         self._set_status("\n".join(lines))
+        self._showing_diagnostics = True

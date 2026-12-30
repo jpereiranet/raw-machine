@@ -105,8 +105,8 @@ Si una preview GUI encuentra `CATALOG_BASELINE_EXPOSURE_UNAVAILABLE`, desactiva 
 | Categoría | Herramienta MCP | Tipo | Efecto resumido |
 |---|---|---|---|
 | Sesión y estado | `get_session_overview` | Lectura | Devuelve resumen completo de RAW, calibración, parámetros, preview, carta y Metron CSK |
-| Sesión y estado | `get_parameters` | Lectura | Devuelve parámetros activos `DevelopParameters` y sus dominios válidos |
-| Sesión y estado | `update_parameters` | Escritura | Actualiza parámetros (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `sharpen_*`, `lca_*`, `exposure_ev`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`) sincronizando la GUI; `export_report_json` se acepta sin efecto |
+| Sesión y estado | `get_parameters` | Lectura | Devuelve parámetros activos y por defecto (`defaults`), dominios válidos, disponibilidad y motivo de cada origen (`color_sources`, `tone_sources`, `noise_sources`, `lens_sources`), `optics_selection` y opciones de demosaicing |
+| Sesión y estado | `update_parameters` | Escritura | Actualiza cualquier parámetro de la sesión (`mode`, `color_source`, `wb_mode`, capas DCP, `demosaicing`, `demosaicing_params`, `denoise_*`, `sharpen_*`, `aberration_source`, `distortion_source`, `lca_*`, `lens_*`, `tca_source`, `optics_apply`, `exposure_ev`, `target_dtype`, `output_format`, `color_space`, `encoding`, `jpeg_quality`, `compute_device`) sincronizando la GUI; `export_report_json` se acepta sin efecto |
 | Sesión y estado | `list_operators` | Lectura | Lista operadores científicos registrados, versiones, dominios y parámetros |
 | Entrada y calibración | `inspect_raw` | Lectura | Inspecciona un RAW sin alterar la sesión |
 | Entrada y calibración | `load_raw_file` | Escritura | Carga RAW/DNG, revalida calibración y opcionalmente genera preview (`render_preview=True`) |

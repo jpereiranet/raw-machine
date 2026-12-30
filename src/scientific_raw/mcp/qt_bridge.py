@@ -353,7 +353,7 @@ class GuiMcpBridge(QObject):
                             stack.enter_context(QSignalBlocker(widget))
 
             _set_combo_by_data(w.input_section.mode_combo, p.mode)
-            w.input_section.sync_color_source()
+            w.color_section.sync_color_source()
             _set_combo_by_data(w.color_section.wb_combo, p.wb_mode)
             w.color_section.hsm_check.setChecked(p.apply_hue_sat_map)
             w.color_section.look_check.setChecked(p.apply_look_table)
@@ -361,36 +361,7 @@ class GuiMcpBridge(QObject):
             w.tone_section.ev_spin.setValue(p.exposure_ev)
             w.tone_section.sync_from_state()
 
-            _set_combo_by_data(w.demosaic_section.algo_combo, p.demosaicing)
-            idx = w.demosaic_section._page_index.get(p.demosaicing, 0)
-            w.demosaic_section.params_stack.setCurrentIndex(idx)
-            dp = p.demosaicing_params
-            if p.demosaicing == "superpixel" and "strict" in dp:
-                w.demosaic_section.sp_strict.setChecked(bool(dp["strict"]))
-            elif p.demosaicing == "menon2007" and "refining" in dp:
-                w.demosaic_section.menon_refining.setChecked(bool(dp["refining"]))
-            elif p.demosaicing == "mlri":
-                if "radius" in dp:
-                    w.demosaic_section.mlri_radius.setValue(int(dp["radius"]))
-                if "regularization" in dp:
-                    w.demosaic_section.mlri_reg.setValue(float(dp["regularization"]))
-            elif p.demosaicing == "dlmmse2005":
-                if "sigma" in dp:
-                    w.demosaic_section.dl_sigma.setValue(float(dp["sigma"]))
-                if "noise_variance" in dp:
-                    w.demosaic_section.dl_noise_var.setValue(float(dp["noise_variance"]))
-            elif p.demosaicing == "ari":
-                if "iterations" in dp:
-                    w.demosaic_section.ari_iters.setValue(int(dp["iterations"]))
-                if "regularization" in dp:
-                    w.demosaic_section.ari_reg.setValue(float(dp["regularization"]))
-            elif p.demosaicing == "dcb" and "iterations" in dp:
-                w.demosaic_section.dcb_iters.setValue(int(dp["iterations"]))
-            elif p.demosaicing == "vng4":
-                if "k1" in dp:
-                    w.demosaic_section.vng_k1.setValue(float(dp["k1"]))
-                if "k2" in dp:
-                    w.demosaic_section.vng_k2.setValue(float(dp["k2"]))
+            w.demosaic_section.sync_from_state()
 
             w.optics_section.sync_lens_from_state()
             w.noise_section.denoise_radius.setValue(p.denoise_radius)

@@ -163,8 +163,8 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Pestaña 4 | `OECF` | Curvas tonales experimentales (`L*` medido frente a referencia o `log10 Y`), modelo perceptual y comparación de nodos PCHIP |
 | Pestaña 5 | `WB` | Desviación de cromaticidad `(Δa*, Δb*)` en parches neutros antes y después del candidato WB |
 | Pestaña tras `Ruido` | `Detalle` | Mapa en falso color y estadísticas de energía de detalle; véase [análisis de detalle](analisis_de_detalle.md) |
-| Sección 1 | `1. Entrada y Calibración` | Carga de RAW, manifiesto JSON y perfil DCP; modo `strict` / `standard`; validación e inspección |
-| Sección 2 | `2. Balance de Blancos y Color` | Selección de origen WB (`Evaluador del manifiesto`, `WB medido de carta`, `WB de cámara`), capas DCP y ajuste fino WB de carta |
+| Sección 1 | `1. Entrada y Calibración` | Carga de RAW, manifiesto JSON y perfil DCP; modo `strict` / `standard`; datos de cámara (fila `BD:`); validación e inspección |
+| Sección 2 | `2. Balance de Blancos y Color` | Origen del color, selección de origen WB (`Evaluador del manifiesto`, `WB medido de carta`, `WB de cámara`), capas DCP y ajuste fino WB de carta |
 | Sección 3 | `3. Tono` | Compensación visual de exposición (`EV`) y `Origen tonal:` (ninguno, curva del perfil o ajuste desde la carta), véase `#tone_source` |
 | Sección 4 | `4. Demosaicing` | Selección del algoritmo de interpolación Bayer entre 10 métodos y sus parámetros avanzados dinámicos |
 | Sección 5 | `5. Óptica` | Controles de activación y dominio (`CFA` / `RGB`) para aberración cromática lateral (véase alcance en la sección de limitaciones) |

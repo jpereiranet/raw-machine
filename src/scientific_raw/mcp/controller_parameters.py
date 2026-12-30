@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.color.color_source_status import color_source_status
 from scientific_raw.color.tone_source_status import active_tone_source, tone_source_status
+from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.detail.sharpen import LIMITS as SHARPEN_LIMITS
 from scientific_raw.detail.sharpen import METHODS as SHARPEN_METHODS
@@ -35,14 +37,40 @@ from scientific_raw.mcp.session_state import (
 from scientific_raw.noise.source_status import noise_source_status
 from scientific_raw.optics.lca_manual import MANUAL_LIMIT_PX
 from scientific_raw.optics.lens_manual import MANUAL_PARAMS
+from scientific_raw.optics.selection import (
+    ABERRATION_SOURCES,
+    DISTORTION_SOURCES,
+    aberration_source_parameters,
+    distortion_source_parameters,
+    optics_selection,
+)
 from scientific_raw.optics.source_status import lens_source_status
 from scientific_raw.provenance.develop_recipe import (
     recipe_catalog_snapshot,
+)
+from scientific_raw.reconstruction.demosaicing.options import (
+    DEMOSAIC_OPTIONS,
+    check_options,
+    describe_options,
+    effective_options,
 )
 
 if TYPE_CHECKING:
     pass
 from scientific_raw.mcp.controller_attributes import ControllerAttributes
+
+_OPTICS_PARAMS = {
+    "lca_enabled",
+    "lca_method",
+    "lens_enabled",
+    "lens_source",
+    "lens_id",
+    "lens_distortion",
+    "lens_tca",
+    "lens_vignetting",
+    "tca_source",
+    "optics_apply",
+}
 
 
 class ParameterTools(ControllerAttributes):
@@ -114,6 +142,8 @@ class ParameterTools(ControllerAttributes):
                 "above_one_fraction": float(preview.above_one_fraction) if preview else None,
                 "wb_applied": bool(preview.wb_applied) if preview else False,
                 "calibrated_rgb": bool(preview.calibrated_rgb) if preview else False,
+                "lens_diagnostics": deepcopy(getattr(preview, "lens_diagnostics", None)),
+                "lca_status": (getattr(preview, "lca_diagnostics", None) or {}).get("status"),
             },
             "chart": {
                 "chart_id": chart_id,
@@ -186,11 +216,24 @@ class ParameterTools(ControllerAttributes):
                     self.session.inspection,
                     recipe_catalog_snapshot(self.session.manifest_path),
                 ),
-                "lens_sources": lens_source_status(
+                "lens_sources": (
+                    lens_sources := lens_source_status(
+                        self.session.manifest_path,
+                        self.session.inspection,
+                        self.session.params.lens_id,
+                        recipe_catalog_snapshot(self.session.manifest_path),
+                    )
+                ),
+                "optics_selection": optics_selection(self.session.params, lens_sources),
+                "color_sources": color_source_status(
                     self.session.manifest_path,
+                    self.session.profile_path,
                     self.session.inspection,
-                    self.session.params.lens_id,
-                    recipe_catalog_snapshot(self.session.manifest_path),
+                ),
+                "defaults": asdict(type(self.session.params)()),
+                "demosaicing_options": describe_options(),
+                "effective_demosaicing_options": effective_options(
+                    self.session.params.demosaicing, self.session.params.demosaicing_params
                 ),
                 "parameter_effects": {
                     "compute_device": {"preview": True, "export": True},
@@ -246,6 +289,8 @@ class ParameterTools(ControllerAttributes):
                     "compute_device": list(COMPUTE_DEVICES),
                     "lca_domain": list(VALID_LCA_DOMAINS),
                     "lca_method": ["auto", "manual"],
+                    "aberration_source": list(ABERRATION_SOURCES),
+                    "distortion_source": list(DISTORTION_SOURCES),
                     "target_dtype": list(VALID_DTYPES),
                     "output_format": list(VALID_OUTPUT_FORMATS),
                     "color_space": list(VALID_COLOR_SPACES),
@@ -261,6 +306,9 @@ class ParameterTools(ControllerAttributes):
         if not clean:
             return self.get_parameters()
         device = clean.pop("compute_device", None)
+        aberration = clean.pop("aberration_source", None)
+        distortion = clean.pop("distortion_source", None)
+        self._check_source_choices(aberration, distortion, clean)
         if device is not None:
             if device not in COMPUTE_DEVICES:
                 raise McpParameterError(
@@ -460,8 +508,35 @@ class ParameterTools(ControllerAttributes):
                 "The signal range must be increasing.", parameter="denoise_signal_min"
             )
 
+        algorithm = clean.get("demosaicing", p.demosaicing)
+        if "demosaicing_params" in clean or algorithm != p.demosaicing:
+            given = clean.get("demosaicing_params") or {}
+            try:
+                check_options(algorithm, given)
+            except ScientificRawError as exc:
+                raise McpParameterError(
+                    exc.message,
+                    parameter="demosaicing_params",
+                    allowed=tuple(DEMOSAIC_OPTIONS[algorithm]),
+                ) from exc
+
         if _validate_only:
             return clean
+
+        if "demosaicing_params" in clean or algorithm != p.demosaicing:
+            # Options of another method are never carried over; a null removes one.
+            kept = p.demosaicing_params if algorithm == p.demosaicing else {}
+            merged = {**kept, **(clean.get("demosaicing_params") or {})}
+            clean["demosaicing_params"] = {k: v for k, v in merged.items() if v is not None}
+        # As the buttons of the panel: choosing a source applies nothing, and Apply is one switch.
+        if aberration is not None:
+            clean.update(aberration_source_parameters(aberration))
+        if distortion is not None:
+            chosen = replace(p, **{k: v for k, v in clean.items() if k == "tca_source"})
+            values = distortion_source_parameters(chosen, distortion)
+            clean.update({k: v for k, v in values.items() if k not in clean or k == "tca_source"})
+        if "optics_apply" in clean:
+            clean.setdefault("lens_enabled", clean["optics_apply"])
 
         source_changed = "color_source" in clean and clean["color_source"] != p.color_source
         if (
@@ -507,6 +582,26 @@ class ParameterTools(ControllerAttributes):
         refresh_preview = device_changed or bool(
             {"wb_mode", "exposure_ev", "color_source"} & set(clean)
         )
+        selection: dict[str, Any] | None = None
+        unavailable: list[str] = []
+        if aberration is not None or distortion is not None or _OPTICS_PARAMS & set(clean):
+            selection = optics_selection(
+                p,
+                lens_source_status(
+                    self.session.manifest_path,
+                    self.session.inspection,
+                    p.lens_id,
+                    recipe_catalog_snapshot(self.session.manifest_path),
+                ),
+            )
+            if (aberration or distortion) and p.optics_apply and not selection["can_apply"]:
+                p.optics_apply = p.lens_enabled = False
+                selection["applied"] = False
+            unavailable = [
+                f"SOURCE_NOT_AVAILABLE:{name}_source={wanted}"
+                for name, wanted in (("aberration", aberration), ("distortion", distortion))
+                if wanted is not None and selection[name] != wanted
+            ]
         changed = sorted([*clean, *(["compute_device"] if device is not None else [])])
         self._notify_ui("params_updated", {"changed": changed, "refresh_preview": refresh_preview})
 
@@ -533,5 +628,30 @@ class ParameterTools(ControllerAttributes):
                 "parameters": asdict(p),
                 "compute": device_report(),
                 "validation_task_id": validation_task,
+                **({"optics_selection": selection} if selection is not None else {}),
             },
+            warnings=unavailable,
         )
+
+    def _check_source_choices(
+        self, aberration: str | None, distortion: str | None, clean: dict[str, Any]
+    ) -> None:
+        """The source arguments replace the low level ones; both at once would be ambiguous."""
+        for name, value, allowed, replaced in (
+            (
+                "aberration_source",
+                aberration,
+                ABERRATION_SOURCES,
+                ("lca_enabled", "lca_method", "lens_tca", "tca_source"),
+            ),
+            ("distortion_source", distortion, DISTORTION_SOURCES, ("lens_source",)),
+        ):
+            if value is None:
+                continue
+            if value not in allowed:
+                raise McpParameterError(f"Invalid {name}.", parameter=name, allowed=allowed)
+            clash = sorted(set(replaced) & set(clean))
+            if clash:
+                raise McpParameterError(
+                    f"Give {name} or {', '.join(clash)}, not both.", parameter=name
+                )

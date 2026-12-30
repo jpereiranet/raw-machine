@@ -371,6 +371,53 @@ class AnalysisTools(ControllerAttributes):
             data={"offline": offline},
         )
 
+    def _remember_lca(self, request: dict[str, Any], diagnostics: dict[str, Any]) -> None:
+        """Make the analysis visible to the window and to later previews of the same numbers."""
+        win = self._window()
+        if win is not None:
+            win._lca_analysis_made(self.session.raw_path, request, diagnostics)
+        else:
+            self.preview_service.remember_lca_analysis(self.session.raw_path, request, diagnostics)
+
+    def analyze_manual_lca(self) -> dict[str, Any]:
+        """Edges before and after the current manual values, applied or not."""
+        from scientific_raw.gui.preview_service import analyze_manual_lca
+        from scientific_raw.gui.state import manual_lca_request
+
+        if self.session.raw_path is None:
+            raise McpPreconditionError(
+                "Load a RAW first.", stage="optics", missing_prerequisite="raw_loaded"
+            )
+        request = manual_lca_request(self.session.params)
+        if request is None:
+            raise McpPreconditionError(
+                "Set lca_enabled with lca_method 'manual' first.",
+                stage="optics",
+                missing_prerequisite="manual_lca",
+            )
+        win = self._window()
+        if win is not None:  # the same background worker as the button; the window stays usable
+            win.optics_section.lca.analyze_values()
+            return self._envelope(
+                action="analyze_manual_lca",
+                stage="optics",
+                summary="LCA analysis started.",
+                data={"status": "running", "result_tool": "get_lca_diagnostics"},
+            )
+        try:
+            diagnostics = analyze_manual_lca(self.session.raw_path, request, compute_device())
+        except (ScientificRawError, OSError, ValueError) as exc:
+            raise ScientificRawMcpError(
+                f"Error analyzing LCA: {exc}", code="LCA_ANALYSIS_ERROR", stage="optics"
+            ) from exc
+        self._remember_lca(request, diagnostics)
+        return self._envelope(
+            action="analyze_manual_lca",
+            stage="optics",
+            summary=f"LCA analysis: {diagnostics['status']}.",
+            data={"status": "completed", "diagnostics": diagnostics},
+        )
+
     def estimate_manual_lca(self) -> dict[str, Any]:
         """Automatic LCA estimate of the loaded RAW, written into the manual coefficients."""
         from scientific_raw.gui.preview_service import estimate_lca
@@ -385,10 +432,17 @@ class AnalysisTools(ControllerAttributes):
             raise ScientificRawMcpError(
                 f"The LCA could not be estimated: {exc}", code="LCA_ESTIMATE_ERROR", stage="optics"
             ) from exc
+        diagnostics = estimate.pop("diagnostics")
+        estimate["statistics"] = diagnostics.get("statistics", {})
         if estimate["coefficients"]:
+            from scientific_raw.gui.state import manual_lca_request
+
             self.update_parameters(
                 lca_enabled=True, lca_method="manual", lens_tca=False, **estimate["coefficients"]
             )
+            request = manual_lca_request(self.session.params)
+            assert request is not None
+            self._remember_lca(request, diagnostics)
         summary = (
             f"LCA estimated ({estimate['status']})."
             if estimate["coefficients"]
@@ -401,7 +455,7 @@ class AnalysisTools(ControllerAttributes):
     def copy_manual_lens(self, source: str, target: str = "distortion") -> dict[str, Any]:
         """Start the manual geometry or aberration from the CAL lens or the chosen database lens."""
         from scientific_raw.gui.preview_service import copy_lca_terms, copy_lens_terms
-        from scientific_raw.gui.state import set_distortion_source
+        from scientific_raw.optics.selection import set_distortion_source
 
         if self.session.raw_path is None:
             raise McpPreconditionError(
@@ -449,6 +503,7 @@ class AnalysisTools(ControllerAttributes):
         win = self._window()
         preview = win._latest_preview if win is not None else self._headless_preview
         diagnostics = getattr(preview, "lca_diagnostics", None) if preview is not None else None
+        analyzing = win is not None and win.optics_section.lca.analyzing
         if diagnostics is None:
             raise McpPreconditionError(
                 "There is no LCA diagnostic in the last preview; enable LCA and build a preview.",
@@ -463,6 +518,8 @@ class AnalysisTools(ControllerAttributes):
                 "diagnostics": deepcopy(diagnostics),
                 "source": "last_completed_preview",
                 "dtype": "float32",
+                "in_image": bool(diagnostics.get("in_image", diagnostics.get("applied"))),
+                "analyzing": analyzing,
             },
             warnings=("LOW_RADIAL_COVERAGE",)
             if "LOW_RADIAL_COVERAGE"

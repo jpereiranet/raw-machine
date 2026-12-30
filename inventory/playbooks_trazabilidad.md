@@ -542,3 +542,32 @@ comparar numéricamente GPU y CPU en este flujo.
 - Pruebas: `tests/unit/test_english_default_texts.py` y expectativas actualizadas en la batería existente. Auditoría I1–I2.
 - Limitaciones: la guardia de idioma es heurística; con la interfaz en español los errores del núcleo aparecen en inglés; los nombres de tareas iniciadas desde la ventana se guardan en el idioma de la interfaz.
 - Pendiente: recorrer a mano la ventana en ambos idiomas.
+
+## Origen del color en la sección de color y fila BD de datos de cámara
+
+- Implementación: `gui/sections/{color_wb,input_calibration}.py`, `gui/{main_window,agent_highlighter}.py`, `mcp/qt_bridge.py`; catálogo `.ts`/`.qm`.
+- Paridad MCP: sin herramientas ni parámetros nuevos; `input.color_source_combo` conserva su `ui_id` y el resaltado abre la sección `color_wb`. `ui_id` nuevos para textos y la línea de error: `input.summary_source_catalog`, `input.db_lbl`, `input.catalog_status.tooltip` e `input.catalog_error`; `input.catalog_status` pasa de etiqueta a campo de solo lectura.
+- Playbooks: `calibracion_json_dcp_y_color.md`, `espacio_de_trabajo_y_previsualizacion.md` y `optica_ruido_y_ejecucion_por_tiles.md`.
+- Limitación: el manifiesto deduce la etapa del prefijo del `ui_id`, así que este control sigue figurando en `input`.
+- Pruebas sintéticas: `tests/unit/test_gui_color_source_placement.py`.
+- Limitación: la línea de error de la descarga no tiene equivalente propio en `get_camera_data_status`.
+- Pendiente: probar a mano con un RAW cargado, una descarga real y una fallida.
+- Opciones no disponibles en gris: regla `QComboBox:disabled` de `gui/resources/theme.py`, válida para todos los desplegables. Solo cambia el aspecto (sin parámetros, textos ni MCP). Prueba: `tests/unit/test_gui_disabled_combo_items.py`; comprobado en render `offscreen` en Windows, pendiente en la ventana real.
+
+## 2026-12-30 — Óptica: origen → revisar → aplicar, y análisis LCA sin aplicar
+
+- Playbook: `docs/Playbooks/optica_ruido_y_ejecucion_por_tiles.md` (`#lca`, `#lca_manual`).
+- Controles nuevos: `optics.summary`, `optics.lca_result`, `optics.lca_analyze`, `optics.lca_adjust`, `optics.lca_view`. `optics.apply` queda deshabilitado sin origen elegido.
+- MCP: `optics_selection` en `get_parameters`, herramienta `analyze_manual_lca`, `in_image` y `analyzing` en `get_lca_diagnostics`.
+- Código: `optics/selection.py`, `gui/preview_service.py`, `gui/sections/optics.py`, `gui/sections/lca_controls.py`.
+- Pruebas: `tests/unit/test_optics_flow.py`; recorrido sin pantalla con un Bayer sintético (rojo +2 px, azul −1,5 px), con capturas en inglés y español.
+- Pendiente: sin revisión con un RAW real ni con una aberración medida; `analyze_manual_lca` no tiene cancelación ni barra de progreso (como `estimate_manual_lca`).
+
+## 2026-12-30 — Paridad MCP de los paneles laterales
+
+- Playbooks: `demosaicing_y_reconstruccion.md`, `optica_ruido_y_ejecucion_por_tiles.md`, `cli_mcp_y_base_de_conocimiento.md`.
+- Código: `reconstruction/demosaicing/options.py`, `color/color_source_status.py`, `optics/selection.py`, `mcp/controller_parameters.py`, `mcp/controller_preview.py`, `mcp/tools.py`.
+- Pruebas: `tests/unit/test_mcp_parity.py` (tabla control → herramienta MCP).
+- Valores por defecto de demosaicing iguales en ventana y motor (`mlri`/`ari` `regularization` 1e-10; `dlmmse2005` ruido estimado, control `demosaicing.noise_auto`).
+- Solo vista, sin MCP: pestañas de Óptica, filtro de lentes por focal, términos avanzados de LCA y cuadrícula manual.
+- Pendiente: el modelo de ruido resuelto (sigmas en AUTO) solo se ve en el informe de exportación; sin probar con un cliente MCP externo.

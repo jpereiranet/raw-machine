@@ -122,6 +122,10 @@ QComboBox, QLineEdit {
 QComboBox:focus, QLineEdit:focus {
     border-color: #2a82da;
 }
+/* Also greys the unavailable items of a drop-down list, not only a disabled box. */
+QComboBox:disabled {
+    color: #72727a;
+}
 QTreeWidget, QTableWidget, QListWidget, QPlainTextEdit, QTextEdit {
     background-color: #1e1e20;
     alternate-background-color: #262629;

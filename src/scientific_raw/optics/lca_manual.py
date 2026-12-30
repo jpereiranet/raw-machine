@@ -43,6 +43,11 @@ def corner_pixels(profile: Profile) -> tuple[tuple[float, ...], tuple[float, ...
     return pad(profile.red), pad(profile.blue)
 
 
+def terms_of_profile(profile: dict[str, Any]) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """Red and blue terms, in corner pixels, of a serialized engine profile."""
+    return corner_pixels(Profile.from_dict(profile))  # type: ignore[no-untyped-call]
+
+
 def resolve_lca_options(
     options: dict[str, Any], size: tuple[int, int], visible_pattern: object
 ) -> dict[str, Any]:

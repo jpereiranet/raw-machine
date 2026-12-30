@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+from copy import deepcopy
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +31,17 @@ from scientific_raw.measurement.regions import measure_cfa
 if TYPE_CHECKING:
     pass
 from scientific_raw.mcp.controller_attributes import ControllerAttributes
+
+
+def _lca_status(preview: Any) -> dict[str, Any] | None:
+    """Short form of the aberration diagnostic; get_lca_diagnostics has all of it."""
+    diagnostics = getattr(preview, "lca_diagnostics", None)
+    if diagnostics is None:
+        return None
+    return {
+        "status": diagnostics.get("status"),
+        "in_image": bool(diagnostics.get("in_image", diagnostics.get("applied"))),
+    }
 
 
 class PreviewTools(ControllerAttributes):
@@ -248,9 +260,8 @@ class PreviewTools(ControllerAttributes):
         try:
             from scientific_raw.gui.preview_service import render_stored_preview
             from scientific_raw.gui.state import (
-                lca_active,
-                lca_options_from_parameters,
                 lens_options_from_parameters,
+                manual_lca_request,
             )
 
             result = render_stored_preview(
@@ -270,8 +281,9 @@ class PreviewTools(ControllerAttributes):
                 camera_neutral_override=self.session.chart_neutral,
                 chart_tone_nodes=self.session.chart_tone_nodes,
                 chart_exposure_gain=self.session.chart_exposure_gain,
-                lca_enabled=lca_active(p),
-                lca_options=lca_options_from_parameters(p),
+                lca_enabled=p.lca_enabled,
+                lca_options=manual_lca_request(p),
+                lca_apply=p.optics_apply,
                 apply_hue_sat_map=p.apply_hue_sat_map,
                 apply_look_table=p.apply_look_table,
                 apply_tone_curve=p.apply_tone_curve,
@@ -332,6 +344,9 @@ class PreviewTools(ControllerAttributes):
             "calibrated_rgb": bool(preview.calibrated_rgb),
             "representation": "display_preview_superpixel",
             "storage": getattr(preview, "storage", "memory"),
+            "backend": getattr(preview, "backend", "cpu"),
+            "lens_diagnostics": deepcopy(getattr(preview, "lens_diagnostics", None)),
+            "lca_status": _lca_status(preview),
             "histogram": None,
             "image": None,
         }
@@ -375,7 +390,11 @@ class PreviewTools(ControllerAttributes):
                 "base64": base64.b64encode(output.getvalue()).decode("ascii"),
             }
         return self._envelope(
-            action="get_preview_data", stage="preview", summary="Preview data.", data=data
+            action="get_preview_data",
+            stage="preview",
+            summary="Preview data.",
+            data=data,
+            warnings=("LENS_NOT_CORRECTED",) if "error" in (data["lens_diagnostics"] or {}) else (),
         )
 
     def set_preview_view(

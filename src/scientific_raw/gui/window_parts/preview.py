@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 from PySide6.QtWidgets import (
     QMessageBox,
@@ -16,9 +19,8 @@ from scientific_raw.execution.tasks import (
 from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
 from scientific_raw.gui.preview_service import PreviewResult, render_stored_preview
 from scientific_raw.gui.state import (
-    lca_active,
-    lca_options_from_parameters,
     lens_options_from_parameters,
+    manual_lca_request,
 )
 from scientific_raw.gui.window_parts.attributes import WindowAttributes
 from scientific_raw.gui.workers import FunctionWorker
@@ -359,8 +361,9 @@ class PreviewActions(WindowAttributes):
             camera_neutral_override=self.state.chart_neutral,
             chart_tone_nodes=self.state.chart_tone_nodes,
             chart_exposure_gain=self.state.chart_exposure_gain,
-            lca_enabled=lca_active(p),
-            lca_options=lca_options_from_parameters(p),
+            lca_enabled=p.lca_enabled,
+            lca_options=manual_lca_request(p),
+            lca_apply=p.optics_apply,
             apply_hue_sat_map=p.apply_hue_sat_map,
             apply_look_table=p.apply_look_table,
             apply_tone_curve=p.apply_tone_curve,
@@ -404,7 +407,22 @@ class PreviewActions(WindowAttributes):
                 self.state.params.apply_baseline_exposure = False
                 self.state.notify_params_changed(refresh_preview=True)
             return
+        self.optics_section.lca.show_failure(message.splitlines()[0] if message else "")
         self.state.error_occurred.emit(message)
+
+    def _lca_analysis_made(
+        self, path: Path, request: dict[str, Any], diagnostics: dict[str, Any]
+    ) -> None:
+        """Keep an analysis asked from the Optics panel and show it without a new preview."""
+        self.preview_service.remember_lca_analysis(path, request, diagnostics)
+        p = self.state.params
+        if path != self.state.raw_path or request != manual_lca_request(p):
+            return
+        shown = {**diagnostics, "in_image": bool(p.optics_apply and diagnostics.get("applied"))}
+        self.lca_tab.show_diagnostics(shown)
+        self.optics_section.lca.show_analysis(shown)
+        if self._latest_preview is not None:
+            self._latest_preview.lca_diagnostics = shown
 
     def _on_preview_ready(self, generation: int, result: PreviewResult) -> None:
         if generation != self._preview_generation:
@@ -418,6 +436,7 @@ class PreviewActions(WindowAttributes):
                 )
             )
         self.lca_tab.show_diagnostics(result.lca_diagnostics)
+        self.optics_section.lca.show_analysis(result.lca_diagnostics)
         self.optics_section.show_lens_diagnostics(result.lens_diagnostics)
         reset_zoom = not self._has_preview_image
         self._has_preview_image = True
@@ -434,10 +453,12 @@ class PreviewActions(WindowAttributes):
         lca = result.lca_diagnostics
         if lca is None:
             lca_label = tr_ui(_CTX, "preview.lca.disabled", "LCA disabled")
-        elif lca.get("applied"):
+        elif lca.get("in_image", lca.get("applied")):
             lca_label = tr_ui(_CTX, "preview.lca.applied", "LCA applied")
             if lca.get("status") == "CORRECTION_APPLIED_LOCAL_EVIDENCE":
                 lca_label += " " + tr_ui(_CTX, "preview.lca.local_evidence", "(local evidence)")
+        elif lca.get("applied") or lca.get("status") == "NOT_ANALYZED":
+            lca_label = tr_ui(_CTX, "preview.lca.analysis_only", "LCA not in the preview")
         else:
             lca_label = tr_ui(_CTX, "preview.lca.not_applied", "LCA not applied ({status})").format(
                 status=lca.get(

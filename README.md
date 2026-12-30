@@ -73,7 +73,7 @@ Versión 0.3.1 — 2026-12-03. Documentación prescriptiva e infraestructura bas
 
 ## Comprobaciones antes de confirmar cambios
 
-Las mismas que ejecuta la CI (`.github/workflows/ci.yml`), desde la raíz y con el entorno `raw-machine`:
+Las mismas que ejecuta la CI (`.github/workflows/ci.yml`, de arranque manual), desde la raíz y con el entorno `raw-machine`:
 
 ```powershell
 ruff check .

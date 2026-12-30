@@ -171,6 +171,7 @@ class RecipeActions(WindowAttributes):
 
     def _on_new_raw_selected(self) -> None:
         self._clear_chart()
+        self.lca_tab.clear_plot()
         self._has_preview_image = False
         self.zoom_bar.set_low_quality_warning(False)
         self.preview_service.invalidate()

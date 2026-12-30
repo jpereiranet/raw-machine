@@ -60,7 +60,6 @@ class ChartActions(WindowAttributes):
         self.delta_tab.clear_plot()
         self.oecf_tab.clear_plot()
         self.wb_tab.clear_plot()
-        self.lca_tab.clear_plot()
         self.preview_canvas.clear_chart_roi()
         if self._chart_geometry_hold:
             self._chart_geometry_hold = False

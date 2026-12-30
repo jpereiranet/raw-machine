@@ -27,6 +27,7 @@ from scientific_raw.measurement.plot_data import (
     wb_calibration_plot_data,
 )
 from scientific_raw.measurement.reference_color import LabReference
+from scientific_raw.optics.lca_manual import terms_of_profile
 
 _CTX = "AnalysisTabs"
 
@@ -393,7 +394,8 @@ class LcaTab(_TwoColumnAnalysisTab):
             tr_ui(
                 _CTX,
                 "analysis.lca.detail.empty",
-                "Enable LCA in Optics to analyze the preview CFA image.",
+                "Choose Automatic or Manual as the aberration source in Optics to analyze the edges "
+                "of this image.",
             )
         )
 
@@ -402,14 +404,41 @@ class LcaTab(_TwoColumnAnalysisTab):
         self._last_result = result
         if result is None:
             return
+        if result.get("status") == "NOT_ANALYZED" or (
+            result.get("status") == "CORRECTION_APPLIED_UNVERIFIED" and "observations" not in result
+        ):
+            self.state_label.setText(
+                tr_ui(_CTX, "analysis.lca.state.not_analyzed", "LCA — manual values not analyzed")
+            )
+            self.detail_label.setText(
+                tr_ui(
+                    _CTX,
+                    "analysis.lca.detail.not_analyzed",
+                    "Press Analyze values in Optics to measure the edges before and after them.",
+                )
+            )
+            return
         stats = result.get("statistics", {})
         rows = [o for o in result.get("observations", []) if o.get("accepted")]
-        self.state_label.setText(
-            tr_ui(_CTX, "analysis.lca.state.ready", "LCA — preview diagnostics")
-        )
-        self.cards[0].set_metric(
-            tr_ui(_CTX, "analysis.lca.card.status", "Status"), str(result.get("status", "—"))
-        )
+        if "in_image" not in result:
+            state = tr_ui(_CTX, "analysis.lca.state.ready", "LCA — preview diagnostics")
+        elif result["in_image"]:
+            state = tr_ui(
+                _CTX, "analysis.lca.state.in_image", "LCA — applied to preview and export"
+            )
+        elif result.get("applied"):
+            state = tr_ui(
+                _CTX,
+                "analysis.lca.state.analysis_only",
+                "LCA — analysis only: optics corrections are off",
+            )
+        else:
+            state = tr_ui(_CTX, "analysis.lca.state.no_correction", "LCA — no correction")
+        self.state_label.setText(state)
+        status = str(result.get("status", "—"))
+        if result.get("applied") and result.get("in_image") is False:
+            status = tr_ui(_CTX, "analysis.lca.card.found_not_applied", "Found, not applied")
+        self.cards[0].set_metric(tr_ui(_CTX, "analysis.lca.card.status", "Status"), status)
         self.cards[1].set_metric(
             tr_ui(_CTX, "analysis.lca.card.edges", "Accepted edges"), str(len(rows))
         )
@@ -502,6 +531,14 @@ class LcaTab(_TwoColumnAnalysisTab):
                     "evidence and does not guarantee corner accuracy.",
                 ).format(radius=f"{radius:.3f}")
                 detail = f"{prefix} {detail}"
+        if result.get("applied") and result.get("profile"):
+            red, blue = terms_of_profile(result["profile"])
+            shift = tr_ui(
+                _CTX,
+                "analysis.lca.detail.corner_shift",
+                "Correction at the farthest corner: red {red} px, blue {blue} px.",
+            ).format(red=f"{sum(red):+.2f}", blue=f"{sum(blue):+.2f}")
+            detail = f"{shift} {detail}"
         self.detail_label.setText(detail)
 
 

@@ -208,7 +208,8 @@ class _UpdateParametersArgs(BaseModel):
         description="Demosaicing algorithm ('malvar2004', 'bilinear', 'superpixel', 'menon2007', 'mlri', 'dlmmse2005', 'ari', 'dcb', 'ahd', 'vng4').",
     )
     demosaicing_params: dict[str, Any] | None = Field(
-        default=None, description="Parameters specific to the demosaicing algorithm."
+        default=None,
+        description="Options of the demosaicing method; see demosaicing_options in get_parameters. Unknown names are rejected, options of another method are dropped and null restores the engine default.",
     )
     denoise_radius: int | None = Field(
         default=None, ge=0, le=18, description="Even RAW search radius [0..18]."
@@ -284,6 +285,14 @@ class _UpdateParametersArgs(BaseModel):
     )
     lca_blue_5: float | None = Field(
         default=None, ge=-20, le=20, description="Blue, r^5 term (px at the corner)."
+    )
+    aberration_source: Literal["off", "auto", "profile", "cal", "manual"] | None = Field(
+        default=None,
+        description="Chromatic aberration source, as the selector of the Optics panel. Does not apply it: set optics_apply.",
+    )
+    distortion_source: Literal["off", "profile", "cal", "manual"] | None = Field(
+        default=None,
+        description="Distortion and vignetting source, as the selector of the Optics panel. Does not apply it: set optics_apply.",
     )
     lens_enabled: bool | None = Field(
         default=None, description="Authorize the lens correction (disabled until requested)."
@@ -528,7 +537,7 @@ class _SelectGuiTabArgs(BaseModel):
     ) = Field(default=None, description="Main tab of the preview/analysis area.")
     accordion_section: str | None = Field(
         default=None,
-        description="Key of the sidebar section to expand ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'precision', 'export').",
+        description="Key of the sidebar section to expand ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'sharpness', 'precision', 'export').",
     )
 
 
@@ -974,6 +983,16 @@ def register_default_tools(
         stage="optics",
         read_only=False,
         tags=("optics", "lca"),
+    )
+
+    registry.register_tool(
+        name="analyze_manual_lca",
+        description="Measures the edges of the loaded RAW before and after the current manual LCA coefficients, applied or not. In the window it runs in the background: read get_lca_diagnostics until analyzing is false.",
+        args_model=_EmptyArgs,
+        handler=lambda _args: controller.analyze_manual_lca(),
+        stage="optics",
+        read_only=False,
+        tags=("optics", "lca", "diagnostics"),
     )
 
     registry.register_tool(

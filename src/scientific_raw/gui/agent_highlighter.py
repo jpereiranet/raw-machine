@@ -85,6 +85,7 @@ QPushButton[agentHighlight="ok"] {
 TOOL_TO_UI_TARGET: dict[str, tuple[str, str | None]] = {
     "list_lens_profiles": ("optics", "optics.lens_load"),
     "estimate_manual_lca": ("optics", "optics.lca_estimate"),
+    "analyze_manual_lca": ("optics", "optics.lca_analyze"),
     "copy_manual_lens": ("optics", "optics.manual_copy_cal"),
     "get_camera_data_status": ("input", "input.catalog_status"),
     "update_camera_data": ("input", "input.catalog_update"),
@@ -450,14 +451,6 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
         )
         _reg(
             sec,
-            "color_source_combo",
-            "input.color_source_combo",
-            "input",
-            tr_ui(_CTX, "highlighter.input.color_source_combo", "Color source"),
-            "combo",
-        )
-        _reg(
-            sec,
             "catalog_update",
             "input.catalog_update",
             "input",
@@ -478,7 +471,7 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             "input.catalog_status",
             "input",
             tr_ui(_CTX, "highlighter.input.catalog_status", "Camera data status"),
-            "label",
+            "edit",
         )
         _reg(
             sec,
@@ -491,6 +484,14 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
 
     sec = getattr(window, "color_section", None)
     if sec is not None:
+        _reg(
+            sec,
+            "color_source_combo",
+            "input.color_source_combo",
+            "color_wb",
+            tr_ui(_CTX, "highlighter.input.color_source_combo", "Color source"),
+            "combo",
+        )
         _reg(
             sec,
             "wb_combo",
@@ -606,6 +607,14 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
             "optics.lca_estimate",
             "optics",
             tr_ui(_CTX, "highlighter.optics.lca_estimate", "Estimate LCA"),
+            "button",
+        )
+        _reg(
+            sec.lca,
+            "analyze",
+            "optics.lca_analyze",
+            "optics",
+            tr_ui(_CTX, "highlighter.optics.lca_analyze", "Analyze LCA values"),
             "button",
         )
         _reg(

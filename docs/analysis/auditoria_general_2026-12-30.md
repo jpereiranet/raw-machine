@@ -92,7 +92,9 @@ Evidencia: **[R]** reproducido con datos sintéticos; **[L]** deducido por lectu
   **Hecho:** `ruff check` y `ruff format --check` sin avisos (formato mecánico, `E501` desactivada, `research/`
   excluido); puerta de tipos `tools/mypy_gate.py` que solo falla ante errores nuevos; CI en
   `.github/workflows/ci.yml`. **Queda:** los 462 errores de `mypy` estricto de la línea base
-  (`tools/mypy_baseline.json`) no están corregidos, y la CI no se ha ejecutado todavía en GitHub.
+  (`tools/mypy_baseline.json`) no están corregidos. La CI queda con arranque manual y no se ha completado
+  ninguna ejecución en GitHub: la única se canceló durante las pruebas, con instalación, lint, formato, tipos y
+  traducciones ya superados.
 - [x] **M2 `optics/lca_engine/` es una copia casi literal de `research/reference_implementations/raw_lca_0.1.0`**,
   con código muy compactado (varias sentencias por línea). **Hecho:** código del paquete formateado; ese es el
   código de producto y `research/` queda como referencia congelada. Las dos copias siguen existiendo.

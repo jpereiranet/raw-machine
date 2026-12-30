@@ -96,9 +96,9 @@ def test_the_panel_sets_the_mode_and_the_coefficients():
     try:
         assert section.lca_mode.currentData() == "off"  # no lens profile and no CAL yet
         assert not state.params.optics_apply
+        section.lca_mode.setCurrentIndex(section.lca_mode.findData("manual"))
         section.apply.click()
         assert state.params.optics_apply and state.params.lens_enabled
-        section.lca_mode.setCurrentIndex(section.lca_mode.findData("manual"))
         section.lca.spins["lca_red_1"].setValue(1.25)
         section.lca.spins["lca_blue_5"].setValue(-0.5)
         assert (state.params.lca_enabled, state.params.lca_method, state.params.lens_tca) == (

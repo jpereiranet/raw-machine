@@ -19,8 +19,15 @@ from PySide6.QtWidgets import (
 
 from scientific_raw.gui.state import GuiSessionState
 from scientific_raw.i18n import bind_ui_id, tr_ui
+from scientific_raw.reconstruction.demosaicing.options import (
+    DEMOSAIC_OPTIONS,
+    effective_options,
+)
 
 _CTX = "DemosaicingSection"
+
+# Shown in the box while the noise is estimated, for whoever turns the estimation off.
+_NOISE_VARIANCE_START = 1e-4
 
 DEMOSAIC_ALGORITHMS: tuple[tuple[str, str], ...] = (
     ("malvar2004", "Malvar-He-Cutler (2004) — Linear"),
@@ -55,6 +62,14 @@ def _demosaic_labels() -> dict[str, str]:
         "ahd": tr_ui(_CTX, "demosaicing.algo.opt_ahd", "AHD — Adaptive homogeneity"),
         "vng4": tr_ui(_CTX, "demosaicing.algo.opt_vng4", "VNG4 — Variable number of gradients"),
     }
+
+
+def _configure(spin: QSpinBox | QDoubleSpinBox, algorithm: str, name: str) -> None:
+    """Range and starting value of one option; decimals must be set before."""
+    option = DEMOSAIC_OPTIONS[algorithm][name]
+    spin.setRange(option.minimum, option.maximum)  # type: ignore[arg-type]
+    if option.default is not None:
+        spin.setValue(option.default)
 
 
 class DemosaicingSection(QWidget):
@@ -105,6 +120,9 @@ class DemosaicingSection(QWidget):
             tr_ui(_CTX, "demosaicing.note_ahd", "Uses default auxiliary matrix/white point.")
         )
         self.sp_strict.setText(tr_ui(_CTX, "demosaicing.sp_strict", "Strict mode (strict)"))
+        self.dl_noise_auto.setText(
+            tr_ui(_CTX, "demosaicing.noise_auto", "Estimate noise from the image")
+        )
         self.menon_refining.setText(
             tr_ui(_CTX, "demosaicing.menon_refining", "Directional refinement (refining)")
         )
@@ -142,7 +160,7 @@ class DemosaicingSection(QWidget):
         f_sp = QFormLayout(w_sp)
         f_sp.setContentsMargins(0, 0, 0, 0)
         self.sp_strict = QCheckBox()
-        self.sp_strict.setChecked(True)
+        self.sp_strict.setChecked(DEMOSAIC_OPTIONS["superpixel"]["strict"].default)
         self.sp_strict.toggled.connect(self._sync_to_state)
         f_sp.addRow(self.sp_strict)
         self._add_page("superpixel", w_sp)
@@ -152,7 +170,7 @@ class DemosaicingSection(QWidget):
         f_menon = QFormLayout(w_menon)
         f_menon.setContentsMargins(0, 0, 0, 0)
         self.menon_refining = QCheckBox()
-        self.menon_refining.setChecked(True)
+        self.menon_refining.setChecked(DEMOSAIC_OPTIONS["menon2007"]["refining"].default)
         self.menon_refining.toggled.connect(self._sync_to_state)
         f_menon.addRow(self.menon_refining)
         self._add_page("menon2007", w_menon)
@@ -162,12 +180,11 @@ class DemosaicingSection(QWidget):
         f_mlri = QFormLayout(w_mlri)
         f_mlri.setContentsMargins(0, 0, 0, 0)
         self.mlri_radius = QSpinBox()
-        self.mlri_radius.setRange(1, 8)
-        self.mlri_radius.setValue(2)
+        _configure(self.mlri_radius, "mlri", "radius")
         self.mlri_reg = QDoubleSpinBox()
-        self.mlri_reg.setDecimals(6)
-        self.mlri_reg.setRange(1e-7, 1.0)
-        self.mlri_reg.setValue(1e-4)
+        self.mlri_reg.setDecimals(10)  # the default is 1e-10
+        self.mlri_reg.setStepType(QDoubleSpinBox.StepType.AdaptiveDecimalStepType)
+        _configure(self.mlri_reg, "mlri", "regularization")
         self.mlri_radius.valueChanged.connect(self._sync_to_state)
         self.mlri_reg.valueChanged.connect(self._sync_to_state)
         self.mlri_radius_lbl = QLabel()
@@ -181,16 +198,21 @@ class DemosaicingSection(QWidget):
         f_dl = QFormLayout(w_dl)
         f_dl.setContentsMargins(0, 0, 0, 0)
         self.dl_sigma = QDoubleSpinBox()
-        self.dl_sigma.setRange(0.1, 10.0)
-        self.dl_sigma.setValue(2.0)
+        _configure(self.dl_sigma, "dlmmse2005", "sigma")
         self.dl_noise_var = QDoubleSpinBox()
-        self.dl_noise_var.setDecimals(6)
-        self.dl_noise_var.setRange(0.0, 1.0)
-        self.dl_noise_var.setValue(0.0)
+        self.dl_noise_var.setDecimals(10)
+        self.dl_noise_var.setStepType(QDoubleSpinBox.StepType.AdaptiveDecimalStepType)
+        _configure(self.dl_noise_var, "dlmmse2005", "noise_variance")
+        self.dl_noise_var.setValue(_NOISE_VARIANCE_START)
+        self.dl_noise_var.setEnabled(False)
+        self.dl_noise_auto = QCheckBox()
+        self.dl_noise_auto.setChecked(True)
+        self.dl_noise_auto.toggled.connect(self._on_noise_auto)
         self.dl_sigma.valueChanged.connect(self._sync_to_state)
         self.dl_noise_var.valueChanged.connect(self._sync_to_state)
         self.dl_noise_lbl = QLabel()
         f_dl.addRow("Sigma:", self.dl_sigma)
+        f_dl.addRow(self.dl_noise_auto)
         f_dl.addRow(self.dl_noise_lbl, self.dl_noise_var)
         self._add_page("dlmmse2005", w_dl)
 
@@ -199,12 +221,11 @@ class DemosaicingSection(QWidget):
         f_ari = QFormLayout(w_ari)
         f_ari.setContentsMargins(0, 0, 0, 0)
         self.ari_iters = QSpinBox()
-        self.ari_iters.setRange(1, 20)
-        self.ari_iters.setValue(2)
+        _configure(self.ari_iters, "ari", "iterations")
         self.ari_reg = QDoubleSpinBox()
-        self.ari_reg.setDecimals(6)
-        self.ari_reg.setRange(1e-7, 1.0)
-        self.ari_reg.setValue(1e-4)
+        self.ari_reg.setDecimals(10)
+        self.ari_reg.setStepType(QDoubleSpinBox.StepType.AdaptiveDecimalStepType)
+        _configure(self.ari_reg, "ari", "regularization")
         self.ari_iters.valueChanged.connect(self._sync_to_state)
         self.ari_reg.valueChanged.connect(self._sync_to_state)
         self.ari_iters_lbl = QLabel()
@@ -218,8 +239,7 @@ class DemosaicingSection(QWidget):
         f_dcb = QFormLayout(w_dcb)
         f_dcb.setContentsMargins(0, 0, 0, 0)
         self.dcb_iters = QSpinBox()
-        self.dcb_iters.setRange(0, 10)
-        self.dcb_iters.setValue(1)
+        _configure(self.dcb_iters, "dcb", "iterations")
         self.dcb_iters.valueChanged.connect(self._sync_to_state)
         self.dcb_iters_lbl = QLabel()
         f_dcb.addRow(self.dcb_iters_lbl, self.dcb_iters)
@@ -230,16 +250,47 @@ class DemosaicingSection(QWidget):
         f_vng = QFormLayout(w_vng)
         f_vng.setContentsMargins(0, 0, 0, 0)
         self.vng_k1 = QDoubleSpinBox()
-        self.vng_k1.setRange(0.1, 10.0)
-        self.vng_k1.setValue(1.5)
+        _configure(self.vng_k1, "vng4", "k1")
         self.vng_k2 = QDoubleSpinBox()
-        self.vng_k2.setRange(0.0, 10.0)
-        self.vng_k2.setValue(0.5)
+        _configure(self.vng_k2, "vng4", "k2")
         self.vng_k1.valueChanged.connect(self._sync_to_state)
         self.vng_k2.valueChanged.connect(self._sync_to_state)
         f_vng.addRow("k1:", self.vng_k1)
         f_vng.addRow("k2:", self.vng_k2)
         self._add_page("vng4", w_vng)
+
+    def sync_from_state(self) -> None:
+        """Show what the engine will use, for recipes and agent changes."""
+        p = self._state.params
+        used = effective_options(p.demosaicing, p.demosaicing_params)
+        controls: dict[str, dict[str, QCheckBox | QSpinBox | QDoubleSpinBox]] = {
+            "superpixel": {"strict": self.sp_strict},
+            "menon2007": {"refining": self.menon_refining},
+            "mlri": {"radius": self.mlri_radius, "regularization": self.mlri_reg},
+            "dlmmse2005": {"sigma": self.dl_sigma, "noise_variance": self.dl_noise_var},
+            "ari": {"iterations": self.ari_iters, "regularization": self.ari_reg},
+            "dcb": {"iterations": self.dcb_iters},
+            "vng4": {"k1": self.vng_k1, "k2": self.vng_k2},
+        }
+        with QSignalBlocker(self.algo_combo):
+            self.algo_combo.setCurrentIndex(self.algo_combo.findData(p.demosaicing))
+        self.params_stack.setCurrentIndex(self._page_index.get(p.demosaicing, 0))
+        for name, control in controls.get(p.demosaicing, {}).items():
+            value = used[name]
+            with QSignalBlocker(control):
+                if isinstance(control, QCheckBox):
+                    control.setChecked(bool(value))
+                elif value is not None:
+                    control.setValue(value)
+        if p.demosaicing == "dlmmse2005":
+            estimated = used["noise_variance"] is None
+            with QSignalBlocker(self.dl_noise_auto):
+                self.dl_noise_auto.setChecked(estimated)
+            self.dl_noise_var.setEnabled(not estimated)
+
+    def _on_noise_auto(self, estimated: bool) -> None:
+        self.dl_noise_var.setEnabled(not estimated)
+        self._sync_to_state()
 
     def _on_algo_changed(self) -> None:
         algo_id = str(self.algo_combo.currentData())
@@ -259,7 +310,8 @@ class DemosaicingSection(QWidget):
             extra["regularization"] = self.mlri_reg.value()
         elif algo_id == "dlmmse2005":
             extra["sigma"] = self.dl_sigma.value()
-            extra["noise_variance"] = self.dl_noise_var.value()
+            if not self.dl_noise_auto.isChecked():  # absent: the engine estimates it
+                extra["noise_variance"] = self.dl_noise_var.value()
         elif algo_id == "ari":
             extra["iterations"] = self.ari_iters.value()
             extra["regularization"] = self.ari_reg.value()

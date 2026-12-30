@@ -1,6 +1,24 @@
+# MCP: paridad con los paneles
+
+- Corregido: cambiar de demosaicing por MCP conservaba las opciones del método anterior y el revelado fallaba. Ahora las opciones se validan y se pueden consultar (`demosaicing_options`).
+- `aberration_source` y `distortion_source` en `update_parameters`; `optics_apply` mueve también `lens_enabled`.
+- `get_parameters` añade `color_sources` y `defaults`; `get_preview_data` y `get_session_overview` informan el resultado de la corrección de lente.
+- `tests/unit/test_mcp_parity.py` exige un acceso MCP para cada control nuevo del panel lateral.
+- **Cambia el resultado:** la ventana usa ahora los valores por defecto del motor en MLRI y ARI (`regularization` 1e-10, antes 1e-4) y en DLMMSE (ruido estimado de la imagen, antes 0). Nueva casilla **Estimar el ruido de la imagen**. Las recetas guardadas conservan sus valores.
+
+---
+
+# Óptica: elegir origen, revisar y aplicar
+
+- **Aplicar correcciones ópticas** queda deshabilitado mientras ninguna pestaña tenga origen, se apaga al dejar las dos en Desactivada y va precedido de un resumen de lo que se aplicará.
+- El análisis LCA se muestra con las correcciones apagadas y la pestaña LCA indica si está en la imagen. En Manual, **Analizar valores** mide el antes y el después; **Ajustar a mano** parte de la estimación automática.
+- MCP: `optics_selection` en `get_parameters`, herramienta `analyze_manual_lca` e `in_image` en `get_lca_diagnostics`.
+
+---
+
 # Mantenimiento: puerta de lint y tipos, CI y división de ficheros grandes
 
-- Comprobaciones: `ruff check`, `ruff format --check`, `python tools/mypy_gate.py` (falla solo ante errores de tipos nuevos frente a `tools/mypy_baseline.json`) y CI en `.github/workflows/ci.yml`, con versiones fijadas en `tools/ci-constraints.txt`.
+- Comprobaciones: `ruff check`, `ruff format --check`, `python tools/mypy_gate.py` (falla solo ante errores de tipos nuevos frente a `tools/mypy_baseline.json`) y CI de arranque manual en `.github/workflows/ci.yml`, con versiones fijadas en `tools/ci-constraints.txt`.
 - Exportación desde la ventana y MCP, HFP, lupa y análisis de detalle preparan los parámetros del motor con la misma función.
 - `mcp/controller.py`, `gui/main_window.py` y `workflows/pipeline.py` divididos en `mcp/controller_*.py`, `gui/window_parts/`, `workflows/inputs.py` y `workflows/statistics.py`. Sin cambios de comportamiento ni de API MCP o CLI.
 - Retiradas las ruedas antiguas de `sensor-noise-core` 0.3.0.

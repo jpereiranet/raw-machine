@@ -42,6 +42,7 @@ Para la preparación previa del mosaico CFA, véase [decodificación RAW y radio
 |---|---|---|---|
 | `Cargar JSON de calibración...` | Selector de archivo (`*.json`) | Sin archivo | Carga y valida el manifiesto JSON, decodifica en memoria cualquier DCP embebido y comprueba coherencia interna de hashes y etiquetas |
 | `Cargar perfil DCP opcional...` | Selector de archivo (`*.dcp`) | Sin archivo | Carga un binario `.dcp`. Retira el CAL cargado, salvo en el caso descrito en [`#cal_or_dcp`](#cal_or_dcp) |
+| `BD:` | Campo de solo lectura con los botones **Descargar** / **Actualizar** y **Sin red** | Vacío hasta cargar un RAW | Muestra la fecha de descarga de los datos de cámara; descargar no cambia el origen del color (véase [`#color_source`](#color_source)) |
 | `Modo:` | `Calibrated (científico)` (valor interno `strict`) / `Fine Tuning` (valor interno `standard`) | `strict` | En `strict`, cualquier incompatibilidad de modelo o `raw_domain.id` bloquea el revelado completo |
 | `Validar compatibilidad` | Botón de ejecución manual | — | Ejecuta la comprobación formal entre RAW, manifiesto y DCP y muestra un resumen en el diálogo y en la consola |
 | Tarjeta `Estado de calibración` | Resumen dinámico | `Sin archivo RAW` | Resume fuente (`manifest`, `dcp_only`, `none`), estado de vinculación e integridad binaria |
@@ -63,6 +64,7 @@ La regla se aplica en la interfaz y en `load_calibration_manifest` / `load_dcp_p
 
 | Control | Opciones | Valor por defecto | Comportamiento verificado |
 |---|---|---|---|
+| `Origen del color:` | `Automático` (`auto`), `CAL` (`cal`), `DCP` (`dcp`), `Base de cámaras` (`catalog`) | `auto` | Primera fila de la sección: decide de qué perfil salen el color y las capas de debajo (véase [`#color_source`](#color_source)) |
 | `Origen WB:` | `Evaluador del manifiesto` (`evaluator`), `WB medido de carta` (`measured`), `WB de cámara` (`camera`) | `evaluator` | Selecciona el vector `camera_neutral` enviado una sola vez al evaluador matricial DCP |
 | `Aplicar HueSatMap (perfil)` | Casilla de verificación | Marcado (`True`) | Activa o desactiva la tabla `HueSatMap` del perfil en previsualización y exportación (véase `#hue_sat_map`) |
 | `Aplicar LookTable` | Casilla de verificación | Desmarcado (`False`) | Aplica la `LookTable` del DCP en previsualización y exportación (véase `#rendering_layers`) |
@@ -190,10 +192,10 @@ El motor convierte el perfil de color de la base de datos (matrices, iluminantes
 
 #### Elegir el origen del color {#color_source}
 
-En `1. Entrada y Calibración`, **Origen del color** ofrece **Automático**, **CAL**, **DCP** y **Base de cámaras**; solo se activan los disponibles. El resumen muestra **Color activo**. Vista previa, vista de alta fidelidad, mediciones de carta y exportación usan el mismo origen.
+En `2. Balance de Blancos y Color`, **Origen del color** ofrece **Automático**, **CAL**, **DCP** y **Base de cámaras**; solo se activan los disponibles; los demás aparecen en gris y no se pueden elegir. El resumen de `1. Entrada y Calibración` muestra **Color activo**. Vista previa, vista de alta fidelidad, mediciones de carta y exportación usan el mismo origen.
 
 - **Automático** usa el CAL y, si no lo hay, el DCP. Sin ninguno, en modo Fine Tuning usa los datos de cámara descargados; en modo Calibrated (científico) la base de datos solo se usa si se elige.
-- **Descargar** / **Actualizar** (icono de base de datos junto al selector) no cambia el origen. Elegir el origen no descarga. Abrir un RAW no descarga.
+- **Descargar** / **Actualizar** (icono de la fila **BD:** de `1. Entrada y Calibración`) no cambia el origen. Elegir el origen no descarga. Abrir un RAW no descarga.
 - Con **DCP** o **Base de cámaras**, los balances `evaluator` y `measured` pasan a **cámara**, con aviso. Al cambiar de origen se desactivan los ajustes de carta.
 - Un CAL cargado sigue vinculado a su captura y sirve de referencia de carta aunque no dé el color: con un CAL de otra captura hay que quitarlo (o usar una receta autorizada) para revelar. Si hay un DCP externo cargado que no corresponde al CAL y se selecciona explícitamente el origen **CAL**, el sistema conserva el perfil propio del CAL y emite una comprobación `conditional` y advertencia `EXTERNAL_DCP_IGNORED_NOT_CAL_COMPANION:<código>` en validación e informes.
 - El origen se guarda en la receta, con el color de la base de datos si es el elegido, y se repite sin caché ni red. Las recetas se pueden guardar con CAL o, con `DCP` o base de datos, sin él; sin CAL solo sirven para el mismo modelo de cámara y en otra captura piden confirmación.

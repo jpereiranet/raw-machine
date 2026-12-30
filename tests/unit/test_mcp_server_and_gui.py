@@ -782,7 +782,7 @@ def test_gui_mcp_sync_widgets_prevents_signal_cascades_and_syncs_tone_noise_back
     try:
         cascaded_signals: list[str] = []
         win.state.params_changed.connect(lambda: cascaded_signals.append("state.params_changed"))
-        win.input_section.color_source_combo.currentIndexChanged.connect(
+        win.color_section.color_source_combo.currentIndexChanged.connect(
             lambda _i: cascaded_signals.append("input.color_source_combo")
         )
         win.tone_section.tone_source_combo.currentIndexChanged.connect(

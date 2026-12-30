@@ -41,11 +41,13 @@ from scientific_raw.measurement.tone_curve import (
 )
 from scientific_raw.optics.cal_lens import lens_block_of_file
 from scientific_raw.optics.lca_engine import Geometry as LcaGeometry
+from scientific_raw.optics.lca_engine import Profile as LcaProfile
 from scientific_raw.optics.lca_manual import (
     MANUAL_LIMIT_PX,
     cfa_string,
     coefficients_from_maps,
-    corner_pixels,
+    resolve_lca_options,
+    terms_of_profile,
 )
 from scientific_raw.optics.lens_catalog import resolve_lens_plan, resolve_lens_request
 from scientific_raw.optics.lens_manual import parameter_values
@@ -168,6 +170,19 @@ def render_stored_preview(service: Any, scratch: Any, *args: Any, **kwargs: Any)
         return store_preview_on_disk(service.render_fast_preview(*args, **kwargs), scratch)
 
 
+def manual_terms_of(diagnostics: dict[str, Any]) -> dict[str, float] | None:
+    """The estimated profile as manual coefficients; ``None`` if there is none to copy."""
+    if not diagnostics.get("applied") or not diagnostics.get("profile"):
+        return None
+    red, blue = terms_of_profile(diagnostics["profile"])
+    values = {
+        f"lca_{name}_{term}": round(value, 4)
+        for name, row in (("red", red), ("blue", blue))
+        for term, value in zip((1, 3, 5), row, strict=True)
+    }
+    return values if all(abs(value) <= MANUAL_LIMIT_PX for value in values.values()) else None
+
+
 def estimate_lca(raw_path: Path, device: str = "cpu") -> dict[str, Any]:
     """Automatic LCA estimate as manual coefficients; ``coefficients`` is ``None`` if not valid."""
     from scientific_raw.optics.lca_adapter import analyze_lca
@@ -177,17 +192,34 @@ def estimate_lca(raw_path: Path, device: str = "cpu") -> dict[str, Any]:
     _, result = analyze_lca(
         service.normalized_cfa(frame, pattern, require_levels=True), pattern, device=device
     )
-    coefficients = None
-    if result.applied:
-        red, blue = corner_pixels(result.profile)
-        values = {
-            f"lca_{name}_{term}": round(value, 4)
-            for name, row in (("red", red), ("blue", blue))
-            for term, value in zip((1, 3, 5), row, strict=True)
-        }
-        if all(abs(value) <= MANUAL_LIMIT_PX for value in values.values()):
-            coefficients = values
-    return {"status": result.status, "coefficients": coefficients}
+    diagnostics: dict[str, Any] = result.to_dict()  # type: ignore[no-untyped-call]
+    return {
+        "status": result.status,
+        "coefficients": manual_terms_of(diagnostics),
+        "diagnostics": diagnostics,
+    }
+
+
+def analyze_manual_lca(
+    raw_path: Path, options: dict[str, Any], device: str = "cpu"
+) -> dict[str, Any]:
+    """Edges of the captured CFA before and after the manual correction ``options``."""
+    from scientific_raw.optics.lca_adapter import analyze_lca
+
+    service = PreviewService()
+    frame, _, pattern = service._load_frame(raw_path)
+    buf = service.normalized_cfa(frame, pattern, require_levels=True)
+    height, width = buf.data.shape
+    resolved = resolve_lca_options(options, (width, height), pattern)
+    _, result = analyze_lca(
+        buf,
+        pattern,
+        mode="manual",
+        profile=LcaProfile.from_dict(resolved["profile"]),  # type: ignore[no-untyped-call]
+        device=device,
+    )
+    diagnostics: dict[str, Any] = result.to_dict()  # type: ignore[no-untyped-call]
+    return diagnostics
 
 
 def copy_lens_terms(
@@ -237,8 +269,11 @@ class PreviewService:
         self._cached_frame: RawFrame | None = None
         self._cached_insp: RawInspectionReport | None = None
         self._cached_pattern: tuple[tuple[str, str], tuple[str, str]] | None = None
-        # (frame, LCA key, camera RGB, LCA diagnostics)
-        self._cached_camera_rgb: tuple[RawFrame, str, np.ndarray, dict | None] | None = None
+        # "original" or "manual" or "auto" -> (frame, request key, camera RGB, LCA diagnostics).
+        # One slot each, so that switching the corrections on and off does not analyse again.
+        self._rgb_slots: dict[str, tuple[RawFrame, str, np.ndarray, dict[str, Any] | None]] = {}
+        # (RAW path, manual request) -> diagnostics measured on request
+        self._lca_analyses: dict[tuple[Path | None, str], dict[str, Any]] = {}
         self._gpu_camera_rgb: tuple[np.ndarray, Any] | None = None  # (host, device)
         # (camera RGB, options key, corrected camera RGB, lens diagnostics)
         self._cached_lens_rgb: tuple[np.ndarray, str, np.ndarray, dict] | None = None
@@ -249,7 +284,8 @@ class PreviewService:
         self._cached_frame = None
         self._cached_insp = None
         self._cached_pattern = None
-        self._cached_camera_rgb = None
+        self._rgb_slots = {}
+        self._lca_analyses = {}
         self._gpu_camera_rgb = None
         self._cached_lens_rgb = None
 
@@ -293,6 +329,12 @@ class PreviewService:
             backend="gpu",
         )
 
+    def remember_lca_analysis(
+        self, raw_path: Path, options: dict[str, Any], diagnostics: dict[str, Any]
+    ) -> None:
+        """Keep the analysis of a manual request; previews with the same numbers report it."""
+        self._lca_analyses[(raw_path, json.dumps(options, sort_keys=True))] = diagnostics
+
     def _camera_rgb(
         self,
         frame: RawFrame,
@@ -300,39 +342,107 @@ class PreviewService:
         lca_enabled: bool,
         lca_options: dict[str, Any] | None = None,
         device: str = "cpu",
-    ) -> tuple[np.ndarray, dict | None]:
-        """Superpixel camera RGB, which no WB, profile or tone control changes."""
-        cached = self._cached_camera_rgb
-        key = json.dumps([lca_enabled, lca_options], sort_keys=True)
-        if cached is not None and cached[0] is frame and cached[1] == key:
-            return cached[2], cached[3]
-        buf = self.normalized_cfa(frame, pattern, require_levels=lca_enabled)
-        lca_diagnostics = None
-        if lca_enabled and lca_options:
-            from scientific_raw.optics.lca_manual import corrected_mosaic
+        lca_apply: bool = True,
+        raw_path: Path | None = None,
+    ) -> tuple[np.ndarray, dict[str, Any] | None]:
+        """Superpixel camera RGB, which no WB, profile or tone control changes.
 
-            valid = np.isfinite(buf.data)
-            for mask in (
-                (buf.masks.invalid, buf.masks.saturated, buf.masks.near_saturated)
-                if buf.masks
-                else ()
-            ):
-                if mask is not None:
-                    valid &= ~mask
-            data, _, lca_diagnostics = corrected_mosaic(
-                buf.data, pattern, valid, lca_options, device
-            )
-            buf = ImageBuffer(data, buf.descriptor, buf.masks, buf.applied_operations, buf.warnings)
-        elif lca_enabled:
+        ``lca_enabled`` asks for the aberration to be reported; ``lca_apply`` for it to be in
+        the image. ``in_image`` in the diagnostics says which happened.
+        """
+        if lca_enabled and not lca_options:
+            return self._auto_lca_rgb(frame, pattern, device, lca_apply)
+        request = lca_options if lca_enabled and lca_apply else None
+        kind = "manual" if request else "original"
+        key = json.dumps(request, sort_keys=True)
+        cached = self._slot(kind, frame, key)
+        if cached is None:
+            buf = self.normalized_cfa(frame, pattern, require_levels=request is not None)
+            data, report = buf.data, None
+            if request:
+                from scientific_raw.optics.lca_manual import corrected_mosaic
+
+                valid = np.isfinite(buf.data)
+                for mask in (
+                    (buf.masks.invalid, buf.masks.saturated, buf.masks.near_saturated)
+                    if buf.masks
+                    else ()
+                ):
+                    if mask is not None:
+                        valid &= ~mask
+                data, _, report = corrected_mosaic(buf.data, pattern, valid, request, device)
+            cached = self._keep(kind, frame, key, self._superpixel(data, pattern), report)
+        cam_rgb, report = cached
+        if not lca_enabled:
+            return cam_rgb, None
+        measured = self._lca_analyses.get((raw_path, json.dumps(lca_options, sort_keys=True)))
+        report = measured or report or {"status": "NOT_ANALYZED", "applied": False}
+        return cam_rgb, {**report, "in_image": lca_apply and bool(report["applied"])}
+
+    def _auto_lca_rgb(
+        self,
+        frame: RawFrame,
+        pattern: tuple[tuple[str, str], tuple[str, str]],
+        device: str,
+        lca_apply: bool,
+    ) -> tuple[np.ndarray, dict[str, Any]]:
+        cached = self._slot("auto", frame, "")
+        if cached is None:
             from scientific_raw.optics.lca_adapter import analyze_lca
 
-            buf, lca_result = analyze_lca(buf, pattern, device=device)
-            lca_diagnostics = lca_result.to_dict()
-        # Fast 2x2 superpixel demosaic in float32
-        cam_rgb, _ = demosaic_superpixel(buf.data, pattern, dtype="float32")
+            try:
+                buf, result = analyze_lca(
+                    self.normalized_cfa(frame, pattern, require_levels=True), pattern, device=device
+                )
+            except (ScientificRawError, ValueError) as exc:
+                if lca_apply:
+                    raise
+                # Only the report was wanted: the image can still be shown.
+                cam_rgb, _ = self._camera_rgb(frame, pattern, False)
+                failed = {"status": "ANALYSIS_ERROR", "applied": False, "error": str(exc)}
+                return cam_rgb, {**failed, "in_image": False}
+            cached = self._keep(
+                "auto",
+                frame,
+                "",
+                self._superpixel(buf.data, pattern),
+                result.to_dict(),  # type: ignore[no-untyped-call]
+            )
+        cam_rgb, report = cached
+        assert report is not None
+        if not lca_apply:
+            cam_rgb, _ = self._camera_rgb(frame, pattern, False)
+        return cam_rgb, {**report, "in_image": lca_apply and bool(report["applied"])}
+
+    def _slot(
+        self, kind: str, frame: RawFrame, key: str
+    ) -> tuple[np.ndarray, dict[str, Any] | None] | None:
+        cached = self._rgb_slots.get(kind)
+        if cached is None or cached[0] is not frame or cached[1] != key:
+            return None
+        return cached[2], cached[3]
+
+    def _keep(
+        self,
+        kind: str,
+        frame: RawFrame,
+        key: str,
+        cam_rgb: np.ndarray,
+        report: dict[str, Any] | None,
+    ) -> tuple[np.ndarray, dict[str, Any] | None]:
+        if any(slot[0] is not frame for slot in self._rgb_slots.values()):
+            self._rgb_slots = {}
+        self._rgb_slots[kind] = (frame, key, cam_rgb, report)
+        return cam_rgb, report
+
+    @staticmethod
+    def _superpixel(
+        data: np.ndarray, pattern: tuple[tuple[str, str], tuple[str, str]]
+    ) -> np.ndarray:
+        """Fast 2x2 superpixel demosaic in float32."""
+        cam_rgb, _ = demosaic_superpixel(data, pattern, dtype="float32")
         cam_rgb.setflags(write=False)
-        self._cached_camera_rgb = (frame, key, cam_rgb, lca_diagnostics)
-        return cam_rgb, lca_diagnostics
+        return cam_rgb
 
     def _lens_rgb(
         self,
@@ -358,7 +468,7 @@ class PreviewService:
             if resolved is None:
                 return cam_rgb, None
             plan, status = resolved
-            if "chromatic" in plan["components"] and (lca_diagnostics or {}).get("applied"):
+            if "chromatic" in plan["components"] and (lca_diagnostics or {}).get("in_image"):
                 raise ScientificRawError(
                     ErrorCode.DUPLICATE_CORRECTION,
                     "Lateral chromatic aberration was already corrected",
@@ -462,6 +572,7 @@ class PreviewService:
         exposure_ev: float = 0.0,
         lca_enabled: bool = False,
         lca_options: dict[str, Any] | None = None,
+        lca_apply: bool = True,
         lens_draft: bool = False,
         backend: Literal["cpu", "gpu"] = "cpu",
         apply_hue_sat_map: bool = True,
@@ -478,7 +589,7 @@ class PreviewService:
         xp = load_cupy() if use_gpu else None
         frame, insp, pattern = self._load_frame(raw_path)
         cam_rgb, lca_diagnostics = self._camera_rgb(
-            frame, pattern, lca_enabled, lca_options, backend
+            frame, pattern, lca_enabled, lca_options, backend, lca_apply, raw_path
         )
         lens_diagnostics = None
         if lens_options is not None:

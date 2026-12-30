@@ -108,16 +108,14 @@ def lca_active(params: DevelopParameters) -> bool:
     return bool(params.lca_enabled and params.optics_apply)
 
 
-def set_distortion_source(params: DevelopParameters, source: str) -> None:
-    """Change the geometry source without moving the aberration with it."""
-    if params.tca_source == "lens_source":
-        params.tca_source = params.lens_source if params.lens_source != "manual" else "auto"
-    params.lens_source = source
-
-
 def lca_options_from_parameters(params: DevelopParameters) -> dict[str, Any] | None:
-    """Manual LCA request; ``None`` when the correction is off or automatic."""
-    if not lca_active(params) or params.lca_method != "manual":
+    """Manual LCA request to apply; ``None`` when the correction is off or automatic."""
+    return manual_lca_request(params) if lca_active(params) else None
+
+
+def manual_lca_request(params: DevelopParameters) -> dict[str, Any] | None:
+    """Manual LCA request, applied or only analysed; ``None`` unless the source is manual."""
+    if not params.lca_enabled or params.lca_method != "manual":
         return None
     return {
         "mode": "manual",
