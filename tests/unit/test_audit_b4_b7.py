@@ -41,7 +41,7 @@ def test_cli_develop_writes_the_sidecar(
         lambda *args, **kwargs: (None, Report(), None),
     )
     argv = ["develop", str(tmp_path / "shot.dng"), "--output", str(tmp_path / "shot.tif")]
-    sidecar = tmp_path / (report_name or "shot.report.json")
+    sidecar = tmp_path / (report_name or "shot.json")
     sidecar.parent.mkdir(exist_ok=True)
     assert main(argv + (["--report", str(sidecar)] if report_name else [])) == 0
     written = json.loads(sidecar.read_text(encoding="utf-8"))

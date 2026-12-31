@@ -32,6 +32,7 @@ from scientific_raw.detail.engine import (
     measure_noise_transfer,
 )
 from scientific_raw.detail.noise_model import normalized_cfa, resolve_capture_noise
+from scientific_raw.execution.cancellation import CallbackCancellationToken
 
 STAGES = ("capture", "developed")
 CLIP_LEVEL = 0.99  # of the normalized white level: cameras clip slightly below it
@@ -342,13 +343,6 @@ def _developed(
     if request.capture_sha256 not in (None, _file_sha256(request.raw_path)):
         raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "RAW file changed since inspection")
 
-    class _Token:
-        def check(self) -> None:
-            stop()
-
-        def is_cancelled(self) -> bool:
-            return check()
-
     options = dict(request.develop_options)
     options.pop("demosaicing_params", None)
     with scratch.lease() as work:
@@ -361,7 +355,7 @@ def _developed(
             color_space="xyz_d50",
             encoding="float32",
             output_format="tiff",
-            cancellation_token=_Token(),
+            cancellation_token=CallbackCancellationToken(check, stop),
             **options,
         )
         try:

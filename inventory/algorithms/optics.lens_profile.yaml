@@ -25,13 +25,13 @@ backends:
   - id: numpy_cpu
     status: implemented
   - id: cuda
-    status: unverified
+    status: implemented
 validation:
-  evidence_ids: [tests/unit/test_optics_core.py, tests/unit/test_lens_correction.py, tests/unit/test_cal_lens.py]
+  evidence_ids: [tests/unit/test_optics_core.py, tests/unit/test_lens_correction.py, tests/unit/test_cal_lens.py, tests/unit/test_gpu_lens.py]
 limitations:
   - 'Maps checked against the published equations, not against the compiled Lensfun library or Adobe software.'
   - 'Result not validated against a measured lens; Adobe and Lensfun profiles of the same lens can differ by several pixels.'
-  - 'CPU only, cubic B-spline resampling; DNG opcodes are neither read nor applied.'
+  - 'Cubic B-spline resampling; the CUDA backend is checked against CPU with manual models on one RTX 3060 Laptop; DNG opcodes are neither read nor applied.'
   - 'Lensfun scale uses the visible RAW size, about 0.5% larger than the camera default crop on the D90.'
 files:
   - path: src/scientific_raw/optics/lens_operator.py

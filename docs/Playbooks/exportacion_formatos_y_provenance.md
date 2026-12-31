@@ -4,7 +4,7 @@ La exportación TIFF o JPEG no escribe una imagen auxiliar de máscara. El infor
 
 ## 1. Propósito y alcance {#panel_overview}
 
-Este manual documenta la etapa final del pipeline (`9. Salida y Exportación`): la escritura de archivos TIFF/BigTIFF científicos o JPEG derivados para visualización, las políticas de cuantización y notificación de clipping, la generación del informe reproducible `*.report.json` con huella SHA-256 canónica de receta y fuentes, y las reglas deterministas que prohíben dobles correcciones o cambios silenciosos de dominio.
+Este manual documenta la etapa final del pipeline (`9. Salida y Exportación`): la escritura de archivos TIFF/BigTIFF científicos o JPEG derivados para visualización, las políticas de cuantización y notificación de clipping, la generación del sidecar de metadatos `<nombre>.json` con huella SHA-256 canónica de receta y fuentes, y las reglas deterministas que prohíben dobles correcciones o cambios silenciosos de dominio.
 
 Para la configuración de los espacios cromáticos de destino, consúltese [calibración JSON, DCP y color](calibracion_json_dcp_y_color.md); para las opciones de línea de comandos y herramientas MCP de exportación, véase [CLI, servidor MCP y base de conocimiento](cli_mcp_y_base_de_conocimiento.md).
 
@@ -26,9 +26,11 @@ En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP
 | `Espacio de color:` | `XYZ D50 (Científico lineal)` (`xyz_d50`), `sRGB lineal` (`srgb_linear`), `sRGB (TRC display)` (`srgb`), `Adobe RGB lineal` (`adobe_rgb_linear`), `Adobe RGB (TRC)` (`adobe_rgb`), `ProPhoto lineal` (`prophoto_linear`), `ProPhoto (TRC)` (`prophoto`) | `xyz_d50` | En `xyz_d50`, exporta directamente desde `color.dcp_transform`; en los demás ejecuta `color.xyz_to_working_rgb` |
 | `Codificación:` | Para TIFF: `float32 (sin clipping, recomendado)` (`float32`), `uint16 (cuantizado [0..1])` (`uint16`). Para JPEG: `uint8 (8 bits display)` (`uint8`) | `float32` (en TIFF) | Cambiar a `jpeg` fuerza `uint8` y desactiva temporalmente `xyz_d50`; volver a `tiff` restaura `float32`/`uint16` |
 | `Calidad JPEG:` | Entero `1` a `100` | `95` | Habilitado únicamente cuando `Formato` es `jpeg`; se guarda sin submuestreo cromático (`subsampling=0`) |
-| `Procesar y Exportar...` | Botón de ejecución | Habilitado tras cargar RAW | Comprueba compatibilidad `JPEG + xyz_d50`, solicita ruta de guardado, ejecuta el revelado completo en hilo secundario y escribe siempre el sidecar `<nombre>.report.json` junto a la imagen |
+| `Procesar y Exportar...` | Botón de ejecución | Habilitado tras cargar RAW | Comprueba compatibilidad `JPEG + xyz_d50`, solicita ruta de guardado, ejecuta el revelado completo en hilo secundario y escribe siempre el sidecar `<nombre>.json` junto a la imagen |
 
-### Contrato de campos del informe `ProcessingReport` (`*.report.json`) {#processing_report_schema}
+### Contrato de campos del sidecar de metadatos (`<nombre>.json`) {#processing_report_schema}
+
+El sidecar es el archivo de metadatos que describe la imagen exportada y lleva su mismo nombre. Su contenido sigue el esquema `ProcessingReport`, igual en GUI, MCP, CLI y lote.
 
 | Campo raíz | Significado |
 |---|---|
@@ -44,7 +46,7 @@ En la GUI, los espacios RGB de salida requieren un JSON de calibración o un DCP
 | `recipe_transfer` | Autorización explícita vinculada por SHA-256 si la receta se transfirió a otra captura |
 | `capture` | Metadatos de captura, en toda exportación: `camera_make`, `camera_model`, `lens_model`, `focal_length_mm`, `focal_length_35mm`, `aperture_f_number`, `exposure_time_s`, `iso`, `focus_distance_m`, `timestamp_local`, `utc_offset`, `timestamp_utc` y `sources` (origen de cada campo). Lo que el RAW no declara queda en `null`; véase [fecha y hora de captura](#capture_time) |
 | `radiometry` | *(GUI, MCP, CLI y lote)* `ev100`, `is_radiometrically_linear`, `camera_neutral_effective`, `raw_saturated_fraction`, fracciones `< 0`/`> 1` y `channel_stats` (`min`, `max`, `p01`, `p99` calculados por bloques acotados y afinamiento de cuantiles por histograma sin copiar todo el búfer a `float64`, sujetos a `MemoryBudget` y cancelación) |
-| `artifacts` | *(GUI, MCP, CLI y lote)* Rutas relativas al sidecar, `sha256`, `dimensions` y recorte para `master` y `proxy` (`coordinate_mapping`: `pixel_exact_1to1` o `scaled`) |
+| `artifacts` | *(GUI, MCP, CLI y lote)* Rutas relativas al sidecar, `sha256`, `dimensions`, `icc_profile` y recorte para `master` y `proxy` (`coordinate_mapping`: `pixel_exact_1to1` o `scaled`) |
 | `proxy_steps` | *(Opcional / salida dual)* Tupla ordenada de `StepExecutionRecord` ejecutados en la rama proxy (`proxy_downsample`, `proxy_srgb`, `proxy_export`) con sus dominios, formas, parámetros resueltos, tiempos y diagnósticos |
 
 ### Fecha y hora de captura {#capture_time}
@@ -70,21 +72,56 @@ Para comprobar que varias tomas comparten condiciones, comparar `camera_model`, 
    - **En `float32`:** convierte sin recorte (`copy=False`) y recorre bloques de 512 filas para medir exactamente las fracciones de muestras `< 0.0` (`out_of_range_below_zero_fraction`) y `> 1.0` (`out_of_range_above_one_fraction`) con `clipped_low_fraction = 0.0` y `clipped_high_fraction = 0.0`.
    - **En `uint16`:** multiplica por `65535.0` por bloques de 512 filas, mide tanto fracciones fuera de `[0, 1]` como fracciones realmente recortadas al cuantizar y redondea con `np.rint` antes de restringir a `[0, 65535]`.
    - Determina automáticamente `bigtiff=True` si `out_arr.nbytes >= 3.5 GiB` (`3.5 * 1024^3 bytes`).
-   - Embebe metadatos JSON en la etiqueta TIFF `ImageDescription` declarando dominio, disposición, canales, estado de balance de blancos, codificación, escala `uint16`, métricas de fuera de rango/clipping, `non_finite_fraction` y lista `applied_operations`, sin etiquetar falsamente espacio sRGB sobre matrices lineales o `XYZ`.
+   - Embebe metadatos JSON en la etiqueta TIFF `ImageDescription` declarando dominio, disposición, canales, estado de balance de blancos, codificación, escala `uint16`, métricas de fuera de rango/clipping, `non_finite_fraction`, `icc_profile` y lista `applied_operations`, y embebe el [perfil ICC](#icc_profiles) del espacio en que están los datos.
    - Escribe de forma atómica mediante un archivo temporal en el mismo directorio (`fsync` + `os.replace`), de modo que un fallo de escritura no deje un TIFF truncado ni sobrescriba uno previo.
 4. **Ejecución del exportador derivado JPEG (`export_derived_jpeg`):**
    - Exige búfer RGB de 3 canales `(H, W, 3)` y `quality` en `[1..100]`, y rechaza explícitamente muestras no finitas (`NaN`/`Inf`) con `INVALID_NUMERICAL_DOMAIN` antes de cuantizar o escribir en disco.
-   - Calcula fracciones `< 0.0` y `> 1.0` previas, cuantiza `arr * 255.0` con `np.rint` y recorte `[0, 255]` a `uint8`, y guarda de forma atómica (temporal en el mismo directorio + `os.replace`) mediante `Pillow` con `subsampling=0` registrando `derived_display_export: true` y `non_finite_fraction: 0.0`.
-5. **Escritura del sidecar `.report.json`:** siempre en la GUI y en la CLI `develop`; serializa el `ProcessingReport` completo con sangría de 2 espacios y lo escribe atómicamente. Un sidecar anterior con el mismo nombre se sobrescribe (también si dos exportaciones solo difieren en la extensión; `artifacts.master` indica a qué imagen corresponde).
+   - Calcula fracciones `< 0.0` y `> 1.0` previas, cuantiza `arr * 255.0` con `np.rint` y recorte `[0, 255]` a `uint8`, y guarda de forma atómica (temporal en el mismo directorio + `os.replace`) mediante `Pillow` con `subsampling=0`, con su [perfil ICC](#icc_profiles) embebido, registrando `derived_display_export: true`, `non_finite_fraction: 0.0` e `icc_profile`.
+5. **Escritura del sidecar `<nombre>.json`:** siempre en la GUI y en la CLI `develop`; serializa el `ProcessingReport` completo con sangría de 2 espacios y lo escribe atómicamente. Un sidecar anterior con el mismo nombre se sobrescribe (también si dos exportaciones solo difieren en la extensión; `artifacts.master` indica a qué imagen corresponde).
 6. **Protección de las entradas** *(GUI, MCP, CLI y lote)*: el máster, el proxy y el informe se rechazan con `INVALID_PARAMETER`, antes de revelar, si apuntan al RAW, al `.cal`, a la receta o al DCP del revelado (también a través de un enlace), si dos salidas comparten ruta o si la salida tiene extensión de RAW (`.dng`, `.nef`, `.cr2`, `.cr3`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`, `.srw`, `.3fr`, `.fff`, `.iiq`), de modo que tampoco se escribe sobre otra captura.
 
 ## 5. Resultados y visualizaciones {#outputs_and_visualizations}
+
+### Perfil ICC embebido {#icc_profiles}
+
+Todo archivo exportado en un espacio estándar lleva su perfil ICC dentro (etiqueta TIFF 34675 o
+segmento ICC del JPEG), para que otras aplicaciones lo interpreten. No hay control para
+desactivarlo. Vale para la GUI, la CLI, MCP y los lotes, incluido el proxy JPEG.
+
+| `Espacio de color:` | Perfil embebido (matriz y curva) |
+|---|---|
+| `xyz_d50` con calibración | CIE XYZ D50 lineal |
+| `srgb` / `srgb_linear` | sRGB (IEC 61966-2-1) / primarios sRGB lineales |
+| `adobe_rgb` / `adobe_rgb_linear` | Compatible con Adobe RGB (1998), gamma 563/256 / lineal |
+| `prophoto` / `prophoto_linear` | ProPhoto RGB (ROMM), gamma 1,8 con tramo lineal / lineal |
+
+Los perfiles son ICC v2 generados por scientific-raw con las mismas matrices y curvas que
+producen los píxeles (`color/icc.py`); no se redistribuyen perfiles de terceros. El informe
+registra `icc_profile` en el diagnóstico del paso de exportación y en `artifacts.master` y
+`artifacts.proxy`: `embedded`, `name`, `color_space`, `transfer` y `sha256`; si no se embebe,
+`embedded: false` y `reason`:
+
+- `NOT_A_STANDARD_COLOR_SPACE`: RGB de cámara sin calibrar o datos CFA. Declarar un espacio
+  estándar sería falso, así que un visor los mostrará mal.
+- `NONSTANDARD_UINT16_SCALE`: TIFF `uint16` escrito por la API con una escala distinta de
+  `65535`.
+
+Las PNG para pantalla (vista previa, HFP y lupa por MCP, y la imagen del análisis de detalle)
+llevan el perfil sRGB; la vista previa sin calibración no, porque es RGB de cámara.
+
+Los archivos exportados antes de este cambio no llevan perfil: hay que volver a exportarlos.
+
+Un perfil matriz/curva no conserva en todas las aplicaciones los valores `< 0` o `> 1` de un
+TIFF `float32`: el archivo los guarda, pero el programa que convierta de color puede
+recortarlos. **Verificado:** colorimetría de cada perfil contra el pipeline, en coma flotante y
+con littleCMS, con datos sintéticos. **Pendiente:** apertura en Photoshop, GIMP, visores de
+Windows u otras aplicaciones con RAW reales.
 
 ### Metadatos embebidos y trazabilidad en disco {#embedded_and_disk_outputs}
 
 - **Archivo TIFF:** conserva 3 canales (`photometric="rgb"`) o un canal (`photometric="minisblack"`) con etiqueta `ImageDescription` JSON completa. En `float32`, preserva íntegramente los valores negativos y `> 1.0` generados en el pipeline lineal sin pérdida por cuantización entera.
 - **Archivo JPEG:** marcado explícitamente en metadatos de retorno como artefacto derivado de visualización (`derived_display_export=True`, codificación `uint8`, `subsampling=0`), no apto como salida radiométrica primaria.
-- **Archivo `*.report.json`:** permite auditar posteriormente qué archivo RAW exacto (`sha256`), qué calibración (`manifest_sha256`, `profile_sha256`), qué operadores y versiones, qué tiempo por etapa (`duration_ms`) y qué parámetros efectivos produjeron la imagen.
+- **Sidecar `<nombre>.json`:** permite auditar posteriormente qué archivo RAW exacto (`sha256`), qué calibración (`manifest_sha256`, `profile_sha256`), qué operadores y versiones, qué tiempo por etapa (`duration_ms`) y qué parámetros efectivos produjeron la imagen.
 - **Consola científica en GUI:** al concluir la exportación, escribe una línea por paso en `Registro de ejecución` indicando operador, versión, transición de dominio, parámetros resueltos y `dtype`, y envía a `Advertencias científicas` los avisos del informe.
 
 ## 6. Criterios de decisión e interpretación {#decision_criteria}
@@ -106,12 +143,12 @@ Para comprobar que varias tomas comparten condiciones, comparar `camera_model`, 
 
 ### Automatización disponible {#automation_scope}
 
-- **CLI:** `scientific-raw develop <raw> --output <ruta> [--manifest ... --profile ... --demosaicing ... --encoding float32|uint16 --precision float64|float32 --wb evaluator|measured|camera --color-space ... --mode strict|standard --report <report.json>]`. El informe se imprime por la salida estándar y se guarda siempre: en `<salida>.report.json` o en la ruta de `--report`. Con otra carpeta, `artifacts.master.relative_path` se calcula respecto a ella.
+- **CLI:** `scientific-raw develop <raw> --output <ruta> [--manifest ... --profile ... --demosaicing ... --encoding float32|uint16 --precision float64|float32 --wb evaluator|measured|camera --color-space ... --mode strict|standard --report <report.json>]`. El informe se imprime por la salida estándar y se guarda siempre: en `<salida>.json` (la salida sin su extensión de imagen) o en la ruta de `--report`. Con otra carpeta, `artifacts.master.relative_path` se calcula respecto a ella.
 - **MCP:** `develop_and_export(output_path=..., report_path=..., save_report_json=...)` ejecuta la cadena completa y devuelve rutas, calibración e informe completo en JSON. El sidecar se escribe salvo que la llamada pida `save_report_json=false`; `export_report_json` de `update_parameters` se acepta por compatibilidad y no tiene efecto. Con `report_path` en otra carpeta, `artifacts.master.relative_path` se calcula respecto a ella. Con la GUI abierta, al terminar se actualizan los pasos, avisos, diagnóstico de ruido y estado igual que tras una exportación manual.
 
 ### Comportamiento verificado, elementos pendientes y limitaciones {#verified_and_limits}
 
-- **Comportamiento verificado:** exportación atómica (temporal + `os.replace`) de TIFF `float32` sin clipping y `uint16` cuantizada por bloques, BigTIFF automático a partir de `3.5 GiB`, JPEG `uint8` `subsampling=0` con métricas explícitas de recorte, informes `.report.json` atómicos, hashes canónicos SHA-256 de receta y comprobación atómica previa `validate_and_plan` con prevención de dobles correcciones (`apply_once`).
+- **Comportamiento verificado:** exportación atómica (temporal + `os.replace`) de TIFF `float32` sin clipping y `uint16` cuantizada por bloques, BigTIFF automático a partir de `3.5 GiB`, JPEG `uint8` `subsampling=0` con métricas explícitas de recorte, sidecars `<nombre>.json` atómicos, hashes canónicos SHA-256 de receta y comprobación atómica previa `validate_and_plan` con prevención de dobles correcciones (`apply_once`).
 - **Pendientes y limitaciones conocidas:**
   - **Ruido CFA:** GUI y MCP transmiten las opciones de ruido al revelado. La pestaña Ruido permite ensayar los parches neutrales antes de exportar; el informe registra fuente, decisiones, parámetros y backend. En la exportación GUI, el botón de cancelación sigue restringido a exportaciones con ruido activo; en el servicio y en lotes (`CancellationToken`), la cancelación cooperativa se comprueba al inicio, entre pasos de `RecipeExecutor`, en tiles/bloques paralelos de demosaicing (`bilinear`/`malvar2004`), color, cuantización y exportación sin dejar salidas parciales. La vista previa no muestra el denoising. El manifiesto debe pertenecer al mismo RAW por SHA-256.
   - **CLI limitado a TIFF:** la bandera `--encoding` del subcomando CLI actual `scientific-raw develop` admite únicamente `float32` y `uint16` (la exportación a formato `JPEG` está expuesta en GUI, MCP, CLI `batch` y API `develop_raw_service`).
@@ -148,13 +185,37 @@ del equipo), `cpu` o `gpu`; por CLI, `develop --backend` y `batch --backend` adm
 mismos valores. No forma parte de la receta ni de su hash; las recetas antiguas que
 guardaban el motor de ruido se leen ignorándolo.
 
-Con GPU se reduce el ruido CFA y se corrige la aberración cromática con cualquier precisión;
-el demosaico bilineal o Malvar, la matriz de color y la conversión al espacio de trabajo con
-su curva solo con float32. Como la reducción de ruido exige float64, con ella activa el
-demosaico y el color se calculan en CPU. El resto (decodificación, normalización, objetivo,
-enfoque, ajustes de carta, estadísticas y escritura TIFF/JPEG) sigue en CPU. Los pasos
-calculados en GPU lo registran en el informe (`diagnostics.backend`); el ruido añade el
-aviso `NOISE_GPU_FLOAT32_SYNTHETIC_VALIDATION_ONLY`. Con float32, superpíxel o Menon se
-demosaican en CPU y el informe lo avisa con `GPU_NOT_IMPLEMENTED_RAN_ON_CPU`.
+Con GPU se reduce el ruido CFA, se corrigen la aberración cromática y el objetivo, y se demosaica con Menon,
+DCB, MLRI, ARI, VNG4, DLMMSE o AHD con cualquier precisión; el demosaico bilineal o Malvar, la matriz de
+color y la conversión al espacio de trabajo con su curva solo con float32. Como la reducción
+de ruido exige float64, con ella activa esos últimos pasos se calculan en CPU. El resto
+(decodificación, normalización, ajustes de carta, estadísticas y escritura
+TIFF/JPEG) sigue en CPU. Los pasos calculados en GPU lo registran en el informe
+(`diagnostics.backend`); el ruido añade el aviso `NOISE_GPU_FLOAT32_SYNTHETIC_VALIDATION_ONLY`.
+Con float32, superpíxel se demosaica en CPU y el informe lo avisa con
+`GPU_NOT_IMPLEMENTED_RAN_ON_CPU`.
+
+Menon, DCB, MLRI, ARI y VNG4 ejecutan en GPU el mismo código que en CPU, por bloques con
+solape. **Verificado** en una RTX 3060 Laptop con un NEF de 24 MP sin perfil, en float64 y
+float32: resultado idéntico en Menon, DCB y VNG4, y diferencia máxima de 3e-8 en MLRI y ARI.
+El paso de demosaico baja de 8–73 s a 1,1–3,5 s.
+
+DLMMSE mide primero, con la imagen entera, la varianza de ruido automática y la usa en todos
+los bloques. Con el mismo NEF el paso baja de 12 s a 2,5 s, con una diferencia máxima de 8e-9.
+
+AHD (versión 1.0.1) baja de 30–36 s a 1,9–3,6 s, sin diferencia con la CPU. La 1.0.1 trata como
+empate los conteos de homogeneidad iguales, por lo que no coincide exactamente con TIFF
+exportados con la 1.0.0: en el NEF de prueba cambia el 0,9 % de los píxeles en más de 0,001
+(valores lineales de 0 a 1), con un máximo de 0,03.
+
+El enfoque calcula en GPU los filtros, las medianas del ruido y la ganancia, y aplica la ganancia
+en CPU. Con el mismo NEF el paso baja de 2,8 s a 1,2–1,5 s, con una diferencia máxima de 5e-7.
+La tabla de ruido interpola por claridad: si salta mucho entre claridades casi iguales, el
+redondeo float32 se amplifica (hasta 1e-4 en una imagen sintética mitad lisa, mitad ruido).
+
+La corrección de objetivo usa en GPU las mismas ecuaciones de `optics_core` y el mismo
+remuestreo cúbico. **Verificado** con el mismo NEF y una distorsión manual: el paso baja de
+12,9 s a 1,5–1,8 s, sin diferencia en float64 y con 9e-8 como máximo en float32. **Pendiente:**
+perfiles reales de catálogo y CAL sobre GPU.
 
 **Verificado** en una RTX 3060 Laptop con un NEF de 24 MP y perfil: diferencia máxima de 1,3e-6 en el resultado float32, 1 código en TIFF uint16 y 4 niveles en menos del 0,01 % de las muestras del JPEG; máscaras idénticas. **Pendiente:** otras GPU, sensores mayores, memoria insuficiente real y lotes largos.

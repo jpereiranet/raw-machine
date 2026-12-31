@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from scientific_raw.color.icc import standard_profile
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.detail.engine import BAND_NAMES, BANDS, DetailResult, DetailState
@@ -162,7 +163,8 @@ def composite(
 
 def png_bytes(rgb: np.ndarray) -> bytes:
     stream = io.BytesIO()
-    Image.fromarray(rgb, "RGB").save(stream, "PNG")
+    srgb = standard_profile("srgb", "trc").data
+    Image.fromarray(rgb, "RGB").save(stream, "PNG", icc_profile=srgb)
     return stream.getvalue()
 
 

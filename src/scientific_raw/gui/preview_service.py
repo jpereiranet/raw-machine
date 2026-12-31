@@ -453,6 +453,7 @@ class PreviewService:
         snapshot: dict | None = None,
         manifest_path: Path | None = None,
         draft: bool = False,
+        device: str = "cpu",
     ) -> tuple[np.ndarray, dict | None]:
         """Camera RGB after the catalogue or CAL lens correction; a failure is reported, not hidden."""
         block = lens_block_of_file(manifest_path)
@@ -475,10 +476,10 @@ class PreviewService:
                 )
             if draft:  # half resolution and bilinear while a control is being dragged
                 height, width = cam_rgb.shape[:2]
-                corrected, _, _, _ = correct_lens(cam_rgb[::2, ::2], plan, order=1)
+                corrected, _, _, _ = correct_lens(cam_rgb[::2, ::2], plan, order=1, device=device)
                 corrected = corrected.repeat(2, axis=0).repeat(2, axis=1)[:height, :width]
             else:
-                corrected, _, _, _ = correct_lens(cam_rgb, plan)
+                corrected, _, _, _ = correct_lens(cam_rgb, plan, device=device)
         except ScientificRawError as exc:
             if exc.code == ErrorCode.CANCELLED:
                 raise
@@ -603,6 +604,7 @@ class PreviewService:
                 recipe_catalog_snapshot(manifest_path),
                 manifest_path,
                 draft=lens_draft,
+                device=backend,
             )
         wb_applied = False
         calibrated_rgb = False

@@ -685,7 +685,9 @@ class ScientificRawMainWindow(
         self._accordion_sections["color_wb"].set_title(
             tr_ui(_CTX, "section.color_wb.title", "2. White Balance & Color")
         )
-        self._accordion_sections["tone"].set_title(tr_ui(_CTX, "section.tone.title", "3. Tone-OECF"))
+        self._accordion_sections["tone"].set_title(
+            tr_ui(_CTX, "section.tone.title", "3. Tone-OECF")
+        )
         self._accordion_sections["demosaicing"].set_title(
             tr_ui(_CTX, "section.demosaicing.title", "4. Demosaicing")
         )

@@ -262,7 +262,20 @@ def test_gui_export_passes_current_noise_configuration_and_chart(monkeypatch, tm
         assert captured["noise_cancellation_token"] is not None
         # The sidecar is written even though the old recipe flag above is off.
         assert captured["collect_scientific_metrics"] is True
-        assert (tmp_path / "out.report.json").is_file()
+        assert (tmp_path / "out.json").is_file()
+
+        # The sidecar shares the image name: it must never replace the CAL in use.
+        state.manifest_path = tmp_path / "cal.json"
+        state.manifest_path.write_text("calibration", encoding="utf-8")
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *_: (str(tmp_path / "cal.tif"), "")
+        )
+        for name in ("warning", "critical"):
+            monkeypatch.setattr(module.QMessageBox, name, lambda *_: None)
+        captured.clear()
+        export._on_export_clicked()
+        assert not captured
+        assert state.manifest_path.read_text(encoding="utf-8") == "calibration"
     finally:
         export.close()
         assert qt_app is not None

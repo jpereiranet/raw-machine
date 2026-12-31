@@ -26,7 +26,7 @@ def raw(tmp_path: Path) -> Path:
 
 def test_distinct_outputs_are_accepted(raw: Path, tmp_path: Path) -> None:
     ensure_outputs_preserve_sources(
-        (tmp_path / "out.tif", None, tmp_path / "out.report.json"), (raw, None)
+        (tmp_path / "out.tif", None, tmp_path / "out.json"), (raw, None)
     )
 
 

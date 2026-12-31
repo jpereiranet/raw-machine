@@ -20,6 +20,7 @@ contracts:
   internal_clipping: false
 validation:
   requirement_ids: [ARCH-002]
-  evidence_ids: [tests/integration/test_h07_end_to_end.py]
+  evidence_ids: [tests/integration/test_h07_end_to_end.py, tests/unit/test_export_icc.py]
 limitations:
+  - 'Embebe el ICC solo en XYZ D50 y espacios RGB estándar; RGB de cámara y CFA quedan sin perfil.'
   - 'uint16 cuantiza y recorta a [0, 65535] registrando fracciones en el diagnóstico.'

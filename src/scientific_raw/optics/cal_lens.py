@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from scientific_raw.calibration.compatibility import _match_camera_model
+from scientific_raw.calibration.compatibility import match_camera_model
 from scientific_raw.core.buffers import RawFrame
 from scientific_raw.core.errors import ScientificRawError
 
@@ -48,9 +48,10 @@ def _same_camera(block: dict[str, Any], frame: RawFrame) -> bool:
     make, model = frame.sensor.camera_make, frame.sensor.camera_model
     if not measured or not model:
         return False
+    exif = frame.sensor.camera_model_exif
     return (
-        measured.casefold() == model.strip().casefold()
-        or _match_camera_model(make, model, measured) is not None
+        measured.casefold() in {name.strip().casefold() for name in (model, exif) if name}
+        or match_camera_model(make, model, measured, exif) is not None
     )
 
 

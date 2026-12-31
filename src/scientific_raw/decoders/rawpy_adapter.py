@@ -46,6 +46,7 @@ class RawInspectionReport(StrictModel):
     capture_metadata_sources: dict[str, str] = {}
     camera_make: str | None = None
     camera_model: str | None = None
+    camera_model_exif: str | None = None
     decoder_name: str = "rawpy"
     rawpy_version: str
     libraw_version: str
@@ -274,6 +275,7 @@ class RawPyDecoder:
         sensor = SensorMetadata(
             camera_make=report.camera_make,
             camera_model=report.camera_model,
+            camera_model_exif=report.camera_model_exif,
             cfa_pattern=report.cfa_pattern_string,
             cfa_planes=CFA_PLANE_ORDER if report.layout == Layout.BAYER else None,
             black_level_per_plane=report.black_level_per_plane,

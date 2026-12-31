@@ -77,8 +77,8 @@ class PrecisionExecSection(QWidget):
                 note += " " + tr_ui(
                     _CTX,
                     "precision.note_float64_stages",
-                    "With float64, demosaicing and color run on the CPU; noise reduction "
-                    "still uses the GPU.",
+                    "With float64, color and bilinear or Malvar demosaicing run on the CPU; "
+                    "noise reduction still uses the GPU.",
                 )
         else:
             note += " " + tr_ui(

@@ -77,3 +77,16 @@ def load_cupy() -> Any:
             ErrorCode.UNSUPPORTED_INPUT, f"GPU backend unavailable: {status['reason']}"
         )
     return module
+
+
+def array_modules(array: Any) -> tuple[Any, Any]:
+    """``(array module, ndimage module)`` that work on ``array``: NumPy/SciPy or CuPy."""
+    if type(array).__module__.split(".")[0] == "cupy":
+        import cupy
+        from cupyx.scipy import ndimage as gpu_ndimage
+
+        return cupy, gpu_ndimage
+    import numpy as np
+    from scipy import ndimage
+
+    return np, ndimage

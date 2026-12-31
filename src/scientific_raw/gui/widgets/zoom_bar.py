@@ -38,6 +38,7 @@ class ZoomBar(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._current_percent: float = 100.0
+        self._shown_percent: float | None = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 3, 0, 3)
@@ -53,6 +54,10 @@ class ZoomBar(QWidget):
         self._has_custom_status = False
         layout.addWidget(self.info_label)
         layout.addStretch(1)
+
+        self.zoom_level_label = bind_ui_id(QLabel(), "zoom_bar.zoom_level_label")
+        self.zoom_level_label.setStyleSheet("font-weight: bold;")
+        layout.addWidget(self.zoom_level_label)
 
         self.zoom_out_btn = bind_ui_id(QPushButton(), "zoom_bar.zoom_out_btn")
         self.zoom_out_btn.setIcon(lucide_icon("zoom-out", size=15))
@@ -100,6 +105,14 @@ class ZoomBar(QWidget):
                 "Warning: low-quality preview with minimal adjustments",
             )
         )
+        self.zoom_level_label.setToolTip(
+            tr_ui(
+                _CTX,
+                "zoom_bar.zoom_level_label.tooltip",
+                "Current zoom of the displayed image (100% = one image pixel per screen pixel)",
+            )
+        )
+        self._update_zoom_level_label()
         if not self._has_custom_status:
             self.info_label.setText(tr_ui(_CTX, "zoom_bar.info_empty", "No image"))
         self.zoom_out_btn.setToolTip(tr_ui(_CTX, "zoom_bar.zoom_out_btn.tooltip", "Zoom out"))
@@ -108,6 +121,12 @@ class ZoomBar(QWidget):
         self.zoom_in_btn.setToolTip(tr_ui(_CTX, "zoom_bar.zoom_in_btn.tooltip", "Zoom in"))
         self.fit_btn.setText(tr_ui(_CTX, "zoom_bar.fit_btn", "Fit"))
         self.fit_btn.setToolTip(tr_ui(_CTX, "zoom_bar.fit_btn.tooltip", "Fit image to viewer"))
+
+    def _update_zoom_level_label(self) -> None:
+        percent = "—" if self._shown_percent is None else f"{self._shown_percent:.0f}%"
+        self.zoom_level_label.setText(
+            tr_ui(_CTX, "zoom_bar.zoom_level_label", "Zoom: {percent}", percent=percent)
+        )
 
     def set_status_text(self, text: str) -> None:
         """Update left status summary (resolution / zoom info)."""
@@ -119,7 +138,14 @@ class ZoomBar(QWidget):
         self.preview_warning.setVisible(visible)
 
     def sync_zoom_percent(self, percent: float) -> None:
-        """Update displayed zoom value without re-emitting selection signals."""
+        """Update displayed zoom value without re-emitting selection signals.
+
+        A value of zero or less means that there is no image.
+        """
+        self._shown_percent = percent if percent > 0.0 else None
+        self._update_zoom_level_label()
+        if self._shown_percent is None:
+            percent = 100.0
         self._current_percent = max(5.0, min(800.0, percent))
         self.zoom_combo.blockSignals(True)
         try:

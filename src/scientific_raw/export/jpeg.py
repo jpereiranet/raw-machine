@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
 
+from scientific_raw.color.icc import not_embedded, profile_for_descriptor
 from scientific_raw.core.atomic_io import atomic_write_target
 from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
@@ -178,6 +179,9 @@ def export_derived_jpeg(
     }
     if exif is not None:
         save_kwargs["exif"] = exif.tobytes()
+    profile = profile_for_descriptor(buffer.descriptor)
+    if profile is not None:
+        save_kwargs["icc_profile"] = profile.data
     with atomic_write_target(output_path, suffix=f"{output_path.suffix or '.jpg'}.tmp") as tmp_path:
         img.save(str(tmp_path), **save_kwargs)
 
@@ -189,6 +193,9 @@ def export_derived_jpeg(
         "encoding": "uint8",
         "dimensions": [int(u8.shape[1]), int(u8.shape[0])],
         "exif_embedded": exif is not None,
+        "icc_profile": not_embedded("NOT_A_STANDARD_COLOR_SPACE")
+        if profile is None
+        else profile.describe(),
         "domain": buffer.descriptor.domain.value,
         "color_encoding": buffer.descriptor.encoding,
         "out_of_range_below_zero_fraction": below_zero,

@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 import tifffile
 
+from scientific_raw.color.icc import not_embedded, profile_for_descriptor
 from scientific_raw.core.atomic_io import atomic_write_target
 from scientific_raw.core.buffers import ImageBuffer
 from scientific_raw.core.domains import Domain, Layout
@@ -40,7 +41,11 @@ def export_scientific_tiff(
     uint16_scale: float = 65535.0,
     bigtiff: bool | None = None,
 ) -> dict[str, Any]:
-    """Export an ImageBuffer to scientific TIFF without fake sRGB tagging (ARCH-002)."""
+    """Export an ImageBuffer to scientific TIFF (ARCH-002).
+
+    A buffer in a standard space carries its ICC profile. Camera RGB and CFA data carry none:
+    tagging them would declare a space they are not in.
+    """
     if encoding not in ("float32", "uint16"):
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER,
@@ -107,7 +112,7 @@ def export_scientific_tiff(
     use_bigtiff = (
         bool(bigtiff) if bigtiff is not None else (out_arr.nbytes >= _BIGTIFF_THRESHOLD_BYTES)
     )
-    metadata = {
+    metadata: dict[str, Any] = {
         "scientific_raw": True,
         "domain": buffer.descriptor.domain.value,
         "layout": buffer.descriptor.layout.value,
@@ -126,6 +131,15 @@ def export_scientific_tiff(
 
     metadata.update(invalidity_summary(buffer))
     photometric = "rgb" if out_arr.ndim == 3 and out_arr.shape[2] == 3 else "minisblack"
+    profile = profile_for_descriptor(buffer.descriptor) if photometric == "rgb" else None
+    if profile is None:
+        metadata["icc_profile"] = not_embedded("NOT_A_STANDARD_COLOR_SPACE")
+    elif encoding == "uint16" and scale != 65535.0:
+        # The profile reads 65535 as 1.0; with another scale it would misstate the values.
+        profile = None
+        metadata["icc_profile"] = not_embedded("NONSTANDARD_UINT16_SCALE")
+    else:
+        metadata["icc_profile"] = profile.describe()
     with atomic_write_target(output_path, suffix=f"{output_path.suffix or '.tif'}.tmp") as tmp_path:
         tifffile.imwrite(
             str(tmp_path),
@@ -133,6 +147,7 @@ def export_scientific_tiff(
             bigtiff=use_bigtiff,
             photometric=photometric,
             description=json.dumps(metadata, ensure_ascii=False),
+            iccprofile=None if profile is None else profile.data,
         )
     return metadata
 

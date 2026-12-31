@@ -25,7 +25,8 @@ contracts:
   correction_id: sharpen
 validation:
   requirement_ids: []
-  evidence_ids: [tests/numerical/test_sharpen.py, tests/unit/test_sharpen_pipeline.py]
+  evidence_ids: [tests/numerical/test_sharpen.py, tests/unit/test_sharpen_pipeline.py, tests/unit/test_gpu_sharpen.py]
 limitations:
+  - 'GPU (CuPy): máximo 5e-7 frente a CPU en un NEF real; una tabla de ruido con saltos bruscos amplifica el redondeo float32 (1e-4 en un caso sintético). Probado solo en una RTX 3060 Laptop.'
   - 'Calibrated (standard) mode only. Synthetic evidence only; no real captures yet.'
   - 'Noise bound from the camera model assumes grey areas.'

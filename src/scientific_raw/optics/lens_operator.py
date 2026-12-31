@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import fields
 from typing import Any
 
 import numpy as np
-from scipy.ndimage import map_coordinates, spline_filter
+from scipy import ndimage
 
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import Domain, Layout
@@ -24,13 +25,33 @@ _ROWS = 256
 
 
 def correct_lens(
-    data: np.ndarray, plan: dict[str, Any], *, order: int = 3
+    data: np.ndarray, plan: dict[str, Any], *, order: int = 3, device: str = "cpu"
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
     """``(corrected, outside, source_x, source_y)`` for an H×W×3 linear camera RGB image.
 
     ``outside`` marks output pixels whose source falls off the captured image; they are zero.
     The source coordinates are those of green, or ``None`` when geometry is not changed.
+    ``device="gpu"`` computes on CUDA in the same precision; the arrays stay on the host.
     """
+    if device != "gpu":
+        return _correct_lens(np, ndimage, np.asarray, data, plan, order)
+    from scientific_raw.execution import gpu_kernels
+
+    with gpu_kernels.device() as cp:
+        from cupyx.scipy import ndimage as gpu_ndimage
+
+        return _correct_lens(cp, gpu_ndimage, cp.asnumpy, data, plan, order)
+
+
+def _correct_lens(
+    xp: Any,
+    filters: Any,
+    host: Callable[[Any], np.ndarray],
+    data: np.ndarray,
+    plan: dict[str, Any],
+    order: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
+    """``correct_lens`` with the array module ``xp`` and its ndimage; one plane at a time."""
     from optics_core import build
 
     height, width = data.shape[:2]
@@ -42,12 +63,12 @@ def correct_lens(
     outside = np.zeros((height, width), dtype=bool)
     source_x = np.empty((height, width), np.float32) if geometry else None
     source_y = np.empty((height, width), np.float32) if geometry else None
-    x = np.arange(width) + 0.5
+    x = xp.arange(width) + 0.5
     for channel, name in enumerate("rgb"):
-        plane = data[..., channel]
+        plane = xp.asarray(data[..., channel])
         coefficients = (
             (
-                spline_filter(plane.astype(np.float64), order=order, mode="nearest")
+                filters.spline_filter(plane.astype(xp.float64), order=order, mode="nearest")
                 if order > 1
                 else plane
             )
@@ -56,25 +77,28 @@ def correct_lens(
         )
         for y0 in range(0, height, _ROWS):
             rows = slice(y0, min(y0 + _ROWS, height))
-            gx, gy = np.meshgrid(x, np.arange(rows.start, rows.stop) + 0.5)
+            gx, gy = xp.meshgrid(x, xp.arange(rows.start, rows.stop) + 0.5)
             if geometry:
                 sx, sy = correction.source_coordinates(gx, gy, name)
-                values = map_coordinates(
-                    coefficients, [sy - 0.5, sx - 0.5], order=order, mode="nearest", prefilter=False
+                values = filters.map_coordinates(
+                    coefficients,
+                    xp.stack((sy - 0.5, sx - 0.5)),
+                    order=order,
+                    mode="nearest",
+                    prefilter=False,
                 )
                 off = (sx < 0) | (sx > width) | (sy < 0) | (sy > height)
-                outside[rows] |= off
+                outside[rows] |= host(off)
                 if name == "g":
-                    source_x[rows], source_y[rows] = sx, sy
+                    source_x[rows], source_y[rows] = host(sx), host(sy)
             else:
-                sx, sy, values = gx, gy, plane[rows].astype(np.float64)
-                off = None
+                sx, sy, values = gx, gy, plane[rows].astype(xp.float64)
             if correction.vignetting is not None:
                 # Pixels read from outside are zeroed below; do not extrapolate the falloff to them.
                 values = values * correction.vignetting.gain(
-                    np.clip(sx, 0, width), np.clip(sy, 0, height)
+                    xp.clip(sx, 0, width), xp.clip(sy, 0, height)
                 )
-            out[rows, :, channel] = values
+            out[rows, :, channel] = host(values)
     out[outside] = 0
     return out, outside, source_x, source_y
 
@@ -150,7 +174,8 @@ class LensProfileOperator:
     ) -> OperatorResult:
         self.plan(buffer, params, context)
         plan = params["plan"]
-        out, outside, sx, sy = correct_lens(buffer.data, plan)
+        device = "gpu" if context.metadata.get("device") == "gpu" else "cpu"
+        out, outside, sx, sy = correct_lens(buffer.data, plan, device=device)
         masks = buffer.masks
         if sx is not None:
             row = np.clip(np.floor(sy).astype(np.intp), 0, out.shape[0] - 1)
@@ -181,6 +206,10 @@ class LensProfileOperator:
             "unavailable": plan.get("unavailable", {}),
             "outside_fraction": float(np.count_nonzero(outside) / outside.size),
         }
+        if device == "gpu":
+            from scientific_raw.execution import gpu_kernels
+
+            diagnostics |= {**gpu_kernels.gpu_diagnostics(), "compute_dtype": "float64"}
         warnings = tuple(
             f"Lens {name}: not corrected ({reason})"
             for name, reason in plan.get("unavailable", {}).items()

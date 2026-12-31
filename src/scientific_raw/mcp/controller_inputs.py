@@ -46,6 +46,7 @@ class InputTools(ControllerAttributes):
         return SensorMetadata(
             camera_make=report.camera_make,
             camera_model=report.camera_model,
+            camera_model_exif=report.camera_model_exif,
             cfa_pattern=report.cfa_pattern_string,
             black_level_per_plane=report.black_level_per_plane,
             white_level_per_plane=report.white_level_per_plane,
@@ -76,7 +77,8 @@ class InputTools(ControllerAttributes):
             if res.mode == "strict" and res.binding_status == "incompatible":
                 raise ScientificRawError(
                     ErrorCode.PROFILE_SEMANTIC_MISMATCH,
-                    "Calibration is incompatible with the camera in strict mode",
+                    f"Calibration is incompatible with the camera in strict mode: "
+                    f"{res.binding_mismatch()}",
                 )
         except ScientificRawError as exc:
             self.session.calibration = None
@@ -245,7 +247,8 @@ class InputTools(ControllerAttributes):
             res = self._revalidate_calibration()
             if res is not None and res.mode == "strict" and res.binding_status == "incompatible":
                 raise ScientificRawMcpError(
-                    "Calibration is incompatible with the camera in strict mode",
+                    f"Calibration is incompatible with the camera in strict mode: "
+                    f"{res.binding_mismatch()}",
                     stage="calibration",
                 )
         except (ScientificRawMcpError, OSError, ValueError) as exc:

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from scientific_raw.color.icc import standard_profile
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.execution.device import (
     compute_device,
@@ -114,7 +115,7 @@ class PreviewTools(ControllerAttributes):
                 image = Image.fromarray(result.image)
                 image.thumbnail((max_dimension, max_dimension))
                 output = io.BytesIO()
-                image.save(output, format="PNG")
+                image.save(output, format="PNG", icc_profile=standard_profile("srgb", "trc").data)
                 data["image"] = {
                     "mime_type": "image/png",
                     "width": image.width,
@@ -198,7 +199,9 @@ class PreviewTools(ControllerAttributes):
                 from PIL import Image
 
                 output = io.BytesIO()
-                Image.fromarray(to_display(xyz)).save(output, format="PNG")
+                Image.fromarray(to_display(xyz)).save(
+                    output, format="PNG", icc_profile=standard_profile("srgb", "trc").data
+                )
                 image = {
                     "mime_type": "image/png",
                     "width": box[2],
@@ -382,7 +385,9 @@ class PreviewTools(ControllerAttributes):
             image = Image.fromarray(preview.display_rgb_u8)
             image.thumbnail((max_dimension, max_dimension))
             output = io.BytesIO()
-            image.save(output, format="PNG")
+            # Without a calibration the pixels are camera RGB, which is not sRGB.
+            icc = standard_profile("srgb", "trc").data if preview.calibrated_rgb else None
+            image.save(output, format="PNG", icc_profile=icc)
             data["image"] = {
                 "mime_type": "image/png",
                 "width": image.width,

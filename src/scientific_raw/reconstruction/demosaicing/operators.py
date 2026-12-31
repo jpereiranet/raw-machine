@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from scientific_raw.execution.cancellation import (
 )
 from scientific_raw.execution.gpu_kernels import GPU_DEMOSAICING
 from scientific_raw.execution.memory_budget import current_memory_budget
+from scientific_raw.execution.parallel import negative_mask
 from scientific_raw.reconstruction.demosaicing.algorithms.ahd import (
     DEFAULT_AUXILIARY_RGB_TO_XYZ,
     DEFAULT_AUXILIARY_WHITE_XYZ,
@@ -27,7 +29,11 @@ from scientific_raw.reconstruction.demosaicing.algorithms.ahd import (
 from scientific_raw.reconstruction.demosaicing.algorithms.ari import demosaic_ari
 from scientific_raw.reconstruction.demosaicing.algorithms.bilinear import demosaic_bilinear
 from scientific_raw.reconstruction.demosaicing.algorithms.dcb import demosaic_dcb
-from scientific_raw.reconstruction.demosaicing.algorithms.dlmmse2005 import demosaic_dlmmse2005
+from scientific_raw.reconstruction.demosaicing.algorithms.dlmmse2005 import (
+    demosaic_dlmmse2005,
+    noise_variance_of,
+    residual_magnitudes,
+)
 from scientific_raw.reconstruction.demosaicing.algorithms.malvar2004 import demosaic_malvar2004
 from scientific_raw.reconstruction.demosaicing.algorithms.menon2007 import demosaic_menon2007
 from scientific_raw.reconstruction.demosaicing.algorithms.mlri import demosaic_mlri
@@ -133,7 +139,33 @@ class _BaseBayerDemosaicOperator:
 
         step_warnings: tuple[str, ...] = ()
         operator_id = self.descriptor.operator_id
-        if context.metadata.get("backend") == "gpu" and operator_id in GPU_DEMOSAICING:
+        cancel_token = context.metadata.get("cancellation_token") or context.metadata.get(
+            "noise_cancellation_token"
+        )
+        # These compute in float64 on both devices, so the GPU serves either precision.
+        kernel = (
+            self._block_kernel
+            if isinstance(self, _ArrayModuleDemosaicOperator)
+            and context.metadata.get("device") == "gpu"
+            else None
+        )
+        if kernel is not None:
+            check = getattr(cancel_token, "check", None)
+            algorithm, halo, diagnostics = kernel(buffer.data, pattern, params, target_dtype, check)
+            rgb = gpu_kernels.demosaic_tiles(
+                algorithm,
+                buffer.data,
+                halo=halo,
+                dtype=target_dtype,
+                check=check,
+            )
+            out_masks = _propagate_fullres_masks(buffer.masks, rgb)
+            diagnostics = {
+                **diagnostics,
+                **gpu_kernels.gpu_diagnostics(),
+                "compute_dtype": "float64",
+            }
+        elif context.metadata.get("backend") == "gpu" and operator_id in GPU_DEMOSAICING:
             rgb = gpu_kernels.demosaic(operator_id, buffer.data, pattern)
             radius = 2 if operator_id == "reconstruction.malvar2004" else 1
             out_masks = _propagate_fullres_masks(buffer.masks, rgb, invalid_radius=radius)
@@ -141,9 +173,6 @@ class _BaseBayerDemosaicOperator:
         else:
             if context.metadata.get("backend") == "gpu":
                 step_warnings = (f"GPU_NOT_IMPLEMENTED_RAN_ON_CPU:{operator_id}",)
-            cancel_token = context.metadata.get("cancellation_token") or context.metadata.get(
-                "noise_cancellation_token"
-            )
             with active_cancellation_token(cancel_token):
                 rgb, out_masks, diagnostics = self._run_algorithm(
                     buffer.data, pattern, buffer, params, target_dtype
@@ -186,11 +215,7 @@ def _propagate_fullres_masks(
     """Propagate spatial masks to full-resolution RGB output without large temp arrays."""
     if masks is None:
         return None
-    h, w = rgb.shape[:2]
-    neg = np.zeros((h, w), dtype=np.bool_)
-    for y0 in range(0, h, 512):
-        y1 = min(y0 + 512, h)
-        neg[y0:y1] = np.any(rgb[y0:y1] < 0.0, axis=-1)
+    neg = negative_mask(rgb)
     invalid = masks.invalid
     if invalid is not None and invalid_radius:
         from scipy.ndimage import maximum_filter
@@ -229,6 +254,42 @@ def _demosaic_tiled(
         memmap_output_path=Path(memmap_path) if memmap_path is not None else None,
     )
     return rgb, metrics.tile_count
+
+
+class _ArrayModuleDemosaicOperator(_BaseBayerDemosaicOperator):
+    """Demosaicers whose algorithm runs unchanged on NumPy (whole frame) or CuPy (blocks)."""
+
+    def _kernel(
+        self,
+        pattern: tuple[tuple[str, str], tuple[str, str]],
+        params: dict[str, Any],
+        target_dtype: str,
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
+        """``(algorithm of the CFA, halo in pixels for blocks, diagnostics)``."""
+        raise NotImplementedError
+
+    def _block_kernel(
+        self,
+        cfa: np.ndarray,
+        pattern: tuple[tuple[str, str], tuple[str, str]],
+        params: dict[str, Any],
+        target_dtype: str,
+        check: Callable[[], None] | None,
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
+        """``_kernel`` for a run by blocks; override to measure the whole frame first."""
+        return self._kernel(pattern, params, target_dtype)
+
+    def _run_algorithm(
+        self,
+        arr: np.ndarray,
+        pattern: tuple[tuple[str, str], tuple[str, str]],
+        buffer: ImageBuffer,
+        params: dict[str, Any],
+        target_dtype: str,
+    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+        algorithm, _, diagnostics = self._kernel(pattern, params, target_dtype)
+        rgb = algorithm(arr)
+        return rgb, _propagate_fullres_masks(buffer.masks, rgb), diagnostics
 
 
 class SuperpixelDemosaicOperator(_BaseBayerDemosaicOperator):
@@ -344,7 +405,7 @@ class Malvar2004DemosaicOperator(_BaseBayerDemosaicOperator):
         )
 
 
-class Menon2007DemosaicOperator(_BaseBayerDemosaicOperator):
+class Menon2007DemosaicOperator(_ArrayModuleDemosaicOperator):
     """Menon et al. (2007) DDFAPD directional Bayer demosaicing (REC-013)."""
 
     descriptor = OperatorDescriptor(
@@ -363,21 +424,17 @@ class Menon2007DemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.menon2007.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         refining = bool(params.get("refining", True))
-        rgb = demosaic_menon2007(arr, pattern, refining=refining, dtype=target_dtype)
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {"scale": 1.0, "refining": refining},
+        algorithm = partial(
+            demosaic_menon2007, visible_pattern=pattern, refining=refining, dtype=target_dtype
         )
+        return algorithm, 16, {"scale": 1.0, "refining": refining}
 
 
 def register_h04_demosaicing(registry: OperatorRegistry) -> None:
@@ -388,7 +445,7 @@ def register_h04_demosaicing(registry: OperatorRegistry) -> None:
     registry.register(Menon2007DemosaicOperator())
 
 
-class MlriDemosaicOperator(_BaseBayerDemosaicOperator):
+class MlriDemosaicOperator(_ArrayModuleDemosaicOperator):
     """MLRI (Kiku et al. 2014 / Jin et al. 2021) guided residual Bayer demosaicing (H08.1)."""
 
     descriptor = OperatorDescriptor(
@@ -407,25 +464,26 @@ class MlriDemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.mlri.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         radius = int(params.get("radius", 2))
         reg = float(params.get("regularization", 1e-10))
-        rgb = demosaic_mlri(arr, pattern, radius=radius, regularization=reg, dtype=target_dtype)
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {"scale": 1.0, "radius": radius, "regularization": reg},
+        algorithm = partial(
+            demosaic_mlri,
+            visible_pattern=pattern,
+            radius=radius,
+            regularization=reg,
+            dtype=target_dtype,
         )
+        halo = 4 * max(radius, 0) + 16
+        return algorithm, halo, {"scale": 1.0, "radius": radius, "regularization": reg}
 
 
-class Dlmmse2005DemosaicOperator(_BaseBayerDemosaicOperator):
+class Dlmmse2005DemosaicOperator(_ArrayModuleDemosaicOperator):
     """DLMMSE (Zhang & Wu 2005) directional LMMSE Bayer demosaicing (H08.2)."""
 
     descriptor = OperatorDescriptor(
@@ -444,29 +502,62 @@ class Dlmmse2005DemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.dlmmse2005.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         sigma = float(params.get("sigma", 2.0))
         noise_var = (
             float(params["noise_variance"]) if params.get("noise_variance") is not None else None
         )
-        rgb = demosaic_dlmmse2005(
-            arr, pattern, sigma=sigma, noise_variance=noise_var, dtype=target_dtype
+        algorithm = partial(
+            demosaic_dlmmse2005,
+            visible_pattern=pattern,
+            sigma=sigma,
+            noise_variance=noise_var,
+            dtype=target_dtype,
         )
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {"scale": 1.0, "sigma": sigma, "noise_variance": noise_var},
-        )
+        # Reach: Gaussian of radius 4 sigma, a 9 px window and the color interpolation.
+        halo = int(4.0 * sigma + 0.5) + 12
+        halo += halo % 2
+        return algorithm, halo, {"scale": 1.0, "sigma": sigma, "noise_variance": noise_var}
+
+    def _block_kernel(
+        self,
+        cfa: np.ndarray,
+        pattern: tuple[tuple[str, str], tuple[str, str]],
+        params: dict[str, Any],
+        target_dtype: str,
+        check: Callable[[], None] | None,
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
+        algorithm, halo, diagnostics = self._kernel(pattern, params, target_dtype)
+        if diagnostics["noise_variance"] is None:
+            # The automatic estimate belongs to the whole frame, not to each block.
+            magnitudes = gpu_kernels.demosaic_tiles(
+                partial(residual_magnitudes, visible_pattern=pattern, sigma=diagnostics["sigma"]),
+                cfa,
+                halo=halo,
+                dtype="float64",
+                check=check,
+                channels=2,
+            )
+            variances = (
+                noise_variance_of(magnitudes[..., 0]),
+                noise_variance_of(magnitudes[..., 1]),
+            )
+            algorithm = partial(
+                demosaic_dlmmse2005,
+                visible_pattern=pattern,
+                sigma=diagnostics["sigma"],
+                noise_variance=variances,
+                dtype=target_dtype,
+            )
+        return algorithm, halo, diagnostics
 
 
-class AriDemosaicOperator(_BaseBayerDemosaicOperator):
+class AriDemosaicOperator(_ArrayModuleDemosaicOperator):
     """ARI (Monno et al. 2017 / Jin et al. 2021) adaptive residual demosaicing (H08.3)."""
 
     descriptor = OperatorDescriptor(
@@ -485,27 +576,26 @@ class AriDemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.ari.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         iterations = int(params.get("iterations", 2))
         reg = float(params.get("regularization", 1e-10))
-        rgb = demosaic_ari(
-            arr, pattern, iterations=iterations, regularization=reg, dtype=target_dtype
+        algorithm = partial(
+            demosaic_ari,
+            visible_pattern=pattern,
+            iterations=iterations,
+            regularization=reg,
+            dtype=target_dtype,
         )
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {"scale": 1.0, "iterations": iterations, "regularization": reg},
-        )
+        halo = 4 * (max(iterations, 1) + 1) + 16
+        return algorithm, halo, {"scale": 1.0, "iterations": iterations, "regularization": reg}
 
 
-class DcbDemosaicOperator(_BaseBayerDemosaicOperator):
+class DcbDemosaicOperator(_ArrayModuleDemosaicOperator):
     """DCB float64 directional color blending Bayer demosaicing (H08.4)."""
 
     descriptor = OperatorDescriptor(
@@ -524,29 +614,26 @@ class DcbDemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.dcb.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         iterations = int(params.get("iterations", 1))
-        rgb = demosaic_dcb(arr, pattern, iterations=iterations, dtype=target_dtype)
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {"scale": 1.0, "iterations": iterations},
+        algorithm = partial(
+            demosaic_dcb, visible_pattern=pattern, iterations=iterations, dtype=target_dtype
         )
+        halo = 4 * max(iterations, 0) + 8
+        return algorithm, halo, {"scale": 1.0, "iterations": iterations}
 
 
-class AhdDemosaicOperator(_BaseBayerDemosaicOperator):
+class AhdDemosaicOperator(_ArrayModuleDemosaicOperator):
     """AHD (Hirakawa & Parks 2005) with explicit auxiliary Lab homogeneity matrix (H08.5)."""
 
     descriptor = OperatorDescriptor(
         operator_id="reconstruction.ahd",
-        version="1.0.0",
+        version="1.0.1",
         category="reconstruction",
         input_domains=(Domain.NORMALIZED_LINEAR_CFA,),
         output_domain=Domain.LINEAR_CAMERA_RGB,
@@ -560,43 +647,38 @@ class AhdDemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.ahd.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         aux_mat = params.get("auxiliary_matrix")
         aux_w = params.get("auxiliary_white")
-        rgb = demosaic_ahd(
-            arr,
-            pattern,
+        algorithm = partial(
+            demosaic_ahd,
+            visible_pattern=pattern,
             auxiliary_matrix=aux_mat,
             auxiliary_white=aux_w,
             dtype=target_dtype,
         )
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {
-                "scale": 1.0,
-                "auxiliary_matrix": (
-                    DEFAULT_AUXILIARY_RGB_TO_XYZ.tolist()
-                    if aux_mat is None
-                    else np.asarray(aux_mat).tolist()
-                ),
-                "auxiliary_white": (
-                    DEFAULT_AUXILIARY_WHITE_XYZ.tolist()
-                    if aux_w is None
-                    else np.asarray(aux_w).tolist()
-                ),
-            },
-        )
+        diagnostics = {
+            "scale": 1.0,
+            "auxiliary_matrix": (
+                DEFAULT_AUXILIARY_RGB_TO_XYZ.tolist()
+                if aux_mat is None
+                else np.asarray(aux_mat).tolist()
+            ),
+            "auxiliary_white": (
+                DEFAULT_AUXILIARY_WHITE_XYZ.tolist()
+                if aux_w is None
+                else np.asarray(aux_w).tolist()
+            ),
+        }
+        return algorithm, 12, diagnostics
 
 
-class Vng4DemosaicOperator(_BaseBayerDemosaicOperator):
+class Vng4DemosaicOperator(_ArrayModuleDemosaicOperator):
     """VNG4 4-phase (G1/G2 separate) Variable Number of Gradients (H08.6)."""
 
     descriptor = OperatorDescriptor(
@@ -615,22 +697,18 @@ class Vng4DemosaicOperator(_BaseBayerDemosaicOperator):
         inventory_ref="inventory/algorithms/reconstruction.vng4.yaml",
     )
 
-    def _run_algorithm(
+    def _kernel(
         self,
-        arr: np.ndarray,
         pattern: tuple[tuple[str, str], tuple[str, str]],
-        buffer: ImageBuffer,
         params: dict[str, Any],
         target_dtype: str,
-    ) -> tuple[np.ndarray, MaskSet | None, dict[str, Any]]:
+    ) -> tuple[Callable[[Any], Any], int, dict[str, Any]]:
         k1 = float(params.get("k1", 1.5))
         k2 = float(params.get("k2", 0.5))
-        rgb = demosaic_vng4(arr, pattern, k1=k1, k2=k2, dtype=target_dtype)
-        return (
-            rgb,
-            _propagate_fullres_masks(buffer.masks, rgb),
-            {"scale": 1.0, "k1": k1, "k2": k2, "g1_g2_separate": True},
+        algorithm = partial(
+            demosaic_vng4, visible_pattern=pattern, k1=k1, k2=k2, dtype=target_dtype
         )
+        return algorithm, 8, {"scale": 1.0, "k1": k1, "k2": k2, "g1_g2_separate": True}
 
 
 def register_h08_demosaicing(registry: OperatorRegistry) -> None:

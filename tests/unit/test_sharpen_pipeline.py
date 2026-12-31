@@ -294,6 +294,27 @@ def test_detail_analysis_of_the_developed_stage_sees_the_sharpening(
     assert finest[1] > 1.2 * finest[0]
 
 
+def test_loupe_and_analysis_of_an_image_large_enough_for_the_memmap_demosaic(
+    tmp_path: Path,
+    dcp: Path,  # noqa: F811 - pytest fixture
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scientific_raw.workflows import pipeline
+
+    monkeypatch.setattr(pipeline, "_MALVAR_MEMMAP_PIXEL_THRESHOLD", 0)
+    state = GuiSessionState()
+    state.raw_path, state.profile_path = write_dng(tmp_path / "big.dng"), dcp
+    state.params.mode, state.params.wb_mode = "standard", "camera"
+    state.params.color_source, state.params.target_dtype = "dcp", "float32"
+    state.params.demosaicing, state.params.denoise_strength = "reconstruction.malvar2004", 0.0
+    scratch = ScratchSession()
+    try:
+        build_loupe_base(loupe_request_from_state(state), scratch).close()
+        assert run_detail_analysis(request_from_state(state, "developed"), scratch=scratch)
+    finally:
+        scratch.close()
+
+
 def test_sharpening_sliders_and_numbers_move_together() -> None:
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication

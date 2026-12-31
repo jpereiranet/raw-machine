@@ -867,6 +867,25 @@ def test_fast_preview_warning_is_explicit() -> None:
         win.close()
 
 
+def test_zoom_bar_shows_current_zoom_level() -> None:
+    _get_app()
+    win = ScientificRawMainWindow()
+    try:
+        label = win.zoom_bar.zoom_level_label
+        assert label.text() == "Zoom: —"
+        win.preview_canvas.set_image(np.zeros((64, 96, 3), dtype=np.uint8))
+        win.preview_canvas.set_zoom_percent(150.0)
+        assert label.text() == "Zoom: 150%"
+        # A range change that does not come from the zoom bar, as with the mouse wheel.
+        win.preview_canvas.plot_widget.getViewBox().scaleBy((0.5, 0.5))
+        assert label.text() == f"Zoom: {win.preview_canvas.current_zoom_percent():.0f}%"
+        assert label.text() != "Zoom: 150%"
+        win.preview_canvas.clear_image()
+        assert label.text() == "Zoom: —"
+    finally:
+        win.close()
+
+
 def test_point_sampling_uses_preview_lab_and_clears() -> None:
     _get_app()
     win = ScientificRawMainWindow()

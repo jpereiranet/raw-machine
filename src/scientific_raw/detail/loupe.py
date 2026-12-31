@@ -26,6 +26,7 @@ from scientific_raw.detail.sharpen import (
     _protected_mask,
     sharpen_xyz,
 )
+from scientific_raw.execution.cancellation import CallbackCancellationToken
 
 SIZE = 512
 MAX_SIZE = 2048
@@ -132,13 +133,6 @@ def build_loupe_base(
         if check():
             raise InterruptedError("loupe cancelled")
 
-    class _Token:
-        def check(self) -> None:
-            stop()
-
-        def is_cancelled(self) -> bool:
-            return check()
-
     if request.develop_options is None or scratch is None:
         raise ScientificRawError(
             ErrorCode.INVALID_PARAMETER, "The loupe needs development settings and a scratch folder"
@@ -163,7 +157,7 @@ def build_loupe_base(
                 color_space="xyz_d50",
                 encoding="float32",
                 output_format="tiff",
-                cancellation_token=_Token(),
+                cancellation_token=CallbackCancellationToken(check, stop),
                 **options,
             )
             try:

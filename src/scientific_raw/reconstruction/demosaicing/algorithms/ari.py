@@ -1,12 +1,16 @@
 """ARI (Adaptive Residual Interpolation) Bayer demosaicing (H08.3)."""
 
+# The array module (NumPy or CuPy) is chosen at run time, so its results are untyped.
+# mypy: disable-error-code="no-any-return"
+
 from __future__ import annotations
 
 import numpy as np
 
-from scientific_raw.decoders.cfa import bayer_plane_masks
+from scientific_raw.execution.backend import array_modules
 from scientific_raw.reconstruction.demosaicing.algorithms._common import (
     box_sum,
+    plane_masks,
     reconstruct_rb_via_residual,
     sparse_guided_filter,
     validate_2d_cfa,
@@ -21,13 +25,14 @@ def _local_residual_energy(
     est_h: np.ndarray, est_v: np.ndarray, cfa: np.ndarray, rb_mask: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute directional 2nd-order color-difference smoothness energy for adaptive fusion."""
-    diff_h = np.where(rb_mask, cfa - est_h, est_h - cfa)
-    diff_v = np.where(rb_mask, cfa - est_v, est_v - cfa)
+    xp, _ = array_modules(cfa)
+    diff_h = xp.where(rb_mask, cfa - est_h, est_h - cfa)
+    diff_v = xp.where(rb_mask, cfa - est_v, est_v - cfa)
 
-    ph = np.pad(diff_h, 2, mode="reflect")
-    pv = np.pad(diff_v, 2, mode="reflect")
-    lap_h = np.abs(2.0 * ph[2:-2, 2:-2] - ph[2:-2, :-4] - ph[2:-2, 4:])
-    lap_v = np.abs(2.0 * pv[2:-2, 2:-2] - pv[:-4, 2:-2] - pv[4:, 2:-2])
+    ph = xp.pad(diff_h, 2, mode="reflect")
+    pv = xp.pad(diff_v, 2, mode="reflect")
+    lap_h = xp.abs(2.0 * ph[2:-2, 2:-2] - ph[2:-2, :-4] - ph[2:-2, 4:])
+    lap_v = xp.abs(2.0 * pv[2:-2, 2:-2] - pv[:-4, 2:-2] - pv[4:, 2:-2])
     return box_sum(lap_h * lap_h, 2, 2) + 1e-12, box_sum(lap_v * lap_v, 2, 2) + 1e-12
 
 
@@ -44,8 +49,9 @@ def demosaic_ari(
     Adaptively blends RI and MLRI estimates across multi-scale radii for Green
     before reconstructing R and B via MLRI residual interpolation.
     """
+    xp, _ = array_modules(cfa)
     arr = validate_2d_cfa(cfa, "ARI")
-    masks = bayer_plane_masks(arr.shape, visible_pattern)
+    masks = plane_masks(xp, arr.shape, visible_pattern)
     mask_r = masks["R"]
     mask_b = masks["B"]
     mask_g = masks["G1"] | masks["G2"]
@@ -78,10 +84,10 @@ def demosaic_ari(
                 use_laplacian=use_lap,
             )
             gh = tent_h + _interpolate_1d_sparse(
-                np.where(mask_g, arr - tent_h, 0.0), mask_g, axis=1
+                xp.where(mask_g, arr - tent_h, 0.0), mask_g, axis=1
             )
             gv = tent_v + _interpolate_1d_sparse(
-                np.where(mask_g, arr - tent_v, 0.0), mask_g, axis=0
+                xp.where(mask_g, arr - tent_v, 0.0), mask_g, axis=0
             )
             gh[mask_g] = arr[mask_g]
             gv[mask_g] = arr[mask_g]
@@ -93,9 +99,12 @@ def demosaic_ari(
             g_candidates.append(g_fused)
             weights_candidates.append(wh + wv)
 
-    w_sum = np.sum(weights_candidates, axis=0)
+    w_sum = xp.sum(xp.stack(weights_candidates), axis=0)
     g_ch = (
-        np.sum([w * g for w, g in zip(weights_candidates, g_candidates, strict=True)], axis=0)
+        xp.sum(
+            xp.stack([w * g for w, g in zip(weights_candidates, g_candidates, strict=True)]),
+            axis=0,
+        )
         / w_sum
     )
     g_ch[mask_g] = arr[mask_g]
@@ -111,7 +120,7 @@ def demosaic_ari(
         use_laplacian=True,
     )
 
-    rgb = np.stack((r_ch, g_ch, b_ch), axis=-1)
+    rgb = xp.stack((r_ch, g_ch, b_ch), axis=-1)
     if dtype == "float32":
-        return rgb.astype(np.float32)
+        return rgb.astype(xp.float32)
     return rgb

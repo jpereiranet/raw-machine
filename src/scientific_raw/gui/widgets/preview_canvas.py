@@ -111,6 +111,7 @@ class PreviewCanvas(QWidget):
         self.image_item.clear()
         self._draw_grid()
         self.clear_chart_roi()
+        self._emit_current_zoom()
 
     def clear_chart_roi(self) -> None:
         self.set_patch_regions(())
@@ -370,7 +371,9 @@ class PreviewCanvas(QWidget):
             self._emit_current_zoom()
 
     def _emit_current_zoom(self) -> None:
-        self.zoom_percent_changed.emit(self.current_zoom_percent())
+        # Zero tells the zoom bar that there is no image to report a zoom level for.
+        percent = self.current_zoom_percent() if self._image_shape is not None else 0.0
+        self.zoom_percent_changed.emit(percent)
 
     def _on_mouse_clicked(self, event: Any) -> None:
         if self._image_shape is None or event.button() != Qt.MouseButton.LeftButton:

@@ -37,6 +37,7 @@ parameters:
     unit: normalized_signal_squared
 validation:
   requirement_ids: [REC-020, REC-T01, REC-T02, REC-T03, REC-T06]
-  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py, tests/unit/test_gpu_demosaic_tiles.py]
 limitations:
+  - 'GPU (CuPy, float64, por bloques): diferencia máxima 3e-8 frente a CPU en un NEF real; probado solo en una RTX 3060 Laptop.'
   - 'Mayor coste computacional por evaluación multiescala RI+MLRI.'

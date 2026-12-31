@@ -1,3 +1,77 @@
+# Calibraciones de cámaras que LibRaw renombra
+
+- Un CAL se rechazaba como incompatible en modo Calibrated si LibRaw renombra el modelo: la R5 Mark II pasa a `EOS R5 Mark II` y el perfil dice `Canon EOS R5m2`. Ahora se compara también el nombre que la cámara escribió en el archivo.
+- El mensaje de incompatibilidad indica los dos nombres que no coinciden, en la ventana y en MCP.
+
+---
+
+# El nivel de zoom siempre a la vista
+
+- La barra de zoom de Preview, HFP y detalle muestra `Zoom: N%`, también al hacer zoom con la rueda del ratón. Antes, con un zoom fuera de la lista, solo se veía «Ajustar» en el desplegable.
+
+---
+
+# La lupa abre en imágenes grandes
+
+- La lupa y el análisis de detalle del revelado fallaban con `'_Token' object has no attribute 'register_temp_path'` cuando el demosaico Malvar usaba memoria mapeada en disco, es decir, en imágenes grandes.
+
+---
+
+# El sidecar lleva el nombre de la imagen
+
+- **Cambio de comportamiento:** el sidecar de metadatos se llama `<nombre>.json` en la GUI, MCP y `develop`, como ya ocurría en lote. Antes era `<nombre>.report.json`. Los archivos ya escritos no se renombran.
+- La exportación de la ventana se rechaza si el sidecar fuera a sobrescribir la calibración JSON que usa el revelado; MCP y `develop` ya lo hacían.
+
+---
+
+# Perfil ICC embebido en las exportaciones
+
+- Los TIFF y JPEG exportados en un espacio estándar (XYZ D50, sRGB, Adobe RGB y ProPhoto, con curva o lineales) llevan su perfil ICC, también el proxy JPEG y los lotes. Antes ningún archivo lo llevaba y otras aplicaciones interpretaban mal los colores.
+- El RGB de cámara sin calibrar sigue sin perfil, porque no es un espacio estándar.
+- Los archivos ya exportados hay que volver a exportarlos.
+
+---
+
+# Enfoque en GPU
+
+- Con GPU elegida, el enfoque se calcula en ella al exportar: el paso baja de 2,8 s a 1,2–1,5 s en un NEF de 24 MP, con una diferencia máxima de 5e-7 con la CPU.
+
+---
+
+# AHD 1.0.1 y en GPU
+
+- AHD promedia las direcciones horizontal y vertical cuando su homogeneidad empata. Antes el redondeo rompía muchos empates según la posición en la imagen. El resultado cambia ligeramente respecto a la 1.0.0.
+- Con GPU elegida se calcula en ella con cualquier precisión: el paso de demosaico de un NEF de 24 MP baja de 30–36 s a 1,9–3,6 s, sin diferencia con la CPU.
+
+---
+
+# DLMMSE en GPU
+
+- Con GPU elegida, DLMMSE se calcula en ella con cualquier precisión. El paso de demosaico de un NEF de 24 MP baja de 12 s a 2,5 s; diferencia máxima de 8e-9 con la CPU.
+
+---
+
+# Corrección de objetivo en GPU
+
+- Con GPU elegida, la corrección de objetivo se calcula en ella, al exportar y en la vista previa, con cualquier precisión. Con distorsión en un NEF de 24 MP el paso baja de 12,9 s a 1,5–1,8 s.
+- Mismo resultado que en CPU: idéntico en float64; diferencia máxima de 9e-8 en float32.
+
+---
+
+# Demosaicing en GPU: Menon, DCB, MLRI, ARI y VNG4
+
+- Con GPU elegida, estos cinco algoritmos se calculan en ella con cualquier precisión. El paso de demosaico de un NEF de 24 MP baja de 8–73 s a 1,1–3,5 s.
+- Mismo resultado que en CPU: idéntico en Menon, DCB y VNG4; diferencia máxima de 3e-8 en MLRI y ARI.
+- AHD, DLMMSE y superpíxel siguen en CPU.
+
+---
+
+# Demosaicing: máscara de negativos en paralelo
+
+- La máscara de negativos tras el demosaicing se calcula con varios hilos; el resultado es idéntico. En una imagen de 24 MP pasa de ~320 ms a ~40 ms (float32) en el equipo de desarrollo.
+
+---
+
 # Óptica: el botón ya no queda cortado
 
 - El bloque de las pestañas reserva su alto aunque esté vacío; los textos de debajo no tapan **Apply aberration**.

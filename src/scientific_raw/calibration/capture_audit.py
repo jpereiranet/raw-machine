@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from scientific_raw.calibration.compatibility import match_camera_model
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 
 
@@ -56,9 +57,19 @@ def audit_capture(manifest: dict[str, Any], inspection: RawInspectionReport) -> 
         ],
     ]
     for name, reference, actual in comparisons:
+        source_key = name
         if name.startswith("camera_"):
             valid = isinstance(reference, str) and bool(reference.strip()) and bool(actual)
             equal = valid and reference.strip().casefold() == actual.strip().casefold()
+            if name == "camera_model" and valid and not equal:
+                exif = inspection.camera_model_exif
+                if exif and reference.strip().casefold() == exif.strip().casefold():
+                    equal, actual, source_key = True, exif, "camera_model_exif"
+                else:
+                    equal = (
+                        match_camera_model(inspection.camera_make, actual, reference, exif)
+                        is not None
+                    )
         else:
             valid = (
                 isinstance(reference, (int, float))
@@ -73,7 +84,7 @@ def audit_capture(manifest: dict[str, Any], inspection: RawInspectionReport) -> 
                 "field": name,
                 "reference": reference,
                 "actual": actual,
-                "actual_source": inspection.capture_metadata_sources.get(name, "unknown"),
+                "actual_source": inspection.capture_metadata_sources.get(source_key, "unknown"),
                 "status": "match" if equal else "mismatch" if valid else "unverified",
             }
         )

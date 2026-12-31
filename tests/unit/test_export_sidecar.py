@@ -118,7 +118,7 @@ def test_headless_export_always_writes_the_sidecar(
 
     output = tmp_path / "shot.tif"
     controller.develop_and_export(output_path=str(output))
-    sidecar = json.loads((tmp_path / "shot.report.json").read_text(encoding="utf-8"))
+    sidecar = json.loads((tmp_path / "shot.json").read_text(encoding="utf-8"))
     assert sidecar["source_raw"] == {"file_name": "shot.dng", "sha256": sha256_file(raw)}
     assert sidecar["capture"]["camera_model"] == "Detail"
     assert {

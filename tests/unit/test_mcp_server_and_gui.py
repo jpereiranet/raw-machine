@@ -487,7 +487,7 @@ def test_gui_mcp_menu_bridge_highlights_and_develop(
             time.sleep(0.005)
         app.processEvents()
         assert win.state.tasks.snapshot()["last"]["status"] == "completed"
-        assert (tmp_path / "mcp_out.report.json").is_file()
+        assert (tmp_path / "mcp_out.json").is_file()
         # The window is updated as after an export of its own.
         assert win.state.last_export_context["output_path"] == str(out_tif)
         assert win.state.last_export_report == {"status": "success", "output": str(out_tif)}

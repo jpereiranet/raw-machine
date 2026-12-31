@@ -8,7 +8,7 @@ Incorporar un subsistema de **procesamiento por lotes desacoplado** que permita 
 1. **Soporte completo de formatos de salida:**
    - **Convencionales / renderizados:** `TIFF` (`sRGB`, `Adobe RGB`, `ProPhoto`, lineal o TRC, `float32` / `uint16`) y `JPEG` (`uint8`, calidad `1–100`).
    - **Másteres científicos:** `TIFF` en `XYZ D50` (`float32` / `uint16`) con **generación de proxy `JPEG` (`sRGB`) activada por defecto** (misma resolución `1:1` para *stitching*, fotogrametría estéreo y fusión, o reescalada opcional).
-2. **Sidecar científico universal (`*.report.json`):** Toda imagen exportada en lote —incluidos `TIFF` en `Adobe RGB`/`sRGB` o `JPEG` sin proxy— genera su sidecar JSON con procedencia, metadatos ópticos/radiométricos y vínculos relativos a sus artefactos.
+2. **Sidecar científico universal (`<nombre>.json`):** Toda imagen exportada en lote —incluidos `TIFF` en `Adobe RGB`/`sRGB` o `JPEG` sin proxy— genera su sidecar JSON con procedencia, metadatos ópticos/radiométricos y vínculos relativos a sus artefactos.
 3. **Manifiesto global de lote (`batch_manifest.json`):** Índice único en la carpeta de salida para que aplicaciones externas (fusión, panoramas, fotogrametría) carguen el lote completo de un vistazo.
 4. **Motor independiente de UI:** Diseñado alrededor de una especificación JSON (`BatchJobSpec`) ejecutable indistintamente desde **GUI** (segundo plano sin bloquear la app), **CLI**, **MCP** y la **futura API REST**.
 
@@ -30,7 +30,7 @@ flowchart LR
     ENGINE --> PIPE["develop_frame_service (1 decodificacion -> salida dual)"]
     PIPE --> MASTER["Master TIFF / JPEG"]
     PIPE --> PROXY["Proxy JPEG (sRGB 1:1 o reescalado)"]
-    ENGINE --> SIDECAR["Sidecar *.report.json + batch_manifest.json"]
+    ENGINE --> SIDECAR["Sidecar <nombre>.json + batch_manifest.json"]
 ```
 
 ### Principios de diseño
@@ -46,9 +46,9 @@ flowchart LR
 salida_lote/
 ├── batch_manifest.json          # Índice global del lote
 ├── IMG_0001.tif                 # Master (ej. XYZ D50 float32, o Adobe RGB uint16)
-├── IMG_0001.report.json         # Sidecar científico único por imagen
+├── IMG_0001.json         # Sidecar científico único por imagen
 ├── IMG_0002.tif
-├── IMG_0002.report.json
+├── IMG_0002.json
 └── proxies/                     # Solo cuando proxy_enabled=True
     ├── IMG_0001.jpg             # Proxy sRGB uint8 (con EXIF básicos incrustados)
     └── IMG_0002.jpg
@@ -67,7 +67,7 @@ Ubicación propuesta: `src/scientific_raw/batch/schemas.py`
 | `policy` | `accept_capture_deviations: bool = False`, `on_mismatch` (`skip` \| `abort` \| `authorize_same_camera`), `manifest_noise_policy` (`reject` \| `fallback_auto` \| `disable`) | Respeta [autorizacion_transferencia_receta.md](file:///c:/Users/jose/PycharmProjects/GITHUB/raw-machine/docs/adr/autorizacion_transferencia_receta.md) |
 | `execution` | `max_workers: int = 1`, `memory_budget_mb: int \| None` | Control de recursos para ejecución en segundo plano |
 
-### 3.2. Sidecar Científico por Imagen (`*.report.json`)
+### 3.2. Sidecar Científico por Imagen (`<nombre>.json`)
 Se amplía [ProcessingReport](file:///c:/Users/jose/PycharmProjects/GITHUB/raw-machine/src/scientific_raw/provenance/recipe.py#L68-L80) con campos opcionales retrocompatibles (por defecto `None`) generados en todo proceso batch:
 - **Procedencia existente:** `recipe_sha256`, `manifest_sha256`, `profile_sha256`, `steps`, `applied_corrections`, `warnings`, `recipe_transfer`.
 - **`capture`:** `camera_make`, `camera_model`, `lens_model`, `focal_length_mm`, `focal_length_35mm`, `aperture_f_number`, `exposure_time_s`, `iso`, `focus_distance_m`, `timestamp_utc`, más `sources` por campo (sin inventar datos faltantes).

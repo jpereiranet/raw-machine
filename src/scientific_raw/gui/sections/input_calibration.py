@@ -626,7 +626,8 @@ class InputCalibrationSection(QWidget):
                 tr_ui(
                     _CTX,
                     "input.err_incompatible_strict",
-                    "Calibration incompatible with camera in Calibrated (scientific) mode",
+                    "Calibration incompatible with camera in Calibrated (scientific) mode: {reasons}",
+                    reasons=resolution.binding_mismatch(),
                 )
             )
             return

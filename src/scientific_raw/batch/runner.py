@@ -486,6 +486,7 @@ def _classify_item(
     sensor = SensorMetadata(
         camera_make=inspection.camera_make,
         camera_model=inspection.camera_model,
+        camera_model_exif=inspection.camera_model_exif,
         cfa_pattern=inspection.cfa_pattern_string,
         black_level_per_plane=inspection.black_level_per_plane,
         white_level_per_plane=inspection.white_level_per_plane,

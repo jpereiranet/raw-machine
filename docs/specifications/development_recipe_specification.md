@@ -45,7 +45,7 @@ datos faltantes con los del manifiesto.
 Los botones «Guardar receta» y «Cargar receta» deben ocupar una fila a partes
 iguales bajo «High-Fidelity Preview». El control «Guardar informe» del panel de
 salida se ha retirado del flujo de usuario. El informe de ejecución produce un archivo
-`.report.json` con `ProcessingReport`: estado, pasos, parámetros resueltos,
+`<nombre>.json` con `ProcessingReport`: estado, pasos, parámetros resueltos,
 tiempos, advertencias, hashes y diagnósticos; es un registro de ejecución y no
 contiene una receta reutilizable completa.
 

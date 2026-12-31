@@ -135,6 +135,48 @@ def _thumbnail_exif(raw: Any) -> dict[str, Any]:
         return {}
 
 
+_CR3_CANON_UUID = bytes.fromhex("85c0b687820f11e08111f4ce462b6a48")
+_CR3_MAX_HEADER_BYTES = 1 << 16
+
+
+def _cr3_model(path: Path) -> str | None:
+    """EXIF ``Model`` of a CR3: the TIFF stream in ``moov`` / Canon ``uuid`` / ``CMT1``."""
+    try:
+        with path.open("rb") as handle:
+            start, end = 0, handle.seek(0, 2)
+            for wanted in (b"ftyp", b"moov", b"uuid", b"CMT1"):
+                position = start
+                while True:
+                    handle.seek(position)
+                    header = handle.read(8)
+                    if len(header) < 8:
+                        return None
+                    size, kind, skip = int.from_bytes(header[:4], "big"), header[4:], 8
+                    if size == 1:
+                        size, skip = int.from_bytes(handle.read(8), "big"), 16
+                    if size < skip or position + size > end:
+                        return None
+                    if kind == wanted and (
+                        wanted != b"uuid" or handle.read(16) == _CR3_CANON_UUID
+                    ):
+                        break
+                    position += size
+                if wanted == b"ftyp":
+                    if handle.read(4) != b"crx ":
+                        return None
+                    start = position + size
+                    continue
+                start, end = position + skip + (16 if wanted == b"uuid" else 0), position + size
+            handle.seek(start)
+            from PIL import Image
+
+            exif = Image.Exif()
+            exif.load(handle.read(min(end - start, _CR3_MAX_HEADER_BYTES)))
+            return _text(exif.get(0x0110))
+    except Exception:  # optional metadata must never stop the decoding of the RAW
+        return None
+
+
 def read_capture_metadata(
     path: Path, raw: Any
 ) -> tuple[CaptureMetadata, dict[str, str], dict[str, str | None]]:
@@ -219,4 +261,12 @@ def read_capture_metadata(
             if value
             else "unknown"
         )
+    # LibRaw renames some models (EOS R5m2 -> EOS R5 Mark II), and so does the CR3 preview
+    # that it extracts; calibrations may carry the name the camera wrote.
+    cr3_model = _cr3_model(path)
+    exif_model = cr3_model or _text(tags.get("Model"))
+    device["camera_model_exif"] = exif_model
+    sources["camera_model_exif"] = (
+        "cr3_cmt1" if cr3_model else device_source if exif_model else "unknown"
+    )
     return CaptureMetadata(**values), sources, device

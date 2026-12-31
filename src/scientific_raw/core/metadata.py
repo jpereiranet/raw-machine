@@ -50,6 +50,7 @@ class SensorMetadata(StrictModel):
 
     camera_make: str | None = None
     camera_model: str | None = None
+    camera_model_exif: str | None = None  # as the camera wrote it; LibRaw may rename the model
     cfa_pattern: str | None = None
     cfa_planes: tuple[str, ...] | None = None
     black_level_per_plane: dict[str, float] | None = None

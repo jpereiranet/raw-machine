@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import tifffile
 from PIL import Image
 
 from scientific_raw.batch import (
@@ -23,6 +24,7 @@ from scientific_raw.batch import (
     run_batch,
 )
 from scientific_raw.calibration import load_manifest_json
+from scientific_raw.color.icc import standard_profile
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
 from scientific_raw.core.domains import CoordinateSystem, Domain, Layout, WhiteBalanceState
 from scientific_raw.core.metadata import CaptureMetadata, Geometry, SensorMetadata, SignalDescriptor
@@ -168,6 +170,19 @@ def test_develop_frame_single_decode_dual_output_and_exif(tmp_path: Path) -> Non
     assert report.artifacts["proxy"]["relative_path"] == "proxies/img_0001.jpg"
     assert report.artifacts["proxy"]["coordinate_mapping"] == "pixel_exact_1to1"
     assert report.artifacts["proxy"]["scale_factor"] == 1.0
+    # Both files declare their space with an embedded ICC profile.
+    for role, space, transfer, path in (
+        ("master", "xyz_d50", "linear", master_path),
+        ("proxy", "srgb", "trc", proxy_path),
+    ):
+        expected = standard_profile(space, transfer)
+        assert report.artifacts[role]["icc_profile"] == expected.describe()
+        if path.suffix == ".tif":
+            with tifffile.TiffFile(path) as tif:
+                assert bytes(tif.pages[0].tags[34675].value) == expected.data
+        else:
+            with Image.open(path) as image:
+                assert image.info["icc_profile"] == expected.data
     assert report.proxy_steps is not None
     assert [(s.step_id, s.operator_id) for s in report.proxy_steps] == [
         ("proxy_srgb", "color.xyz_to_working_rgb"),

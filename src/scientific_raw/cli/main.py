@@ -118,7 +118,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Color source; catalog uses camera data downloaded with 'profiles --update'",
     )
     p_develop.add_argument(
-        "--report", type=Path, default=None, help="Report JSON path (default: <output>.report.json)"
+        "--report", type=Path, default=None, help="Metadata sidecar path (default: <output>.json)"
     )
     p_develop.add_argument(
         "--denoise",
@@ -730,7 +730,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 args.wb = "camera"
-            report_path = args.report or args.output.with_suffix(".report.json")
+            report_path = args.report or args.output.with_suffix(".json")
             ensure_outputs_preserve_sources(
                 (args.output, report_path), (args.raw_path, args.manifest, args.profile)
             )

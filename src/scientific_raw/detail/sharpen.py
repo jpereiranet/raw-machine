@@ -13,6 +13,9 @@ the same development (denoising makes it too high). Every filter is local, so a 
 noise estimate of the whole image.
 """
 
+# The array module (NumPy or CuPy) is chosen at run time, so its results are untyped.
+# mypy: disable-error-code="no-any-return"
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -20,12 +23,12 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
-from scipy.ndimage import correlate1d, maximum_filter, minimum_filter, uniform_filter
 
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
+from scientific_raw.execution.backend import array_modules
 from scientific_raw.execution.parallel import run_tiles
 from scientific_raw.registry.contracts import (
     ExecutionPlan,
@@ -86,26 +89,31 @@ class SharpenSettings:
 
 def perceptual(y: np.ndarray) -> np.ndarray:
     """CIE L*/100, extended linearly below black and by the cube root above white."""
-    return np.where(
-        y > 216 / 24389, 1.16 * np.cbrt(np.maximum(y, 216 / 24389)) - 0.16, y * (24389 / 2700)
+    xp, _ = array_modules(y)
+    return xp.where(
+        y > 216 / 24389, 1.16 * xp.cbrt(xp.maximum(y, 216 / 24389)) - 0.16, y * (24389 / 2700)
     )
 
 
 def linear(p: np.ndarray) -> np.ndarray:
-    return np.where(p > 0.08, ((np.maximum(p, 0.08) + 0.16) / 1.16) ** 3, p * (2700 / 24389))
+    xp, _ = array_modules(p)
+    return xp.where(p > 0.08, ((xp.maximum(p, 0.08) + 0.16) / 1.16) ** 3, p * (2700 / 24389))
 
 
 def _blur(image: np.ndarray, step: int) -> np.ndarray:
-    kernel = np.zeros(4 * step + 1)
-    kernel[::step] = _KERNEL
-    return correlate1d(
-        correlate1d(image, kernel, axis=0, mode="reflect"), kernel, axis=1, mode="reflect"
+    xp, ndi = array_modules(image)
+    kernel = xp.zeros(4 * step + 1)
+    kernel[::step] = xp.asarray(_KERNEL)
+    return ndi.correlate1d(
+        ndi.correlate1d(image, kernel, axis=0, mode="reflect"), kernel, axis=1, mode="reflect"
     )
 
 
 def _bands(y: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Encoded luminance, its two finest scales and the remaining smooth image."""
-    p = perceptual(np.nan_to_num(y.astype(np.float64), posinf=0.0, neginf=0.0)).astype(np.float32)
+    xp, _ = array_modules(y)
+    finite = xp.nan_to_num(y.astype(xp.float64), posinf=0.0, neginf=0.0)
+    p = perceptual(finite).astype(xp.float32)
     first = _blur(p, 1)
     second = _blur(first, 2)
     return p, p - first, first - second, second
@@ -120,7 +128,9 @@ class NoiseEstimate:
     source: str = "smooth_tiles_of_the_image"
 
     def at(self, level: np.ndarray, scale: int) -> np.ndarray:
-        return np.interp(level, self.level, [s[scale] for s in self.sigma]).astype(np.float32)
+        xp, _ = array_modules(level)
+        sigma = xp.asarray([s[scale] for s in self.sigma])
+        return xp.interp(level, xp.asarray(self.level), sigma).astype(xp.float32)
 
     def bounded_by(self, floor: NoiseEstimate) -> NoiseEstimate:
         """Smaller of both at every level; ``floor`` comes from the camera noise model."""
@@ -170,21 +180,36 @@ def _strips(height: int) -> list[tuple[int, int, int, int]]:
     ]
 
 
+def _over_strips(work: Callable[..., None], count: int, device: str) -> None:
+    """``work(index, xp, host)`` for every strip: CPU threads, or one after another on CUDA."""
+    if device != "gpu":
+        run_tiles(work, range(count))
+        return
+    from scientific_raw.execution import gpu_kernels
+
+    with gpu_kernels.device() as cp:
+        for index in range(count):
+            work(index, cp, cp.asnumpy)
+
+
 def estimate_noise(
-    y: np.ndarray, protected: np.ndarray | None = None, cancelled: Callable[[], None] | None = None
+    y: np.ndarray,
+    protected: np.ndarray | None = None,
+    cancelled: Callable[[], None] | None = None,
+    device: str = "cpu",
 ) -> NoiseEstimate:
     """10th percentile, per lightness bin, of the robust deviation of each tile."""
     strips = _strips(y.shape[0])
     measured: list[tuple[np.ndarray, np.ndarray] | None] = [None] * len(strips)
 
-    def measure(index: int) -> None:
+    def measure(index: int, xp: Any = np, host: Callable[[Any], np.ndarray] = np.asarray) -> None:
         start, end, low, high = strips[index]
         if cancelled is not None:
             cancelled()
         rows, columns = (end - start) // _TILE, y.shape[1] // _TILE
         if not rows or not columns:
             return
-        _, first, second, smooth = _bands(y[low:high])
+        _, first, second, smooth = _bands(xp.asarray(y[low:high]))
 
         def tiles(image: np.ndarray) -> np.ndarray:
             part = image[start - low : start - low + rows * _TILE, : columns * _TILE]
@@ -194,19 +219,15 @@ def estimate_noise(
                 .reshape(rows * columns, _TILE * _TILE)
             )
 
-        deviation = (
-            np.stack(
-                [np.median(np.abs(tiles(first)), axis=1), np.median(np.abs(tiles(second)), axis=1)],
-                axis=1,
-            )
-            / 0.6745
-        )
+        medians = [xp.median(xp.abs(tiles(band)), axis=1) for band in (first, second)]
+        deviation = host(xp.stack(medians, axis=1)) / 0.6745
+        smooth = host(smooth)  # its means stay on the CPU: they set the levels of the table
         usable = deviation[:, 0] > 0  # perfectly constant tiles are padding, not noise
         if protected is not None:
             usable &= ~tiles(protected[low:high]).any(axis=1)
         measured[index] = (tiles(smooth).mean(axis=1)[usable], deviation[usable])
 
-    run_tiles(measure, range(len(strips)))
+    _over_strips(measure, len(strips), device)
     levels = [m[0] for m in measured if m is not None]
     sigmas = [m[1] for m in measured if m is not None]
     if not levels or not sum(len(v) for v in levels):
@@ -224,8 +245,9 @@ def _ratio(
     y: np.ndarray, settings: SharpenSettings, noise: NoiseEstimate, protected: np.ndarray | None
 ) -> np.ndarray:
     """``Y'/Y`` of one block; exactly 1 where nothing may or needs to change."""
+    xp, ndi = array_modules(y)
     p, first, second, smooth = _bands(y)
-    delta = np.zeros_like(p)
+    delta = xp.zeros_like(p)
     for scale, (band, weight) in enumerate(
         zip((first, second), settings.band_weights(), strict=True)
     ):
@@ -234,24 +256,24 @@ def _ratio(
         gate: Any = 1.0
         if settings.noise_threshold:
             threshold = settings.noise_threshold * noise.at(smooth, scale)
-            rms = np.sqrt(np.maximum(uniform_filter(band * band, 5, mode="reflect"), 0.0))
-            gate = np.clip(rms / np.maximum(threshold, 1e-9) - 1.0, 0.0, 1.0)
+            rms = xp.sqrt(xp.maximum(ndi.uniform_filter(band * band, 5, mode="reflect"), 0.0))
+            gate = xp.clip(rms / xp.maximum(threshold, 1e-9) - 1.0, 0.0, 1.0)
         delta += np.float32(settings.amount * MAX_BAND_GAIN * weight) * gate * band
     q = p + delta
     size = 3 if settings.radius <= 1.0 else 5
     halo = np.float32(settings.halo_limit)
-    q = q - halo * np.maximum(q - maximum_filter(p, size, mode="reflect"), 0.0)
-    q = q + halo * np.maximum(minimum_filter(p, size, mode="reflect") - q, 0.0)
+    q = q - halo * xp.maximum(q - ndi.maximum_filter(p, size, mode="reflect"), 0.0)
+    q = q + halo * xp.maximum(ndi.minimum_filter(p, size, mode="reflect") - q, 0.0)
 
-    usable = np.isfinite(y) & (y > _Y_FLOOR)
+    usable = xp.isfinite(y) & (y > _Y_FLOOR)
     if protected is not None:
-        usable &= ~maximum_filter(protected, size=_PROTECTION, mode="reflect")
+        usable &= ~ndi.maximum_filter(protected, size=_PROTECTION, mode="reflect")
     before = linear(p)
-    change = np.where(usable, linear(q) - before, 0.0).astype(np.float32)
+    change = xp.where(usable, linear(q) - before, 0.0).astype(xp.float32)
     # Undoing the curve turns symmetric detail into a brighter mean; take that local bias out.
     change -= _blur(_blur(change, 1), 2)
     usable &= change != 0
-    return np.where(usable, np.maximum(1.0 + change / np.where(usable, before, 1.0), 0.0), 1.0)
+    return xp.where(usable, xp.maximum(1.0 + change / xp.where(usable, before, 1.0), 0.0), 1.0)
 
 
 def sharpen_xyz(
@@ -261,6 +283,7 @@ def sharpen_xyz(
     protected: np.ndarray | None = None,
     noise: NoiseEstimate | None = None,
     cancelled: Callable[[], None] | None = None,
+    device: str = "cpu",
 ) -> tuple[np.ndarray, dict[str, Any]]:
     """Sharpen an ``(H, W, 3)`` XYZ image; ``amount=0`` returns the input itself.
 
@@ -277,24 +300,24 @@ def sharpen_xyz(
         return xyz, {**asdict(settings), "applied": False}
     y = xyz[..., 1]
     if noise is None:
-        noise = estimate_noise(y, protected, cancelled)
+        noise = estimate_noise(y, protected, cancelled, device)
     out = np.empty_like(xyz)
     strips = _strips(xyz.shape[0])
     counts, totals = [0] * len(strips), [0.0] * len(strips)
 
-    def enhance(index: int) -> None:
+    def enhance(index: int, xp: Any = np, host: Callable[[Any], np.ndarray] = np.asarray) -> None:
         start, end, low, high = strips[index]
         if cancelled is not None:
             cancelled()
-        ratio = _ratio(
-            y[low:high], settings, noise, None if protected is None else protected[low:high]
-        )
-        ratio = ratio[start - low : end - low]
+        mask = None if protected is None else xp.asarray(protected[low:high])
+        ratio = _ratio(xp.asarray(y[low:high]), settings, noise, mask)
+        # Only the gain comes back from the device: a third of the data of the image.
+        ratio = host(ratio[start - low : end - low])
         out[start:end] = xyz[start:end] * ratio[..., None]
         counts[index] = int(np.count_nonzero(ratio != 1.0))
         totals[index] = float(np.abs(ratio - 1.0).sum(dtype=np.float64))
 
-    run_tiles(enhance, range(len(strips)))
+    _over_strips(enhance, len(strips), device)
     changed, total = sum(counts), sum(totals)
     pixels = xyz.shape[0] * xyz.shape[1]
     return out, {
@@ -411,13 +434,23 @@ class SharpenOperator:
         settings = self._settings(params)
         protected = _protected_mask(buffer.masks)
         # Measured even with amount 0, so the loupe can ask for the estimate of the image.
-        noise = estimate_noise(buffer.data[..., 1], protected, check)
+        device = "gpu" if context.metadata.get("device") == "gpu" else "cpu"
+        noise = estimate_noise(buffer.data[..., 1], protected, check, device)
         if params.get("noise_model") is not None:
             noise = noise.bounded_by(NoiseEstimate.from_dict(params["noise_model"]))
         out, diagnostics = sharpen_xyz(
-            buffer.data, settings, protected=protected, noise=noise, cancelled=check
+            buffer.data,
+            settings,
+            protected=protected,
+            noise=noise,
+            cancelled=check,
+            device=device,
         )
         diagnostics["noise_estimate"] = noise.as_dict()
+        if device == "gpu":
+            from scientific_raw.execution import gpu_kernels
+
+            diagnostics |= gpu_kernels.gpu_diagnostics()
         masks = buffer.masks
         result = ImageBuffer(
             data=out,

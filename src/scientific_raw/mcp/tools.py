@@ -469,11 +469,11 @@ class _DiagnoseToneArgs(BaseModel):
 class _DevelopExportArgs(BaseModel):
     output_path: str = Field(description="Output path of the TIFF or JPEG file.")
     report_path: str | None = Field(
-        default=None, description="Optional path of the JSON report (*.report.json)."
+        default=None, description="Optional path of the metadata sidecar (default: <output>.json)."
     )
     save_report_json: bool | None = Field(
         default=None,
-        description="The sidecar (*.report.json) is always written; only False skips it in this call.",
+        description="The metadata sidecar (<output>.json) is always written; only False skips it in this call.",
     )
     lca_options: dict[str, Any] | None = Field(
         default=None,

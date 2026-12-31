@@ -1,11 +1,18 @@
 """VNG4 (4-phase G1/G2-aware Variable Number of Gradients) Bayer demosaicing (H08.6)."""
 
+# The array module (NumPy or CuPy) is chosen at run time, so its results are untyped.
+# mypy: disable-error-code="no-any-return"
+
 from __future__ import annotations
 
 import numpy as np
 
-from scientific_raw.decoders.cfa import CFA_PLANE_ORDER, bayer_plane_masks
-from scientific_raw.reconstruction.demosaicing.algorithms._common import validate_2d_cfa
+from scientific_raw.decoders.cfa import CFA_PLANE_ORDER
+from scientific_raw.execution.backend import array_modules
+from scientific_raw.reconstruction.demosaicing.algorithms._common import (
+    plane_masks,
+    validate_2d_cfa,
+)
 
 
 # 8 compass directions (dy, dx) and their 2x3 directional wedge offsets
@@ -58,12 +65,13 @@ def demosaic_vng4(
     and outputs G = 0.5 * (G1 + G2) at non-green sites while preserving
     original CFA samples identically.
     """
+    xp, _ = array_modules(cfa)
     arr = validate_2d_cfa(cfa, "VNG4")
     h, w = arr.shape
-    masks = bayer_plane_masks((h, w), visible_pattern)
+    masks = plane_masks(xp, (h, w), visible_pattern)
     mask_g = masks["G1"] | masks["G2"]
 
-    p = np.pad(arr, 2, mode="reflect")
+    p = xp.pad(arr, 2, mode="reflect")
     c = p[2:-2, 2:-2]
 
     def at(oy: int, ox: int) -> np.ndarray:
@@ -71,27 +79,27 @@ def demosaic_vng4(
 
     grads: list[np.ndarray] = []
     for dy, dx in _DIRECTIONS:
-        d1 = np.abs(at(dy, dx) - at(-dy, -dx))
-        d2 = np.abs(at(2 * dy, 2 * dx) - c)
+        d1 = xp.abs(at(dy, dx) - at(-dy, -dx))
+        d2 = xp.abs(at(2 * dy, 2 * dx) - c)
         if dy == 0 or dx == 0:
             py, px = -dx, dy
             d3 = 0.5 * (
-                np.abs(at(dy + py, dx + px) - at(-dy + py, -dx + px))
-                + np.abs(at(dy - py, dx - px) - at(-dy - py, -dx - px))
+                xp.abs(at(dy + py, dx + px) - at(-dy + py, -dx + px))
+                + xp.abs(at(dy - py, dx - px) - at(-dy - py, -dx - px))
             )
         else:
-            d3 = 0.5 * (np.abs(at(dy, 0) - at(0, dx)) + np.abs(at(2 * dy, dx) - at(dy, 2 * dx)))
+            d3 = 0.5 * (xp.abs(at(dy, 0) - at(0, dx)) + xp.abs(at(2 * dy, dx) - at(dy, 2 * dx)))
         grads.append(d1 + d2 + d3)
 
-    grad_stack = np.stack(grads, axis=0)  # (8, H, W)
-    g_min = np.min(grad_stack, axis=0)
-    g_max = np.max(grad_stack, axis=0)
+    grad_stack = xp.stack(grads, axis=0)  # (8, H, W)
+    g_min = xp.min(grad_stack, axis=0)
+    g_max = xp.max(grad_stack, axis=0)
     threshold = float(k1) * g_min + float(k2) * (g_max - g_min)
     sel = grad_stack <= (threshold[None, ...] + 1e-12)  # (8, H, W)
 
     # Precompute padded masks for each of the 4 Bayer planes
     padded_masks = {
-        plane: np.pad(masks[plane].astype(np.float64), 2, mode="reflect")
+        plane: xp.pad(masks[plane].astype(xp.float64), 2, mode="reflect")
         for plane in CFA_PLANE_ORDER
     }
 
@@ -101,30 +109,31 @@ def demosaic_vng4(
         offsets = _sector_offsets(dy, dx)
         for p_name in CFA_PLANE_ORDER:
             pm = padded_masks[p_name]
-            v_sum = np.zeros((h, w), dtype=np.float64)
-            w_sum = np.zeros((h, w), dtype=np.float64)
+            v_sum = xp.zeros((h, w), dtype=xp.float64)
+            w_sum = xp.zeros((h, w), dtype=xp.float64)
             for oy, ox in offsets:
                 m_loc = pm[2 + oy : 2 + oy + h, 2 + ox : 2 + ox + w]
                 v_sum += m_loc * at(oy, ox)
                 w_sum += m_loc
-            mean_p = np.divide(v_sum, w_sum, out=c.copy(), where=w_sum > 0.0)
+            filled = w_sum > 0.0
+            mean_p = xp.where(filled, v_sum / xp.where(filled, w_sum, 1.0), c)
             wedge_means[p_name].append(mean_p)
 
     # Compute center-plane mean in each wedge so color difference (target - center) is used
     center_means_per_dir: list[np.ndarray] = []
     for d_idx in range(len(_DIRECTIONS)):
-        cm = np.zeros((h, w), dtype=np.float64)
+        cm = xp.zeros((h, w), dtype=xp.float64)
         for p_name in CFA_PLANE_ORDER:
             cm[masks[p_name]] = wedge_means[p_name][d_idx][masks[p_name]]
         center_means_per_dir.append(cm)
 
     planes_out: dict[str, np.ndarray] = {}
-    sel_count = np.maximum(np.sum(sel, axis=0), 1.0)
+    sel_count = xp.maximum(xp.sum(sel, axis=0), 1.0)
     for target_plane in CFA_PLANE_ORDER:
-        diff_acc = np.zeros((h, w), dtype=np.float64)
+        diff_acc = xp.zeros((h, w), dtype=xp.float64)
         for d_idx in range(len(_DIRECTIONS)):
             diff_d = wedge_means[target_plane][d_idx] - center_means_per_dir[d_idx]
-            diff_acc += np.where(sel[d_idx], diff_d, 0.0)
+            diff_acc += xp.where(sel[d_idx], diff_d, 0.0)
         est = c + diff_acc / sel_count
         est[masks[target_plane]] = arr[masks[target_plane]]
         planes_out[target_plane] = est
@@ -134,7 +143,7 @@ def demosaic_vng4(
     g_ch[mask_g] = arr[mask_g]
     b_ch = planes_out["B"]
 
-    rgb = np.stack((r_ch, g_ch, b_ch), axis=-1)
+    rgb = xp.stack((r_ch, g_ch, b_ch), axis=-1)
     if dtype == "float32":
-        return rgb.astype(np.float32)
+        return rgb.astype(xp.float32)
     return rgb

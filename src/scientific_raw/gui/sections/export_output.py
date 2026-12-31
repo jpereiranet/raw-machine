@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.execution.cancellation import CancellationToken
 from scientific_raw.execution.tasks import EXPORT
 from scientific_raw.gui.resources.icons import lucide_icon
@@ -279,6 +280,12 @@ class ExportOutputSection(QWidget):
                 return _run_develop_in_scratch(scratch_directory)
 
         def _run_develop_in_scratch(scratch_directory: Path) -> tuple[str, ProcessingReport]:
+            sidecar_path = out_path.with_suffix(".json")
+            # The sidecar shares the image name, so it could name a recipe or profile in use.
+            ensure_outputs_preserve_sources(
+                (out_path, sidecar_path),
+                (raw_path, arguments["manifest_path"], arguments["profile_path"]),
+            )
             _, report, _ = develop_raw_service(
                 raw_path,
                 output_path=out_path,
@@ -291,8 +298,8 @@ class ExportOutputSection(QWidget):
                 keep_output_buffer=False,
                 **arguments,
             )
-            # Every exported image gets its sidecar.
-            report = write_report_sidecar(report, out_path, out_path.with_suffix(".report.json"))
+            # Every exported image gets its metadata sidecar.
+            report = write_report_sidecar(report, out_path, sidecar_path)
             return str(out_path), report
 
         worker = FunctionWorker(_run_develop, signals_parent=self)

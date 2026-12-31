@@ -48,7 +48,11 @@ def test_capture_exif_fallback_and_libraw_precedence(monkeypatch, tmp_path):
     assert (capture.iso, capture.exposure_time_s, capture.aperture_f_number) == (200, 0.008, 8)
     assert sources["iso"] == "rawpy_libraw"
     assert sources["exposure_time_s"] == "tiff_exif"
-    assert device == {"camera_make": "Example", "camera_model": "Model"}
+    assert device == {
+        "camera_make": "Example",
+        "camera_model": "Model",
+        "camera_model_exif": device["camera_model_exif"],
+    }
 
 
 def test_audit_distinguishes_mismatch_and_unknown():

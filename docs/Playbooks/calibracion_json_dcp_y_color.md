@@ -117,7 +117,7 @@ La curva tonal del perfil ya no tiene casilla en esta sección: se elige en `3. 
 
 | Campo | Valores posibles | Significado operativo |
 |---|---|---|
-| `profile_source` | `manifest`, `dcp_only`, `none` | Origen efectivo del perfil utilizado en la sesión o en el informe `.report.json` |
+| `profile_source` | `manifest`, `dcp_only`, `none` | Origen efectivo del perfil utilizado en la sesión o en el sidecar de metadatos `<nombre>.json` |
 | `profile_semantics` | `matrix_reproducible`, `complex_profile`, `dcp_standard_only`, `uncalibrated_camera_rgb` | Indica si el perfil es puramente matricial, contiene tablas complejas, procede solo de binario DCP o carece de calibración |
 | `binding_status` | `compatible`, `conditional`, `incompatible`, `unverified`, `not_applicable` | En manifiesto con coincidencia de modelo se reporta `conditional` (hasta acreditar escena/unidad física); ante discrepancia de cámara o `raw_domain.id` pasa a `incompatible` |
 | `binary_integrity` | `verified`, `not_checked`, `failed` | Confirma si el DCP embebido o externo se verificó byte a byte frente a sus hashes declarados |
@@ -139,6 +139,8 @@ La curva tonal del perfil ya no tiene casilla en esta sección: se elige en `3. 
 La vinculación de modelo también reconoce el alias registrado RAW `NIKON
 CORPORATION` / `NIKON D90` frente a `NIKON CORPORATION NIKON D90` en el DCP, así como la composición `<camera_make> <camera_model>` frente a `UniqueCameraModel` cuando el fabricante RAW está presente (p. ej. `NIKON CORPORATION` / `NIKON D850`);
 el resultado es condicional y no demuestra equivalencia del dominio RAW.
+Cada comparación admite los dos nombres de la cámara: el de LibRaw (`camera_model`) y el que la cámara escribió en EXIF (`camera_model_exif`; en CR3 se lee de la caja `CMT1`). LibRaw renombra algunos modelos (`Canon EOS R5m2` pasa a `EOS R5 Mark II`) y la calibración puede llevar cualquiera de los dos (motivo `CAMERA_MODEL_EXIF_NAME_MATCH`). Lo mismo vale para la auditoría de captura y la lente del CAL; el informe de inspección muestra ambos nombres, también por MCP.
+El mensaje de rechazo en modo `strict` de la ventana y de MCP añade el motivo, con los dos nombres (`CAMERA_MODEL_MISMATCH (...)`) o los dos `raw_domain.id`.
 | `[CORRECTION_NOT_AUTHORIZED] Incompatible calibration in strict mode` | Se intenta exportar en modo `strict` cuando `binding_status == "incompatible"` (por ejemplo distinto modelo de cámara o distinto `raw_domain.id`) | Verificar que RAW y manifiesto corresponden al mismo modelo y convención, o seleccionar explícitamente `Fine Tuning` únicamente para pruebas exploratorias |
 | `[UNSUPPORTED_PROFILE_TAG]` en evaluación DCP | Las dos tablas `HueSatMap` de un perfil dual tienen dimensiones distintas o, en el modo estricto de especificación, hay `LookTable` o curva tonal no identidad | Regenerar el perfil con dimensiones iguales, o usar un perfil sin `LookTable` ni curva |
 | `[INCOMPLETE_PROFILE_PAYLOAD]` con `HueSatMap` o perfil dual | El perfil declara la tabla sin datos, sus dimensiones no cuadran, falta temperatura de iluminante o aporta solo una `ForwardMatrix` en perfil dual | Volver a exportar la calibración completa |

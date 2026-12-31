@@ -26,7 +26,7 @@ La preparación radiométrica previa se describe en [decodificación RAW y radio
 | `dlmmse2005` (`DLMMSE (2005) — Direccional LMMSE`) | Estimación LMMSE direccional adaptable | `1.0×` | No lineal | `Sigma:` (`sigma`: `0.1..10.0`, por defecto `2.0`); `Estimar el ruido de la imagen` (casilla marcada por defecto: `noise_variance` ausente); al desmarcarla, `Varianza de ruido:` (`noise_variance`: `0..1`, parte de `1e-4`) |
 | `ari` (`ARI — Adaptive Residual Interpolation`) | Combinación iterativa adaptativa de estimaciones residuales | `1.0×` | No lineal | `Iteraciones:` (`iterations`: `1..20`, por defecto `2`); `Regularización:` (`regularization`: `0..1`, por defecto `1e-10`) |
 | `dcb` (`DCB — Directional Color Blending (float64)`) | Mezcla direccional de color en `float64` con pasadas de mejora | `1.0×` | No lineal | `Iteraciones:` (`iterations`: `0..10`, por defecto `1`) |
-| `ahd` (`AHD — Adaptive Homogeneity-Directed`) | Elección direccional horizontal/vertical por homogeneidad CIELAB auxiliar | `1.0×` | No lineal | Utiliza en GUI los valores por defecto explícitos `DEFAULT_AUXILIARY_RGB_TO_XYZ` y `DEFAULT_AUXILIARY_WHITE_XYZ` (configurables vía API como `auxiliary_matrix` y `auxiliary_white`) |
+| `ahd` (`AHD — Adaptive Homogeneity-Directed`) | Elección direccional horizontal/vertical por homogeneidad CIELAB auxiliar; a igual homogeneidad promedia ambas (1.0.1) | `1.0×` | No lineal | Utiliza en GUI los valores por defecto explícitos `DEFAULT_AUXILIARY_RGB_TO_XYZ` y `DEFAULT_AUXILIARY_WHITE_XYZ` (configurables vía API como `auxiliary_matrix` y `auxiliary_white`) |
 | `vng4` (`VNG4 — Variable Number of Gradients (G1/G2)`) | Gradientes variables en 8 direcciones separando explícitamente `G1` y `G2` | `1.0×` | No lineal | `k1:` (`k1`: `0.1..10`, por defecto `1.5`); `k2:` (`k2`: `0..10`, por defecto `0.5`) |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
@@ -59,7 +59,7 @@ La preparación radiométrica previa se describe en [decodificación RAW y radio
 ## 5. Resultados y visualizaciones {#outputs_and_visualizations}
 
 - **Dominio de salida:** `linear_camera_rgb` (`layout = linear_rgb`, canales `("R", "G", "B")`, `coordinate_system = reconstructed`, `white_balance_state = unbalanced`), listo para entrar al evaluador de color DCP.
-- **Diagnósticos en informe `.report.json`:** cada ejecución registra `scale` (`0.5` en superpíxel, `1.0` en interpolación completa) y los hiperparámetros realmente resueltos (por ejemplo `refining`, `radius`, `regularization`, `sigma`, `noise_variance`, `iterations`, `k1`, `k2`, `tiled`, `tile_count` o `g1_g2_separate`).
+- **Diagnósticos en el sidecar `<nombre>.json`:** cada ejecución registra `scale` (`0.5` en superpíxel, `1.0` en interpolación completa) y los hiperparámetros realmente resueltos (por ejemplo `refining`, `radius`, `regularization`, `sigma`, `noise_variance`, `iterations`, `k1`, `k2`, `tiled`, `tile_count` o `g1_g2_separate`).
 - **Trazabilidad pixel-shift (vía API):** devuelve `rgb`, máscaras booleanas `valid_mask`, `motion_mask`, `interpolated_mask`, mapas de cobertura por plano CFA, informe fotométrico y fracción medida (`measured_fraction`).
 
 ## 6. Criterios de decisión e interpretación {#decision_criteria}

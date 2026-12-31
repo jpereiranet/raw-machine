@@ -32,6 +32,7 @@ parameters:
     default: 0.5
 validation:
   requirement_ids: [REC-020, REC-032, REC-T01, REC-T02]
-  evidence_ids: [tests/numerical/test_demosaicing_h08.py]
+  evidence_ids: [tests/numerical/test_demosaicing_h08.py, tests/unit/test_gpu_demosaic_tiles.py]
 limitations:
+  - 'GPU (CuPy, float64, por bloques): idéntico frente a CPU en un NEF real; probado solo en una RTX 3060 Laptop.'
   - 'Mantiene G1 y G2 separados durante la interpolación de diferencias cromáticas.'

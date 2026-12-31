@@ -156,6 +156,7 @@ def validate_calibration_service(
         sensor = SensorMetadata(
             camera_make=insp.camera_make,
             camera_model=insp.camera_model,
+            camera_model_exif=insp.camera_model_exif,
             cfa_pattern=insp.cfa_pattern_string,
             black_level_per_plane=insp.black_level_per_plane,
             white_level_per_plane=insp.white_level_per_plane,
@@ -641,9 +642,10 @@ def develop_frame_service(
     """Run the full H07 scientific pipeline on a RawFrame and export TIFF.
 
     ``backend="gpu"`` is the compute device, not part of the recipe. Lateral chromatic
-    aberration runs on CUDA at either precision; demosaicing (bilinear, Malvar) and the
-    colour matrices and curves only with float32. CFA noise reduction takes its own
-    ``noise_options["backend"]``. Everything else runs on the CPU.
+    aberration runs on CUDA at either precision, and so do the lens profile correction and
+    the Menon, DCB, MLRI, ARI, VNG4, DLMMSE and AHD demosaicers (float64 inside); bilinear and Malvar demosaicing and the colour
+    matrices and curves only with float32. CFA noise reduction takes its own
+    ``noise_options["backend"]``. Sharpening runs on CUDA too. Everything else runs on the CPU.
     """
     effective_cancel_token = (
         cancellation_token or noise_cancellation_token or current_cancellation_token()
@@ -1554,6 +1556,7 @@ def develop_frame_service(
                     "dimensions": [int(master_w), int(master_h)],
                     "color_space": color_space,
                     "encoding": encoding if output_format == "tiff" else "uint8",
+                    "icc_profile": export_diag.get("icc_profile"),
                     "clipped_low_fraction": export_diag.get("clipped_low_fraction"),
                     "clipped_high_fraction": export_diag.get("clipped_high_fraction"),
                 }
@@ -1573,6 +1576,7 @@ def develop_frame_service(
                     else (float(p_w) / float(master_w) if master_w else None),
                     "coordinate_mapping": "pixel_exact_1to1" if exact_1to1 else "scaled",
                     "color_space": "srgb",
+                    "icc_profile": proxy_diag.get("icc_profile"),
                     "jpeg_quality": proxy_quality_val,
                     "clipped_low_fraction": proxy_diag.get("clipped_low_fraction"),
                     "clipped_high_fraction": proxy_diag.get("clipped_high_fraction"),

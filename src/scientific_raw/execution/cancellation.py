@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -90,3 +90,21 @@ class CancellationToken:
                 ErrorCode.CANCELLED,
                 "Execution cancelled by user or caller",
             )
+
+
+class CallbackCancellationToken(CancellationToken):
+    """Token for a caller that has its own cancellation test and way of stopping."""
+
+    def __init__(self, cancelled: Callable[[], bool], stop: Callable[[], None]) -> None:
+        super().__init__()
+        self._cancelled = cancelled
+        self._stop = stop
+
+    def is_cancelled(self) -> bool:
+        return self._cancelled()
+
+    def check(self) -> None:
+        """Clean up registered temp files and let ``stop`` raise if cancelled."""
+        if self._cancelled():
+            self.cleanup_temps()
+        self._stop()

@@ -148,6 +148,7 @@ La franja superior del histograma y los controles de carta mantiene una altura f
 | `Imagen completa` / `Solo parches medidos` | Botón conmutable en cabecera del histograma | Desactivado hasta medir una carta; al activarse muestra el subconjunto muestreado en parches y marcadores verticales de media por parche | Alterna el alcance del histograma entre toda la imagen y los parches medidos |
 | Lectura `<0` y `>1` | Etiqueta informativa (`<0: X.XX%  |  >1: Y.YY%`) | Porcentaje de muestras lineales `< 0.0` y `> 1.0` | Advierte si existen valores negativos tras sustracción/matriz o altas luces por encima de `1.0` en vista previa |
 | `Log` | Casilla de verificación en cabecera del histograma | Marcado / Desmarcado (por defecto desmarcado) | Aplica transformación `log10(conteo + 1)` en el eje vertical del histograma |
+| Texto `Zoom: N%` | Barra inferior de zoom | Solo lectura; `Zoom: —` sin imagen | Muestra el zoom actual de la imagen (rueda del ratón, arrastre de zoom, botones, selector, redimensionado o MCP). El porcentaje se refiere a píxeles de la imagen mostrada: en `Preview` rápida (superpixel) no son píxeles del RAW. Presente en `Preview`, `HFP` y detalle |
 | Botón `-` (`Reducir zoom`) | Barra inferior de zoom | Escalones predefinidos (`20%` a `300%`) | Reduce el zoom un paso respecto al porcentaje actual |
 | Selector de zoom | Desplegable en barra inferior | `Ajustar`, `20%`, `30%`, `40%`, `50%`, `60%`, `70%`, `80%`, `90%`, `100%`, `125%`, `150%`, `175%`, `200%`, `250%`, `300%` | Fija el nivel de aumento respecto a píxeles de pantalla (`100%` = relación 1:1) |
 | Botón `+` (`Ampliar zoom`) | Barra inferior de zoom | Escalones predefinidos (`20%` a `300%`) | Incrementa el zoom un paso respecto al porcentaje actual |
@@ -181,13 +182,13 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
 | Sección 7 | `7. Nitidez` | Enfoque multiescala leve con lupa al 100 %; la vista previa rápida no lo muestra. Véase [enfoque](enfoque_sharpness.md) |
 | Sección 8 | `8. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
-| Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG; el sidecar `.report.json` se escribe siempre |
+| Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG; el sidecar de metadatos `<nombre>.json` se escribe siempre |
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 1. Abrir la ventana principal ejecutando `scientific-raw-gui` (o `scientific-raw gui`). Por defecto, la aplicación inicia en modo `strict` con demosaicing `malvar2004`, precisión interna `float64`, formato `tiff`, espacio `xyz_d50` y codificación `float32`.
 2. Cargar un archivo RAW desde `1. Entrada y Calibración`. Tras cargar el archivo, el sistema ejecuta automáticamente la inspección RAW, actualiza las validaciones de compatibilidad disponibles y programa la vista previa rápida en un hilo secundario.
-3. Esperar a que finalice el renderizado rápido (aplicado con retardo anti-rebote de `120 ms` al modificar parámetros de vista previa como EV o WB). Comprobar la resolución y el porcentaje de zoom en la parte izquierda de la barra inferior.
+3. Esperar a que finalice el renderizado rápido (aplicado con retardo anti-rebote de `120 ms` al modificar parámetros de vista previa como EV o WB). Comprobar la resolución en la parte izquierda de la barra inferior y el porcentaje de zoom (`Zoom: N%`) junto a los botones de zoom.
 4. Revisar en la cabecera del histograma los indicadores `<0: ...% | >1: ...%` para confirmar si la escena contiene valores negativos (producto de sustracción de negro o transformaciones matriciales) o señales por encima de la unidad antes de la compresión de pantalla.
 5. Si se requiere analizar una carta de color o tonos, utilizar la barra de herramientas de carta situada entre el histograma y las pestañas centrales, alternando entre `Preview`, `Mediciones`, `Delta-E`, `OECF` y `WB`.
 6. Revisar continuamente la pestaña `Advertencias científicas (N)` en la consola inferior para verificar si existen incompatibilidades de cámara/dominio, falta de manifiesto o bloqueos debidos al modo `strict`.
@@ -274,8 +275,11 @@ su hash. El registro indica el dispositivo al iniciar y al cambiarlo.
 | Vista previa superpixel: color, exposición y curva | GPU (float32). Con curva tonal de carta o capas `LookTable`/curva del perfil, CPU |
 | Reducción de ruido CFA-NLM | GPU (cálculo float32, resultado float64), con cualquier precisión |
 | Aberración cromática lateral | GPU (float64), con cualquier precisión |
+| Corrección de objetivo por perfil, CAL o manual (exportación y vista previa) | GPU (float64), con cualquier precisión |
+| Demosaico Menon, DCB, MLRI, ARI, VNG4, DLMMSE o AHD | GPU (cálculo float64, como en CPU), con cualquier precisión |
 | Demosaico bilineal o Malvar, matriz de color y curva de salida | GPU solo con precisión float32; con float64, CPU |
-| Otros demosaicos, objetivo, enfoque, análisis Detail, medición de cartas y escritura de archivos | CPU (sin implementación en GPU) |
+| Enfoque al exportar (ruido y ganancia), con cualquier precisión | GPU; el recorte de la lupa se calcula en CPU |
+| Demosaico superpíxel, análisis Detail, medición de cartas y escritura de archivos | CPU (sin implementación en GPU) |
 
 Para otra ejecución sin cambiar la preferencia: variable de entorno
 `SCIENTIFIC_RAW_DEVICE=cpu|gpu`, `--backend` en la [CLI](cli_mcp_y_base_de_conocimiento.md)

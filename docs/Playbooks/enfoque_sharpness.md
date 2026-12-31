@@ -55,7 +55,7 @@ El ruido usado es el menor de dos límites superiores:
 * el del modelo de ruido de la cámara, llevado por el mismo demosaico, color y
   tono (calculado sobre grises neutros).
 
-El informe (`*.report.json`, paso `detail.sharpen`) registra cuál se usó en
+El sidecar de metadatos (`<nombre>.json`, paso `detail.sharpen`) registra cuál se usó en
 `noise_estimate.source`. Sin modelo de cámara aparece el aviso
 `SHARPEN_NOISE_FROM_IMAGE_ONLY`: en una imagen sin zonas lisas, la textura se
 confunde con ruido y el enfoque apenas actúa. No es un fallo de la imagen.

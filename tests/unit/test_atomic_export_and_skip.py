@@ -105,7 +105,7 @@ def test_export_derived_jpeg_is_atomic_on_write_failure(
 def test_atomic_write_text_preserves_existing_on_failure(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    target = tmp_path / "sample.report.json"
+    target = tmp_path / "sample.json"
     target.write_text('{"valid": true}\n', encoding="utf-8")
 
     def broken_replace(_src: Any, _dst: Any) -> None:

@@ -46,7 +46,7 @@ def _vendor_model_name(camera_make: str, camera_model: str) -> str:
     return " ".join([brand, *words]).casefold()
 
 
-def _match_camera_model(
+def _match_one_name(
     camera_make: str | None,
     camera_model: str,
     unique_camera_model: str,
@@ -69,6 +69,20 @@ def _match_camera_model(
         ):
             return "CAMERA_MODEL_VENDOR_NAME_MATCH"
     return None
+
+
+def match_camera_model(
+    camera_make: str | None,
+    camera_model: str,
+    unique_camera_model: str,
+    exif_model: str | None = None,
+) -> str | None:
+    """Compatibility reason for either name of the camera: LibRaw's or the one in EXIF."""
+    reason = _match_one_name(camera_make, camera_model, unique_camera_model)
+    if reason is None and exif_model and exif_model != camera_model:
+        if _match_one_name(camera_make, exif_model, unique_camera_model) is not None:
+            return "CAMERA_MODEL_EXIF_NAME_MATCH"
+    return reason
 
 
 class CompatibilityCheck(StrictModel):
@@ -102,6 +116,14 @@ class CalibrationResolution(StrictModel):
     authorized_corrections: tuple[str, ...] = ()
     skipped_corrections: tuple[CorrectionDecision, ...] = ()
     claims: dict[str, bool]
+
+    def binding_mismatch(self) -> str:
+        """Reasons of the checks that make the binding incompatible."""
+        return "; ".join(
+            check.reason
+            for check in self.checks
+            if check.status == "incompatible" and check.id in ("camera_model", "raw_domain_id")
+        )
 
 
 def resolve_calibration(
@@ -184,10 +206,11 @@ def resolve_calibration(
 
     binding_status: CheckStatus = "unverified"
     if sensor is not None and sensor.camera_model is not None and profile.unique_camera_model:
-        match_reason = _match_camera_model(
+        match_reason = match_camera_model(
             sensor.camera_make,
             sensor.camera_model,
             profile.unique_camera_model,
+            sensor.camera_model_exif,
         )
         if match_reason is not None:
             checks.append(
@@ -199,12 +222,15 @@ def resolve_calibration(
             )
             binding_status = "conditional"
         else:
+            names = repr(sensor.camera_model)
+            if sensor.camera_model_exif and sensor.camera_model_exif != sensor.camera_model:
+                names += f" / EXIF {sensor.camera_model_exif!r}"
             checks.append(
                 CompatibilityCheck(
                     id="camera_model",
                     status="incompatible",
                     reason=(
-                        f"CAMERA_MODEL_MISMATCH ({sensor.camera_model!r} "
+                        f"CAMERA_MODEL_MISMATCH ({names} "
                         f"!= {profile.unique_camera_model!r})"
                     ),
                 )

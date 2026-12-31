@@ -16,6 +16,14 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def _floats(value):
+    """``value`` as a float array. A CuPy array stays on the GPU: the NumPy functions
+    used here dispatch to CuPy, so the same equations serve both."""
+    if type(value).__module__.split(".")[0] == "cupy":
+        return value
+    return np.asarray(value, float)
+
+
 @dataclass(frozen=True)
 class Frame:
     fx: float
@@ -24,9 +32,7 @@ class Frame:
     cy: float
 
     def normalise(self, x, y):
-        return (np.asarray(x, float) - self.cx) / self.fx, (
-            np.asarray(y, float) - self.cy
-        ) / self.fy
+        return (_floats(x) - self.cx) / self.fx, (_floats(y) - self.cy) / self.fy
 
     def pixels(self, x, y):
         return x * self.fx + self.cx, y * self.fy + self.cy
@@ -70,7 +76,7 @@ class FisheyeMap:
         theta = np.arctan(r)
         t2 = theta * theta
         rd = theta * (1.0 + t2 * (self.k1 + t2 * self.k2))
-        s = np.divide(rd, r, out=np.ones_like(r), where=r > 0)
+        s = np.where(r > 0, rd / np.where(r > 0, r, 1.0), 1.0)
         return self.frame.pixels(s * x, s * y)
 
 
@@ -116,7 +122,7 @@ class LensCorrection:
         tca = {"r": self.tca_red, "b": self.tca_blue}.get(channel)
         if tca is not None:
             x_px, y_px = tca(x_px, y_px)
-        return np.asarray(x_px, float), np.asarray(y_px, float)
+        return _floats(x_px), _floats(y_px)
 
 
 @dataclass(frozen=True)

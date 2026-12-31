@@ -116,7 +116,7 @@ class ExportTools(ControllerAttributes):
         resolved_report_path: Path | None = None
         if save_report_json is None or save_report_json:
             resolved_report_path = (
-                Path(report_path) if report_path else Path(output_path).with_suffix(".report.json")
+                Path(report_path) if report_path else Path(output_path).with_suffix(".json")
             )
         try:
             ensure_outputs_preserve_sources(
