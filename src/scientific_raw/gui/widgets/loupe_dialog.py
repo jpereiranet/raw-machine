@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.core.framing import Framing
 from scientific_raw.detail.loupe import SIZE, LoupeBase, to_display
 from scientific_raw.detail.sharpen import SharpenSettings
 from scientific_raw.i18n import bind_ui_id, tr_ui
@@ -216,6 +217,8 @@ class LoupeDialog(QDialog):
         self.box: tuple[int, int, int, int] | None = None
         self.changed_fraction: float | None = None
         bind_ui_id(self, "loupe.title")
+        # Crop, centre and box are sensor coordinates; only what is painted is turned.
+        self.framing = Framing()
         self._preview: np.ndarray | None = None  # the image of the main window, for the navigator
         self._reduced: np.ndarray | None = None  # the developed image, if that one cannot serve
 
@@ -353,7 +356,13 @@ class LoupeDialog(QDialog):
 
     def _show_overview(self) -> None:
         # Once developed, its own image: the marker then matches the crop exactly.
-        self.overview.set_image(self._preview if self._reduced is None else self._reduced)
+        image = self._preview if self._reduced is None else self._reduced
+        self.overview.set_image(None if image is None else self.framing.apply(image))
+
+    def set_framing(self, framing: Framing) -> None:
+        self.framing = framing
+        self._show_overview()
+        self.render_crop()
 
     def set_base(self, base: LoupeBase) -> None:
         previous, self.base = self.base, base
@@ -399,12 +408,15 @@ class LoupeDialog(QDialog):
             self.set_status("error", str(exc))
             return
         self.box = box
-        pixmap = _pixmap(to_display(xyz))
+        pixmap = _pixmap(self.framing.apply(to_display(xyz)))
         pixmap.setDevicePixelRatio(self.crop.devicePixelRatioF())
         self.crop.set_pixmap(pixmap)
         height, width = self.base.size
         left, top, w, h = box
-        self.overview.marker = (left / width, top / height, w / width, h / height)
+        corners = [(left / width, top / height), ((left + w) / width, (top + h) / height)]
+        shown = self.framing.to_output(corners, 1.0, 1.0)  # fractions, as on screen
+        (x0, y0), (x1, y1) = shown.min(axis=0), shown.max(axis=0)
+        self.overview.marker = (float(x0), float(y0), float(x1 - x0), float(y1 - y0))
         self.overview.update()
         self._show_info()
 
@@ -443,7 +455,8 @@ class LoupeDialog(QDialog):
         if self.base is None:
             return
         height, width = self.base.size
-        self._center = (round(x * width), round(y * height))
+        x, y = self.framing.to_sensor([(x, y)], 1.0, 1.0)[0]
+        self._center = (round(float(x) * width), round(float(y) * height))
         self.render_crop()
 
     def _drag(self, dx: int, dy: int) -> None:
@@ -451,6 +464,7 @@ class LoupeDialog(QDialog):
             return
         left, top, width, height = self.base.box(*self._center, SIZE)
         rows, columns = self.base.size
+        dx, dy = (round(v) for v in self.framing.vector_to_sensor(dx, dy))
         self._center = (
             min(max(left + width // 2 + dx, 0), columns),
             min(max(top + height // 2 + dy, 0), rows),

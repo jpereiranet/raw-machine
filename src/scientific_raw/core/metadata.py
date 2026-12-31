@@ -26,7 +26,7 @@ class Geometry(StrictModel):
     visible_size: tuple[int, int]
     visible_origin: tuple[int, int] = (0, 0)
     full_size: tuple[int, int] | None = None
-    orientation: int = 1
+    orientation: int = 0  # LibRaw flip code; 0 is upright. See core.framing
     cfa_phase_offset_raw_full: tuple[int, int] | None = None
 
 

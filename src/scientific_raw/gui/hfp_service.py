@@ -13,6 +13,7 @@ import numpy as np
 
 from scientific_raw.core.buffers import close_array_memmap
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.framing import SENSOR_FRAMING, capture_framing
 from scientific_raw.execution.cancellation import current_cancellation_token
 from scientific_raw.gui.display_color import working_rgb_to_display_srgb
 from scientific_raw.gui.state import (
@@ -32,6 +33,7 @@ class HfpRequest:
     params: Any
     capture_sha256: str | None
     arguments: dict[str, Any]
+    orientation: int = 0
 
 
 def capture_hfp_request(state: Any) -> HfpRequest:
@@ -67,6 +69,7 @@ def capture_hfp_request(state: Any) -> HfpRequest:
         params=params,
         capture_sha256=state.inspection.file_sha256 if state.inspection else None,
         arguments=session_develop_arguments(state, params),
+        orientation=capture_framing(state.inspection).orientation,
     )
 
 
@@ -126,6 +129,7 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
         out, report, _ = develop_raw_service(
             request.raw_path,
             output_path=work / "hfp.tif",
+            framing=SENSOR_FRAMING,  # turned on screen only
             scratch_directory=work,
             encoding="float32",
             output_format="tiff",
@@ -190,6 +194,8 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
                     "profile_sha256": getattr(report, "profile_sha256", None),
                     "warnings": list(report.warnings),
                     "storage": "scratch_memmap",
+                    # width, height and the image are in sensor coordinates; shown turned.
+                    "orientation_flip_code": request.orientation,
                 }
             except BaseException:
                 if image is not None:

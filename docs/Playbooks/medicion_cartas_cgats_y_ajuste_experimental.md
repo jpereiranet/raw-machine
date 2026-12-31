@@ -69,6 +69,10 @@ En la GUI, el modo `strict` se presenta como `Calibrated (scientific)` y el modo
 
 El desplegable reasigna los parches dentro del contorno ya colocado (a mano o con `Auto`) para que cada identificador siga a su parche físico: con `90°`, la esquina superior izquierda canónica de la carta está arriba a la derecha del ROI; con `180°`, abajo a la derecha; con `270°`, abajo a la izquierda. El contorno no se mueve, salvo al pasar entre `0°/180°` y `90°/270°` cuando su proporción encaja mejor girada: entonces intercambia ancho y alto alrededor del centro. El ángulo libre del ROI (tirador de giro) es independiente. Cambiar la orientación invalida las mediciones, que deben repetirse. La selección se mantiene al cambiar de carta o de imagen. No hay detección automática de la orientación: compruébela con las marcas cian de los neutros.
 
+#### Cartas en tomas verticales {#chart_portrait}
+
+`Situar` y `Auto` colocan el ROI derecho **tal como se ve en pantalla**, y el desplegable de orientación se refiere a lo que se ve. Si la carta está de lado respecto a la orientación elegida, `Auto` cambia el desplegable un cuarto de vuelta y elige entre las dos opciones comparando la cromaticidad de los parches neutros; si la forma ya coincide, lo respeta, y no distingue `0°` de `180°`. Con perspectiva fuerte o dominantes desiguales sobre los neutros, comprobar la numeración. Las esquinas (`corners`) y las regiones siguen expresadas en píxeles de la vista previa en orientación de sensor; el `angle` de MCP es horario sobre la imagen derecha.
+
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 Los controles de carta ocupan la columna izquierda del bloque: selector, acciones, referencia y conmutador de visibilidad. `Ocultar carta` esconde el marco y los contornos de parches; `Mostrar carta` los recupera conservando su geometría. El botón azul indica la referencia seleccionada: `Usar CAL` cuando hay un manifiesto activo y no se ha seleccionado CGATS, o `CGATS` cuando se carga una referencia externa. Sin manifiesto ni CGATS, ningún botón aparece activo. La visibilidad no modifica las mediciones.

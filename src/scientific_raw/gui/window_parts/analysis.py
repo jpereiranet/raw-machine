@@ -212,6 +212,7 @@ class AnalysisActions(WindowAttributes):
             self.loupe_dialog = LoupeDialog(self._loupe_settings, self)
             self.loupe_dialog.update_requested.connect(self._start_loupe)
             self.loupe_dialog.cancel_requested.connect(self._cancel_loupe)
+            self.loupe_dialog.set_framing(self.preview_canvas.framing)
         if self._latest_preview is not None:
             self.loupe_dialog.set_preview(self._latest_preview.display_rgb_u8)
         self.loupe_dialog.show()

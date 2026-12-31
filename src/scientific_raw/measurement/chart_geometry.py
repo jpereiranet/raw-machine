@@ -275,3 +275,41 @@ def rotated_chart_regions(
             )
         )
     return tuple(patches)
+
+
+def fit_detected_orientation(
+    image: np.ndarray,
+    quad: np.ndarray,
+    pattern: dict[str, object],
+    neutral_ids: tuple[str, ...],
+    aspect_ratio: float | None,
+    current: int,
+) -> int:
+    """Chart orientation for a detected quad (TL, TR, BR, BL as seen on screen).
+
+    ``current`` is kept when the quad has the shape it expects. A chart lying sideways
+    gets the quarter turn whose neutral patches share one chromaticity, which does not
+    depend on white balance.
+    """
+    points = np.asarray(quad, dtype=np.float64)[[0, 1, 3]]
+    width, height = (float(np.linalg.norm(points[i] - points[0])) for i in (1, 2))
+    if not footprint_needs_transpose(width, height, aspect_ratio, current):
+        return current
+
+    def spread(orientation: int) -> float:
+        regions = rotated_chart_regions(
+            pattern, tuple(points), (image.shape[0], image.shape[1]), orientation=orientation
+        )
+        means = [
+            image[r.preview.y0 : r.preview.y1, r.preview.x0 : r.preview.x1]
+            .reshape(-1, 3)
+            .mean(axis=0)
+            for r in regions
+            if r.patch_id in neutral_ids
+        ]
+        if not means:
+            return 0.0
+        chroma = np.array(means) / np.maximum(np.sum(means, axis=1, keepdims=True), 1e-9)
+        return float(chroma.std(axis=0).sum())
+
+    return min(((current + 90) % 360, (current + 270) % 360), key=spread)

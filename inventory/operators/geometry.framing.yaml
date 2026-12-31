@@ -1,0 +1,26 @@
+schema_version: '0.1.0'
+operator_id: geometry.framing
+method_id: core.framing
+implementation_version: '1.0.0'
+status: implemented
+category: transform
+family: geometry
+sources: []
+implementation:
+  origin: scientific-raw
+  license_spdx: Proprietary
+  audit_status: internal
+  modifications: []
+contracts:
+  input_domain: LINEAR_CAMERA_RGB | XYZ_D50 | WORKING_LINEAR_RGB
+  output_domain: LINEAR_CAMERA_RGB | XYZ_D50 | WORKING_LINEAR_RGB
+  layouts: [LINEAR_RGB, XYZ, RGB]
+  linear_operator: true
+  deterministic: true
+  internal_clipping: false
+validation:
+  requirement_ids: [RAW-DOM-002]
+  evidence_ids: [tests/unit/test_framing.py]
+limitations:
+  - 'Solo orientacion de captura (giros de 90 grados y reflejos, sin remuestreo). El giro libre y el recorte se rechazan.'
+  - 'RAW real comprobado en la interfaz: una sola toma privada (Nikon D200, flip 6). Otras camaras y codigos, solo con datos sinteticos.'

@@ -220,3 +220,33 @@ def test_cli_validate_and_inspect_missing_file(
     assert rc_err == 2
     err = json.loads(capsys.readouterr().err)
     assert err["error"] == "UNSUPPORTED_INPUT"
+
+
+def test_develop_turns_the_output_as_the_capture_says(tmp_path: Path) -> None:
+    from scientific_raw.core.framing import SENSOR_FRAMING
+
+    original = _synthetic_d90_raw_frame()
+    # A marked, non square capture taken with the camera turned (LibRaw flip 6).
+    data = original.buffer.data[:12].copy()
+    data[:4, :4] *= 0.5
+    descriptor = original.buffer.descriptor.model_copy(
+        update={"geometry": Geometry(visible_size=(16, 12), orientation=6)}
+    )
+    frame = RawFrame(
+        ImageBuffer(data, descriptor), original.sensor, source_sha256=original.source_sha256
+    )
+    options = {"manifest_path": FIXTURE_PATH, "demosaicing": "bilinear", "mode": "strict"}
+    sensor, sensor_report, _ = develop_frame_service(
+        frame, "GBRG", output_path=tmp_path / "sensor.tif", framing=SENSOR_FRAMING, **options
+    )
+    turned, report, _ = develop_frame_service(
+        frame, "GBRG", output_path=tmp_path / "turned.tif", **options
+    )
+    assert turned.data.shape == (16, 12, 3)
+    np.testing.assert_array_equal(turned.data, np.rot90(sensor.data, -1))
+    np.testing.assert_array_equal(
+        tifffile.imread(tmp_path / "turned.tif"),
+        np.rot90(tifffile.imread(tmp_path / "sensor.tif"), -1),
+    )
+    assert [s.operator_id for s in report.steps][-2:] == ["geometry.framing", "export.tiff"]
+    assert "geometry.framing" not in [s.operator_id for s in sensor_report.steps]

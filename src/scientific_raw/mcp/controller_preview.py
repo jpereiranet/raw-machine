@@ -12,6 +12,7 @@ import numpy as np
 
 from scientific_raw.color.icc import standard_profile
 from scientific_raw.core.errors import ScientificRawError
+from scientific_raw.core.framing import capture_framing
 from scientific_raw.execution.device import (
     compute_device,
 )
@@ -47,6 +48,15 @@ def _lca_status(preview: Any) -> dict[str, Any] | None:
 
 class PreviewTools(ControllerAttributes):
     """Agent controller: preview, HFP and sharpness loupe."""
+
+    def _framing_data(self, width: int, height: int) -> dict[str, Any]:
+        """How the GUI and the exports turn an image whose coordinates are the sensor ones."""
+        framing = capture_framing(self.session.inspection)
+        return {
+            **framing.describe(),
+            "coordinates_and_images": "sensor",
+            "upright_size": [round(v) for v in framing.output_size(width, height)],
+        }
 
     def render_high_fidelity_preview(self) -> dict[str, Any]:
         from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
@@ -217,6 +227,7 @@ class PreviewTools(ControllerAttributes):
             "ready",
             {
                 "image_size": [width, height],
+                "framing": self._framing_data(width, height),
                 "box": dict(zip(("left", "top", "width", "height"), box, strict=True)),
                 "settings": asdict(settings),
                 "original": original,
@@ -314,6 +325,7 @@ class PreviewTools(ControllerAttributes):
                 "wb_applied": bool(result.wb_applied),
                 "calibrated_rgb": bool(result.calibrated_rgb),
                 "storage": result.storage,
+                "framing": self._framing_data(w, h),
             },
         )
 
@@ -346,6 +358,9 @@ class PreviewTools(ControllerAttributes):
             "wb_applied": bool(preview.wb_applied),
             "calibrated_rgb": bool(preview.calibrated_rgb),
             "representation": "display_preview_superpixel",
+            "framing": self._framing_data(
+                preview.display_rgb_u8.shape[1], preview.display_rgb_u8.shape[0]
+            ),
             "storage": getattr(preview, "storage", "memory"),
             "backend": getattr(preview, "backend", "cpu"),
             "lens_diagnostics": deepcopy(getattr(preview, "lens_diagnostics", None)),

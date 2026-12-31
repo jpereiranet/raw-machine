@@ -184,6 +184,10 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Sección 8 | `8. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
 | Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG; el sidecar de metadatos `<nombre>.json` se escribe siempre |
 
+### Orientación de la toma {#capture_orientation}
+
+La vista previa, `HFP`, `Detalle` y la lupa muestran la imagen **derecha**, según la orientación que la cámara escribió en el RAW. Es automático y no tiene control. El giro es solo de pantalla: los datos, las máscaras, las regiones de carta, los clics y las coordenadas de MCP siguen en orientación de sensor. Si la imagen exportada o mostrada sale tumbada, la toma no declara su orientación o la declara mal (por ejemplo, cámara apuntando hacia abajo); todavía no se puede girar a mano.
+
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 1. Abrir la ventana principal ejecutando `scientific-raw-gui` (o `scientific-raw gui`). Por defecto, la aplicación inicia en modo `strict` con demosaicing `malvar2004`, precisión interna `float64`, formato `tiff`, espacio `xyz_d50` y codificación `float32`.
@@ -207,7 +211,7 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 
 ### Coordenadas e interacción en el visor {#canvas_interaction}
 
-- Al hacer clic izquierdo sobre el lienzo `Preview`, si existe una imagen cargada, la consola registra el píxel pulsado en coordenadas de la vista previa (superpíxel `2×2`).
+- Al hacer clic izquierdo sobre el lienzo `Preview`, si existe una imagen cargada, la consola registra el píxel pulsado en coordenadas de la vista previa (superpíxel `2×2`), siempre en orientación de sensor aunque la imagen se muestre derecha.
 - La rueda del ratón y el arrastre permiten desplazarse con relación de aspecto `1:1`; la barra de zoom sincroniza automáticamente el porcentaje real de ampliación calculado sobre el ancho visible del visor.
 
 ## 6. Criterios de decisión e interpretación {#decision_criteria}

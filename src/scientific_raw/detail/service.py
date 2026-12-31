@@ -333,6 +333,7 @@ def _developed(
     check: Callable[[], bool],
     stop: Callable[[], None],
 ) -> tuple[np.ndarray, DetailResult]:
+    from scientific_raw.core.framing import SENSOR_FRAMING
     from scientific_raw.workflows import develop_raw_service
 
     if request.develop_options is None or scratch is None:
@@ -349,6 +350,7 @@ def _developed(
         out, report, _ = develop_raw_service(
             request.raw_path,
             output_path=work / "detail.tif",
+            framing=SENSOR_FRAMING,  # turned on screen only
             scratch_directory=work,
             demosaicing=request.demosaicing,
             demosaicing_params=request.demosaicing_params,

@@ -138,10 +138,10 @@ class DetailTab(QWidget):
         self.canvas = PreviewCanvas(enable_menu=False)
         self.overlay = pg.ImageItem(axisOrder="row-major")
         self.overlay.setZValue(10)
-        self.canvas.plot_widget.addItem(self.overlay)
+        self.canvas.add_content_item(self.overlay)
         self.window_marker = pg.PlotCurveItem(pen=pg.mkPen((255, 255, 255, 220), width=2))
         self.window_marker.setZValue(11)
-        self.canvas.plot_widget.addItem(self.window_marker, ignoreBounds=True)
+        self.canvas.add_content_item(self.window_marker)
         left_layout.addWidget(self.canvas, 1)
 
         legend_row = QHBoxLayout()
@@ -518,7 +518,7 @@ class DetailTab(QWidget):
     def _on_mouse_moved(self, position: Any) -> None:
         if self.analysis is None:
             return
-        view = self.canvas.plot_widget.getViewBox().mapSceneToView(position)
+        view = self.canvas.map_scene_to_image(position)
         scale = self.analysis.preview_scale
         cell = self.analysis.result.window_at(view.x() * scale, view.y() * scale)
         if cell is not None and cell != self._hover:

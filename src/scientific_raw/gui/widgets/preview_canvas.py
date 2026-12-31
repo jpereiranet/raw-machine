@@ -1,4 +1,9 @@
-"""Square (1:1) PyQtGraph image preview canvas with synchronized zoom."""
+"""Square (1:1) PyQtGraph image preview canvas with synchronized zoom.
+
+The image, the chart ROI and the patch overlays live in sensor preview coordinates; only their
+common parent is turned by the ``Framing``. Every coordinate the canvas takes or emits is
+therefore a sensor coordinate, whatever the screen shows.
+"""
 
 from __future__ import annotations
 
@@ -10,9 +15,10 @@ import numpy as np
 import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPen
+from PySide6.QtGui import QBrush, QColor, QPen, QTransform
 from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QLabel, QWidget
 
+from scientific_raw.core.framing import Framing
 from scientific_raw.gui.widgets.deferred_menu_view_box import DeferredMenuViewBox
 from scientific_raw.i18n import tr_ui
 
@@ -43,8 +49,11 @@ class PreviewCanvas(QWidget):
         self.plot_widget.getPlotItem().hideAxis("bottom")
         self.plot_widget.hideButtons()
 
+        self._framing = Framing()
+        self.content = pg.ItemGroup()  # sensor coordinates; carries the framing transform
+        self.plot_widget.addItem(self.content, ignoreBounds=True)
         self.image_item = pg.ImageItem(axisOrder="row-major")
-        self.plot_widget.addItem(self.image_item)
+        self.add_content_item(self.image_item)
         self.chart_roi = None
         self._chart_visible = True
         self._grid_lines: list[Any] = []
@@ -72,12 +81,58 @@ class PreviewCanvas(QWidget):
         self.sample_label.setVisible(bool(text))
 
     def set_image(self, rgb_u8: NDArray[np.uint8], *, reset_zoom: bool = True) -> None:
-        """Display an (H, W, 3) uint8 image in the square viewport."""
+        """Display an (H, W, 3) uint8 image, in sensor orientation, in the square viewport."""
+        previous = self.display_size()
         self._image_shape = (int(rgb_u8.shape[0]), int(rgb_u8.shape[1]))
         self.image_item.setImage(rgb_u8, autoLevels=False, levels=(0, 255))
+        self._apply_framing()
         self._draw_grid()
-        if reset_zoom:
+        if reset_zoom or self.display_size() != previous:
             self.fit_to_view()
+
+    def add_content_item(self, item: Any) -> None:
+        """Add a graphics item drawn in sensor preview coordinates."""
+        item.setParentItem(self.content)
+
+    def _remove_content_item(self, item: Any) -> None:
+        item.setParentItem(None)
+        if item.scene() is not None:
+            item.scene().removeItem(item)
+
+    @property
+    def framing(self) -> Framing:
+        return self._framing
+
+    def set_framing(self, framing: Framing) -> None:
+        """Turn what is shown. Coordinates taken and emitted by the canvas do not change."""
+        if framing.crop is not None:
+            raise NotImplementedError("The canvas cannot show a crop yet")
+        if framing == self._framing:
+            return
+        self._framing = framing
+        if self._image_shape is None:
+            return
+        self._apply_framing()
+        self._draw_grid()
+        self.fit_to_view()
+
+    def _apply_framing(self) -> None:
+        if self._image_shape is None:
+            return
+        height, width = self._image_shape
+        m = self._framing.matrix(width, height)
+        self.content.setTransform(QTransform(m[0, 0], m[1, 0], m[0, 1], m[1, 1], m[0, 2], m[1, 2]))
+
+    def display_size(self) -> tuple[float, float] | None:
+        """Width and height of the image as shown."""
+        if self._image_shape is None:
+            return None
+        height, width = self._image_shape
+        return self._framing.output_size(width, height)
+
+    def map_scene_to_image(self, position: Any) -> Any:
+        """Scene position as sensor preview coordinates."""
+        return self.content.mapFromScene(position)
 
     def set_grid(self, visible: bool) -> None:
         """Straight reference lines over the image, to judge distortion by eye."""
@@ -88,9 +143,10 @@ class PreviewCanvas(QWidget):
         for line in self._grid_lines:
             self.plot_widget.removeItem(line)
         self._grid_lines.clear()
-        if not self._grid_visible or self._image_shape is None:
+        shown = self.display_size()
+        if not self._grid_visible or shown is None:
             return
-        height, width = self._image_shape
+        width, height = shown  # the grid stays level on screen
         step = max(width, height) / 12
         pen = pg.mkPen((255, 255, 255, 110), width=1)
         # Centred, so that the two middle lines cross at the optical centre of a centred lens.
@@ -116,7 +172,7 @@ class PreviewCanvas(QWidget):
     def clear_chart_roi(self) -> None:
         self.set_patch_regions(())
         if self.chart_roi is not None:
-            self.plot_widget.removeItem(self.chart_roi)
+            self._remove_content_item(self.chart_roi)
             self.chart_roi = None
             self.chart_roi_changed.emit(None)
 
@@ -131,7 +187,7 @@ class PreviewCanvas(QWidget):
     def set_patch_regions(self, patches: Any, neutral_ids: Sequence[str] = ()) -> None:
         neutral_ids = frozenset(neutral_ids)
         for item in self._patch_overlays:
-            self.plot_widget.removeItem(item)
+            self._remove_content_item(item)
         self._patch_overlays.clear()
         self._overlay_normalized.clear()
         for patch in patches:
@@ -147,7 +203,7 @@ class PreviewCanvas(QWidget):
                 else pg.mkPen((255, 255, 255, 165), width=1)
             )
             item = pg.PlotCurveItem(np.asarray(xs), np.asarray(ys), pen=pen)
-            self.plot_widget.addItem(item)
+            self.add_content_item(item)
             item.setVisible(self._chart_visible)
             self._patch_overlays.append(item)
             self._remember_overlay(item, xs, ys)
@@ -157,7 +213,7 @@ class PreviewCanvas(QWidget):
                 inner = pg.PlotCurveItem(
                     np.asarray(xs), np.asarray(ys), pen=pg.mkPen("#ffd600", width=1.5)
                 )
-                self.plot_widget.addItem(inner)
+                self.add_content_item(inner)
                 inner.setVisible(self._chart_visible)
                 self._patch_overlays.append(inner)
                 self._remember_overlay(inner, xs, ys)
@@ -224,7 +280,7 @@ class PreviewCanvas(QWidget):
         self.chart_roi.sigRegionChanged.connect(resize_fill)
         self.chart_roi.sigRegionChanged.connect(self._move_chart_overlay)
         self.chart_roi.sigRegionChangeFinished.connect(self._emit_chart_roi)
-        self.plot_widget.addItem(self.chart_roi)
+        self.add_content_item(self.chart_roi)
         self.chart_roi.setVisible(self._chart_visible)
         self._emit_chart_roi()
 
@@ -234,7 +290,8 @@ class PreviewCanvas(QWidget):
         """Place a movable chart ROI with proportional scaling and optional rotation."""
         if self._image_shape is None:
             raise ValueError(tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first"))
-        h, w = self._image_shape
+        height, width = self._image_shape
+        w, h = self._framing.output_size(width, height)  # as seen
         ratio = aspect_ratio if aspect_ratio is not None else w / h
         if not np.isfinite(ratio) or ratio <= 0:
             raise ValueError(
@@ -242,17 +299,18 @@ class PreviewCanvas(QWidget):
             )
         rw = min(w * 0.6, h * 0.6 * ratio)
         rh = rw / ratio
-        self._create_chart_roi(
-            ((w - rw) / 2, (h - rh) / 2), (rw, rh), rotation_allowed=rotation_allowed
-        )
+        x0, y0 = (w - rw) / 2, (h - rh) / 2
+        shown = [(x0, y0), (x0 + rw, y0), (x0 + rw, y0 + rh), (x0, y0 + rh)]
+        sensor = self._framing.to_sensor(shown, width, height)
+        self.place_chart_roi_from_corners(sensor, rotation_allowed=rotation_allowed)
 
     def place_chart_roi_from_corners(
         self,
-        corners: Sequence[tuple[float, float]],
+        corners: Sequence[tuple[float, float]] | np.ndarray,
         *,
         rotation_allowed: bool = True,
     ) -> None:
-        """Place the chart ROI aligned to four clockwise preview corners (TL, TR, BR, BL)."""
+        """Place the chart ROI on four preview corners (TL, TR, BR, BL of the chart)."""
         if self._image_shape is None:
             raise ValueError(tr_ui(_CTX, "preview_canvas.err_load_preview", "Load a preview first"))
         pts = np.asarray(corners, dtype=np.float64)
@@ -260,7 +318,7 @@ class PreviewCanvas(QWidget):
             raise ValueError(
                 tr_ui(_CTX, "preview_canvas.err_invalid_corners", "Invalid chart corners")
             )
-        tl, tr, br, bl = pts[0], pts[1], pts[2], pts[3]
+        tl, tr, br, bl = self._framing.rectangle_corners(pts)
         avg_x = 0.5 * ((tr - tl) + (br - bl))
         avg_y = 0.5 * ((bl - tl) + (br - tr))
         rw = float(np.linalg.norm(avg_x))
@@ -272,7 +330,7 @@ class PreviewCanvas(QWidget):
         angle_deg = (
             float(math.degrees(math.atan2(float(avg_x[1]), float(avg_x[0]))))
             if rotation_allowed
-            else 0.0
+            else self._framing.sensor_angle()
         )
         center = 0.25 * (tl + tr + br + bl)
         rad = math.radians(angle_deg)
@@ -307,18 +365,17 @@ class PreviewCanvas(QWidget):
     def _emit_chart_roi(self) -> None:
         if self.chart_roi is not None:
             s = self.chart_roi.size()
-            points = (
-                self.chart_roi.mapToParent(pg.Point(0, 0)),
-                self.chart_roi.mapToParent(pg.Point(s.x(), 0)),
-                self.chart_roi.mapToParent(pg.Point(0, s.y())),
-            )
+            local = [(0, 0), (s.x(), 0), (0, s.y())]  # origin, horizontal and vertical ends
+            if self._framing.mirrored:  # see Framing.rectangle_corners
+                local = [(s.x(), 0), (0, 0), (s.x(), s.y())]
+            points = [self.chart_roi.mapToParent(pg.Point(x, y)) for x, y in local]
             self.chart_roi_changed.emit(tuple((float(p.x()), float(p.y())) for p in points))
 
     def fit_to_view(self) -> None:
         """Fit the full image inside the square viewport."""
         if self._image_shape is None:
             return
-        h, w = self._image_shape
+        w, h = self._framing.output_size(self._image_shape[1], self._image_shape[0])
         self._syncing_zoom = True
         try:
             self.plot_widget.getViewBox().setRange(
@@ -378,8 +435,8 @@ class PreviewCanvas(QWidget):
     def _on_mouse_clicked(self, event: Any) -> None:
         if self._image_shape is None or event.button() != Qt.MouseButton.LeftButton:
             return
-        pos = self.plot_widget.getViewBox().mapSceneToView(event.scenePos())
-        ix, iy = int(pos.x()), int(pos.y())
+        pos = self.map_scene_to_image(event.scenePos())
+        ix, iy = math.floor(pos.x()), math.floor(pos.y())
         h, w = self._image_shape
         if 0 <= ix < w and 0 <= iy < h:
             self.pixel_clicked.emit(ix, iy)

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from scientific_raw.core.errors import ErrorCode
+from scientific_raw.core.framing import capture_framing
 from scientific_raw.execution.tasks import (
     CHART_MEASURE,
     CHART_TONE,
@@ -27,6 +28,7 @@ from scientific_raw.measurement.cgats import read_cgats
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
 from scientific_raw.measurement.chart_geometry import (
     CHART_ORIENTATIONS,
+    fit_detected_orientation,
     footprint_needs_transpose,
     oriented_aspect_ratio,
     rotated_chart_regions,
@@ -562,7 +564,18 @@ class ChartTools(ControllerAttributes):
                     stage="chart",
                     missing_prerequisite="manual_roi_placement",
                 )
-            detected_corners = [[float(x), float(y)] for x, y in candidates[0].corners]
+            ordered = capture_framing(self.session.inspection).order_quad(
+                candidates[0].corners, img_shape[1], img_shape[0]
+            )
+            detected_corners = [[float(x), float(y)] for x, y in ordered]
+            self._headless_orientation = fit_detected_orientation(
+                preview.display_rgb_u8,
+                ordered,
+                chart.sample_pattern,
+                neutral_patch_ids(chart, ()),
+                chart.aspect_ratio,
+                self._headless_orientation,
+            )
 
         if win is not None:
             if rotate_only:
@@ -575,10 +588,13 @@ class ChartTools(ControllerAttributes):
             else:
                 win.preview_canvas.place_chart_roi(chart.aspect_ratio, chart.rotation_allowed)
             if angle is not None and win.preview_canvas.chart_roi is not None:
-                win.preview_canvas.chart_roi.setAngle(float(angle), finish=True)
+                win.preview_canvas.chart_roi.setAngle(
+                    win.preview_canvas.framing.sensor_angle(float(angle)), finish=True
+                )
             patches = win._chart_patches
         else:
             current = self._headless_orientation
+            framing = capture_framing(self.session.inspection)
             if rotate_only:
                 points = self._headless_corners
                 width, height = (float(np.linalg.norm(points[i] - points[0])) for i in (1, 2))
@@ -588,20 +604,23 @@ class ChartTools(ControllerAttributes):
                     points = transpose_corners(points)
             else:
                 if detected_corners is None:
-                    h, w = img_shape
+                    height, width = img_shape
+                    w, h = framing.output_size(width, height)  # upright as seen, like the GUI
                     ratio = oriented_aspect_ratio(chart.aspect_ratio or 1.5, current)
                     roi_w = min(w * 0.5, h * 0.5 * ratio)
                     roi_h = roi_w / ratio
                     x0 = (w - roi_w) / 2.0
                     y0 = (h - roi_h) / 2.0
-                    points = np.array([(x0, y0), (x0 + roi_w, y0), (x0, y0 + roi_h)])
+                    shown = [(x0, y0), (x0 + roi_w, y0), (x0, y0 + roi_h)]
+                    points = framing.to_sensor(shown, width, height)
                 else:
                     points = np.asarray(detected_corners, dtype=np.float64)[[0, 1, 3]]
                 if angle is not None:
                     # Same convention as the GUI ROI: rotate about its origin.
-                    rad = np.radians(float(angle))
+                    pivot = points[1 if framing.mirrored else 0]
+                    rad = np.radians(-float(angle) if framing.mirrored else float(angle))
                     turn = np.array([[np.cos(rad), -np.sin(rad)], [np.sin(rad), np.cos(rad)]])
-                    points = points[0] + (points - points[0]) @ turn.T
+                    points = pivot + (points - pivot) @ turn.T
             patches = rotated_chart_regions(
                 chart.sample_pattern, points, img_shape, orientation=current
             )

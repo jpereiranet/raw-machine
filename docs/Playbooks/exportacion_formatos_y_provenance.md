@@ -59,6 +59,10 @@ Son los datos que escribe la cámara en el RAW, no las fechas del archivo en dis
 
 Para comprobar que varias tomas comparten condiciones, comparar `camera_model`, `lens_model`, `focal_length_mm`, `aperture_f_number`, `exposure_time_s` e `iso`. Coincidir en estos campos no demuestra que la iluminación fuera la misma.
 
+### Orientación de la salida {#output_orientation}
+
+El revelado (GUI, CLI, lotes y MCP) construye el TIFF, el JPEG y el proxy ya girados según la orientación de captura, sin etiqueta EXIF de orientación pendiente. Es un giro de 90° o 180° (o reflejo), sin interpolación: paso `geometry.framing` del informe, después del enfoque y antes del reescalado, por lo que ancho, alto y `dimensions` se refieren a la imagen derecha. Las tomas sin giro no añaden el paso. No hay opción para exportar en orientación de sensor. El giro libre y el recorte no están implementados.
+
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
 1. **Verificación previa de formato y espacio cromático:** comprobar que `Formato` y `Espacio de color` sean compatibles (la GUI advierte y bloquea `JPEG + xyz_d50`; el servicio y la CLI también rechazan esta combinación).

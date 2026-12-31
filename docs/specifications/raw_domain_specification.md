@@ -25,6 +25,8 @@ RAW-DOM-001: el tipo de datos (mosaico H×W, RGB H×W×3 o tabla N×3), dominio,
 
 RAW-DOM-002: coordenadas internas `(y,x)` y forma `(H,W)`; vectores de desplazamiento externos requieren ejes explícitos. Las coordenadas de sensor completo, área visible, ROI, orientación de visualización y mosaico de salida serán distintos sistemas relacionados mediante transformaciones registradas. Mantener el sensor sin rotar hasta después de reconstrucción o transformar simultáneamente fase, máscaras y metadatos. Un recorte impar cambia la fase Bayer.
 
+RAW-DOM-002a (encuadre): la transformación entre sensor y visualización/salida es única (`core/framing.py`): orientación de captura (código `flip` de LibRaw, `Geometry.orientation`, 0 = sin giro), giro libre alrededor del centro y recorte, en este orden. La vista previa la aplica solo al dibujar; el revelado la aplica como último paso geométrico (`geometry.framing`), antes del reescalado. Coordenadas, máscaras, cartas, perfiles de lente y evidencias siguen en el sistema del sensor. Hoy solo se remuestrea la orientación (sin pérdida); el giro libre y el recorte requieren definir antes interpolación y máscaras.
+
 ## 3. Decodificación mediante rawpy/LibRaw
 
 RAW-DEC-001: usar `rawpy.imread` y copiar el array antes de cerrar el contexto si su vida útil lo requiere. No usar `postprocess()` en la ruta principal. Inspeccionar `raw_type`, `raw_image_visible`, `raw_colors_visible` (si existe mosaico), `raw_pattern`, `color_desc`, `sizes`, `black_level_per_channel`, `white_level`, `camera_white_level_per_channel`, WB y metadatos disponibles. Complementar con lector DNG/ExifTool cuando la API no exponga información necesaria. No presuponer `color_desc == RGBG` ni un índice fijo de verde.

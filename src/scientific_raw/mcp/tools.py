@@ -138,7 +138,11 @@ class _EvaluateNoiseArgs(BaseModel):
 
 class _GetPreviewDataArgs(BaseModel):
     include_image: bool = Field(
-        default=False, description="Include the preview PNG encoded in base64."
+        default=False,
+        description=(
+            "Include the preview PNG encoded in base64. It is in sensor orientation, like every "
+            "coordinate; 'framing' says how the GUI shows it."
+        ),
     )
     max_dimension: int = Field(
         default=1024, ge=1, le=4096, description="Maximum dimension of the returned image."
@@ -418,18 +422,21 @@ class _SelectChartRoiArgs(BaseModel):
     )
     corners: list[list[float]] | None = Field(
         default=None,
-        description="Optional list of 4 corners [[x,y], ...] (TL, TR, BR, BL) in preview coordinates.",
+        description=(
+            "Optional list of 4 corners [[x,y], ...] (TL, TR, BR, BL of the chart) in preview "
+            "coordinates, which are those of the sensor even when the GUI shows the image turned."
+        ),
     )
     angle: float | None = Field(
         default=None,
-        description="Optional rotation angle of the ROI in degrees.",
+        description="Optional clockwise angle of the ROI, as seen on the upright image.",
     )
     orientation: Literal[0, 90, 180, 270] | None = Field(
         default=None,
         description=(
             "Clockwise orientation of the chart inside the ROI (reassigns patches). If omitted, the "
-            "current one is kept. If it is the only change, the existing ROI is rotated without placing "
-            "it again."
+            "current one is kept, except that auto_detect turns it a quarter when the chart lies "
+            "sideways. If it is the only change, the existing ROI is rotated without placing it again."
         ),
     )
 

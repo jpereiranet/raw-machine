@@ -730,6 +730,7 @@ class ScientificRawMainWindow(
         self.hfp_canvas.zoom_percent_changed.connect(self.hfp_zoom.sync_zoom_percent)
         self.state.params_changed.connect(self._invalidate_hfp)
         self.state.preview_requested.connect(self._invalidate_hfp)
+        self.state.raw_loaded.connect(self._frame_views)
         self.state.raw_loaded.connect(self._invalidate_hfp)
         self.state.calibration_updated.connect(self._invalidate_hfp)
         self.preview_canvas.chart_roi_changed.connect(self._invalidate_hfp)

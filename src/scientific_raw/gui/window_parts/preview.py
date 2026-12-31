@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from scientific_raw.core.framing import Framing, capture_framing
 from scientific_raw.execution.device import (
     compute_device,
 )
@@ -39,6 +40,17 @@ _CTX = "MainWindow"
 
 class PreviewActions(WindowAttributes):
     """Main window: fast preview, HFP and point samples."""
+
+    def _frame_views(self, report: object) -> None:
+        """Show every image of the loaded capture upright; measurements stay on the sensor."""
+        framing = capture_framing(report)
+        if framing != self.preview_canvas.framing:
+            # The image on screen is of the previous capture: do not show it turned.
+            self.preview_canvas.clear_image()
+        for canvas in (self.preview_canvas, self.detail_tab.canvas):
+            canvas.set_framing(framing)  # the HFP canvas follows its own result
+        if self.loupe_dialog is not None:
+            self.loupe_dialog.set_framing(framing)
 
     def _invalidate_hfp(self, *_args: object) -> None:
         self._hfp_revision += 1
@@ -146,8 +158,12 @@ class PreviewActions(WindowAttributes):
         self.histogram.set_hfp_histogram(
             result.histogram, select=self.preview_tabs.currentWidget() is self.hfp_tab
         )
-        self.hfp_canvas.set_image(result.image)
         meta = result.metadata
+        self.hfp_canvas.set_framing(Framing.from_capture(meta.get("orientation_flip_code")))
+        self.hfp_canvas.set_image(result.image)
+        shown_width, shown_height = (
+            round(v) for v in self.hfp_canvas.framing.output_size(meta["width"], meta["height"])
+        )
         self.hfp_zoom.set_status_text(
             tr_ui(
                 _CTX,
@@ -155,8 +171,8 @@ class PreviewActions(WindowAttributes):
                 "High quality: {width}×{height} px · {demosaicing} · {precision} · "
                 "{working_space} · assumed sRGB display",
             ).format(
-                width=meta["width"],
-                height=meta["height"],
+                width=shown_width,
+                height=shown_height,
                 demosaicing=meta["demosaicing"],
                 precision=meta["precision"],
                 working_space=meta["working_space"],
@@ -459,6 +475,7 @@ class PreviewActions(WindowAttributes):
             xyz_d50=result.xyz_d50,
         )
         h, w = result.display_rgb_u8.shape[:2]
+        w, h = (round(v) for v in self.preview_canvas.framing.output_size(w, h))  # as shown
         lca = result.lca_diagnostics
         if lca is None:
             lca_label = tr_ui(_CTX, "preview.lca.disabled", "LCA disabled")

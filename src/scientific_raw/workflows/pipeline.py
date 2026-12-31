@@ -35,6 +35,7 @@ from scientific_raw.core.buffers import (
     find_memmap_root,
 )
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.framing import Framing
 from scientific_raw.core.metadata import CalibrationContext, ProcessingContext, SensorMetadata
 from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
@@ -56,6 +57,7 @@ from scientific_raw.execution.memory_budget import (
     current_memory_budget,
 )
 from scientific_raw.export import DownsampleOperator, ExportJpegOperator, ExportTiffOperator
+from scientific_raw.export.framing import FramingOperator
 from scientific_raw.noise.nlm_operator import CfaNlmOperator
 from scientific_raw.noise.profile_catalog import catalog_noise_profile
 from scientific_raw.optics.lca_manual import resolve_lca_options
@@ -128,6 +130,7 @@ def build_default_registry() -> OperatorRegistry:
     registry.register(ExposureGainOperator())
     registry.register(ProfileLookOperator())
     registry.register(ChartToneCurveOperator())
+    registry.register(FramingOperator())
     registry.register(DownsampleOperator())
     registry.register(SharpenOperator())
     registry.register(ExportTiffOperator())
@@ -425,6 +428,7 @@ def _estimate_pipeline_peak_bytes(
     has_working_rgb: bool,
     backend: str,
     has_sharpen: bool = False,
+    has_framing: bool = False,
 ) -> int:
     """Estimate peak host RAM bytes before executing demosaicing/NLM and color transforms."""
     height, width = int(shape[0]), int(shape[1])
@@ -470,7 +474,7 @@ def _estimate_pipeline_peak_bytes(
             downstream_bytes = rgb_bytes
         peak_bytes = max(peak_bytes, downstream_bytes)
 
-    if has_sharpen:  # input and output XYZ; the filters work in strips
+    if has_sharpen or has_framing:  # input and output XYZ; the filters work in strips
         peak_bytes = max(peak_bytes, 2 * rgb_bytes)
 
     return int(peak_bytes)
@@ -638,8 +642,12 @@ def develop_frame_service(
     keep_output_buffer: bool = True,
     memory_budget: MemoryBudget | None = None,
     resolved_recipe: Any | None = None,
+    framing: Framing | None = None,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Run the full H07 scientific pipeline on a RawFrame and export TIFF.
+
+    ``framing=None`` turns the output as the capture metadata says. Callers whose coordinates
+    must stay those of the sensor pass ``SENSOR_FRAMING``.
 
     ``backend="gpu"`` is the compute device, not part of the recipe. Lateral chromatic
     aberration runs on CUDA at either precision, and so do the lens profile correction and
@@ -1141,6 +1149,19 @@ def develop_frame_service(
             )
         )
 
+    if framing is None:
+        geometry = frame.buffer.descriptor.geometry
+        framing = Framing.from_capture(geometry.orientation if geometry else 0)
+    if not framing.is_identity:
+        # Last geometric step, after every operation that works in sensor coordinates and
+        # before resampling, so that output sizes refer to the image as it will be seen.
+        params: dict[str, Any] = {"orientation": framing.orientation}
+        if framing.angle_degrees:
+            params["angle_degrees"] = framing.angle_degrees
+        if framing.crop is not None:
+            params["crop"] = list(framing.crop)
+        steps.append(RecipeStep(id="framing", operator="geometry.framing", params=params))
+
     pre_branch_count = len(steps)
 
     if _resolve_options_dict(
@@ -1248,6 +1269,7 @@ def develop_frame_service(
         has_working_rgb=(profile is not None and color_space != "xyz_d50"),
         backend=backend,
         has_sharpen=sharpen_options is not None,
+        has_framing=not framing.is_identity,
     )
     check_memory_budget(estimated_peak, effective_budget)
 
@@ -1651,6 +1673,7 @@ def develop_raw_service(
     memory_budget: MemoryBudget | None = None,
     resolved_recipe: Any | None = None,
     verify_inspection: bool = True,
+    framing: Framing | None = None,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Decode a real RAW file and execute the full H07 pipeline."""
     effective_cancel_token = (
@@ -1740,4 +1763,5 @@ def develop_raw_service(
         keep_output_buffer=keep_output_buffer,
         memory_budget=memory_budget,
         resolved_recipe=active_recipe_bundle,
+        framing=framing,
     )

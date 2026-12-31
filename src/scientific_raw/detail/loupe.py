@@ -125,6 +125,7 @@ def build_loupe_base(
     request: DetailRequest, scratch: Any, cancelled: Callable[[], bool] | None = None
 ) -> LoupeBase:
     """Develop the whole image once. Raises ``InterruptedError`` if cancelled."""
+    from scientific_raw.core.framing import SENSOR_FRAMING
     from scientific_raw.workflows import develop_raw_service
 
     check = cancelled or (lambda: False)
@@ -151,6 +152,7 @@ def build_loupe_base(
             out, report, _ = develop_raw_service(
                 request.raw_path,
                 output_path=work / "loupe.tif",
+                framing=SENSOR_FRAMING,  # turned on screen only
                 scratch_directory=work,
                 demosaicing=request.demosaicing,
                 demosaicing_params=request.demosaicing_params,

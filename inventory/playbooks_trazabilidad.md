@@ -623,3 +623,12 @@ comparar numéricamente GPU y CPU en este flujo.
 - Código: `decoders/{capture_metadata,rawpy_adapter}.py`, `core/metadata.py`, `calibration/{compatibility,capture_audit}.py`, `optics/cal_lens.py`, `workflows/pipeline.py`, `batch/runner.py`, `mcp/controller_inputs.py`, `gui/sections/input_calibration.py`. Sin controles ni herramientas nuevos.
 - Pruebas: `tests/unit/test_camera_model_match.py` (CR3 sintético); comprobado con un CR3 y su CAL privados (fuera del repositorio).
 - Pendiente: probar otros modelos renombrados por LibRaw; los datos de cámara descargados y las recetas sin CAL siguen usando solo el nombre de LibRaw.
+
+## Orientación de captura en pantalla y en el revelado (2026-12-31)
+
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#capture_orientation`, `exportacion_formatos_y_provenance.md#output_orientation`, `medicion_cartas_cgats_y_ajuste_experimental.md#chart_portrait`, `cli_mcp_y_base_de_conocimiento.md#framing_coordinates`.
+- Código: `core/framing.py` y `export/framing.py` (nuevos), `workflows/pipeline.py`, `gui/widgets/{preview_canvas,loupe_dialog,detail_tab}.py`, `gui/window_parts/{preview,chart,analysis}.py`, `gui/{main_window,hfp_service}.py`, `detail/{service,loupe}.py`, `mcp/{controller_preview,controller_chart,tools}.py`. Sin controles, textos de interfaz ni herramientas MCP nuevos.
+- Pruebas: `tests/unit/test_framing.py`, `tests/unit/test_framing_gui.py`, `tests/integration/test_h07_end_to_end.py::test_develop_turns_the_output_as_the_capture_says` (todas con datos sintéticos).
+- Comprobado con un RAW privado (Nikon D200, `flip` 6, SHA-256 `f3ed2c30be9f0ad58731bcf96f727d617fb5eb0205753822c02ed3f650bdf8de`): quien usa la aplicación informa de que funciona correctamente en la interfaz; aparte, la vista previa sale derecha y `Auto` sitúa los 24 parches, con `270°`, en ventana (sin pantalla) y MCP.
+- Corrección derivada: `measurement/chart_geometry.py::fit_detected_orientation` (carta de lado dentro del encuadre), usada por GUI y MCP; prueba en `tests/unit/test_framing_gui.py`.
+- Pendiente: otras cámaras y códigos de orientación con RAW reales; giro libre y recorte (la transformación ya los representa; el operador los rechaza).

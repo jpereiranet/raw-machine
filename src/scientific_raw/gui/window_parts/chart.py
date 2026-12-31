@@ -22,6 +22,7 @@ from scientific_raw.i18n import (
 from scientific_raw.measurement.catalog import neutral_patch_ids
 from scientific_raw.measurement.chart_detection import detect_colour_checker_classic
 from scientific_raw.measurement.chart_geometry import (
+    fit_detected_orientation,
     footprint_needs_transpose,
     oriented_aspect_ratio,
     rotated_chart_regions,
@@ -200,7 +201,9 @@ class ChartActions(WindowAttributes):
                 and self._latest_preview is preview
                 and self.preview_canvas.chart_roi is not None
             ):
-                self.preview_canvas.chart_roi.setAngle(float(angle), finish=True)
+                self.preview_canvas.chart_roi.setAngle(
+                    self.preview_canvas.framing.sensor_angle(float(angle)), finish=True
+                )
 
         worker.signals.finished.connect(finish_detection)
         worker.signals.error.connect(
@@ -261,9 +264,24 @@ class ChartActions(WindowAttributes):
             )
             return
         try:
+            height, width = preview.display_rgb_u8.shape[:2]
+            # The detector orders corners on the sensor image; the ROI must be upright as seen.
+            quad = self.preview_canvas.framing.order_quad(detected[0].corners, width, height)
+            catalog = self.chart_controls.catalog
+            chart = next((c for c in catalog.charts if c.id == chart_id), None) if catalog else None
+            if chart is not None:
+                self.chart_controls.set_orientation(
+                    fit_detected_orientation(
+                        preview.display_rgb_u8,
+                        quad,
+                        chart.sample_pattern,
+                        neutral_patch_ids(chart, ()),
+                        chart.aspect_ratio,
+                        self.chart_controls.orientation(),
+                    )
+                )
             self.preview_canvas.place_chart_roi_from_corners(
-                detected[0].corners,
-                rotation_allowed=rotation_allowed,
+                quad, rotation_allowed=rotation_allowed
             )
         except ValueError as exc:
             self.chart_controls.status.setText(str(exc))

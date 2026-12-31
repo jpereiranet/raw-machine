@@ -184,7 +184,7 @@ class _BaseBayerDemosaicOperator:
             visible_size=(w_out, h_out),
             visible_origin=in_geom.visible_origin if in_geom else (0, 0),
             full_size=in_geom.full_size if in_geom else None,
-            orientation=in_geom.orientation if in_geom else 1,
+            orientation=in_geom.orientation if in_geom else 0,
         )
         out_desc = buffer.descriptor.model_copy(
             update={
