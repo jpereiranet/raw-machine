@@ -256,6 +256,8 @@ class BatchConfigDialog(QDialog):
         self.accept_deviations_chk = bind_ui_id(QCheckBox(), "batch.accept_deviations_chk")
         self.accept_deviations_chk.setChecked(True)
         pol_form.addRow(self.accept_deviations_chk)
+        self.apply_crop_chk = bind_ui_id(QCheckBox(), "batch.apply_crop_chk")
+        pol_form.addRow(self.apply_crop_chk)
 
         self.mismatch_lbl = QLabel()
         self.mismatch_combo = bind_ui_id(QComboBox(), "batch.mismatch_combo")
@@ -437,6 +439,13 @@ class BatchConfigDialog(QDialog):
                 "Accept recipe transfer to matching-camera captures (deviations acknowledged)",
             )
         )
+        self.apply_crop_chk.setText(
+            tr_ui(
+                _CTX,
+                "batch.apply_crop_chk",
+                "Apply the recipe crop to other captures of the same sensor size",
+            )
+        )
         self.mismatch_lbl.setText(tr_ui(_CTX, "batch.mismatch_lbl", "On capture mismatch:"))
         with QSignalBlocker(self.mismatch_combo):
             self.mismatch_combo.setItemText(
@@ -591,7 +600,8 @@ class BatchConfigDialog(QDialog):
                 _CTX,
                 "batch.recipe_summary_fmt",
                 "Camera: {camera} | Mode: {mode} | Demosaic: {demosaic} | "
-                "Denoise: {denoise} | Sharpness: {sharpen} | Recipe output: {fmt} ({cs})",
+                "Denoise: {denoise} | Sharpness: {sharpen} | Turn: {turn}° | Crop: {crop} | "
+                "Recipe output: {fmt} ({cs})",
             ).format(
                 camera=cam,
                 mode=p.get("mode", "strict"),
@@ -602,6 +612,8 @@ class BatchConfigDialog(QDialog):
                     if p.get("mode") == "standard" and p.get("sharpen_amount")
                     else "off"
                 ),
+                turn=90 * p.get("rotate_quarter_turns", 0),
+                crop="on" if p.get("crop_enabled") else "off",
                 fmt=p.get("output_format", "tiff"),
                 cs=p.get("color_space", "xyz_d50"),
             )
@@ -810,6 +822,7 @@ class BatchConfigDialog(QDialog):
                 accept_capture_deviations=self.accept_deviations_chk.isChecked(),
                 on_mismatch=str(self.mismatch_combo.currentData() or "authorize_same_camera"),  # type: ignore[arg-type]
                 manifest_noise_policy=str(self.noise_policy_combo.currentData() or "reject"),  # type: ignore[arg-type]
+                apply_crop_to_other_captures=self.apply_crop_chk.isChecked(),
             ),
             execution=BatchExecutionSpec(
                 max_workers=self._resolve_workers(Path(in_dir), self.recursive_chk.isChecked()),

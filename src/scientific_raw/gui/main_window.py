@@ -13,6 +13,8 @@ from PySide6.QtGui import (
     QCloseEvent,
     QDragEnterEvent,
     QDropEvent,
+    QKeySequence,
+    QShortcut,
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -47,6 +49,7 @@ from scientific_raw.gui.sections import (
     ColorWbSection,
     DemosaicingSection,
     ExportOutputSection,
+    FramingSection,
     InputCalibrationSection,
     NoiseSection,
     OpticsSection,
@@ -148,6 +151,7 @@ class ScientificRawMainWindow(
         self._noise_token: CancellationToken | None = None
         self._has_preview_image = False
         self._latest_preview: PreviewResult | None = None
+        self._preview_lca_label = ""
         self._calibration_inputs = None
         self._has_chart_measurements = False
         self._wb_baseline_measurements = None
@@ -301,6 +305,19 @@ class ScientificRawMainWindow(
         self._build_file_menu()
         self._logged_params = asdict(self.state.params)
         self._logged_preview_backend: str | None = None
+        # Enter keeps the crop being edited and Esc restores it; active only meanwhile.
+        self.crop_shortcuts = []
+        for key, keep in (
+            (Qt.Key.Key_Return, True),
+            (Qt.Key.Key_Enter, True),
+            (Qt.Key.Key_Escape, False),
+        ):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setEnabled(False)
+            shortcut.activated.connect(
+                lambda keep=keep: self.state.set_crop_editing(False, keep=keep)
+            )
+            self.crop_shortcuts.append(shortcut)
         self._connect_signals()
         self._accept_dropped_raw_files()
         self._sync_chart_apply_controls()
@@ -570,9 +587,18 @@ class ScientificRawMainWindow(
         sec_sharp.set_content_widget(self.sharpness_section)
         self.accordion.add_section(sec_sharp)
 
+        self.framing_section = FramingSection(self.state)
+        sec_frame = AccordionSection(
+            tr_ui(_CTX, "section.framing.title", "8. Crop & Rotate"),
+            icon_name="scan",
+            expanded=False,
+        )
+        sec_frame.set_content_widget(self.framing_section)
+        self.accordion.add_section(sec_frame)
+
         self.precision_section = PrecisionExecSection(self.state)
         sec_prec = AccordionSection(
-            tr_ui(_CTX, "section.precision.title", "8. Precision & Execution"),
+            tr_ui(_CTX, "section.precision.title", "9. Precision & Execution"),
             icon_name="cpu",
             expanded=False,
         )
@@ -583,7 +609,7 @@ class ScientificRawMainWindow(
         self.export_section.task_started.connect(self._show_task)
         self.export_section.task_finished.connect(self._finish_task)
         sec_exp = AccordionSection(
-            tr_ui(_CTX, "section.export.title", "9. Output & Export"),
+            tr_ui(_CTX, "section.export.title", "10. Output & Export"),
             icon_name="download",
             expanded=False,
         )
@@ -598,6 +624,7 @@ class ScientificRawMainWindow(
             "optics": sec_opt,
             "noise": sec_noise,
             "sharpness": sec_sharp,
+            "framing": sec_frame,
             "precision": sec_prec,
             "export": sec_exp,
         }
@@ -698,11 +725,14 @@ class ScientificRawMainWindow(
         self._accordion_sections["sharpness"].set_title(
             tr_ui(_CTX, "section.sharpness.title", "7. Sharpness")
         )
+        self._accordion_sections["framing"].set_title(
+            tr_ui(_CTX, "section.framing.title", "8. Crop & Rotate")
+        )
         self._accordion_sections["precision"].set_title(
-            tr_ui(_CTX, "section.precision.title", "8. Precision & Execution")
+            tr_ui(_CTX, "section.precision.title", "9. Precision & Execution")
         )
         self._accordion_sections["export"].set_title(
-            tr_ui(_CTX, "section.export.title", "9. Output & Export")
+            tr_ui(_CTX, "section.export.title", "10. Output & Export")
         )
         self._on_mcp_state_changed(self.mcp_bridge.is_running, self.mcp_bridge.http_url or "")
         self._apply_kb_auth_snapshot(self.auth_manager.get_snapshot())
@@ -731,6 +761,11 @@ class ScientificRawMainWindow(
         self.state.params_changed.connect(self._invalidate_hfp)
         self.state.preview_requested.connect(self._invalidate_hfp)
         self.state.raw_loaded.connect(self._frame_views)
+        self.state.framing_changed.connect(self._apply_framing_parameters)
+        self.preview_canvas.crop_edited.connect(self.state.set_crop)
+        self.preview_canvas.crop_changing.connect(self.framing_section.show_crop_size)
+        for button in (self.chart_controls.place_button, self.chart_controls.auto_button):
+            button.clicked.connect(lambda: self.state.set_crop_editing(False))  # charts need clicks
         self.state.raw_loaded.connect(self._invalidate_hfp)
         self.state.calibration_updated.connect(self._invalidate_hfp)
         self.preview_canvas.chart_roi_changed.connect(self._invalidate_hfp)
@@ -745,7 +780,8 @@ class ScientificRawMainWindow(
         self.tone_section.tone_source_changed.connect(self._invalidate_hfp)
         for area in (self.accordion, self.chart_controls):
             for widget in area.findChildren(QComboBox):
-                widget.currentIndexChanged.connect(self._invalidate_hfp)
+                if widget is not self.framing_section.aspect_combo:
+                    widget.currentIndexChanged.connect(self._invalidate_hfp)
             for widget_type in (QSpinBox, QDoubleSpinBox, QSlider):
                 for widget in area.findChildren(widget_type):
                     widget.valueChanged.connect(self._invalidate_hfp)
@@ -753,6 +789,8 @@ class ScientificRawMainWindow(
                 if widget not in (
                     self.chart_controls.hfp_button,
                     self.sharpness_section.loupe_button,
+                    # Framing invalidates the HFP itself, and only when its crop changes.
+                    *self.framing_section.findChildren(QAbstractButton),
                 ):
                     widget.clicked.connect(self._invalidate_hfp)
         self.chart_controls.visibility_changed.connect(self.preview_canvas.set_chart_visible)

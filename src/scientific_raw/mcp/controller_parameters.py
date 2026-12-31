@@ -11,6 +11,7 @@ import numpy as np
 from scientific_raw.calibration import CalibrationResolution
 from scientific_raw.color.color_source_status import color_source_status
 from scientific_raw.color.tone_source_status import active_tone_source, tone_source_status
+from scientific_raw.core.crop import FRAMING_PARAMETERS, FULL, MIN_SIZE, pixel_rect
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.detail.sharpen import LIMITS as SHARPEN_LIMITS
@@ -241,6 +242,10 @@ class ParameterTools(ControllerAttributes):
                     "compute_device": {"preview": True, "export": True},
                     "compute_device_note": "Machine preference (not stored in recipes). On the GPU: preview, CFA noise reduction and chromatic aberration; bilinear/Malvar demosaicing and color only with float32. The rest is computed on the CPU.",
                     "exposure_ev": {"preview": True, "export": True},
+                    "rotate_quarter_turns": {"preview": True, "export": True},
+                    **{name: {"preview": True, "export": True} for name in FRAMING_PARAMETERS[1:]},
+                    "crop_note": "Fractions of the sensor image, applied before the turns. Shown and exported; preview images and coordinates returned by MCP stay uncropped.",
+                    "rotate_note": "Turns what the window shows and the exported files; preview images and coordinates returned by MCP stay in sensor orientation.",
                     "apply_hue_sat_map": {"preview": True, "export": True},
                     "apply_look_table": {"preview": True, "export": True},
                     "apply_tone_curve": {"preview": True, "export": True},
@@ -284,6 +289,7 @@ class ParameterTools(ControllerAttributes):
                     "mode": list(VALID_MODES),
                     "wb_mode": list(VALID_WB_MODES),
                     "color_source": ["auto", "cal", "dcp", "catalog"],
+                    "rotate_quarter_turns": [0, 1, 2, 3],
                     "lens_source": ["auto", "cal", "catalog", "manual"],
                     "tca_source": ["lens_source", "auto", "cal", "catalog"],
                     "demosaicing": list(VALID_DEMOSAICING),
@@ -301,6 +307,39 @@ class ParameterTools(ControllerAttributes):
                 },
             },
         )
+
+    def _checked_crop(self, clean: dict[str, Any]) -> dict[str, Any]:
+        """A complete and valid crop from the crop fields of one update."""
+        p = self.session.params
+        names = ("crop_left", "crop_top", "crop_width", "crop_height")
+        given = set(names) & set(clean)
+        enabled = clean.get("crop_enabled", True if given else p.crop_enabled)
+        if type(enabled) is not bool:
+            raise McpParameterError("crop_enabled must be true or false.", parameter="crop_enabled")
+        if not enabled and not given:
+            return {**clean, "crop_enabled": False, **dict(zip(names, FULL, strict=True))}
+        values = {name: float(clean.get(name, getattr(p, name))) for name in names}
+        left, top, width, height = values.values()
+        if not (
+            0.0 <= left < 1.0
+            and 0.0 <= top < 1.0
+            and 0.0 < width <= 1.0 - left + 1e-9
+            and 0.0 < height <= 1.0 - top + 1e-9
+        ):
+            raise McpParameterError(
+                "The crop must be a rectangle of fractions inside the image.",
+                parameter="crop_width",
+            )
+        geometry = getattr(self.session.inspection, "geometry", None)
+        if enabled and geometry is not None:
+            size = geometry.visible_size
+            _, _, w, h = pixel_rect((left, top, width, height), size)
+            if w < min(MIN_SIZE, size[0]) or h < min(MIN_SIZE, size[1]):
+                raise McpParameterError(
+                    f"The crop must be at least {MIN_SIZE} sensor pixels per side.",
+                    parameter="crop_width",
+                )
+        return {**clean, "crop_enabled": enabled, **values}
 
     def update_parameters(self, *, _validate_only: bool = False, **updates: Any) -> dict[str, Any]:
         """Validate and update DevelopParameters, synchronizing GUI widgets if attached."""
@@ -518,6 +557,19 @@ class ParameterTools(ControllerAttributes):
                 "The signal range must be increasing.", parameter="denoise_signal_min"
             )
 
+        if "rotate_quarter_turns" in clean:
+            turns = clean["rotate_quarter_turns"]
+            if type(turns) is not int or not 0 <= turns <= 3:
+                raise McpParameterError(
+                    "rotate_quarter_turns must be 0, 1, 2 or 3.",
+                    parameter="rotate_quarter_turns",
+                    allowed=(0, 1, 2, 3),
+                )
+
+        rect_names = ("crop_left", "crop_top", "crop_width", "crop_height")
+        if "crop_enabled" in clean or set(rect_names) & set(clean):
+            clean = self._checked_crop(clean)
+
         algorithm = clean.get("demosaicing", p.demosaicing)
         if "demosaicing_params" in clean or algorithm != p.demosaicing:
             given = clean.get("demosaicing_params") or {}
@@ -597,7 +649,7 @@ class ParameterTools(ControllerAttributes):
             self.session.chart_tone_nodes = None
             self.session.chart_exposure_gain = None
             self.session.chart_tone_evidence = None
-        if clean:
+        if set(clean) - set(FRAMING_PARAMETERS):  # framing changes no measured value
             self._invalidate_headless_noise()
         device_changed = device is not None and device != compute_device()
         if device is not None:

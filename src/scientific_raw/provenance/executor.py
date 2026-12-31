@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import time
 
+import numpy as np
+
 from scientific_raw.core.buffers import ImageBuffer, close_array_memmap, find_memmap_root
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
@@ -18,6 +20,8 @@ from scientific_raw.provenance.recipe import (
 )
 from scientific_raw.registry.contracts import ExecutionPlan, ProcessingOperator
 from scientific_raw.registry.registry import OperatorRegistry
+
+_THREE_CHANNEL_LAYOUTS = (Layout.LINEAR_RGB, Layout.XYZ, Layout.RGB)
 
 
 class RecipeExecutor:
@@ -51,8 +55,13 @@ class RecipeExecutor:
             step_descriptor = initial_buffer.descriptor.model_copy(
                 update={"domain": current_domain, "layout": current_layout}
             )
+            data = initial_buffer.data
+            if data.ndim == 2 and current_layout in _THREE_CHANNEL_LAYOUTS:
+                # No pixel exists yet: give the step the channels it will receive, as a zero
+                # view that allocates nothing. Its real size is checked again on execution.
+                data = np.broadcast_to(np.zeros((), data.dtype), (*data.shape, 3))
             step_buffer = ImageBuffer(
-                data=initial_buffer.data,
+                data=data,
                 descriptor=step_descriptor,
                 masks=None,
             )

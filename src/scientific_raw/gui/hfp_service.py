@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from scientific_raw.core.buffers import close_array_memmap
+from scientific_raw.core.crop import FULL, crop_from_parameters, pixel_rect
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.framing import SENSOR_FRAMING, capture_framing
 from scientific_raw.execution.cancellation import current_cancellation_token
@@ -34,6 +35,7 @@ class HfpRequest:
     capture_sha256: str | None
     arguments: dict[str, Any]
     orientation: int = 0
+    crop: tuple[float, float, float, float] | None = None
 
 
 def capture_hfp_request(state: Any) -> HfpRequest:
@@ -70,6 +72,7 @@ def capture_hfp_request(state: Any) -> HfpRequest:
         capture_sha256=state.inspection.file_sha256 if state.inspection else None,
         arguments=session_develop_arguments(state, params),
         orientation=capture_framing(state.inspection).orientation,
+        crop=crop_from_parameters(params),
     )
 
 
@@ -158,21 +161,25 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
                     name: np.zeros(256, dtype=np.int64) for name in ("r", "g", "b", "luminance")
                 }
                 below = above = total = 0
+                # The whole image is shown; the histogram counts only what is kept.
+                size = (data.shape[1], data.shape[0])
+                x0, y0, kept_w, kept_h = pixel_rect(request.crop or FULL, size)
                 token = current_cancellation_token()
                 for y in range(0, data.shape[0], 128):
                     # The develop published its temporary file: ask the token directly.
                     if token is not None and token.is_cancelled():
                         raise InterruptedError("HFP cancelled")
                     block = np.asarray(data[y : y + 128])
-                    below += int(np.count_nonzero(block < 0))
-                    above += int(np.count_nonzero(block > 1))
-                    total += block.size
+                    kept = block[max(y0 - y, 0) : max(y0 + kept_h - y, 0), x0 : x0 + kept_w]
+                    below += int(np.count_nonzero(kept < 0))
+                    above += int(np.count_nonzero(kept > 1))
+                    total += kept.size
                     for index, name in enumerate(("r", "g", "b")):
                         counts[name] += np.histogram(
-                            np.clip(block[..., index], 0, 1), bins=256, range=(0, 1)
+                            np.clip(kept[..., index], 0, 1), bins=256, range=(0, 1)
                         )[0]
                     luminance = (
-                        0.2126 * block[..., 0] + 0.7152 * block[..., 1] + 0.0722 * block[..., 2]
+                        0.2126 * kept[..., 0] + 0.7152 * kept[..., 1] + 0.0722 * kept[..., 2]
                     )
                     counts["luminance"] += np.histogram(
                         np.clip(luminance, 0, 1), bins=256, range=(0, 1)
@@ -196,6 +203,7 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
                     "storage": "scratch_memmap",
                     # width, height and the image are in sensor coordinates; shown turned.
                     "orientation_flip_code": request.orientation,
+                    "crop": None if request.crop is None else list(request.crop),
                 }
             except BaseException:
                 if image is not None:
@@ -216,6 +224,6 @@ def render_hfp(request: HfpRequest, scratch: Any) -> HfpResult:
             "above_one_fraction": above / total if total else 0.0,
             "space": p.color_space,
             "representation": "encoded_working_rgb",
-            "pixels": int(data.shape[0] * data.shape[1]),
+            "pixels": kept_w * kept_h,
         }
         return HfpResult(image=image, metadata=metadata, histogram=histogram)

@@ -64,6 +64,9 @@ class DetailRequest:
         else:
             for name in ("noise_source", "noise_manual_model", "noise_catalog"):
                 used.pop(name)
+            # Framing changes the screen and the export, never the analysed pixels.
+            for name in ("rotate_quarter_turns", "crop"):
+                (used["develop_options"] or {}).pop(name, None)
         files = {}
         for name in ("raw_path", "manifest_path"):
             path = used.get(name)

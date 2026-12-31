@@ -13,6 +13,7 @@ from scientific_raw.calibration.source_pairing import (
     add_profile,
     dcp_relation,
 )
+from scientific_raw.core.crop import set_crop_parameters
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.mcp.exceptions import (
     McpParameterError,
@@ -221,6 +222,10 @@ class InputTools(ControllerAttributes):
             self.session.chart_wb_evidence = None
             self.session.chart_tone_evidence = None
             self.session.params = _default_develop_parameters()
+        previous = self.session.inspection
+        if previous is not None and previous.file_sha256 != report.file_sha256:
+            self.session.params.rotate_quarter_turns = 0  # as when the window loads it
+            set_crop_parameters(self.session.params, None)
         self.session.raw_path = path
         self.session.recipe_authorization = None
         self.session.inspection = report

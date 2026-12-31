@@ -66,7 +66,7 @@ def test_batch_applies_the_sharpening_of_the_recipe(monkeypatch, tmp_path) -> No
             dcp_bytes=_dcp(),
         ),
     )
-    assert read_recipe(recipe)[0].schema_version == "1.5.0"
+    assert read_recipe(recipe)[0].schema_version == "1.6.0"
     done = run_batch(
         BatchJobSpec.model_validate(
             {

@@ -28,6 +28,7 @@ from scientific_raw.color.rendering import (
     camera_baseline_exposure,
 )
 from scientific_raw.core.buffers import ImageBuffer, RawFrame
+from scientific_raw.core.crop import pixel_rect
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.metadata import ProcessingContext
 from scientific_raw.decoders import RawInspectionReport, RawPyDecoder
@@ -162,6 +163,23 @@ def store_preview_on_disk(result: PreviewResult, scratch: Any) -> PreviewResult:
         setattr(result, name, mapping)
     result.storage = "scratch_memmap"
     return result
+
+
+def kept_statistics(
+    result: PreviewResult, crop: tuple[float, float, float, float] | None
+) -> tuple[Any, Any, float, float]:
+    """Linear RGB, XYZ and clipping fractions of the part of a preview that is kept."""
+    linear, xyz = result.linear_rgb, result.xyz_d50
+    if crop is None:
+        return linear, xyz, result.below_zero_fraction, result.above_one_fraction
+    x0, y0, w, h = pixel_rect(crop, (linear.shape[1], linear.shape[0]))
+    linear = linear[y0 : y0 + h, x0 : x0 + w]
+    if xyz is not None:
+        xyz = xyz[y0 : y0 + h, x0 : x0 + w]
+    total = int(linear.size) or 1
+    below = float(np.count_nonzero(linear < 0.0) / total)
+    above = float(np.count_nonzero(linear > 1.0) / total)
+    return linear, xyz, below, above
 
 
 def render_stored_preview(service: Any, scratch: Any, *args: Any, **kwargs: Any) -> PreviewResult:

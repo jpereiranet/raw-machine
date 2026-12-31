@@ -85,6 +85,14 @@ la esquina. Las recetas anteriores cargan como `auto` con los coeficientes a cer
 `tca_source` (`lens_source`, `auto`, `cal`, `catalog`) elige el origen de la aberración del perfil y
 `optics_apply` activaba todas las correcciones ópticas; las recetas anteriores a él cargan con `lens_source` y `true`.
 
+## Receta 1.6.0: giros del usuario (ADR-012)
+
+Añade `rotate_quarter_turns` (0–3, horario), que se suma a la orientación de captura de cada toma, también en lote.
+Añade también `crop_enabled` y `crop_left`, `crop_top`, `crop_width`, `crop_height` (fracciones del sensor) y, en
+la raíz, `crop_reference` = `{capture_sha256, sensor_size}` de la imagen donde se dibujó, obligatorio si hay
+recorte. El recorte se aplica a esa captura; a otra solo con decisión explícita y mismo tamaño de sensor. Las
+recetas anteriores cargan sin giro ni recorte. Una versión anterior del programa no lee recetas 1.6.0.
+
 ## Receta 1.5.0: aplicar por pestaña (ADR-011)
 
 `aberration_apply` y `distortion_apply` sustituyen a `optics_apply`. `aberration_apply` cubre la corrección LCA

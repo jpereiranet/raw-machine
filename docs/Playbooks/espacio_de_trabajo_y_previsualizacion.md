@@ -181,12 +181,40 @@ la escala de pantalla requieren más ancho, aparece desplazamiento horizontal.
 | Sección 5 | `5. Óptica` | Controles de activación y dominio (`CFA` / `RGB`) para aberración cromática lateral (véase alcance en la sección de limitaciones) |
 | Sección 6 | `6. Ruido` | Controles de activación, radio y fuerza de reducción de ruido CFA (véase alcance en la sección de limitaciones) |
 | Sección 7 | `7. Nitidez` | Enfoque multiescala leve con lupa al 100 %; la vista previa rápida no lo muestra. Véase [enfoque](enfoque_sharpness.md) |
-| Sección 8 | `8. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
-| Sección 9 | `9. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG; el sidecar de metadatos `<nombre>.json` se escribe siempre |
+| Sección 8 | `8. Recortar y girar` | Recorte rectangular y giros de 90° de la vista previa y de los archivos exportados. Véase `#user_crop` y `#user_rotation` |
+| Sección 9 | `9. Precisión y Ejecución` | Selección de tipo numérico interno de referencia (`float64` o `float32`) |
+| Sección 10 | `10. Salida y Exportación` | Formato (`TIFF` / `JPEG`), espacio de color de salida, codificación (`float32` / `uint16` / `uint8`), calidad JPEG; el sidecar de metadatos `<nombre>.json` se escribe siempre |
 
 ### Orientación de la toma {#capture_orientation}
 
-La vista previa, `HFP`, `Detalle` y la lupa muestran la imagen **derecha**, según la orientación que la cámara escribió en el RAW. Es automático y no tiene control. El giro es solo de pantalla: los datos, las máscaras, las regiones de carta, los clics y las coordenadas de MCP siguen en orientación de sensor. Si la imagen exportada o mostrada sale tumbada, la toma no declara su orientación o la declara mal (por ejemplo, cámara apuntando hacia abajo); todavía no se puede girar a mano.
+La vista previa, `HFP`, `Detalle` y la lupa muestran la imagen **derecha**, según la orientación que la cámara escribió en el RAW. Es automático y no tiene control. El giro es solo de pantalla: los datos, las máscaras, las regiones de carta, los clics y las coordenadas de MCP siguen en orientación de sensor. Si la imagen sale tumbada, la toma no declara su orientación o la declara mal (por ejemplo, cámara apuntando hacia abajo); se corrige con los giros de `8. Recortar y girar`.
+
+### Giros del usuario {#user_rotation}
+
+`8. Recortar y girar` tiene dos botones, `Girar 90° izquierda` y `Girar 90° derecha`, activos con un RAW cargado. El giro se **suma** a la orientación de la toma y vale para la vista previa, `HFP`, `Detalle`, la lupa y los archivos exportados. No se interpola ningún píxel. El panel indica el giro añadido y el tamaño encuadrado antes del reescalado.
+
+Girar no revela ni mide nada de nuevo: la `HFP`, la lupa, los análisis y las mediciones siguen vigentes, y la carta colocada gira con la imagen. El giro se guarda en la receta. Al cargar **otro** RAW vuelve a 0; al recargar el mismo se conserva. No hay giro a otros ángulos ni volteo.
+
+### Recorte {#user_crop}
+
+1. Pulsar `Editar recorte`. La vista rápida muestra la imagen completa, con lo que queda fuera atenuado.
+2. Arrastrar los tiradores o el interior del rectángulo. Arrastrar fuera de él desplaza la vista.
+3. `Intro` o volver a pulsar `Editar recorte` conserva el resultado; `Esc` deshace los cambios de esa edición.
+
+`Proporción` ofrece `Libre`, `Original`, `1:1`, `3:2`, `4:3`, `5:4` y `16:9`. La proporción sigue la forma que ya tiene el rectángulo (apaisado o vertical); `Intercambiar ancho/alto` la cambia sin girar la foto. En `Libre` hay ocho tiradores; con proporción, las cuatro esquinas. El tamaño mínimo es 16 × 16 px de sensor. `Quitar recorte` vuelve a la imagen completa.
+
+Qué cambia y qué no:
+
+| Función | Con recorte |
+|---|---|
+| Exportación (TIFF, JPEG, proxy) | Solo el recorte, píxel a píxel igual que en la imagen sin recortar, sin interpolar. El reescalado se refiere al tamaño recortado |
+| Vista rápida y `HFP` | Solo el recorte. Con una carta en pantalla se ve la imagen completa con el exterior atenuado |
+| Histograma y fracciones de clipping | Solo la zona recortada |
+| `HFP` generada antes de cambiar el recorte | Queda obsoleta, porque su histograma contaba otra zona |
+| Lupa de nitidez | Llega a toda la imagen; la vista general marca el recorte con línea discontinua |
+| Cartas, WB, tono, ruido, MTF/SFR, LCA y pestaña `Detalle` | Sin cambios: imagen completa. Una carta fuera del recorte se mide y no se exporta |
+
+Recortar no revela ni mide nada de nuevo ni acelera el revelado. Al cargar **otro** RAW se quita el recorte. La proporción elegida no se guarda: la receta guarda el rectángulo.
 
 ## 4. Flujo operativo paso a paso {#operational_workflow}
 
@@ -196,7 +224,7 @@ La vista previa, `HFP`, `Detalle` y la lupa muestran la imagen **derecha**, seg�
 4. Revisar en la cabecera del histograma los indicadores `<0: ...% | >1: ...%` para confirmar si la escena contiene valores negativos (producto de sustracción de negro o transformaciones matriciales) o señales por encima de la unidad antes de la compresión de pantalla.
 5. Si se requiere analizar una carta de color o tonos, utilizar la barra de herramientas de carta situada entre el histograma y las pestañas centrales, alternando entre `Preview`, `Mediciones`, `Delta-E`, `OECF` y `WB`.
 6. Revisar continuamente la pestaña `Advertencias científicas (N)` en la consola inferior para verificar si existen incompatibilidades de cámara/dominio, falta de manifiesto o bloqueos debidos al modo `strict`.
-7. Configurar la salida en `9. Salida y Exportación` y lanzar el revelado completo de producción, que ejecuta el grafo científico completo en segundo plano y genera el informe de procedencia si está marcado.
+7. Configurar la salida en `10. Salida y Exportación` y lanzar el revelado completo de producción, que ejecuta el grafo científico completo en segundo plano y genera el informe de procedencia si está marcado.
 
 ## 5. Resultados y visualizaciones {#outputs_and_visualizations}
 

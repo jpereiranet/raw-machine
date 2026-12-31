@@ -1,7 +1,7 @@
 schema_version: '0.1.0'
 operator_id: geometry.framing
 method_id: core.framing
-implementation_version: '1.0.0'
+implementation_version: '1.2.0'
 status: implemented
 category: transform
 family: geometry
@@ -20,7 +20,7 @@ contracts:
   internal_clipping: false
 validation:
   requirement_ids: [RAW-DOM-002]
-  evidence_ids: [tests/unit/test_framing.py]
+  evidence_ids: [tests/unit/test_framing.py, tests/unit/test_user_rotation.py, tests/unit/test_crop.py]
 limitations:
-  - 'Solo orientacion de captura (giros de 90 grados y reflejos, sin remuestreo). El giro libre y el recorte se rechazan.'
-  - 'RAW real comprobado en la interfaz: una sola toma privada (Nikon D200, flip 6). Otras camaras y codigos, solo con datos sinteticos.'
+  - 'Solo orientacion (captura mas giros de 90 grados del usuario, y reflejos; sin remuestreo). Recorte rectangular en fracciones del sensor, antes de girar; no hay giro a otros angulos.'
+  - 'RAW real comprobado en la interfaz: una toma privada (Nikon D200, flip 6). Recorte y giros comparados bit a bit en Nikon D90 (docs/analysis/recorte_giro_evidencia_raw_reales.md). Otras camaras, solo con datos sinteticos.'

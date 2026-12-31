@@ -643,11 +643,15 @@ def develop_frame_service(
     memory_budget: MemoryBudget | None = None,
     resolved_recipe: Any | None = None,
     framing: Framing | None = None,
+    rotate_quarter_turns: int = 0,
+    crop: tuple[float, float, float, float] | None = None,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Run the full H07 scientific pipeline on a RawFrame and export TIFF.
 
-    ``framing=None`` turns the output as the capture metadata says. Callers whose coordinates
-    must stay those of the sensor pass ``SENSOR_FRAMING``.
+    ``framing=None`` turns the output as the capture metadata says, plus ``rotate_quarter_turns``
+    clockwise quarter turns, after keeping only ``crop`` (left, top, width and height as
+    fractions of the sensor image). Callers whose coordinates must stay those of the sensor
+    pass ``SENSOR_FRAMING``, which ignores both.
 
     ``backend="gpu"`` is the compute device, not part of the recipe. Lateral chromatic
     aberration runs on CUDA at either precision, and so do the lens profile correction and
@@ -1151,13 +1155,18 @@ def develop_frame_service(
 
     if framing is None:
         geometry = frame.buffer.descriptor.geometry
-        framing = Framing.from_capture(geometry.orientation if geometry else 0)
+        try:
+            framing = (
+                Framing.from_capture(geometry.orientation if geometry else 0)
+                .turned(rotate_quarter_turns)
+                .cropped(None if crop is None else tuple(crop))
+            )
+        except ValueError as exc:
+            raise ScientificRawError(ErrorCode.INVALID_PARAMETER, str(exc)) from exc
     if not framing.is_identity:
         # Last geometric step, after every operation that works in sensor coordinates and
         # before resampling, so that output sizes refer to the image as it will be seen.
         params: dict[str, Any] = {"orientation": framing.orientation}
-        if framing.angle_degrees:
-            params["angle_degrees"] = framing.angle_degrees
         if framing.crop is not None:
             params["crop"] = list(framing.crop)
         steps.append(RecipeStep(id="framing", operator="geometry.framing", params=params))
@@ -1674,6 +1683,8 @@ def develop_raw_service(
     resolved_recipe: Any | None = None,
     verify_inspection: bool = True,
     framing: Framing | None = None,
+    rotate_quarter_turns: int = 0,
+    crop: tuple[float, float, float, float] | None = None,
 ) -> tuple[ImageBuffer, ProcessingReport, CalibrationResolution]:
     """Decode a real RAW file and execute the full H07 pipeline."""
     effective_cancel_token = (
@@ -1764,4 +1775,6 @@ def develop_raw_service(
         memory_budget=memory_budget,
         resolved_recipe=active_recipe_bundle,
         framing=framing,
+        rotate_quarter_turns=rotate_quarter_turns,
+        crop=crop,
     )

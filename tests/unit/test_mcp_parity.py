@@ -76,6 +76,12 @@ MCP_ACCESS = {
     "sharpen.noise_threshold": UPDATE,
     "sharpen.halo_limit": UPDATE,
     "sharpen.loupe_button": ("render_sharpness_loupe",),
+    "framing.rotate_left": UPDATE,
+    "framing.rotate_right": UPDATE,
+    "framing.edit_crop": UPDATE,  # crop_left/top/width/height give the same rectangle
+    "framing.aspect_combo": UPDATE,
+    "framing.swap": UPDATE,
+    "framing.remove_crop": UPDATE,
     "precision.precision_combo": UPDATE,
     "export.format_combo": UPDATE,
     "export.cs_combo": UPDATE,

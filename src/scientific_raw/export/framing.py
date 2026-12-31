@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from scientific_raw.core.buffers import ImageBuffer, MaskSet
+from scientific_raw.core.crop import pixel_rect
 from scientific_raw.core.domains import Domain, Layout
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.framing import Framing
@@ -23,7 +24,6 @@ def _framing(params: dict[str, Any]) -> Framing:
     try:
         return Framing(
             orientation=params.get("orientation", 0),
-            angle_degrees=float(params.get("angle_degrees", 0.0)),
             crop=None
             if crop is None
             else (float(crop[0]), float(crop[1]), float(crop[2]), float(crop[3])),
@@ -33,16 +33,16 @@ def _framing(params: dict[str, Any]) -> Framing:
 
 
 class FramingOperator:
-    """Turn a demosaiced image and its masks to the orientation of the output."""
+    """Crop and turn a demosaiced image and its masks as the output asks."""
 
     descriptor = OperatorDescriptor(
         operator_id="geometry.framing",
-        version="1.0.0",
+        version="1.2.0",
         category="transform",
         input_domains=(Domain.LINEAR_CAMERA_RGB, Domain.XYZ_D50, Domain.WORKING_LINEAR_RGB),
         output_domain=Domain.WORKING_LINEAR_RGB,  # the input domain is preserved
         supported_layouts=(Layout.LINEAR_RGB, Layout.XYZ, Layout.RGB),
-        allowed_params=("orientation", "angle_degrees", "crop"),
+        allowed_params=("orientation", "crop"),
         linear_operator=True,
         deterministic=True,
         internal_clipping=False,
@@ -64,11 +64,7 @@ class FramingOperator:
         if not report.valid:
             return report
         try:
-            framing = _framing(params)
-            if framing.angle_degrees or framing.crop is not None:
-                raise ScientificRawError(
-                    ErrorCode.UNSUPPORTED_INPUT, "Free rotation and crop are not implemented yet"
-                )
+            _framing(params)
         except ScientificRawError as exc:
             return ValidationReport(valid=False, errors=(exc,))
         return report
@@ -80,10 +76,14 @@ class FramingOperator:
         context: ProcessingContext,
     ) -> ExecutionPlan:
         self.validate(buffer, params, context).raise_if_invalid()
+        framing = _framing(params)
+        resolved: dict[str, Any] = {"orientation": framing.orientation}
+        if framing.crop is not None:
+            resolved["crop"] = list(framing.crop)
         return ExecutionPlan(
             operator_id=self.descriptor.operator_id,
             version=self.descriptor.version,
-            resolved_params={"orientation": _framing(params).orientation},
+            resolved_params=resolved,
             input_domain=buffer.descriptor.domain,
             output_domain=buffer.descriptor.domain,
             target_dtype=buffer.descriptor.dtype,
@@ -99,6 +99,10 @@ class FramingOperator:
         plan = self.plan(buffer, params, context)
         framing = _framing(params)
         data = framing.apply(buffer.data)
+        diagnostics = framing.describe()
+        if framing.crop is not None:
+            size = (buffer.data.shape[1], buffer.data.shape[0])
+            diagnostics["crop_pixels"] = list(pixel_rect(framing.crop, size))
         masks = buffer.masks
         if masks is not None:
             masks = MaskSet(
@@ -124,6 +128,6 @@ class FramingOperator:
                 ),
                 warnings=buffer.warnings,
             ),
-            diagnostics={**framing.describe(), "output_size": [width, height]},
+            diagnostics={**diagnostics, "output_size": [width, height]},
             resolved_params=dict(plan.resolved_params),
         )

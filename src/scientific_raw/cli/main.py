@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from scientific_raw.catalog import client as catalog_client
+from scientific_raw.core.crop import MIN_SIZE, to_fractions
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
 from scientific_raw.core.output_guard import ensure_outputs_preserve_sources
 from scientific_raw.execution.device import compute_device
@@ -19,6 +20,34 @@ from scientific_raw.workflows import (
     validate_calibration_service,
 )
 from scientific_raw.workflows.pipeline import write_report_sidecar
+
+
+def _crop_pixels(text: str) -> tuple[int, int, int, int]:
+    """``X,Y,WIDTH,HEIGHT`` of the ``--crop`` option."""
+    try:
+        x, y, width, height = (int(part) for part in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected four integers: X,Y,WIDTH,HEIGHT") from None
+    if x < 0 or y < 0 or width < MIN_SIZE or height < MIN_SIZE:
+        raise argparse.ArgumentTypeError(
+            f"the origin cannot be negative and each side needs at least {MIN_SIZE} pixels"
+        )
+    return x, y, width, height
+
+
+def _crop_fractions(raw_path: Path, crop: tuple[int, int, int, int]) -> tuple[float, ...] | None:
+    """The same rectangle as fractions of the sensor image of one capture."""
+    geometry = inspect_raw_service(raw_path).geometry
+    if geometry is None:
+        raise ScientificRawError(ErrorCode.UNSUPPORTED_INPUT, "The RAW declares no image size")
+    width, height = geometry.visible_size
+    x, y, w, h = crop
+    if x + w > width or y + h > height:
+        raise ScientificRawError(
+            ErrorCode.INVALID_PARAMETER,
+            f"--crop does not fit in the sensor image of {width}x{height} pixels",
+        )
+    return to_fractions(crop, (width, height))
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -174,6 +203,20 @@ def _build_parser() -> argparse.ArgumentParser:
         "--lens-components",
         default="distortion,chromatic,vignetting",
         help="Comma-separated: distortion, chromatic (TCA), vignetting",
+    )
+    p_develop.add_argument(
+        "--rotate",
+        type=int,
+        choices=(0, 90, 180, 270),
+        default=0,
+        help="Turn the output clockwise, added to the capture orientation",
+    )
+    p_develop.add_argument(
+        "--crop",
+        type=_crop_pixels,
+        default=None,
+        metavar="X,Y,WIDTH,HEIGHT",
+        help="Keep this rectangle of the sensor image, in pixels, before turning it",
     )
     p_develop.add_argument("--encoding", choices=("float32", "uint16"), default="float32")
     p_develop.add_argument(
@@ -356,6 +399,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Authorize recipe transfer to matching-camera non-source RAW captures (default: enabled)",
     )
     p_batch.add_argument(
+        "--apply-crop-to-others",
+        action="store_true",
+        help="Take the recipe crop also for other captures of the same sensor size",
+    )
+    p_batch.add_argument(
         "--on-mismatch",
         choices=("skip", "abort", "authorize_same_camera"),
         default="authorize_same_camera",
@@ -523,6 +571,7 @@ def _build_batch_spec_from_args(
             accept_capture_deviations=bool(args.accept_deviations),
             on_mismatch=args.on_mismatch,
             manifest_noise_policy=args.manifest_noise_policy,
+            apply_crop_to_other_captures=bool(args.apply_crop_to_others),
         ),
         execution=BatchExecutionSpec(max_workers=int(args.workers), backend=args.backend),
     )
@@ -780,6 +829,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ),
                 encoding=args.encoding,
                 mode=args.mode,
+                rotate_quarter_turns=args.rotate // 90,
+                crop=None if args.crop is None else _crop_fractions(args.raw_path, args.crop),
                 wb_mode=args.wb,
                 color_space=args.color_space,
                 target_dtype=args.precision,

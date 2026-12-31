@@ -632,3 +632,27 @@ comparar numéricamente GPU y CPU en este flujo.
 - Comprobado con un RAW privado (Nikon D200, `flip` 6, SHA-256 `f3ed2c30be9f0ad58731bcf96f727d617fb5eb0205753822c02ed3f650bdf8de`): quien usa la aplicación informa de que funciona correctamente en la interfaz; aparte, la vista previa sale derecha y `Auto` sitúa los 24 parches, con `270°`, en ventana (sin pantalla) y MCP.
 - Corrección derivada: `measurement/chart_geometry.py::fit_detected_orientation` (carta de lado dentro del encuadre), usada por GUI y MCP; prueba en `tests/unit/test_framing_gui.py`.
 - Pendiente: otras cámaras y códigos de orientación con RAW reales; giro libre y recorte (la transformación ya los representa; el operador los rechaza).
+
+## Giros de 90° del usuario, módulo 8 (2026-12-31, ADR-012)
+
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#user_rotation` (y numeración 8–10), `exportacion_formatos_y_provenance.md#output_orientation`, `cli_mcp_y_base_de_conocimiento.md#framing_coordinates`; numeración en `calibracion_json_dcp_y_color.md` y `optica_ruido_y_ejecucion_por_tiles.md`.
+- Controles: `section.framing.title`, `framing.rotate_left`, `framing.rotate_right`, `framing.turn`, `framing.size`, `framing.note`. Parámetro `rotate_quarter_turns` (sesión, receta 1.6.0, lote, MCP) y CLI `develop --rotate`.
+- Código: `core/framing.py`, `gui/sections/framing.py`, `gui/{state,main_window,batch_dialog}.py`, `gui/window_parts/preview.py`, `workflows/pipeline.py`, `provenance/develop_recipe.py`, `batch/{runner,schemas}.py`, `cli/main.py`, `mcp/{tools,qt_bridge,controller_*}.py`.
+- Pruebas: `tests/unit/test_user_rotation.py`, `tests/unit/test_framing.py` (datos sintéticos; MCP sin ventana, CLI y lote exportan los mismos píxeles).
+- Pendiente: probar los botones con un RAW real en la ventana; exportación lanzada desde el botón de la ventana no comparada píxel a píxel (usa los mismos argumentos de sesión); recorte.
+
+## Recorte del usuario, módulo 8 (2026-12-31, ADR-012)
+
+- Playbooks: `espacio_de_trabajo_y_previsualizacion.md#user_crop`, `exportacion_formatos_y_provenance.md#output_orientation`, `cli_mcp_y_base_de_conocimiento.md#framing_coordinates`.
+- Controles: `framing.edit_crop`, `framing.edit_crop.tooltip`, `framing.aspect_label`, `framing.aspect_combo` (y `.free`, `.original`), `framing.swap`, `framing.remove_crop`, `framing.note`, `batch.apply_crop_chk`, `recipe.load.apply_crop`, `recipe.audit.crop_other_size`. Parámetros `crop_enabled`, `crop_left`, `crop_top`, `crop_width`, `crop_height`, `apply_crop`, `apply_crop_to_other_captures`; CLI `--crop`, `--apply-crop-to-others`.
+- Código: `core/{crop,framing}.py`, `export/framing.py`, `gui/widgets/{crop_overlay,preview_canvas,loupe_dialog}.py`, `gui/sections/framing.py`, `gui/{state,main_window,batch_dialog,preview_service,hfp_service}.py`, `gui/window_parts/{preview,recipes,analysis}.py`, `workflows/pipeline.py`, `provenance/develop_recipe.py`, `batch/{runner,schemas}.py`, `cli/main.py`, `mcp/{tools,qt_bridge,controller_*}.py`.
+- Pruebas: `tests/unit/test_crop.py` (datos sintéticos; MCP sin ventana, CLI y lote exportan el mismo corte; arrastre con sucesos de ratón en Qt sin pantalla).
+- RAW real (parcial): Nikon D90, `docs/analysis/recorte_giro_evidencia_raw_reales.md`, con `tools/validate_framing_raw.py`; incluye el botón de exportar y la corrección de lente manual.
+- Pendiente: las demás cámaras; revisión visual por una persona; recorte con reescalado en otras cámaras; las proporciones predefinidas no tienen equivalente MCP.
+
+## Reescalado del máster en el flujo de revelado (2026-12-31)
+
+- Playbook: `exportacion_formatos_y_provenance.md#batch_processing`.
+- Defecto: la planificación de la receta daba el mosaico a `transform.downsample` y todo archivo con reescalado fallaba. Código: `provenance/executor.py`.
+- Verificado: `tests/unit/test_master_resample.py` (TIFF y JPEG, Malvar y superpixel, con recorte, con proxy, demosaicing en disco y lote; datos sintéticos) y una captura Nikon D90 a factor 0,5.
+- Pendiente: `lanczos3` y `bilinear` a través del flujo completo; capturas grandes reales.

@@ -1,7 +1,8 @@
 # Plan: módulo «8. Crop & Rotate» (recorte y giro de 90°)
 
-Estado: **propuesta revisada, nada implementado**. Fecha: 2026-12-31. Se apoya en el encuadre por
-orientación (`core/framing.py`, `export/framing.py`), que sigue sin confirmar en git.
+Estado: **fases 1 (giros) y 2 (recorte) implementadas; fase 3 (RAW reales) parcial: solo Nikon D90**
+(`recorte_giro_evidencia_raw_reales.md`). Fecha: 2026-12-31. Decisión en
+ADR-012.
 
 ## 1. Alcance
 
@@ -144,8 +145,8 @@ Cada fase queda utilizable y completa (GUI, receta, lote, CLI, MCP, i18n y playb
 | 2 | ROI libre y proporciones | Salida bit a bit igual al corte de la imagen sin recortar |
 | 3 | Validación con RAW reales | Informe con cámara, comando y resultado |
 
-La receta 1.6.0 incluye desde la fase 1 los campos del recorte, desactivado, para no cambiar de versión
-dos veces.
+La receta 1.6.0 de la fase 1 solo lleva el giro: la fase 2 añade los campos del recorte a la misma
+versión, con «sin recorte» por defecto. Así no se guardan parámetros que el revelado no consume.
 
 Pruebas mínimas: ida y vuelta de coordenadas en las 8 orientaciones; máscaras; proporciones exactas
 (1:1 con lados iguales); ROI fuera de la imagen rechazado; vista reducida y revelado coinciden dentro

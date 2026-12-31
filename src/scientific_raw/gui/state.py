@@ -11,6 +11,7 @@ from typing import Any, Literal
 from PySide6.QtCore import QObject, Signal
 
 from scientific_raw.calibration import CalibrationResolution
+from scientific_raw.core.crop import crop_from_parameters, set_crop_parameters
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.decoders import RawInspectionReport
 from scientific_raw.execution.device import compute_device
@@ -82,6 +83,15 @@ class DevelopParameters:
     lens_vignetting: bool = True
 
     exposure_ev: float = 0.0
+
+    # Clockwise quarter turns added to the capture orientation; screen and export only.
+    rotate_quarter_turns: int = 0
+    # Rectangle of the sensor image that is shown and exported, as fractions of its size.
+    crop_enabled: bool = False
+    crop_left: float = 0.0
+    crop_top: float = 0.0
+    crop_width: float = 1.0
+    crop_height: float = 1.0
 
     sharpen_amount: float = 0.0  # 0 leaves the development untouched
     sharpen_method: Literal["multiscale"] = "multiscale"
@@ -324,6 +334,8 @@ def session_develop_arguments(
         "apply_tone_curve": p.apply_tone_curve,
         "apply_baseline_exposure": p.apply_baseline_exposure,
         "exposure_ev": p.exposure_ev,
+        "rotate_quarter_turns": p.rotate_quarter_turns,
+        "crop": crop_from_parameters(p),
         "sharpen_options": sharpen_options_from_parameters(p),
         "camera_neutral_override": deepcopy(state.chart_neutral),
         "chart_tone_nodes": deepcopy(state.chart_tone_nodes),
@@ -359,6 +371,7 @@ class GuiSessionState(QObject):
     raw_loaded = Signal(object)  # RawInspectionReport | None
     calibration_updated = Signal(object)  # CalibrationResolution | None
     params_changed = Signal()
+    framing_changed = Signal()  # crop or turns: nothing is developed or measured again
     preview_requested = Signal()
     status_message = Signal(str)
     warning_occurred = Signal(str)
@@ -403,6 +416,10 @@ class GuiSessionState(QObject):
         self.lens_draft = False  # a slider is being dragged: the preview may be coarse
         # RAW whose automatic aberration estimate was asked for and is not applied yet.
         self.lca_estimate_for: Path | None = None
+        # How the crop is being edited on screen; neither is part of a recipe.
+        self.crop_editing = False
+        self.crop_ratio_key = "free"
+        self._crop_before_edit: tuple[float, float, float, float] | None = None
 
     def set_raw_inspection(self, path: Path, report: RawInspectionReport) -> None:
         """Store loaded RAW path and inspection report."""
@@ -429,6 +446,12 @@ class GuiSessionState(QObject):
             self.chart_wb_evidence = None
             self.chart_tone_evidence = None
             self.params = DevelopParameters()
+        if previous is not None and previous.file_sha256 != report.file_sha256:
+            self.params.rotate_quarter_turns = 0  # framing belongs to the image it was set on
+            set_crop_parameters(self.params, None)
+        if previous is None or previous.file_sha256 != report.file_sha256:
+            self.crop_editing = False
+            self.crop_ratio_key = "free"
         self.raw_path = path
         self.recipe_authorization = None
         self.inspection = report
@@ -456,6 +479,36 @@ class GuiSessionState(QObject):
         self.invalidate_noise_diagnostics()
         self.calibration_updated.emit(resolution)
         self.preview_requested.emit()
+
+    def set_quarter_turns(self, quarter_turns: int) -> None:
+        """Turn what is shown and exported; nothing is developed or measured again."""
+        turns = quarter_turns % 4
+        if turns != self.params.rotate_quarter_turns:
+            self.params.rotate_quarter_turns = turns
+            self.framing_changed.emit()
+
+    def sensor_size(self) -> tuple[int, int] | None:
+        """Width and height of the sensor image of the loaded capture."""
+        geometry = getattr(self.inspection, "geometry", None)
+        return None if geometry is None else geometry.visible_size
+
+    def set_crop(self, crop: tuple[float, float, float, float] | None) -> None:
+        """Keep a rectangle of fractions of the sensor, or the whole image."""
+        if crop == crop_from_parameters(self.params):
+            return
+        set_crop_parameters(self.params, crop)
+        self.framing_changed.emit()
+
+    def set_crop_editing(self, editing: bool, *, keep: bool = True) -> None:
+        """Enter or leave the crop editor; ``keep=False`` restores the crop it started with."""
+        if editing == self.crop_editing:
+            return
+        self.crop_editing = editing
+        if editing:
+            self._crop_before_edit = crop_from_parameters(self.params)
+        elif not keep:
+            set_crop_parameters(self.params, self._crop_before_edit)
+        self.framing_changed.emit()
 
     def notify_params_changed(self, *, refresh_preview: bool = True) -> None:
         """Notify listeners that processing parameters changed."""

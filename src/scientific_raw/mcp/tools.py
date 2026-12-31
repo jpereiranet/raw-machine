@@ -98,6 +98,13 @@ class _LoadRecipeArgs(_RecipePathArgs):
     accept_deviations: bool = Field(
         default=False, description="Explicit acceptance of conditions and discrepancies"
     )
+    apply_crop: bool = Field(
+        default=False,
+        description=(
+            "Take the recipe crop even if it was drawn on another capture of the same sensor "
+            "size. Its own capture always gets it; otherwise it is left out."
+        ),
+    )
 
 
 class _LoadRawArgs(BaseModel):
@@ -244,6 +251,45 @@ class _UpdateParametersArgs(BaseModel):
         ge=0,
         le=1,
         description="Multiscale sharpening: amount; 0 leaves the image untouched. Standard mode only; not shown in the fast preview.",
+    )
+    crop_enabled: bool | None = Field(
+        default=None,
+        description=(
+            "Crop what is shown and exported; false returns to the whole image. Sending any "
+            "crop_* rectangle field turns it on."
+        ),
+    )
+    crop_left: float | None = Field(
+        default=None,
+        ge=0,
+        lt=1,
+        description="Left edge of the crop as a fraction of the sensor width (not of the turned image).",
+    )
+    crop_top: float | None = Field(
+        default=None, ge=0, lt=1, description="Top edge as a fraction of the sensor height."
+    )
+    crop_width: float | None = Field(
+        default=None, gt=0, le=1, description="Width as a fraction of the sensor width."
+    )
+    crop_height: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description=(
+            "Height as a fraction of the sensor height. At least 16 sensor pixels per side. "
+            "Aspect ratio presets are a GUI aid: compute the rectangle from get_parameters "
+            "or the framing block."
+        ),
+    )
+    rotate_quarter_turns: int | None = Field(
+        default=None,
+        ge=0,
+        le=3,
+        description=(
+            "Clockwise quarter turns added to the capture orientation: 0, 1 (90), 2 (180) or "
+            "3 (270). Affects what the window shows and what is exported; data, coordinates and "
+            "measurements stay on the sensor. Back to 0 when another RAW is loaded."
+        ),
     )
     sharpen_method: Literal["multiscale"] | None = Field(
         default=None, description="Sharpening method."
@@ -551,7 +597,7 @@ class _SelectGuiTabArgs(BaseModel):
     ) = Field(default=None, description="Main tab of the preview/analysis area.")
     accordion_section: str | None = Field(
         default=None,
-        description="Key of the sidebar section to expand ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'sharpness', 'precision', 'export').",
+        description="Key of the sidebar section to expand ('input', 'color_wb', 'tone', 'demosaicing', 'optics', 'noise', 'sharpness', 'framing', 'precision', 'export').",
     )
 
 

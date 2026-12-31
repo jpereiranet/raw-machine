@@ -3,6 +3,9 @@
 The image, the chart ROI and the patch overlays live in sensor preview coordinates; only their
 common parent is turned by the ``Framing``. Every coordinate the canvas takes or emits is
 therefore a sensor coordinate, whatever the screen shows.
+
+A crop is shown in one of three ways: the kept part alone; the whole image with the rest
+shaded while a chart is on screen; or the same with draggable handles while it is edited.
 """
 
 from __future__ import annotations
@@ -14,11 +17,20 @@ from typing import Any
 import numpy as np
 import pyqtgraph as pg  # type: ignore[import-untyped]
 from numpy.typing import NDArray
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPen, QTransform
-from PySide6.QtWidgets import QGraphicsRectItem, QGridLayout, QLabel, QWidget
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
+from PySide6.QtWidgets import (
+    QGraphicsItem,
+    QGraphicsPathItem,
+    QGraphicsRectItem,
+    QGridLayout,
+    QLabel,
+    QWidget,
+)
 
+from scientific_raw.core.crop import FULL, Fractions, Rect, pixel_rect, to_fractions
 from scientific_raw.core.framing import Framing
+from scientific_raw.gui.widgets.crop_overlay import CropOverlay
 from scientific_raw.gui.widgets.deferred_menu_view_box import DeferredMenuViewBox
 from scientific_raw.i18n import tr_ui
 
@@ -32,6 +44,8 @@ class PreviewCanvas(QWidget):
     pixel_clicked = Signal(int, int)
     chart_roi_changed = Signal(object)
     chart_roi_moving = Signal()
+    crop_changing = Signal(object)  # fractions or None, while dragging
+    crop_edited = Signal(object)  # fractions or None, when the drag ends
 
     def __init__(self, parent: QWidget | None = None, *, enable_menu: bool = True) -> None:
         super().__init__(parent)
@@ -50,7 +64,14 @@ class PreviewCanvas(QWidget):
         self.plot_widget.hideButtons()
 
         self._framing = Framing()
-        self.content = pg.ItemGroup()  # sensor coordinates; carries the framing transform
+        self._crop: Fractions | None = None
+        self._crop_editing = False
+        self._sensor_size: tuple[int, int] | None = None
+        self._ratio_key = "free"
+        self._view_key: tuple[int, Fractions | None] = (0, None)
+        # Sensor coordinates; carries the framing transform and clips to the crop.
+        self.content = QGraphicsRectItem()
+        self.content.setPen(QPen(Qt.PenStyle.NoPen))
         self.plot_widget.addItem(self.content, ignoreBounds=True)
         self.image_item = pg.ImageItem(axisOrder="row-major")
         self.add_content_item(self.image_item)
@@ -60,6 +81,18 @@ class PreviewCanvas(QWidget):
         self._grid_visible = False
         self._patch_overlays: list[Any] = []
         self._overlay_normalized: list[tuple[Any, np.ndarray]] = []
+
+        self.crop_shade = QGraphicsPathItem(self.content)
+        self.crop_shade.setPen(QPen(Qt.PenStyle.NoPen))
+        self.crop_shade.setBrush(QBrush(QColor(0, 0, 0, 150)))
+        self.crop_shade.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.crop_shade.setZValue(50)
+        self.crop_shade.setVisible(False)
+        self.crop_overlay = CropOverlay()
+        self.crop_overlay.setParentItem(self.content)
+        self.crop_overlay.setVisible(False)
+        self.crop_overlay.changing.connect(lambda rect: self._crop_dragged(rect, final=False))
+        self.crop_overlay.changed.connect(lambda rect: self._crop_dragged(rect, final=True))
 
         layout = QGridLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -85,8 +118,7 @@ class PreviewCanvas(QWidget):
         previous = self.display_size()
         self._image_shape = (int(rgb_u8.shape[0]), int(rgb_u8.shape[1]))
         self.image_item.setImage(rgb_u8, autoLevels=False, levels=(0, 255))
-        self._apply_framing()
-        self._draw_grid()
+        self._update_view(fit=False)
         if reset_zoom or self.display_size() != previous:
             self.fit_to_view()
 
@@ -106,29 +138,101 @@ class PreviewCanvas(QWidget):
     def set_framing(self, framing: Framing) -> None:
         """Turn what is shown. Coordinates taken and emitted by the canvas do not change."""
         if framing.crop is not None:
-            raise NotImplementedError("The canvas cannot show a crop yet")
+            raise ValueError("Give the canvas its crop with set_crop")
         if framing == self._framing:
             return
         self._framing = framing
-        if self._image_shape is None:
-            return
-        self._apply_framing()
-        self._draw_grid()
-        self.fit_to_view()
+        self._update_view()
 
-    def _apply_framing(self) -> None:
+    def set_crop(
+        self,
+        crop: Fractions | None,
+        sensor_size: tuple[int, int] | None = None,
+        *,
+        editing: bool = False,
+        ratio_key: str = "free",
+    ) -> None:
+        """Show a rectangle of the sensor image; coordinates taken and emitted do not change."""
+        self._crop, self._sensor_size = crop, sensor_size
+        self._crop_editing, self._ratio_key = editing, ratio_key
+        self._update_view()
+
+    @property
+    def crop(self) -> Fractions | None:
+        return self._crop
+
+    @property
+    def crop_mode(self) -> str:
+        """``full``, ``cropped``, ``outlined`` (a chart needs the rest) or ``editing``."""
+        if self._crop_editing:
+            return "editing"
+        if self._crop is None:
+            return "full"
+        chart = self.chart_roi is not None or bool(self._patch_overlays)
+        return "outlined" if chart and self._chart_visible else "cropped"
+
+    def _view_framing(self) -> Framing:
+        return self._framing.cropped(self._crop if self.crop_mode == "cropped" else None)
+
+    def _update_view(self, *, fit: bool = True) -> None:
+        """Turn, clip and shade; fit again only when what is framed changes."""
+        mode = self.crop_mode
+        for item in (self.chart_roi, *self._patch_overlays):
+            if item is not None:
+                item.setVisible(self._chart_visible and mode != "editing")
+        view = self._view_framing()
+        key = (view.orientation, view.crop)
+        changed, self._view_key = key != self._view_key, key
+        if self._image_shape is None:
+            self.crop_shade.setVisible(False)
+            self.crop_overlay.setVisible(False)
+            return
+        height, width = self._image_shape
+        m = view.matrix(width, height)
+        self.content.setTransform(QTransform(m[0, 0], m[1, 0], m[0, 1], m[1, 1], m[0, 2], m[1, 2]))
+        left, top, w, h = self._crop or FULL
+        kept = QRectF(left * width, top * height, w * width, h * height)
+        self.content.setRect(kept if mode == "cropped" else QRectF(0, 0, width, height))
+        self.content.setFlag(
+            QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape, mode == "cropped"
+        )
+        self._shade_outside(kept, visible=mode in ("outlined", "editing"))
+        self.crop_overlay.setVisible(mode == "editing")
+        if mode == "editing":
+            size = self._sensor_size or (width, height)
+            self.crop_overlay.set_geometry(
+                pixel_rect(self._crop or FULL, size), size, (width, height), self._ratio_key
+            )
+        self._draw_grid()
+        if changed and fit:
+            self.fit_to_view()
+
+    def _shade_outside(self, kept: QRectF, *, visible: bool) -> None:
+        self.crop_shade.setVisible(visible and self._crop is not None)
         if self._image_shape is None:
             return
         height, width = self._image_shape
-        m = self._framing.matrix(width, height)
-        self.content.setTransform(QTransform(m[0, 0], m[1, 0], m[0, 1], m[1, 1], m[0, 2], m[1, 2]))
+        path = QPainterPath()  # odd-even fill: the inner rectangle is a hole
+        path.addRect(QRectF(0, 0, width, height))
+        path.addRect(kept)
+        self.crop_shade.setPath(path)
+
+    def _crop_dragged(self, rect: Rect, *, final: bool) -> None:
+        if self._image_shape is None:
+            return
+        height, width = self._image_shape
+        size = self._sensor_size or (width, height)
+        self._crop = to_fractions(rect, size)
+        left, top, w, h = self._crop or FULL
+        self._shade_outside(QRectF(left * width, top * height, w * width, h * height), visible=True)
+        (self.crop_edited if final else self.crop_changing).emit(self._crop)
 
     def display_size(self) -> tuple[float, float] | None:
         """Width and height of the image as shown."""
         if self._image_shape is None:
             return None
         height, width = self._image_shape
-        return self._framing.output_size(width, height)
+        return self._view_framing().output_size(width, height)
 
     def map_scene_to_image(self, position: Any) -> Any:
         """Scene position as sensor preview coordinates."""
@@ -166,11 +270,18 @@ class PreviewCanvas(QWidget):
         self._image_shape = None
         self.image_item.clear()
         self._draw_grid()
+        self.crop_shade.setVisible(False)
+        self.crop_overlay.setVisible(False)
+        self.content.setFlag(QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape, False)
         self.clear_chart_roi()
         self._emit_current_zoom()
 
     def clear_chart_roi(self) -> None:
-        self.set_patch_regions(())
+        self._remove_chart()
+        self._update_view()
+
+    def _remove_chart(self) -> None:
+        self._remove_patches()
         if self.chart_roi is not None:
             self._remove_content_item(self.chart_roi)
             self.chart_roi = None
@@ -179,17 +290,17 @@ class PreviewCanvas(QWidget):
     def set_chart_visible(self, visible: bool) -> None:
         """Show or hide chart graphics without changing their geometry."""
         self._chart_visible = visible
-        if self.chart_roi is not None:
-            self.chart_roi.setVisible(visible)
-        for item in self._patch_overlays:
-            item.setVisible(visible)
+        self._update_view()
 
-    def set_patch_regions(self, patches: Any, neutral_ids: Sequence[str] = ()) -> None:
-        neutral_ids = frozenset(neutral_ids)
+    def _remove_patches(self) -> None:
         for item in self._patch_overlays:
             self._remove_content_item(item)
         self._patch_overlays.clear()
         self._overlay_normalized.clear()
+
+    def set_patch_regions(self, patches: Any, neutral_ids: Sequence[str] = ()) -> None:
+        neutral_ids = frozenset(neutral_ids)
+        self._remove_patches()
         for patch in patches:
             if patch.polygon:
                 points = list(patch.polygon) + [patch.polygon[0]]
@@ -217,6 +328,7 @@ class PreviewCanvas(QWidget):
                 inner.setVisible(self._chart_visible)
                 self._patch_overlays.append(inner)
                 self._remember_overlay(inner, xs, ys)
+        self._update_view()
 
     def _remember_overlay(self, item: Any, xs: Any, ys: Any) -> None:
         if self.chart_roi is None:
@@ -250,7 +362,7 @@ class PreviewCanvas(QWidget):
         rotation_allowed: bool = True,
     ) -> None:
         """Create and attach a movable chart ROI with proportional scaling."""
-        self.clear_chart_roi()
+        self._remove_chart()
         amber = pg.mkPen("#fbbf24", width=3)
         self.chart_roi = pg.ROI(
             pos,
@@ -281,7 +393,7 @@ class PreviewCanvas(QWidget):
         self.chart_roi.sigRegionChanged.connect(self._move_chart_overlay)
         self.chart_roi.sigRegionChangeFinished.connect(self._emit_chart_roi)
         self.add_content_item(self.chart_roi)
-        self.chart_roi.setVisible(self._chart_visible)
+        self._update_view()
         self._emit_chart_roi()
 
     def place_chart_roi(
@@ -373,9 +485,10 @@ class PreviewCanvas(QWidget):
 
     def fit_to_view(self) -> None:
         """Fit the full image inside the square viewport."""
-        if self._image_shape is None:
+        shown = self.display_size()
+        if shown is None:
             return
-        w, h = self._framing.output_size(self._image_shape[1], self._image_shape[0])
+        w, h = shown
         self._syncing_zoom = True
         try:
             self.plot_widget.getViewBox().setRange(
@@ -433,10 +546,16 @@ class PreviewCanvas(QWidget):
         self.zoom_percent_changed.emit(percent)
 
     def _on_mouse_clicked(self, event: Any) -> None:
-        if self._image_shape is None or event.button() != Qt.MouseButton.LeftButton:
+        if (
+            self._image_shape is None
+            or self._crop_editing
+            or event.button() != Qt.MouseButton.LeftButton
+        ):
             return
         pos = self.map_scene_to_image(event.scenePos())
         ix, iy = math.floor(pos.x()), math.floor(pos.y())
         h, w = self._image_shape
+        if self.crop_mode == "cropped" and not self.content.rect().contains(pos):
+            return
         if 0 <= ix < w and 0 <= iy < h:
             self.pixel_clicked.emit(ix, iy)

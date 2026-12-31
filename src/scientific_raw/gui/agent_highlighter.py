@@ -725,6 +725,57 @@ def register_workbench_elements(highlighter: AgentUiHighlighter, window: Any) ->
                 kind="spin",
             )
 
+    sec = getattr(window, "framing_section", None)
+    if sec is not None:
+        _reg(
+            sec,
+            "rotate_left",
+            "framing.rotate_left",
+            "framing",
+            tr_ui(_CTX, "highlighter.framing.rotate_left", "Rotate left"),
+            "button",
+        )
+        _reg(
+            sec,
+            "rotate_right",
+            "framing.rotate_right",
+            "framing",
+            tr_ui(_CTX, "highlighter.framing.rotate_right", "Rotate right"),
+            "button",
+        )
+        _reg(
+            sec,
+            "edit_crop",
+            "framing.edit_crop",
+            "framing",
+            tr_ui(_CTX, "highlighter.framing.edit_crop", "Edit crop"),
+            "button",
+        )
+        _reg(
+            sec,
+            "aspect_combo",
+            "framing.aspect_combo",
+            "framing",
+            tr_ui(_CTX, "highlighter.framing.aspect_combo", "Crop aspect ratio"),
+            "combo",
+        )
+        _reg(
+            sec,
+            "swap_button",
+            "framing.swap",
+            "framing",
+            tr_ui(_CTX, "highlighter.framing.swap", "Swap crop width and height"),
+            "button",
+        )
+        _reg(
+            sec,
+            "remove_button",
+            "framing.remove_crop",
+            "framing",
+            tr_ui(_CTX, "highlighter.framing.remove_crop", "Remove crop"),
+            "button",
+        )
+
     sec = getattr(window, "precision_section", None)
     if sec is not None:
         _reg(

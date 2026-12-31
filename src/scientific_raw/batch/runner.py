@@ -34,6 +34,7 @@ from scientific_raw.color.profile import ProfileDefinition
 from scientific_raw.color.rendering import active_layers
 from scientific_raw.core.atomic_io import atomic_write_text
 from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.framing import capture_framing
 from scientific_raw.core.metadata import SensorMetadata
 from scientific_raw.decoders.rawpy_adapter import RawInspectionReport
 from scientific_raw.execution.cancellation import CancellationToken
@@ -49,6 +50,7 @@ from scientific_raw.provenance.develop_recipe import (
     RecipeCaptureAuthorization,
     read_recipe,
     recipe_binding,
+    recipe_crop_decision,
     recipe_profile,
     upgrade_recipe_parameters,
 )
@@ -131,6 +133,12 @@ class _StrictRecipeParams(BaseModel):
     lens_tca: bool = True
     lens_vignetting: bool = True
     exposure_ev: float = Field(ge=-4.0, le=4.0)
+    rotate_quarter_turns: int = Field(default=0, ge=0, le=3)
+    crop_enabled: bool = False
+    crop_left: float = Field(default=0.0, ge=0.0, lt=1.0)
+    crop_top: float = Field(default=0.0, ge=0.0, lt=1.0)
+    crop_width: float = Field(default=1.0, gt=0.0, le=1.0)
+    crop_height: float = Field(default=1.0, gt=0.0, le=1.0)
     sharpen_amount: float = Field(default=0.0, ge=0.0, le=1.0)
     sharpen_method: Literal["multiscale"] = "multiscale"
     sharpen_radius: float = Field(default=1.0, ge=0.5, le=2.0)
@@ -556,6 +564,17 @@ def _classify_item(
             reasons.append("MANIFEST_NOISE_DISABLED")
             eff_denoise = "disabled"
 
+    crop_applied: bool | None = None
+    if resolved.parameters["crop_enabled"]:
+        crop_applied, crop_reason = recipe_crop_decision(
+            resolved.recipe,
+            inspection.file_sha256,
+            getattr(inspection.geometry, "visible_size", None),
+            other_captures=spec.policy.apply_crop_to_other_captures,
+        )
+        if crop_reason is not None:
+            reasons.append(crop_reason)
+
     return (
         BatchAuditItem(
             source_raw=str(raw_path),
@@ -570,6 +589,7 @@ def _classify_item(
             reasons=tuple(reasons),
             effective_denoise_source=eff_denoise,
             checks=tuple(audit["checks"]),
+            crop_applied=crop_applied,
         ),
         inspection,
     )
@@ -601,6 +621,9 @@ def audit_batch(spec: BatchJobSpec) -> BatchAuditReport:
                 inspection=insp,
             )
             audited_inspections[_target_key(raw_path)] = (_file_stat_key(raw_path), insp)
+            item = item.model_copy(
+                update={"capture_orientation": capture_framing(insp).orientation}
+            )
         except Exception as exc:
             err_msg = (
                 str(exc)
@@ -650,6 +673,22 @@ def audit_batch(spec: BatchJobSpec) -> BatchAuditReport:
         warnings.append(
             f"{renamed_count} capture(s) share a file name with another one; "
             "their outputs add the source extension"
+        )
+
+    omitted = sum(1 for i in items if i.crop_applied is False)
+    if omitted:
+        warnings.append(
+            f"The crop of the recipe is left out of {omitted} capture(s): it was drawn on another "
+            "image (see apply_crop_to_other_captures and each file's reasons)"
+        )
+
+    orientations = sorted(
+        {i.capture_orientation for i in items if i.capture_orientation is not None}
+    )
+    if len(orientations) > 1:
+        warnings.append(
+            f"Captures declare different orientations (flip codes {orientations}); the turn of "
+            "the recipe is added to each one"
         )
 
     can_run = abort_count == 0 and (req_auth_count == 0 or spec.policy.on_mismatch == "skip")
@@ -918,7 +957,7 @@ def _process_single_item(
             if resolved.noise_options is None
             else {**resolved.noise_options, "backend": _batch_device(spec)}
         )
-        item_warnings: list[str] = []
+        item_warnings: list[str] = [r for r in item.reasons if r.startswith("CROP_")]
         if output_stem is not None:
             item_warnings.append(f"OUTPUT_NAME_SHARED_RENAMED: {output_stem}")
         if (
@@ -985,6 +1024,10 @@ def _process_single_item(
             apply_tone_curve=p["apply_tone_curve"],
             apply_baseline_exposure=p["apply_baseline_exposure"],
             exposure_ev=p["exposure_ev"],
+            rotate_quarter_turns=p["rotate_quarter_turns"],
+            crop=(p["crop_left"], p["crop_top"], p["crop_width"], p["crop_height"])
+            if item.crop_applied
+            else None,
             sharpen_options=_sharpen_options(p),
             camera_neutral_override=resolved.chart_neutral,
             chart_tone_nodes=resolved.chart_tone_nodes,

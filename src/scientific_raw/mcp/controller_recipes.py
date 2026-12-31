@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from scientific_raw.color.rendering import active_layers
+from scientific_raw.core.crop import set_crop_parameters
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.mcp.exceptions import (
     McpPreconditionError,
@@ -187,6 +188,12 @@ class RecipeTools(ControllerAttributes):
                 dcp_bytes=dcp,
                 source_capture=source_capture,
                 catalog_snapshot=self._catalog_snapshot(manifest_path, color=used == "catalog"),
+                crop_reference={
+                    "capture_sha256": self.session.inspection.file_sha256,
+                    "sensor_size": list(self.session.inspection.geometry.visible_size),
+                }
+                if self.session.params.crop_enabled
+                else None,
             )
             write_recipe(Path(recipe_path), recipe)
             if (
@@ -254,6 +261,12 @@ class RecipeTools(ControllerAttributes):
             stored = {
                 "color_source": "auto",
                 "apply_baseline_exposure": False,
+                "rotate_quarter_turns": 0,
+                "crop_enabled": False,
+                "crop_left": 0.0,
+                "crop_top": 0.0,
+                "crop_width": 1.0,
+                "crop_height": 1.0,
                 "lens_source": "auto",
                 "tca_source": "lens_source",
                 "aberration_apply": True,
@@ -369,6 +382,14 @@ class RecipeTools(ControllerAttributes):
                 raise ValueError(
                     "BaselineExposure, LookTable and tone curve require standard (Fine Tuning) mode"
                 )
+            report = self.session.inspection
+            size = getattr(report.geometry, "visible_size", None)
+            reference = recipe.crop_reference or {}
+            result["crop"] = {
+                "present": bool(recipe.parameters.get("crop_enabled")),
+                "same_capture": reference.get("capture_sha256") == report.file_sha256,
+                "same_sensor_size": size is not None and list(size) == reference.get("sensor_size"),
+            }
             result.update(
                 {
                     "recipe_sha256": recipe.payload_sha256,
@@ -403,13 +424,18 @@ class RecipeTools(ControllerAttributes):
         accepted_capture_sha256: str,
         accepted_current_manifest_sha256: str | None,
         accept_deviations: bool = False,
+        apply_crop: bool = False,
     ) -> dict[str, Any]:
-        """Apply a reviewed recipe to one inspected capture, after explicit acceptance."""
+        """Apply a reviewed recipe to one inspected capture, after explicit acceptance.
+
+        ``apply_crop`` also takes the crop drawn on another capture of the same sensor size.
+        """
         from scientific_raw.calibration.manifest import load_manifest_json
         from scientific_raw.provenance.develop_recipe import (
             RecipeCaptureAuthorization,
             read_recipe,
             recipe_binding,
+            recipe_crop_decision,
         )
         from scientific_raw.workflows.inputs import resolve_authorized_recipe_inputs
 
@@ -482,6 +508,15 @@ class RecipeTools(ControllerAttributes):
                     "BaselineExposure, LookTable and tone curve require standard (Fine Tuning) mode"
                 )
             params = type(self.session.params)(**deepcopy(p))
+            geometry = self.session.inspection.geometry
+            crop_applied, crop_reason = recipe_crop_decision(
+                recipe,
+                capture_sha,
+                getattr(geometry, "visible_size", None),
+                other_captures=apply_crop,
+            )
+            if not crop_applied:
+                set_crop_parameters(params, None)
             a = recipe.chart_adjustments
             neutral = tuple(a["neutral"]) if a["neutral"] is not None else None
             nodes = (
@@ -539,6 +574,7 @@ class RecipeTools(ControllerAttributes):
                 "audit": audit,
                 "authorization": approval.model_dump(mode="json"),
                 "parameters": asdict(params),
+                "crop": {"applied": crop_applied, "reason": crop_reason},
             },
         )
 

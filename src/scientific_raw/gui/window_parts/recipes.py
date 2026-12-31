@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QMessageBox,
 )
 
 from scientific_raw.gui.window_parts.attributes import WindowAttributes
 from scientific_raw.i18n import (
+    bind_ui_id,
     tr_ui,
 )
 
@@ -137,14 +139,21 @@ class RecipeActions(WindowAttributes):
                     "Do you want to accept the differences and load the recipe for this image?",
                 )
             )
-            choice = QMessageBox.question(
-                self,
-                tr_ui(_CTX, "recipe.load.confirm_title", "Confirm recipe load"),
-                "\n".join(lines),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if choice != QMessageBox.StandardButton.Yes:
+            crop = result["crop"]
+            offer_crop = crop["present"] and not crop["same_capture"]
+            if offer_crop and not crop["same_sensor_size"]:
+                offer_crop = False
+                lines.insert(
+                    -1,
+                    tr_ui(
+                        _CTX,
+                        "recipe.audit.crop_other_size",
+                        "The crop of the recipe belongs to another sensor size and will not be "
+                        "applied.",
+                    ),
+                )
+            accepted, apply_crop = self._confirm_recipe("\n".join(lines), offer_crop)
+            if not accepted:
                 return
             self.mcp_bridge.controller.load_develop_recipe(
                 path,
@@ -152,11 +161,35 @@ class RecipeActions(WindowAttributes):
                 accepted_capture_sha256=result["capture"]["capture_sha256"],
                 accepted_current_manifest_sha256=result["current_manifest_sha256"],
                 accept_deviations=True,
+                apply_crop=apply_crop,
             )
         except Exception as exc:
             QMessageBox.warning(
                 self, tr_ui(_CTX, "recipe.load.failed", "Could not load recipe"), str(exc)
             )
+
+    def _confirm_recipe(self, text: str, offer_crop: bool) -> tuple[bool, bool]:
+        """Ask to load the recipe; a crop drawn on another image needs its own tick."""
+        title = tr_ui(_CTX, "recipe.load.confirm_title", "Confirm recipe load")
+        buttons = QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        if not offer_crop:
+            choice = QMessageBox.question(self, title, text, buttons, QMessageBox.StandardButton.No)
+            return choice == QMessageBox.StandardButton.Yes, False
+        box = QMessageBox(QMessageBox.Icon.Question, title, text, buttons, self)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        check = bind_ui_id(
+            QCheckBox(
+                tr_ui(
+                    _CTX,
+                    "recipe.load.apply_crop",
+                    "Also apply the crop, drawn on another image of this sensor size",
+                )
+            ),
+            "recipe.load.apply_crop",
+        )
+        box.setCheckBox(check)
+        accepted = box.exec() == QMessageBox.StandardButton.Yes
+        return accepted, accepted and check.isChecked()
 
     def _on_recipe_discarded(self) -> None:
         self.mcp_bridge._sync_widgets_from_params()

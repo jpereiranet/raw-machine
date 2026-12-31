@@ -56,6 +56,7 @@ class _Overview(QWidget):
         super().__init__(parent)
         self.pixmap: QPixmap | None = None
         self.marker: tuple[float, float, float, float] | None = None
+        self.outline: tuple[float, float, float, float] | None = None  # the exported part
         self.setFixedSize(260, 260)
 
     def set_image(self, rgb: np.ndarray | None) -> None:
@@ -87,6 +88,16 @@ class _Overview(QWidget):
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         target = self._target()
         painter.drawPixmap(target, self.pixmap)
+        if self.outline is not None:
+            x, y, w, h = self.outline
+            painter.setPen(QPen(QColor("#ffffff"), 1, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(
+                int(target.x() + x * target.width()),
+                int(target.y() + y * target.height()),
+                int(w * target.width()),
+                int(h * target.height()),
+            )
         if self.marker is not None:
             x, y, w, h = self.marker
             painter.setPen(QPen(QColor("#fbbf24"), 2))
@@ -219,6 +230,7 @@ class LoupeDialog(QDialog):
         bind_ui_id(self, "loupe.title")
         # Crop, centre and box are sensor coordinates; only what is painted is turned.
         self.framing = Framing()
+        self._crop: tuple[float, float, float, float] | None = None
         self._preview: np.ndarray | None = None  # the image of the main window, for the navigator
         self._reduced: np.ndarray | None = None  # the developed image, if that one cannot serve
 
@@ -359,8 +371,25 @@ class LoupeDialog(QDialog):
         image = self._preview if self._reduced is None else self._reduced
         self.overview.set_image(None if image is None else self.framing.apply(image))
 
+    def set_crop(self, crop: tuple[float, float, float, float] | None) -> None:
+        """Mark what will be exported; the loupe itself still reaches the whole image."""
+        self._crop = crop
+        self._show_outline()
+
+    def _show_outline(self) -> None:
+        outline = None
+        if self._crop is not None:
+            left, top, width, height = self._crop
+            corners = [(left, top), (left + width, top + height)]
+            shown = self.framing.to_output(corners, 1.0, 1.0)  # fractions, as on screen
+            (x0, y0), (x1, y1) = shown.min(axis=0), shown.max(axis=0)
+            outline = (float(x0), float(y0), float(x1 - x0), float(y1 - y0))
+        self.overview.outline = outline
+        self.overview.update()
+
     def set_framing(self, framing: Framing) -> None:
         self.framing = framing
+        self._show_outline()
         self._show_overview()
         self.render_crop()
 

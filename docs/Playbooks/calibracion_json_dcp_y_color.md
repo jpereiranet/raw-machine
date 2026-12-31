@@ -73,7 +73,7 @@ La regla se aplica en la interfaz y en `load_calibration_manifest` / `load_dcp_p
 
 La curva tonal del perfil ya no tiene casilla en esta sección: se elige en `3. Tono-OECF` → `Origen tonal:` → `Curva del perfil (.cal / DCP)` (véase [`#tone_source`](espacio_de_trabajo_y_previsualizacion.md#tone_source)).
 
-### Espacio de color de salida (`9. Salida y Exportación` y CLI `--color-space`) {#output_color_space_options}
+### Espacio de color de salida (`10. Salida y Exportación` y CLI `--color-space`) {#output_color_space_options}
 
 | Identificador | Punto blanco y transferencia | Uso recomendado |
 |---|---|---|

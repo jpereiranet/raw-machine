@@ -30,12 +30,12 @@ class RecipeBlob(StrictModel):
     base64: str
 
 
-_CATALOG_VERSIONS = ("1.2.0", "1.3.0", "1.4.0", "1.5.0")
+_CATALOG_VERSIONS = ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0")
 
 
 class DevelopRecipe(StrictModel):
     document_type: Literal["scientific_raw.develop_recipe"] = "scientific_raw.develop_recipe"
-    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"] = "1.5.0"
+    schema_version: Literal["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"] = "1.6.0"
     created_utc: datetime
     producer: str = "scientific-raw"
     manifest: dict[str, Any] | RecipeBlob | None = None  # None: developed without a CAL
@@ -48,6 +48,8 @@ class DevelopRecipe(StrictModel):
     source_capture: dict[str, str] | None = (
         None  # only without a CAL, which otherwise identifies it
     )
+    # Capture and sensor size the crop was drawn on; the CAL's capture is usually another one.
+    crop_reference: dict[str, Any] | None = None
     payload_sha256: str
 
 
@@ -134,6 +136,44 @@ def has_cal(path: Path | None) -> bool:
         return False
 
 
+def recipe_crop_decision(
+    recipe: DevelopRecipe,
+    capture_sha256: str | None,
+    sensor_size: tuple[int, int] | None,
+    *,
+    other_captures: bool,
+) -> tuple[bool, str | None]:
+    """Whether the crop of a recipe applies to a capture, and why when that needs saying.
+
+    A crop is a set of coordinates of one image. It applies to its own capture and, only when
+    asked for, to others of the same sensor size.
+    """
+    if not recipe.parameters.get("crop_enabled"):
+        return False, None
+    reference = recipe.crop_reference or {}
+    if capture_sha256 is not None and reference.get("capture_sha256") == capture_sha256:
+        return True, None
+    if not other_captures:
+        return False, "CROP_OMITTED_OTHER_CAPTURE"
+    if sensor_size is None or list(sensor_size) != reference.get("sensor_size"):
+        return False, "CROP_OMITTED_OTHER_SENSOR_SIZE"
+    return True, "CROP_APPLIED_TO_OTHER_CAPTURE"
+
+
+def _check_crop_reference(recipe: DevelopRecipe) -> None:
+    if not recipe.parameters.get("crop_enabled"):
+        return
+    reference = recipe.crop_reference or {}
+    size = reference.get("sensor_size")
+    if not (
+        isinstance(reference.get("capture_sha256"), str)
+        and isinstance(size, list)
+        and len(size) == 2
+        and all(type(v) is int and v > 0 for v in size)
+    ):
+        raise ValueError("A recipe with a crop must identify the image it was drawn on")
+
+
 def upgrade_recipe_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
     """Drop retired switches from stored parameters, keeping what the recipe asked for."""
     # The noise engine was stored in recipes before it became a preference of the machine.
@@ -217,6 +257,7 @@ def create_recipe(
     dcp_bytes: bytes | None = None,
     catalog_snapshot: dict[str, Any] | None = None,
     source_capture: dict[str, str] | None = None,
+    crop_reference: dict[str, Any] | None = None,
 ) -> DevelopRecipe:
     """``source_capture`` identifies the capture only when there is no CAL."""
     # Validate before Pydantic's JSON serialization can replace NaN/Inf with null.
@@ -247,7 +288,7 @@ def create_recipe(
     recipe_profile(manifest, dcp_bytes, color_source, catalog_snapshot)
     data = {
         "document_type": "scientific_raw.develop_recipe",
-        "schema_version": "1.5.0",
+        "schema_version": "1.6.0",
         "created_utc": datetime.now(UTC).isoformat(),
         "producer": "scientific-raw",
         "manifest": manifest,
@@ -262,6 +303,7 @@ def create_recipe(
         "chart_adjustments": chart_adjustments,
         "catalog_snapshot": catalog_snapshot,
         "source_capture": source_capture,
+        "crop_reference": crop_reference,
     }
     preliminary = DevelopRecipe.model_validate({**data, "payload_sha256": ""})
     normalized = preliminary.model_dump(mode="json", exclude={"payload_sha256"})
@@ -282,6 +324,7 @@ def read_recipe(path: Path) -> tuple[DevelopRecipe, bytes | None, bytes | None]:
     if expected != _digest({key: value for key, value in data.items() if key != "payload_sha256"}):
         raise ValueError("Wrong recipe hash")
     recipe = DevelopRecipe.model_validate(data)
+    _check_crop_reference(recipe)
     if recipe.catalog_snapshot is not None:
         if recipe.schema_version not in _CATALOG_VERSIONS:
             raise ValueError("This recipe version does not accept catalog data")

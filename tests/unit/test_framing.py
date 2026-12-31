@@ -50,17 +50,24 @@ def test_rectangle_placed_on_screen_looks_upright(orientation: int) -> None:
     np.testing.assert_allclose(bottom_left - top_left, (-np.sin(angle), np.cos(angle)), atol=1e-12)
 
 
-def test_free_angle_and_crop_map_coordinates_but_do_not_resample() -> None:
-    framing = Framing(6, angle_degrees=10.0, crop=(0.1, 0.2, 0.9, 0.8))
-    points = [(0.0, 0.0), (5.0, 3.0)]
-    back = framing.to_sensor(framing.to_output(points, WIDTH, HEIGHT), WIDTH, HEIGHT)
-    np.testing.assert_allclose(back, points, atol=1e-12)
-    c, s = np.cos(np.radians(10.0)), np.sin(np.radians(10.0))
-    np.testing.assert_allclose(
-        framing.output_size(WIDTH, HEIGHT), (0.8 * (4 * c + 7 * s), 0.6 * (4 * s + 7 * c))
+@pytest.mark.parametrize("orientation", range(8))
+@pytest.mark.parametrize("quarter_turns", range(4))
+def test_user_turns_are_added_clockwise_to_the_capture(
+    orientation: int, quarter_turns: int
+) -> None:
+    capture = Framing(orientation)
+    turned = capture.turned(quarter_turns)
+    np.testing.assert_array_equal(
+        turned.apply(IMAGE), np.rot90(capture.apply(IMAGE), -quarter_turns)
     )
-    with pytest.raises(ScientificRawError):
-        framing.apply(IMAGE)
+    assert turned.mirrored == capture.mirrored
+    assert turned.turned((4 - quarter_turns) % 4) == capture
+
+
+def test_only_whole_quarter_turns_are_accepted() -> None:
+    for wrong in (-1, 4, 1.0, True):
+        with pytest.raises(ValueError):
+            Framing().turned(wrong)  # type: ignore[arg-type]
 
 
 def test_unknown_or_missing_orientation_leaves_the_sensor_image() -> None:
@@ -97,4 +104,4 @@ def test_operator_turns_data_and_masks_without_touching_values() -> None:
     assert out.descriptor.geometry.visible_size == (HEIGHT, WIDTH)
     assert out.descriptor.geometry.orientation == 0
     with pytest.raises(ScientificRawError):
-        FramingOperator().execute(buffer, {"orientation": 6, "angle_degrees": 2.0}, context)
+        FramingOperator().execute(buffer, {"orientation": 6, "crop": [0.6, 0, 0.5, 0.5]}, context)

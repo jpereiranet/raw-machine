@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from PySide6.QtCore import QThreadPool, QTimer
-    from PySide6.QtGui import QAction
+    from PySide6.QtGui import QAction, QShortcut
     from PySide6.QtWidgets import QLabel, QMenu, QPlainTextEdit, QPushButton, QTabWidget, QWidget
 
     # To the type checker the parts are the window itself; at run time they are plain mixins.
@@ -119,6 +119,8 @@ class WindowAttributes(_Base):
         _loupe_token: CancellationToken | None
         _noise_token: CancellationToken | None
         _latest_preview: PreviewResult | None
+        _preview_lca_label: str
+        crop_shortcuts: list[QShortcut]
 
         _active_agent_tools: dict[tuple[str, str], int]
         _batch_listener: Any

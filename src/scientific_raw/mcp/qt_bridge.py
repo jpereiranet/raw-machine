@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from scientific_raw.auth.knowledge_client import RemoteKnowledgeMcpClient
 from scientific_raw.auth.manager import KnowledgeAuthManager
+from scientific_raw.core.crop import FRAMING_PARAMETERS
 from scientific_raw.gui import agent_texts
 from scientific_raw.mcp.controller import ScientificRawAgentController
 from scientific_raw.mcp.schemas import McpServerConfig
@@ -403,11 +404,13 @@ class GuiMcpBridge(QObject):
             )
             w._last_calibration_key = w._calibration_key(w.state.calibration)
             w._sync_chart_apply_controls()
+            w.state.framing_changed.emit()
             w.state.preview_requested.emit()
         elif action == "recipe_loaded":
             from dataclasses import asdict
 
             w._clear_chart()
+            w.state.crop_editing = False  # the recipe brings its own crop
             self._sync_widgets_from_params()
             w.input_section.manifest_edit.setText(Path(str(payload["path"])).name)
             w.input_section.dcp_edit.clear()
@@ -421,11 +424,16 @@ class GuiMcpBridge(QObject):
             w._tone_evidence = w.state.chart_tone_evidence
             w._sync_chart_apply_controls()
             w.input_section._refresh_summary()
+            w.state.framing_changed.emit()
             w.state.notify_params_changed()
         elif action == "params_updated":
             self._sync_widgets_from_params()
-            refresh = bool(payload.get("refresh_preview", False))
-            w.state.notify_params_changed(refresh_preview=refresh)
+            changed = set(payload.get("changed", ()))
+            if changed & set(FRAMING_PARAMETERS):
+                w.state.framing_changed.emit()
+            if changed - set(FRAMING_PARAMETERS):  # framing alone invalidates nothing
+                refresh = bool(payload.get("refresh_preview", False))
+                w.state.notify_params_changed(refresh_preview=refresh)
         elif action == "raw_loaded":
             w.input_section._raw_revision += 1
             w.input_section._validation_revision += 1

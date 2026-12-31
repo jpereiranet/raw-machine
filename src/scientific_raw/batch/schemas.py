@@ -155,6 +155,8 @@ class BatchPolicySpec(StrictModel):
     accept_capture_deviations: bool = True
     on_mismatch: Literal["skip", "abort", "authorize_same_camera"] = "authorize_same_camera"
     manifest_noise_policy: Literal["reject", "fallback_auto", "disable"] = "disable"
+    # The recipe crop was drawn on one image; true also takes it for others of its sensor size.
+    apply_crop_to_other_captures: bool = False
 
 
 class BatchExecutionSpec(StrictModel):
@@ -212,6 +214,8 @@ class BatchAuditItem(StrictModel):
     reasons: tuple[str, ...] = ()
     effective_denoise_source: str | None = None
     checks: tuple[dict[str, Any], ...] = ()
+    capture_orientation: int | None = None  # LibRaw flip code; None: not inspected
+    crop_applied: bool | None = None  # None: the recipe has no crop, or not inspected
 
 
 class BatchAuditReport(StrictModel):

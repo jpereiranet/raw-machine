@@ -564,9 +564,9 @@ class ChartTools(ControllerAttributes):
                     stage="chart",
                     missing_prerequisite="manual_roi_placement",
                 )
-            ordered = capture_framing(self.session.inspection).order_quad(
-                candidates[0].corners, img_shape[1], img_shape[0]
-            )
+            ordered = capture_framing(
+                self.session.inspection, self.session.params.rotate_quarter_turns
+            ).order_quad(candidates[0].corners, img_shape[1], img_shape[0])
             detected_corners = [[float(x), float(y)] for x, y in ordered]
             self._headless_orientation = fit_detected_orientation(
                 preview.display_rgb_u8,
@@ -594,7 +594,9 @@ class ChartTools(ControllerAttributes):
             patches = win._chart_patches
         else:
             current = self._headless_orientation
-            framing = capture_framing(self.session.inspection)
+            framing = capture_framing(
+                self.session.inspection, self.session.params.rotate_quarter_turns
+            )
             if rotate_only:
                 points = self._headless_corners
                 width, height = (float(np.linalg.norm(points[i] - points[0])) for i in (1, 2))

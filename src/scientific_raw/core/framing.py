@@ -1,27 +1,30 @@
-"""Framing: how the sensor image is turned (and later straightened and cropped) for output.
+"""Framing: how the sensor image is cropped and turned for output.
 
 Scientific data stays in sensor coordinates (RAW-DOM-002): CFA phase, masks, chart regions and
 lens profiles are never rotated. A ``Framing`` is applied only to what is shown on screen and as
 the last geometric step of a development. Both use the same transform, so they cannot disagree.
 
-Order of the transform: capture orientation, then a free rotation about the centre (the canvas
-grows to hold the turned image), then a crop of that canvas. Coordinates are continuous pixel
-coordinates ``(x, y)`` with y downwards, so a positive angle is clockwise on screen.
+The crop is a rectangle of fractions of the sensor image and is applied first. The turn is one
+LibRaw ``flip`` code: the capture orientation followed by the quarter turns of the user. Only
+quarter turns and mirrors exist, so no pixel is ever interpolated (ADR-012).
+Coordinates are continuous pixel coordinates ``(x, y)`` with y downwards, so a positive angle is
+clockwise on screen.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 
-from scientific_raw.core.errors import ErrorCode, ScientificRawError
+from scientific_raw.core.crop import FULL, pixel_rect
 
 # LibRaw ``sizes.flip``: bit 1 mirrors x, bit 2 mirrors y, bit 4 then swaps the axes.
 # 0 is upright, 3 is 180 degrees, 5 is 90 degrees counterclockwise and 6 is 90 degrees clockwise.
 _MIRROR_X, _MIRROR_Y, _SWAP = 1, 2, 4
+_CLOCKWISE = _MIRROR_Y | _SWAP
 
 
 def _linear(orientation: int) -> np.ndarray:
@@ -36,18 +39,23 @@ class Framing:
     """Transform from the sensor image to the image the user sees and exports."""
 
     orientation: int = 0
-    angle_degrees: float = 0.0
-    crop: tuple[float, float, float, float] | None = None  # x0, y0, x1, y1 as canvas fractions
+    crop: tuple[float, float, float, float] | None = None  # left, top, width, height on sensor
 
     def __post_init__(self) -> None:
         if type(self.orientation) is not int or not 0 <= self.orientation <= 7:
             raise ValueError("Orientation must be a LibRaw flip code from 0 to 7")
-        if not math.isfinite(self.angle_degrees):
-            raise ValueError("The rotation angle must be finite")
-        if self.crop is not None:
-            x0, y0, x1, y1 = self.crop
-            if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
-                raise ValueError("The crop must be an increasing rectangle of fractions")
+        if self.crop is None:
+            return
+        left, top, width, height = self.crop
+        if not (
+            0.0 <= left < 1.0
+            and 0.0 <= top < 1.0
+            and 0.0 < width <= 1.0 - left + 1e-9
+            and 0.0 < height <= 1.0 - top + 1e-9
+        ):
+            raise ValueError("The crop must be a rectangle of fractions inside the image")
+        if tuple(self.crop) == FULL:
+            object.__setattr__(self, "crop", None)
 
     @classmethod
     def from_capture(cls, orientation: object) -> Framing:
@@ -55,9 +63,23 @@ class Framing:
         known = type(orientation) is int and 0 <= orientation <= 7
         return cls(orientation=orientation if known else 0)  # type: ignore[arg-type]
 
+    def cropped(self, crop: tuple[float, float, float, float] | None) -> Framing:
+        """This framing with another crop of the sensor image, or none."""
+        return replace(self, crop=None if crop is None else crop)
+
+    def turned(self, quarter_turns: int) -> Framing:
+        """This framing turned further, ``quarter_turns`` times 90 degrees clockwise."""
+        if type(quarter_turns) is not int or not 0 <= quarter_turns <= 3:
+            raise ValueError("The quarter turns must be an integer from 0 to 3")
+        linear = _linear(self.orientation)
+        for _ in range(quarter_turns):
+            linear = _linear(_CLOCKWISE) @ linear
+        code = next(c for c in range(8) if np.array_equal(_linear(c), linear))
+        return replace(self, orientation=code)
+
     @property
     def is_identity(self) -> bool:
-        return self.orientation == 0 and self.angle_degrees == 0 and self.crop is None
+        return self.orientation == 0 and self.crop is None
 
     @property
     def mirrored(self) -> bool:
@@ -66,26 +88,22 @@ class Framing:
     def matrix(self, width: float, height: float) -> np.ndarray:
         """3x3 affine matrix from sensor to output coordinates, for a sensor image size."""
         linear = _linear(self.orientation)
-        if self.angle_degrees:
-            rad = math.radians(self.angle_degrees)
-            turn = np.array([[math.cos(rad), -math.sin(rad)], [math.sin(rad), math.cos(rad)]])
-            linear = turn @ linear
-        corners = np.array([(0, 0), (width, 0), (width, height), (0, height)]) @ linear.T
-        low, high = corners.min(axis=0), corners.max(axis=0)
-        offset = -low
-        if self.crop is not None:
-            offset = offset - (high - low) * self.crop[:2]
         matrix = np.eye(3)
         matrix[:2, :2] = linear
-        matrix[:2, 2] = offset
+        matrix[:2, 2] = -(self._kept_corners(width, height) @ linear.T).min(axis=0)
         return matrix
+
+    def _kept_corners(self, width: float, height: float) -> np.ndarray:
+        """Sensor corners of the part that is kept, for a sensor image size."""
+        left, top, w, h = FULL if self.crop is None else self.crop
+        x0, y0 = left * width, top * height
+        x1, y1 = x0 + w * width, y0 + h * height
+        return np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], dtype=np.float64)
 
     def output_size(self, width: float, height: float) -> tuple[float, float]:
         """Width and height of the framed image."""
-        corners = self.to_output([(0, 0), (width, 0), (width, height), (0, height)], width, height)
+        corners = self.to_output(self._kept_corners(width, height), width, height)
         size = corners.max(axis=0) - corners.min(axis=0)
-        if self.crop is not None:  # the corners span the whole canvas; keep the cropped part
-            size = size * (self.crop[2] - self.crop[0], self.crop[3] - self.crop[1])
         return float(size[0]), float(size[1])
 
     def to_output(self, points: Any, width: float, height: float) -> np.ndarray:
@@ -128,18 +146,13 @@ class Framing:
         return np.asarray(corners, dtype=np.float64)[order]
 
     def apply(self, array: np.ndarray) -> np.ndarray:
-        """Turn an ``(H, W, ...)`` array; a copy, unless the framing is the identity.
-
-        Only the lossless capture orientation is implemented. Free rotation and crop need an
-        interpolation and mask policy that does not exist yet, so they are refused here.
-        """
-        if self.angle_degrees or self.crop is not None:
-            raise ScientificRawError(
-                ErrorCode.UNSUPPORTED_INPUT, "Free rotation and crop are not implemented yet"
-            )
+        """Crop and turn an ``(H, W, ...)`` array; a copy, unless the framing is the identity."""
         if self.is_identity:
             return array
         out = array
+        if self.crop is not None:
+            x0, y0, w, h = pixel_rect(self.crop, (array.shape[1], array.shape[0]))
+            out = out[y0 : y0 + h, x0 : x0 + w]
         if self.orientation & _MIRROR_Y:
             out = out[::-1]
         if self.orientation & _MIRROR_X:
@@ -155,7 +168,6 @@ class Framing:
             "orientation_flip_code": self.orientation,
             "rotation_cw_degrees": {0: 0, 3: 180, 5: 270, 6: 90}.get(self.orientation),
             "mirrored": self.mirrored,
-            "angle_degrees": self.angle_degrees,
             "crop": None if self.crop is None else list(self.crop),
         }
 
@@ -164,7 +176,7 @@ SENSOR_FRAMING = Framing()
 """No turn: for internal developments whose coordinates must stay those of the sensor."""
 
 
-def capture_framing(inspection: Any) -> Framing:
-    """Framing of an inspected capture, or of no capture at all."""
+def capture_framing(inspection: Any, quarter_turns: int = 0) -> Framing:
+    """Framing of an inspected capture, or of no capture at all, with the turns of the user."""
     geometry = getattr(inspection, "geometry", None)
-    return Framing.from_capture(getattr(geometry, "orientation", 0))
+    return Framing.from_capture(getattr(geometry, "orientation", 0)).turned(quarter_turns)

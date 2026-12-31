@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from scientific_raw.core.crop import FRAMING_PARAMETERS, crop_from_parameters
 from scientific_raw.core.framing import Framing, capture_framing
 from scientific_raw.execution.device import (
     compute_device,
@@ -18,7 +19,11 @@ from scientific_raw.execution.tasks import (
     PREVIEW,
 )
 from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
-from scientific_raw.gui.preview_service import PreviewResult, render_stored_preview
+from scientific_raw.gui.preview_service import (
+    PreviewResult,
+    kept_statistics,
+    render_stored_preview,
+)
 from scientific_raw.gui.state import (
     lens_options_from_parameters,
     manual_lca_request,
@@ -43,14 +48,76 @@ class PreviewActions(WindowAttributes):
 
     def _frame_views(self, report: object) -> None:
         """Show every image of the loaded capture upright; measurements stay on the sensor."""
-        framing = capture_framing(report)
+        framing = capture_framing(report, self.state.params.rotate_quarter_turns)
         if framing != self.preview_canvas.framing:
             # The image on screen is of the previous capture: do not show it turned.
             self.preview_canvas.clear_image()
-        for canvas in (self.preview_canvas, self.detail_tab.canvas):
-            canvas.set_framing(framing)  # the HFP canvas follows its own result
+        self._frame_canvases(framing)  # the HFP canvas follows its own result
+
+    def _frame_canvases(self, framing: Framing) -> None:
+        state = self.state
+        crop = crop_from_parameters(state.params)
+        self.detail_tab.canvas.set_framing(framing)  # the analysis keeps the whole image
+        self.preview_canvas.set_framing(framing)
+        self.preview_canvas.set_crop(
+            crop,
+            state.sensor_size(),
+            editing=state.crop_editing,
+            ratio_key=state.crop_ratio_key,
+        )
         if self.loupe_dialog is not None:
             self.loupe_dialog.set_framing(framing)
+            self.loupe_dialog.set_crop(crop)
+        for shortcut in self.crop_shortcuts:
+            shortcut.setEnabled(state.crop_editing)
+
+    def _apply_framing_parameters(self) -> None:
+        """Crop and turn every view again; no image is developed or measured for it."""
+        params = self.state.params
+        self._frame_canvases(capture_framing(self.state.inspection, params.rotate_quarter_turns))
+        if self.state.crop_editing:
+            self.preview_tabs.setCurrentIndex(0)
+        inspection = self.state.inspection
+        if (
+            self._hfp_result is not None
+            and inspection is not None
+            and self._hfp_result.metadata.get("capture_sha256") == inspection.file_sha256
+        ):
+            self._show_hfp_framing(self._hfp_result.metadata)
+            crop = crop_from_parameters(params)
+            if self._hfp_result.metadata.get("crop") != (None if crop is None else list(crop)):
+                self._invalidate_hfp()  # its histogram counts another part of the image
+        self._show_preview_statistics()
+        framing_now = {name: getattr(params, name) for name in FRAMING_PARAMETERS}
+        if any(self._logged_params.get(name) != value for name, value in framing_now.items()):
+            if not self.state.crop_editing:
+                self._log_params()
+
+    def _show_hfp_framing(self, meta: dict[str, Any]) -> None:
+        """Turn the HFP image, kept in sensor orientation, and report its size as shown."""
+        framing = Framing.from_capture(meta.get("orientation_flip_code")).turned(
+            self.state.params.rotate_quarter_turns
+        )
+        crop = crop_from_parameters(self.state.params)
+        self.hfp_canvas.set_framing(framing)
+        self.hfp_canvas.set_crop(crop, (meta["width"], meta["height"]))
+        shown_width, shown_height = (
+            round(v) for v in framing.cropped(crop).output_size(meta["width"], meta["height"])
+        )
+        self.hfp_zoom.set_status_text(
+            tr_ui(
+                _CTX,
+                "hfp.zoom.status",
+                "High quality: {width}×{height} px · {demosaicing} · {precision} · "
+                "{working_space} · assumed sRGB display",
+            ).format(
+                width=shown_width,
+                height=shown_height,
+                demosaicing=meta["demosaicing"],
+                precision=meta["precision"],
+                working_space=meta["working_space"],
+            )
+        )
 
     def _invalidate_hfp(self, *_args: object) -> None:
         self._hfp_revision += 1
@@ -159,25 +226,8 @@ class PreviewActions(WindowAttributes):
             result.histogram, select=self.preview_tabs.currentWidget() is self.hfp_tab
         )
         meta = result.metadata
-        self.hfp_canvas.set_framing(Framing.from_capture(meta.get("orientation_flip_code")))
+        self._show_hfp_framing(meta)
         self.hfp_canvas.set_image(result.image)
-        shown_width, shown_height = (
-            round(v) for v in self.hfp_canvas.framing.output_size(meta["width"], meta["height"])
-        )
-        self.hfp_zoom.set_status_text(
-            tr_ui(
-                _CTX,
-                "hfp.zoom.status",
-                "High quality: {width}×{height} px · {demosaicing} · {precision} · "
-                "{working_space} · assumed sRGB display",
-            ).format(
-                width=shown_width,
-                height=shown_height,
-                demosaicing=meta["demosaicing"],
-                precision=meta["precision"],
-                working_space=meta["working_space"],
-            )
-        )
         self.hfp_canvas.set_sample_text(
             tr_ui(
                 _CTX,
@@ -449,6 +499,28 @@ class PreviewActions(WindowAttributes):
         if self._latest_preview is not None:
             self._latest_preview.lca_diagnostics = shown
 
+    def _show_preview_statistics(self) -> tuple[int, int, float, float]:
+        """Histogram, clipping fractions and size of the kept part of the fast preview."""
+        result = self._latest_preview
+        if result is None:
+            return 0, 0, 0.0, 0.0
+        crop = crop_from_parameters(self.state.params)
+        linear, xyz, below, above = kept_statistics(result, crop)
+        self.histogram.update_from_rgb(
+            linear, below_zero_fraction=below, above_one_fraction=above, xyz_d50=xyz
+        )
+        h, w = result.display_rgb_u8.shape[:2]
+        framing = self.preview_canvas.framing.cropped(crop)  # as exported
+        w, h = (round(v) for v in framing.output_size(w, h))
+        self.zoom_bar.set_status_text(
+            tr_ui(
+                _CTX,
+                "preview.zoom.status",
+                "Fast preview (superpixel): {w}×{h} px · {lca}",
+            ).format(w=w, h=h, lca=self._preview_lca_label)
+        )
+        return w, h, below, above
+
     def _on_preview_ready(self, generation: int, result: PreviewResult) -> None:
         if generation != self._preview_generation:
             return
@@ -468,14 +540,6 @@ class PreviewActions(WindowAttributes):
         self.preview_canvas.set_image(result.display_rgb_u8, reset_zoom=reset_zoom)
         if self.loupe_dialog is not None:
             self.loupe_dialog.set_preview(result.display_rgb_u8)
-        self.histogram.update_from_rgb(
-            result.linear_rgb,
-            below_zero_fraction=result.below_zero_fraction,
-            above_one_fraction=result.above_one_fraction,
-            xyz_d50=result.xyz_d50,
-        )
-        h, w = result.display_rgb_u8.shape[:2]
-        w, h = (round(v) for v in self.preview_canvas.framing.output_size(w, h))  # as shown
         lca = result.lca_diagnostics
         if lca is None:
             lca_label = tr_ui(_CTX, "preview.lca.disabled", "LCA disabled")
@@ -491,25 +555,14 @@ class PreviewActions(WindowAttributes):
                     "status", tr_ui(_CTX, "preview.lca.no_diagnostics", "no diagnostics")
                 )
             )
+        self._preview_lca_label = lca_label
+        w, h, below, above = self._show_preview_statistics()
         self._log(
             tr_ui(
                 _CTX,
                 "preview.log.completed",
                 "Preview completed: {w}×{h} px; fraction < 0: {below}, fraction > 1: {above}; {lca}",
-            ).format(
-                w=w,
-                h=h,
-                below=f"{result.below_zero_fraction:.6g}",
-                above=f"{result.above_one_fraction:.6g}",
-                lca=lca_label,
-            )
-        )
-        self.zoom_bar.set_status_text(
-            tr_ui(
-                _CTX,
-                "preview.zoom.status",
-                "Fast preview (superpixel): {w}×{h} px · {lca}",
-            ).format(w=w, h=h, lca=lca_label)
+            ).format(w=w, h=h, below=f"{below:.6g}", above=f"{above:.6g}", lca=lca_label)
         )
         self.zoom_bar.set_low_quality_warning(True)
         self.statusBar().showMessage(

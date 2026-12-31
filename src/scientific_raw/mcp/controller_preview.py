@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from scientific_raw.color.icc import standard_profile
+from scientific_raw.core.crop import crop_from_parameters, pixel_rect
 from scientific_raw.core.errors import ScientificRawError
 from scientific_raw.core.framing import capture_framing
 from scientific_raw.execution.device import (
@@ -50,13 +51,31 @@ class PreviewTools(ControllerAttributes):
     """Agent controller: preview, HFP and sharpness loupe."""
 
     def _framing_data(self, width: int, height: int) -> dict[str, Any]:
-        """How the GUI and the exports turn an image whose coordinates are the sensor ones."""
-        framing = capture_framing(self.session.inspection)
+        """How the GUI and the exports frame an image whose coordinates are the sensor ones."""
+        turns = self.session.params.rotate_quarter_turns
+        crop = crop_from_parameters(self.session.params)
+        framing = capture_framing(self.session.inspection, turns).cropped(crop)
+        geometry = getattr(self.session.inspection, "geometry", None)
         return {
             **framing.describe(),
+            "rotate_quarter_turns": turns,
             "coordinates_and_images": "sensor",
             "upright_size": [round(v) for v in framing.output_size(width, height)],
+            # x0, y0, width, height in pixels of the full sensor image
+            "crop_sensor_pixels": None
+            if framing.crop is None or geometry is None
+            else list(pixel_rect(framing.crop, geometry.visible_size)),
         }
+
+    def _kept_fractions(self, preview: Any) -> tuple[float, float]:
+        """Clipping fractions of what the crop keeps, as the window histogram counts them."""
+        from scientific_raw.gui.preview_service import kept_statistics
+
+        crop = crop_from_parameters(self.session.params)
+        if crop is None:
+            return float(preview.below_zero_fraction), float(preview.above_one_fraction)
+        _, _, below, above = kept_statistics(preview, crop)
+        return float(below), float(above)
 
     def render_high_fidelity_preview(self) -> dict[str, Any]:
         from scientific_raw.gui.hfp_service import capture_hfp_request, render_hfp_with_fallback
@@ -313,6 +332,7 @@ class PreviewTools(ControllerAttributes):
         self._headless_preview = result if self._window() is None else None
         self._notify_ui("preview_ready", {"result": result})
         h, w = result.display_rgb_u8.shape[:2]
+        below, above = self._kept_fractions(result)
         return self._envelope(
             action="render_preview",
             stage="preview",
@@ -320,8 +340,8 @@ class PreviewTools(ControllerAttributes):
             data={
                 "width": w,
                 "height": h,
-                "below_zero_fraction": float(result.below_zero_fraction),
-                "above_one_fraction": float(result.above_one_fraction),
+                "below_zero_fraction": below,
+                "above_one_fraction": above,
                 "wb_applied": bool(result.wb_applied),
                 "calibrated_rgb": bool(result.calibrated_rgb),
                 "storage": result.storage,
@@ -351,10 +371,11 @@ class PreviewTools(ControllerAttributes):
             raise McpPreconditionError(
                 "No preview is available.", stage="preview", missing_prerequisite="preview"
             )
+        below, above = self._kept_fractions(preview)
         data: dict[str, Any] = {
             "shape": list(preview.display_rgb_u8.shape),
-            "below_zero_fraction": float(preview.below_zero_fraction),
-            "above_one_fraction": float(preview.above_one_fraction),
+            "below_zero_fraction": below,  # of the part kept by the crop
+            "above_one_fraction": above,
             "wb_applied": bool(preview.wb_applied),
             "calibrated_rgb": bool(preview.calibrated_rgb),
             "representation": "display_preview_superpixel",
