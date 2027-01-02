@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -411,10 +412,18 @@ class ScientificRawMainWindow(
 
         self._warning_count = 0
 
+    # Set by the process evidence to receive each console message, before it is shown.
+    console_observer: Callable[[str, bool], None] | None = None
+    evidence_action: QAction | None = None
+
     def _log(self, message: str) -> None:
+        if self.console_observer is not None:
+            self.console_observer(message, False)
         self.log_view.appendPlainText(f"[{datetime.now():%H:%M:%S}] {message}")
 
     def _warning(self, message: str) -> None:
+        if self.console_observer is not None:
+            self.console_observer(message, True)
         self._warning_count += 1
         self.warnings_view.appendPlainText(f"[{datetime.now():%H:%M:%S}] {message}")
         self.console_tabs.setTabText(
@@ -654,6 +663,10 @@ class ScientificRawMainWindow(
         if idx_detail >= 0:
             self.preview_tabs.setTabText(idx_detail, tr_ui(_CTX, "tab.detail", "Detail"))
         self.file_menu.setTitle(tr_ui(_CTX, "menu.file", "File"))
+        if self.evidence_action is not None:
+            self.evidence_action.setText(
+                tr_ui("Evidence", "evidence.menu_export", "Export process evidence…")
+            )
         self.open_raw_action.setText(tr_ui(_CTX, "menu.file.open_raw", "Open RAW…"))
         self.recent_menu.setTitle(tr_ui(_CTX, "menu.file.recent", "Recent RAW files"))
         self.load_recipe_action.setText(tr_ui(_CTX, "menu.file.load_recipe", "Load recipe…"))

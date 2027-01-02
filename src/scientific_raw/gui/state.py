@@ -373,8 +373,8 @@ class GuiSessionState(QObject):
     params_changed = Signal()
     framing_changed = Signal()  # crop or turns: nothing is developed or measured again
     preview_requested = Signal()
-    status_message = Signal(str)
-    warning_occurred = Signal(str)
+    status_message = Signal(object)  # keeps the message key for the evidence
+    warning_occurred = Signal(object)
     error_occurred = Signal(str)
     noise_diagnostics_ready = Signal(object)
 

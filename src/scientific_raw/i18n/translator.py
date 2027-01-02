@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -40,8 +42,51 @@ def normalize_lang(lang: str | None) -> str:
     )
 
 
+class UiText(str):
+    """A console message or task name that remembers its key, English template and values.
+
+    It behaves as the shown text. ``format`` keeps them; any other derived string is a plain ``str``.
+    """
+
+    ui_id: str
+    source: str
+    params: dict[str, Any]
+
+    def __new__(cls, text: str, ui_id: str, source: str, params: dict[str, Any]) -> UiText:
+        message = super().__new__(cls, text)
+        message.ui_id, message.source, message.params = ui_id, source, params
+        return message
+
+    def format(self, *args: Any, **kwargs: Any) -> UiText:
+        shown = str.format(self, *args, **kwargs)
+        return UiText(shown, self.ui_id, self.source, {**self.params, **kwargs})
+
+    def __reduce__(self) -> tuple[type[UiText], tuple[str, str, str, dict[str, Any]]]:
+        return type(self), (str(self), self.ui_id, self.source, self.params)
+
+    def english(self) -> str:
+        try:
+            return self.source.format(**self.params) if self.params else self.source
+        except (KeyError, IndexError, ValueError, TypeError):
+            return self.source
+
+
+@lru_cache(maxsize=1)
+def _recorded_keys() -> frozenset[str]:
+    """The keys of the event catalogue: only those keep their identity."""
+    catalogue = Path(__file__).resolve().parents[1] / "events.json"
+    events = json.loads(catalogue.read_text(encoding="utf-8"))["events"]
+    # The parameter change is recorded from the state; its key says which message to skip.
+    return frozenset(entry["ui_id"] for entry in events) | {"log.param_changed"}
+
+
 def tr_ui(context: str, ui_id: str, en_text: str, /, **kwargs: Any) -> str:
     """Translate canonical English UI text keyed by its unambiguous ``ui_id``."""
+    text = _translate(context, ui_id, en_text, kwargs)
+    return UiText(text, ui_id, en_text, kwargs) if ui_id in _recorded_keys() else text
+
+
+def _translate(context: str, ui_id: str, en_text: str, kwargs: dict[str, Any]) -> str:
     translated = QCoreApplication.translate(context, en_text, ui_id)
     if not kwargs:
         return translated

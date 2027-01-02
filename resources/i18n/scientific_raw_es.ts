@@ -2651,6 +2651,63 @@ Detalle fino {fine} dB · HFER {hfer} % · centroide {centroid} cyc/px</translat
     </message>
   </context>
   <context>
+    <name>Evidence</name>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="303" />
+      <source>Folder for the process evidence package</source>
+      <comment>evidence.dialog_export</comment>
+      <translation>Carpeta para el paquete de evidencia del proceso</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="324" />
+      <source>Export process evidence…</source>
+      <comment>evidence.menu_export</comment>
+      <translation>Exportar evidencia del proceso…</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="315" />
+      <source>Exported to {path}
+
+Keep this seal outside the package:
+{seal}</source>
+      <comment>evidence.msg_exported</comment>
+      <translation>Exportado en {path}
+
+Guarde este sello fuera del paquete:
+{seal}</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="69" />
+      <source>Calibration</source>
+      <comment>evidence.result_calibration</comment>
+      <translation>Calibración</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="68" />
+      <source>Capture</source>
+      <comment>evidence.result_capture</comment>
+      <translation>Captura</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="70" />
+      <source>Chart measurement</source>
+      <comment>evidence.result_chart</comment>
+      <translation>Medición de la carta</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="72" />
+      <source>Exported image</source>
+      <comment>evidence.result_export</comment>
+      <translation>Imagen exportada</translation>
+    </message>
+    <message>
+      <location filename="../../src/scientific_raw/gui/evidence.py" line="71" />
+      <source>Noise</source>
+      <comment>evidence.result_noise</comment>
+      <translation>Ruido</translation>
+    </message>
+  </context>
+  <context>
     <name>ExportOutputSection</name>
     <message>
       <location filename="../../src/scientific_raw/gui/sections/export_output.py" line="146" />
@@ -4226,7 +4283,7 @@ Close now?</source>
       <translation>Tareas activas: {tasks}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="369" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="370" />
       <source>Active tasks: none</source>
       <comment>agent.active_tasks_none</comment>
       <translation>Tareas activas: ninguna</translation>
@@ -4274,13 +4331,13 @@ Close now?</source>
       <translation>Error de lote</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="669" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="682" />
       <source>Cancel</source>
       <comment>batch.status_cancel_btn</comment>
       <translation>Cancelar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="668" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="681" />
       <source>Details</source>
       <comment>batch.status_details_btn</comment>
       <translation>Detalles</translation>
@@ -4556,31 +4613,31 @@ Close now?</source>
       <translation>Dispositivo de cálculo: CPU, porque no se ha detectado ninguna GPU compatible ({reason}).</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="380" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="381" />
       <source>Clear console</source>
       <comment>console.clear</comment>
       <translation>Borrar consola</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="376" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="377" />
       <source>Agent</source>
       <comment>console.tab.agent</comment>
       <translation>Agente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="359" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="360" />
       <source>Execution log</source>
       <comment>console.tab.log</comment>
       <translation>Registro de ejecución</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="362" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="363" />
       <source>Scientific warnings ({count})</source>
       <comment>console.tab.warnings</comment>
       <translation>Advertencias científicas ({count})</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="427" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="436" />
       <source>Warning: {message}</source>
       <comment>console.warning_prefix</comment>
       <translation>Advertencia: {message}</translation>
@@ -4754,31 +4811,31 @@ Close now?</source>
       <translation>WB no disponible: falta referencia o secuencia neutral</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="346" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="347" />
       <source>Scientific console &amp; warnings</source>
       <comment>dock.console.title</comment>
       <translation>Consola científica y advertencias</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="978" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="991" />
       <source>Scientific RAW Error</source>
       <comment>error.dialog_title</comment>
       <translation>Error en Scientific RAW</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="967" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="980" />
       <source>Error: {message}</source>
       <comment>error.log_prefix</comment>
       <translation>Error: {message}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="974" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="987" />
       <source>Error: {detail}</source>
       <comment>error.status_prefix</comment>
       <translation>Error: {detail}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="971" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="984" />
       <source>Unknown error</source>
       <comment>error.unknown</comment>
       <translation>Error desconocido</translation>
@@ -4864,19 +4921,19 @@ Expira: {expires}</translation>
       <translation>Inicia sesión desde Agente IA (MCP) -&gt; Autenticación Knowledge DB...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="502" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="511" />
       <source>Calibration: source={source}, binding={binding}, integrity={integrity}</source>
       <comment>log.calibration_summary</comment>
       <translation>Calibración: fuente={source}, vinculación={binding}, integridad={integrity}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="499" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="508" />
       <source>No calibration selected.</source>
       <comment>log.no_calibration</comment>
       <translation>Sin calibración seleccionada.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="446" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="455" />
       <source>Parameter {name}: {old!r} → {new!r}</source>
       <comment>log.param_changed</comment>
       <translation>Parámetro {name}: {old!r} → {new!r}</translation>
@@ -4914,79 +4971,79 @@ Expira: {expires}</translation>
       <translation>[MCP Error] No se pudo iniciar el servidor MCP: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="692" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="705" />
       <source>AI Agent (MCP)</source>
       <comment>menu.agent</comment>
       <translation>Agente IA (MCP)</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="698" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="711" />
       <source>Clear agent highlights</source>
       <comment>menu.agent.clear_highlights</comment>
       <translation>Limpiar resaltados del agente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="701" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="714" />
       <source>Copy MCP client JSON configuration</source>
       <comment>menu.agent.copy_config</comment>
       <translation>Copiar configuración JSON para cliente MCP</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="696" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="709" />
       <source>Follow agent</source>
       <comment>menu.agent.follow</comment>
       <translation>Seguir al agente</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="704" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="717" />
       <source>Knowledge DB Authentication...</source>
       <comment>menu.agent.kb_auth</comment>
       <translation>Autenticación Knowledge DB...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="707" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="720" />
       <source>Sign out of Knowledge DB</source>
       <comment>menu.agent.kb_logout</comment>
       <translation>Cerrar sesión Knowledge DB</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="694" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="707" />
       <source>Enable local MCP server</source>
       <comment>menu.agent.mcp_toggle</comment>
       <translation>Activar servidor MCP local</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="656" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="665" />
       <source>File</source>
       <comment>menu.file</comment>
       <translation>Archivo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="661" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="674" />
       <source>Process and Export…</source>
       <comment>menu.file.export</comment>
       <translation>Procesar y exportar…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="659" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="672" />
       <source>Load recipe…</source>
       <comment>menu.file.load_recipe</comment>
       <translation>Cargar receta…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="657" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="670" />
       <source>Open RAW…</source>
       <comment>menu.file.open_raw</comment>
       <translation>Abrir RAW…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="662" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="675" />
       <source>Quit</source>
       <comment>menu.file.quit</comment>
       <translation>Salir</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="658" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="671" />
       <source>Recent RAW files</source>
       <comment>menu.file.recent</comment>
       <translation>RAW recientes</translation>
@@ -4998,13 +5055,13 @@ Expira: {expires}</translation>
       <translation>Vaciar lista</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="660" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="673" />
       <source>Save recipe…</source>
       <comment>menu.file.save_recipe</comment>
       <translation>Guardar receta…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="282" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="283" />
       <source>Options</source>
       <comment>menu.options</comment>
       <translation>Opciones</translation>
@@ -5034,37 +5091,37 @@ Expira: {expires}</translation>
       <translation>GPU: no se ha detectado ninguna compatible</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="285" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="286" />
       <source>Preferences…</source>
       <comment>menu.options.preferences</comment>
       <translation>Preferencias…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="291" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="292" />
       <source>Tools</source>
       <comment>menu.tools</comment>
       <translation>Herramientas</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="294" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="295" />
       <source>Batch Processing...</source>
       <comment>menu.tools.batch</comment>
       <translation>Procesamiento por lotes...</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="387" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="388" />
       <source>View</source>
       <comment>menu.view</comment>
       <translation>Vista</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="391" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="392" />
       <source>Scientific console &amp; warnings</source>
       <comment>menu.view.console</comment>
       <translation>Consola científica y advertencias</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="396" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="397" />
       <source>Language</source>
       <comment>menu.view.language</comment>
       <translation>Idioma</translation>
@@ -5112,49 +5169,49 @@ Expira: {expires}</translation>
       <translation>Evaluando ruido de carta…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="895" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="908" />
       <source>Browse…</source>
       <comment>prefs.browse</comment>
       <translation>Examinar…</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="935" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="948" />
       <source>Wait for running jobs to finish before changing the directory</source>
       <comment>prefs.temp_dir.busy_error</comment>
       <translation>Espere a que terminen los trabajos antes de cambiar el directorio</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="918" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="931" />
       <source>Temporary directory</source>
       <comment>prefs.temp_dir.dialog_title</comment>
       <translation>Directorio temporal</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="931" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="944" />
       <source>Select a temporary directory</source>
       <comment>prefs.temp_dir.empty_error</comment>
       <translation>Seleccione un directorio temporal</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="900" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="913" />
       <source>Working files are stored in application-specific subfolders.</source>
       <comment>prefs.temp_dir.info</comment>
       <translation>Los archivos de trabajo se guardan en subcarpetas propias de la aplicación.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="898" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="911" />
       <source>Temporary directory:</source>
       <comment>prefs.temp_dir.label</comment>
       <translation>Directorio temporal:</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="952" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="965" />
       <source>Temporary directory: {directory} · free: {free_bytes} bytes</source>
       <comment>prefs.temp_dir.updated</comment>
       <translation>Directorio temporal: {directory} · libre: {free_bytes} bytes</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="891" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="904" />
       <source>Options</source>
       <comment>prefs.title</comment>
       <translation>Opciones</translation>
@@ -5426,73 +5483,73 @@ Nº       L*       a*       b*
 </translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="259" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="260" />
       <source>Could not clean up a temporary session: {failure}</source>
       <comment>scratch.cleanup_failed</comment>
       <translation>No se pudo limpiar una sesión temporal: {failure}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="268" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="269" />
       <source>Temporary directory unavailable: {exc}</source>
       <comment>scratch.unavailable</comment>
       <translation>Directorio temporal no disponible: {exc}</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="538" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="547" />
       <source>2. White Balance &amp; Color</source>
       <comment>section.color_wb.title</comment>
       <translation>2. Balance de Blancos y Color</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="556" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="565" />
       <source>4. Demosaicing</source>
       <comment>section.demosaicing.title</comment>
       <translation>4. Demosaicing</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="612" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="621" />
       <source>10. Output &amp; Export</source>
       <comment>section.export.title</comment>
       <translation>10. Salida y Exportación</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="592" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="601" />
       <source>8. Crop &amp; Rotate</source>
       <comment>section.framing.title</comment>
       <translation>8. Recortar y girar</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="529" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="538" />
       <source>1. Input &amp; Calibration</source>
       <comment>section.input.title</comment>
       <translation>1. Entrada y Calibración</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="574" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="583" />
       <source>6. Noise</source>
       <comment>section.noise.title</comment>
       <translation>6. Ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="565" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="574" />
       <source>5. Optics</source>
       <comment>section.optics.title</comment>
       <translation>5. Óptica</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="601" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="610" />
       <source>9. Precision &amp; Execution</source>
       <comment>section.precision.title</comment>
       <translation>9. Precisión y Ejecución</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="583" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="592" />
       <source>7. Sharpness</source>
       <comment>section.sharpness.title</comment>
       <translation>7. Nitidez</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="547" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="556" />
       <source>3. Tone-OECF</source>
       <comment>section.tone.title</comment>
       <translation>3. Tono-OECF</translation>
@@ -5528,55 +5585,55 @@ Nº       L*       a*       b*
       <translation>MCP: Inactivo</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="325" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="326" />
       <source>Ready. Load a RAW file to begin.</source>
       <comment>status.ready</comment>
       <translation>Listo. Carga un archivo RAW para comenzar.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="230" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="231" />
       <source>Delta-E</source>
       <comment>tab.delta_e</comment>
       <translation>Delta-E</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="235" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="236" />
       <source>Detail</source>
       <comment>tab.detail</comment>
       <translation>Detalle</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="233" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="234" />
       <source>LCA</source>
       <comment>tab.lca</comment>
       <translation>LCA</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="228" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="229" />
       <source>Measurements</source>
       <comment>tab.measurements</comment>
       <translation>Mediciones</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="234" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="235" />
       <source>Noise</source>
       <comment>tab.noise</comment>
       <translation>Ruido</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="231" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="232" />
       <source>OECF</source>
       <comment>tab.oecf</comment>
       <translation>OECF</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="218" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="219" />
       <source>Preview</source>
       <comment>tab.preview</comment>
       <translation>Preview</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="232" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="233" />
       <source>WB</source>
       <comment>tab.wb</comment>
       <translation>WB</translation>
@@ -5588,7 +5645,7 @@ Nº       L*       a*       b*
       <translation>Hay otra tarea en curso; espere a que termine.</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="963" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="976" />
       <source>Task cancelled.</source>
       <comment>task.cancelled</comment>
       <translation>Tarea cancelada.</translation>
@@ -5600,7 +5657,7 @@ Nº       L*       a*       b*
       <translation>Resultado descartado: la sesión ha cambiado</translation>
     </message>
     <message>
-      <location filename="../../src/scientific_raw/gui/main_window.py" line="122" />
+      <location filename="../../src/scientific_raw/gui/main_window.py" line="123" />
       <source>Scientific RAW — Workbench</source>
       <comment>window.title</comment>
       <translation>Scientific RAW — Workbench</translation>

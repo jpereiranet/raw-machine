@@ -9,6 +9,7 @@ import pyqtgraph as pg  # type: ignore[import-untyped]
 from PySide6.QtWidgets import QApplication
 
 from scientific_raw.gui.error_hook import UnhandledErrorReporter
+from scientific_raw.gui.evidence import start_evidence
 from scientific_raw.gui.main_window import ScientificRawMainWindow
 from scientific_raw.gui.resources.theme import apply_dark_fusion_theme
 from scientific_raw.i18n import get_translation_manager
@@ -41,6 +42,7 @@ def launch_gui(
     tm.apply_language(target_lang, app, persist=False, require_qm=False)
     mcp_cfg = McpServerConfig(host=mcp_host, port=mcp_port)
     window = ScientificRawMainWindow(mcp_config=mcp_cfg, start_mcp=start_mcp)
+    evidence = start_evidence(window) if created else None
     window.show()
     if created:
         reporter = UnhandledErrorReporter(window._on_error)
@@ -49,4 +51,6 @@ def launch_gui(
             return int(app.exec())
         finally:
             reporter.uninstall()
+            if evidence is not None:
+                evidence.close()
     return 0

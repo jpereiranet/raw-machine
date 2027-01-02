@@ -1,0 +1,28 @@
+{
+  "package": "metron_evidence",
+  "version": "1.0.1",
+  "upstream_repository": "https://github.com/jpereiranet/camera-calibrations",
+  "upstream_commit": "4bb199d16ed4627ec7fff5a87514d9aca6085f87",
+  "upstream_dirty": true,
+  "synced_on": "2027-01-02",
+  "policy": "Do not edit metron_evidence here. Change it in camera-calibrations and run `python tools/sync_metron_evidence.py --update <this repository>` there.",
+  "files": {
+    "src/metron_evidence/__init__.py": "dab6ddd0a253d0c3ffb160f0adea940463589883db5b3a2e49b9f1fa1853e251",
+    "src/metron_evidence/capture.py": "7426fabaa3663fd294efe3d9632fc1f0e74422abdfa88c205f970046c8f9e4cf",
+    "src/metron_evidence/catalog.py": "1b9bb5204d99239247b7d5cf1164ab24da07c5d735425b8e435849477b38179e",
+    "src/metron_evidence/crate.py": "a67137027824d78c6798ef4d7945bd648e031c6aae5b6b0a1d52167dc489fd11",
+    "src/metron_evidence/crate_steps.py": "53aafdc298dec56484e335d5d6eee4c96bbb5edf0450fff96196b9dbc6b67444",
+    "src/metron_evidence/otlp.py": "7d9e209d70722bfcbeaca752d5ad7135286e1b3c0f4cf141bad2f84e39b0ce35",
+    "src/metron_evidence/qt.py": "90f26d26b5c30435ca7aeb23cce9824d2497b99a49ec898d89f446c6923fc750",
+    "src/metron_evidence/reader.py": "2fef2d6a384e6e532856cdc7d3ea5e175452cd27ae0fe445aee989c45c2a0974",
+    "src/metron_evidence/recorder.py": "ba701586ee0484a3d96b71aa88f7faa1f1e3e62813aa6eddc152490c8e47b514",
+    "src/metron_evidence/redaction.py": "55d92ab553835631e4283c5e6430b7f70a9952b7ebe5735ecc372259f392fd6f",
+    "src/metron_evidence/report_qt.py": "6c77c2202f20452611bb099e8b952f576d01e43dff52f5f0e0ec8dff1fa400f5",
+    "src/metron_evidence/steps.py": "2b462eeb7b619e113f1f1f771230564f22278181c1e4fd376a3bbaa59a580d83",
+    "src/metron_evidence/events.common.json": "e636a67284f8266615988f54a6e65784cc778bcd60c848e71cbabdd85faed8ec",
+    "tests/unit/metron_evidence/test_evidence_capture.py": "77d4c96730ffb5725778f8560f6ddcb744b170b471c0d44b70d6021696b3031a",
+    "tests/unit/metron_evidence/test_evidence_package.py": "b14f962f2a79741c5524a741bff3270e01537dea83f34dc3ab474924e49cb29b",
+    "tests/unit/metron_evidence/test_evidence_recorder.py": "ca89605b61a2cbf5a3d62a7b33c7f13a11507ec797fd3d7ac1a971ee983a8353",
+    "docs/specifications/ESPEC_EVIDENCIA_DE_PROCESO_OTEL_ROCRATE.md": "d737c16f7f8042ccd208bdf18b37122a6b93da2db412da71c27be590d0f0d896"
+  }
+}

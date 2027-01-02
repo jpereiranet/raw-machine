@@ -226,3 +226,9 @@ remuestreo cúbico. **Verificado** con el mismo NEF y una distorsión manual: el
 perfiles reales de catálogo y CAL sobre GPU.
 
 **Verificado** en una RTX 3060 Laptop con un NEF de 24 MP y perfil: diferencia máxima de 1,3e-6 en el resultado float32, 1 código en TIFF uint16 y 4 niveles en menos del 0,01 % de las muestras del JPEG; máscaras idénticas. **Pendiente:** otras GPU, sensores mayores, memoria insuficiente real y lotes largos.
+
+## Evidencia del proceso
+
+La ventana registra una ejecución por sesión: mensajes de consola, advertencias, parámetros cambiados, tareas supervisadas y ficheros leídos y escritos. **Archivo → Exportar evidencia del proceso…** crea un paquete RO-Crate con el registro OpenTelemetry en JSON Lines, las imágenes exportadas, un PDF y un sello que conviene guardar fuera del paquete. Al cerrar la ventana, si la ejecución tuvo ficheros, el paquete se guarda también en `%LOCALAPPDATA%/MetronLab/RawMachine/evidence/packages`.
+
+Limitaciones: la CLI, el modo sin interfaz y los lotes no generan paquetes propios, y no hay herramienta MCP para exportar la evidencia.
